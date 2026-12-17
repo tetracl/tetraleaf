@@ -132,7 +132,25 @@ the launches' spread (no V-free level there). Every checksum the same.
 
 ## Pending runs
 
-(Filled in step 6.)
+None. Kathleen jobs 693398 (the first draft, superseded), 693399 (the A/B) and 693400 (the first evaluation's P2P);
+locust under the quiet gate, 12:26–12:28 GMT. Report `tetraleaf-validate/results/helmholtz-ch4-7b1a.md`.
+
+## Outcome
+
+- Kathleen, W3 at kD = 10, 10⁻⁸, 4 × 10: build 47.5 → 6.7 ms, build plus one evaluation 0.35 of `main`'s, 0.99 of FMM3D's
+  call (CH4.7a: 2.85); the other Kathleen cases 0.98–1.02, locust 1.008 (within the spread); every checksum the same.
+- The case's level 2 is V-free in the first plan (not raised): CH4.7a §6's reading corrected (report §4).
+
+## Deviations
+
+- The prediction widened after the self-review from the raised levels to every level (the first draft's A/B, job 693398,
+  saved nothing on the case; report §4).
+- A job added after the data (693400): the branch's first evaluation's P2P 20 % slower than `main`'s on that case, gone by
+  the third evaluation (warm-up after a shorter build; report §3).
+- Wording of the plan corrected after the self-review (the observer a public doc-hidden hook; the assertion compares
+  emptiness).
+- A second check (`helmholtz_m2l`'s `check_wave_tables`) added for the levels V-free in the first plan, which the plan's
+  one check did not reach.
 
 ## Open questions
 

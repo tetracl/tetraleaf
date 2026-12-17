@@ -11,8 +11,8 @@ Status (2026-12-17, CH4.7b1a): **every milestone closed: HR, H0 to H9** (H9 on 2
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
 split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395: the pool capped by the points,
 the V rule after the plan before the tables); CH4.7b1 split at its plan into CH4.7b1a (no wave count on a level without V
-pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the time rule scored per level); CH4.7b1a in its
-PR; next CH4.7b1b, CH4.7b1c, then CH4.7b2, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d. No timed run on
+pairs), CH4.7b1b (the tables' build cost per form and level) and CH4.7b1c (the time rule scored per level); CH4.7b1a done
+(Kathleen's W3 at kD = 10, 10⁻⁸ now at FMM3D's call); next CH4.7b1b, CH4.7b1c, then CH4.7b2, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d. No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9, CHA.21 and the other HA tasks (CHA.5g, CHA.5h and CH8.4 done, #393, #396, #394). The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
@@ -873,19 +873,19 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   planned work and CH8.5's left-out count build the quadrature for a level that does no M2L).
   Split on 2026-12-17 at its plan (`docs/helmholtz/tasks/CH4.7b1a.md`; a new operator-free harness and two campaigns on two
   machines besides a change to the build) into CH4.7b1a, CH4.7b1b and CH4.7b1c, all on the priority list under item 2.
-- [ ] **CH4.7b1a No wave count on a level without V pairs.** *Done when:* the build computes no quadrature for a level
-  with waves that runs no V pair on any rank: CH8.5's left-out levels count their waves only when a report asks
-  (`plane_wave_waves`, `level_work`), and the assigned `Global` locals' weights count none for a raised level that the second
-  plan leaves without V pairs (predicted from the first plan's pairs, held to the second plan's count by a debug
-  assertion); every output, plan and assignment bit for bit; the build's parts against `main` on CH4.7a's flagged runs on
-  Kathleen and locust (three launches, A B B A A B). *Needs:* CH4.7a. *Machines:* Kathleen, locust.
+- [x] **CH4.7b1a No wave count on a level without V pairs.** No quadrature in the build for a waves level with no V pair
+  (CH8.5's left-out count on demand; the `Global` weights' count skipped on levels predicted V-free), bit for bit; Kathleen's
+  W3 at kD = 10, 10⁻⁸ build 47.5 → 6.7 ms, 0.99 of FMM3D's call; the rest within spread. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b1a.md`, record `docs/helmholtz/tasks/CH4.7b1a.md`.
 - [ ] **CH4.7b1b The tables' build cost per form and level.** *Done when:* each family's build per level (Batched's
   matrices, the plane-wave tables with their quadrature as a term of its own, the diagonal tables, RCR's M2L tables and
   blocks) measured against p, k w, the classes and the precision by an operator-free harness at one thread on Kathleen
   (x86; AVX2 checked to build alike, else its own) and locust, fitted as thread-seconds per level (`TableBuildCosts`, one
   per machine class in `helmholtz/machine.rs`, read by no default), checked out of sample on held-out ε and k and on the
   FMM's own per-level builds of CH4.7a's flagged runs at their splits; no default changes. *Needs:* CH4.7b1a.
-  *Machines:* Kathleen, locust.
+  *Machines:* Kathleen, locust. Also (CH4.7b1a): a level that builds its waves' tables builds its quadrature twice where
+  its count was asked first (the `Global` weights on several ranks, Yukawa's Auto choice; `PlaneWaveM2l::build` counts its
+  nodes again): price the second, and say whether the count's quadrature should be handed to the build.
 - [ ] **CH4.7b1c The time rule's choices scored per level.** *Done when:* on cases outside its fit (A10: W2; the levels
   of CH4.6a2 §5–§6), each level in the time rule's range run under each form it weighs (the waves, the diagonal form, RCR;
   `M2lOverride`), three launches per setting, and the rule's choice scored against the fastest measured, on AVX-512, AVX2
