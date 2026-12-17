@@ -9450,6 +9450,7 @@ request, using this template:
   list after H9: CHA.5f, CH4.7, CHA.6, CHA.8's device part, CH7.8, CH9.1a2, CH9.1d, one session, no lanes, the standing
   yes for merging renewed until it is done (root `CLAUDE.md`, the next-task skill's "Lanes", the roadmap's rules).
 - Laplace: not touched (documents, the roadmap, the proposal, the skills' wording only).
-- Follow-ups: CHA.5f (#390) first on the new list, then CH4.7. Proposed in the report's retrospective, not applied: a gate
-  that amends the proposal to name a later task adds the requirement to that task's line; a task added outside §10 names
-  the proposal row to add.
+- Follow-ups: CHA.5f (#390) first on the new list, then CH4.7.
+- Rules (the user, 2026-12-17: "approve the rule changes"): the retrospective's two proposals applied in this PR:
+  `/milestone-gate` step 5, a correction naming a later task for a requirement adds it to that task's line in the same
+  commit; `/next-task` step 8, a new task outside §10 names the §10 row to add, or says why none.

@@ -343,7 +343,10 @@ On the branch:
   line, and a decision signed off with "a later task" gets that task now, named in the
   decision table (the H1 gate: CH1.3c's finding never reached CH2.3, D5's dipole task never
   existed). A new task off the priority list goes into its milestone but not into the gate
-  line's *Needs*, which names the gate's components and the tasks on the list (the H4 gate);
+  line's *Needs*, which names the gate's components and the tasks on the list (the H4 gate).
+  A new task outside the proposal's §10 (not a sub-task of one of its rows) names the §10 row to add
+  as a question for sign-off, or says why none is needed: CH9.0 and CH9.1 lived only in the roadmap
+  until the H9 gate added their phase (G11);
 - a deviation that drops a measurement (a run, a column, a split of a time) names the task line
   that asked for it and gives it an owner: this task's report with a reason, or a roadmap line in
   the same PR. CH7.2's line left "the cost per pair" to CH7.6; the device P2P's asynchrony left
