@@ -758,7 +758,10 @@ mod tests {
             let n = boxes.len();
             let windows = [0..n, 3..n - 5, n / 4 + 1..n / 2 + 3];
             for window in windows {
-                for empty in [|_: usize| false, |t: usize| t % 5 == 2 || t % 11 == 0] {
+                for empty in [
+                    |_: usize| false,
+                    |t: usize| t % 5 == 2 || t.is_multiple_of(11),
+                ] {
                     let rows = window_rows(&v, &window, empty);
                     for vectors in [1, 3] {
                         for capacity in [0, 400, 3_000, usize::MAX] {

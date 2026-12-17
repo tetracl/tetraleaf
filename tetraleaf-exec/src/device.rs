@@ -679,15 +679,19 @@ use tetraleaf_plan::operator::{
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 use tetraleaf_tables::cache::{Stored, TableKind};
+#[cfg(test)]
 use tetraleaf_tables::geometry::m2l_offsets;
-use tetraleaf_tables::plane_wave::Direction;
+#[cfg(test)]
 use tetraleaf_tables::plane_wave::geometry::{SLOTS, slot_of};
+use tetraleaf_tables::plane_wave::{Direction, MergeGeometry};
 use tetraleaf_tables::rotation::{Alignment, Operator as RotationOperator, ShiftTables};
 use tetraleaf_tables::{
     CacheOutcome, L2lTables, M2lTables, M2mTables, MatrixSet,
     PlaneWaveTables as HostPlaneWaveTables, RotationTables as HostRotationTables, TableCache,
 };
 
+use crate::driver::BoxCall;
+use crate::driver::plane::{self, Part, PlaneKernel, Slots};
 use crate::fmm::{
     Backend, DeviceGather, DeviceGemm, DeviceLeafLayout, DeviceP2pLayout, DevicePlaneWave,
     DevicePlaneWaveLayout, DeviceReduction, DeviceStage, DeviceStageTimings, FmmError, MAX_LEVELS,
@@ -2744,112 +2748,155 @@ struct PlaneWaveParent {
 }
 
 /// The parents of the plane-wave level call of `level` with the V view `v`, in index order,
-/// those with a local item only: per parent, as the host's `driver::plane::parent_call`, its computed
-/// children (those with a V row), its sources by slot from their rows, per direction in
-/// [`Direction::ALL`] order every accumulator whose mask meets the computed children over
-/// its slots present in ascending order, and per computed child its accumulators in order
-/// (the order of CH7.5a's test, `Lists::new`).
+/// those with a local item only: per parent, the host's traversal of it (`driver::plane`'s
+/// `parent_frames`, Helmholtz CHA.6b): its computed children (those with a V row), its sources by
+/// slot from their rows, per direction in [`Direction::ALL`] order every accumulator whose mask
+/// meets the computed children over its slots present in ascending order, and per computed child
+/// its accumulators in order (the order of CH7.5a's test, `Lists::new`).
 fn plane_wave_parents<T: DeviceScalar>(
     index: &BoxIndex,
     level: usize,
     v: &VList,
     tables: &HostPlaneWaveTables<T>,
 ) -> Vec<PlaneWaveParent> {
-    let offsets = m2l_offsets();
-    let geometry = tables.geometry();
-    let wave_len = tables.wave_len();
+    let call = BoxCall {
+        level,
+        index,
+        view: v,
+        input: (),
+    };
+    let kernel = ParentLists { tables };
+    let accumulators = tables.geometry().max_accumulators();
+    let mut state = ParentState {
+        slots: Slots::new(accumulators),
+        parent: PlaneWaveParent::default(),
+        entries: Vec::new(),
+        found: vec![NO_BLOCK; accumulators],
+        mine: Vec::new(),
+        incoming: [[NO_BLOCK; DIRECTIONS]; PLANE_CHILDREN],
+    };
     let boxes = index.len(level);
     let mut parents = Vec::new();
     let mut t = 0;
     while t < boxes {
-        let key = morton::parent(index.key(level, t));
-        let mut end = t + 1;
-        while end < boxes && morton::parent(index.key(level, end)) == key {
-            end += 1;
-        }
-        let mut children = [u32::MAX; PLANE_CHILDREN];
-        let mut computed = 0u8;
-        let mut slots = [u32::MAX; SLOTS];
-        for b in t..end {
-            let o = morton::child_index(index.key(level, b));
-            children[o] = b as u32;
-            let (sources, row) = v.row(b);
-            if sources.is_empty() {
-                continue;
-            }
-            computed |= 1 << o;
-            for (&s, &d) in sources.iter().zip(row) {
-                let slot =
-                    slot_of(o, offsets[d as usize]).expect("a V pair lies in the parent's slots");
-                slots[slot] = s;
-            }
-        }
+        let end = plane::parent_end(&call, t, boxes);
+        state.parent = PlaneWaveParent::default();
+        state.incoming = [[NO_BLOCK; DIRECTIONS]; PLANE_CHILDREN];
+        let (children, computed) = plane::parent_frames(&call, &kernel, t..end, &mut state);
         t = end;
-        if computed == 0 {
-            continue;
-        }
-        let mut parent = PlaneWaveParent::default();
-        let position = |s: u32, sources: &mut Vec<u32>| -> u32 {
-            match sources.iter().position(|&x| x == s) {
-                Some(i) => i as u32,
-                None => {
-                    sources.push(s);
-                    (sources.len() - 1) as u32
-                }
-            }
-        };
-        let mut incoming = [[NO_BLOCK; DIRECTIONS]; PLANE_CHILDREN];
-        for (d, direction) in Direction::ALL.into_iter().enumerate() {
-            let accumulators = geometry.accumulators(direction);
-            let mut found = vec![None; accumulators.len()];
-            for (a, accumulator) in accumulators.iter().enumerate() {
-                if accumulator.mask & computed == 0 {
-                    continue;
-                }
-                let mut entries = Vec::new();
-                for &slot in &accumulator.slots {
-                    let s = slots[slot as usize];
-                    if s == u32::MAX {
-                        continue;
-                    }
-                    let shift = tables
-                        .source_shift_offset(direction, slot as usize)
-                        .expect("a slot of an accumulator has a shift")
-                        / wave_len;
-                    entries.push((position(s, &mut parent.sources), d as u32, shift as u32));
-                }
-                if !entries.is_empty() {
-                    found[a] = Some(parent.accumulators.len() as u32);
-                    parent.accumulators.push(entries);
-                }
-            }
-            for (o, block) in incoming.iter_mut().enumerate() {
-                if computed & (1 << o) == 0 {
-                    continue;
-                }
-                let mine: Vec<u32> = accumulators
-                    .iter()
-                    .zip(&found)
-                    .filter_map(|(accumulator, &a)| a.filter(|_| accumulator.mask & (1 << o) != 0))
-                    .collect();
-                if !mine.is_empty() {
-                    block[d] = parent.incoming.len() as u32;
-                    parent
-                        .incoming
-                        .push(((PLANE_CHILDREN * d + o) as u32, mine));
-                }
-            }
-        }
-        for (o, block) in incoming.iter().enumerate() {
+        for (o, block) in state.incoming.iter().enumerate() {
             if computed & (1 << o) != 0 && block.iter().any(|&g| g != NO_BLOCK) {
-                parent.locals.push((children[o], *block));
+                state.parent.locals.push((children[o] as u32, *block));
             }
         }
-        if !parent.locals.is_empty() {
-            parents.push(parent);
+        if !state.parent.locals.is_empty() {
+            parents.push(core::mem::take(&mut state.parent));
         }
     }
     parents
+}
+
+/// The list kernel of [`plane_wave_parents`] (Helmholtz CHA.6b): the traversal's calls written as
+/// one parent's lists.
+struct ParentLists<'a, T: DeviceScalar> {
+    tables: &'a HostPlaneWaveTables<T>,
+}
+
+/// One parent's lists being written, its slots, the current accumulator's entries, each
+/// accumulator's index in the parent's list for the current direction, the current child's
+/// accumulators, and each child's incoming block per direction.
+struct ParentState {
+    slots: Slots,
+    parent: PlaneWaveParent,
+    entries: Vec<(u32, u32, u32)>,
+    found: Vec<u32>,
+    mine: Vec<u32>,
+    incoming: [[u32; DIRECTIONS]; PLANE_CHILDREN],
+}
+
+impl<T: DeviceScalar> PlaneKernel<()> for ParentLists<'_, T> {
+    type Scratch = ParentState;
+    type Plane = ParentState;
+    type Mark = ();
+
+    fn plane<'s>(&self, scratch: &'s mut ParentState) -> &'s mut ParentState {
+        scratch
+    }
+
+    fn slots(plane: &mut ParentState) -> &mut Slots {
+        &mut plane.slots
+    }
+
+    fn geometry(&self) -> &MergeGeometry {
+        self.tables.geometry()
+    }
+
+    fn frame(&self) -> usize {
+        0
+    }
+
+    /// The entry (the source's position by first use in the parent, the direction, the source
+    /// shift).
+    fn merge_source(
+        &self,
+        (direction, _): (Direction, usize),
+        (_, first): (usize, bool),
+        (slot, source): (u8, u32),
+        s: &mut ParentState,
+    ) {
+        if first {
+            s.entries.clear();
+        }
+        let shift = self
+            .tables
+            .source_shift_offset(direction, slot as usize)
+            .expect("a slot of an accumulator has a shift")
+            / self.tables.wave_len();
+        let sources = &mut s.parent.sources;
+        let position = match sources.iter().position(|&x| x == source) {
+            Some(i) => i as u32,
+            None => {
+                sources.push(source);
+                (sources.len() - 1) as u32
+            }
+        };
+        s.entries
+            .push((position, direction.index() as u32, shift as u32));
+    }
+
+    fn merge_end(&self, _: Direction, a: usize, s: &mut ParentState) {
+        s.found[a] = s.parent.accumulators.len() as u32;
+        let entries = core::mem::take(&mut s.entries);
+        s.parent.accumulators.push(entries);
+    }
+
+    fn gather_accumulator(
+        &self,
+        _: (usize, usize),
+        (a, first): (usize, bool),
+        s: &mut ParentState,
+    ) {
+        if first {
+            s.mine.clear();
+        }
+        s.mine.push(s.found[a]);
+    }
+
+    /// Child `o`'s incoming block of the direction: its child shift 8 d + o.
+    fn gather_end(&self, (direction, _): (Direction, usize), o: usize, s: &mut ParentState) {
+        let d = direction.index();
+        s.incoming[o][d] = s.parent.incoming.len() as u32;
+        let mine = core::mem::take(&mut s.mine);
+        s.parent
+            .incoming
+            .push(((PLANE_CHILDREN * d + o) as u32, mine));
+    }
+
+    fn convert(&self, _: usize, _: [bool; 2], _: &mut [()], _: &mut ParentState) {}
+
+    fn mark(&self) {}
+
+    fn split(&self, _: Part, _: (), _: &mut ParentState) {}
 }
 
 /// The lists of one chunk of a plane-wave level call (Helmholtz CH7.5b), owned, with the m
@@ -5925,8 +5972,186 @@ impl<'a, T: DeviceScalar> StrategyBench<'a, T> {
 }
 
 #[cfg(test)]
+/// [`plane_wave_parents`] before Helmholtz CHA.6b, verbatim: the oracle of the lists' equality
+/// (`main`'s at 0d257dca). The parents of the plane-wave level call of `level` with the V view `v`, in index order,
+/// those with a local item only: per parent, as the host's `driver::plane::parent_call`, its computed
+/// children (those with a V row), its sources by slot from their rows, per direction in
+/// [`Direction::ALL`] order every accumulator whose mask meets the computed children over
+/// its slots present in ascending order, and per computed child its accumulators in order
+/// (the order of CH7.5a's test, `Lists::new`).
+fn plane_wave_parents_before<T: DeviceScalar>(
+    index: &BoxIndex,
+    level: usize,
+    v: &VList,
+    tables: &HostPlaneWaveTables<T>,
+) -> Vec<PlaneWaveParent> {
+    let offsets = m2l_offsets();
+    let geometry = tables.geometry();
+    let wave_len = tables.wave_len();
+    let boxes = index.len(level);
+    let mut parents = Vec::new();
+    let mut t = 0;
+    while t < boxes {
+        let key = morton::parent(index.key(level, t));
+        let mut end = t + 1;
+        while end < boxes && morton::parent(index.key(level, end)) == key {
+            end += 1;
+        }
+        let mut children = [u32::MAX; PLANE_CHILDREN];
+        let mut computed = 0u8;
+        let mut slots = [u32::MAX; SLOTS];
+        for b in t..end {
+            let o = morton::child_index(index.key(level, b));
+            children[o] = b as u32;
+            let (sources, row) = v.row(b);
+            if sources.is_empty() {
+                continue;
+            }
+            computed |= 1 << o;
+            for (&s, &d) in sources.iter().zip(row) {
+                let slot =
+                    slot_of(o, offsets[d as usize]).expect("a V pair lies in the parent's slots");
+                slots[slot] = s;
+            }
+        }
+        t = end;
+        if computed == 0 {
+            continue;
+        }
+        let mut parent = PlaneWaveParent::default();
+        let position = |s: u32, sources: &mut Vec<u32>| -> u32 {
+            match sources.iter().position(|&x| x == s) {
+                Some(i) => i as u32,
+                None => {
+                    sources.push(s);
+                    (sources.len() - 1) as u32
+                }
+            }
+        };
+        let mut incoming = [[NO_BLOCK; DIRECTIONS]; PLANE_CHILDREN];
+        for (d, direction) in Direction::ALL.into_iter().enumerate() {
+            let accumulators = geometry.accumulators(direction);
+            let mut found = vec![None; accumulators.len()];
+            for (a, accumulator) in accumulators.iter().enumerate() {
+                if accumulator.mask & computed == 0 {
+                    continue;
+                }
+                let mut entries = Vec::new();
+                for &slot in &accumulator.slots {
+                    let s = slots[slot as usize];
+                    if s == u32::MAX {
+                        continue;
+                    }
+                    let shift = tables
+                        .source_shift_offset(direction, slot as usize)
+                        .expect("a slot of an accumulator has a shift")
+                        / wave_len;
+                    entries.push((position(s, &mut parent.sources), d as u32, shift as u32));
+                }
+                if !entries.is_empty() {
+                    found[a] = Some(parent.accumulators.len() as u32);
+                    parent.accumulators.push(entries);
+                }
+            }
+            for (o, block) in incoming.iter_mut().enumerate() {
+                if computed & (1 << o) == 0 {
+                    continue;
+                }
+                let mine: Vec<u32> = accumulators
+                    .iter()
+                    .zip(&found)
+                    .filter_map(|(accumulator, &a)| a.filter(|_| accumulator.mask & (1 << o) != 0))
+                    .collect();
+                if !mine.is_empty() {
+                    block[d] = parent.incoming.len() as u32;
+                    parent
+                        .incoming
+                        .push(((PLANE_CHILDREN * d + o) as u32, mine));
+                }
+            }
+        }
+        for (o, block) in incoming.iter().enumerate() {
+            if computed & (1 << o) != 0 && block.iter().any(|&g| g != NO_BLOCK) {
+                parent.locals.push((children[o], *block));
+            }
+        }
+        if !parent.locals.is_empty() {
+            parents.push(parent);
+        }
+    }
+    parents
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The trees of the oracle test: uniform at level 3, and the same with two octants of level 3
+    /// refined once (balanced), as one rank's key types.
+    fn test_trees() -> Vec<
+        std::collections::HashMap<tetraleaf_octree::MortonKey, tetraleaf_octree::octree::KeyType>,
+    > {
+        use tetraleaf_octree::octree::KeyType;
+        let uniform: Vec<_> = (0..512)
+            .map(|i| morton::from_index_and_level([i % 8, (i / 8) % 8, i / 64], 3))
+            .collect();
+        let refined = [
+            morton::from_index_and_level([0, 0, 0], 3),
+            morton::from_index_and_level([5, 2, 6], 3),
+        ];
+        let mut adaptive: Vec<_> = uniform
+            .iter()
+            .copied()
+            .filter(|k| !refined.contains(k))
+            .collect();
+        for &k in &refined {
+            adaptive.extend(morton::children(k).expect("children"));
+        }
+        [uniform, adaptive]
+            .into_iter()
+            .map(|mut leaves| {
+                leaves.sort_unstable();
+                assert!(morton::is_complete_linear_and_balanced(&leaves));
+                let mut map = std::collections::HashMap::new();
+                for key in morton::get_interior_keys(&leaves) {
+                    map.insert(key, KeyType::LocalInterior);
+                }
+                for &leaf in &leaves {
+                    map.insert(leaf, KeyType::LocalLeaf);
+                }
+                map
+            })
+            .collect()
+    }
+
+    /// `plane_wave_parents` against the builder before Helmholtz CHA.6b, list for list, on every
+    /// level of a uniform and an adaptive tree (p = 8).
+    #[test]
+    fn plane_wave_parents_are_the_builders_before_the_shared_traversal() {
+        use tetraleaf_plan::plan::Plan;
+        let tables = HostPlaneWaveTables::<f64>::build(8);
+        let mut parents = 0;
+        for map in test_trees() {
+            let nlevels = map.keys().map(|&k| morton::level(k)).max().expect("keys") + 1;
+            let root = morton::root();
+            let partition =
+                tetraleaf_octree::octree::PartitionMap::new(vec![root], vec![0, 1], &[false], 0);
+            let plan = Plan::from_key_types(&map, nlevels, &partition).expect("a plan");
+            for (level, lists) in plan.levels().iter().enumerate() {
+                let ours = plane_wave_parents(plan.index(), level, lists.v(), &tables);
+                let before = plane_wave_parents_before(plan.index(), level, lists.v(), &tables);
+                assert_eq!(ours.len(), before.len(), "level {level}");
+                for (a, b) in ours.iter().zip(&before) {
+                    assert_eq!(a.sources, b.sources, "level {level}");
+                    assert_eq!(a.accumulators, b.accumulators, "level {level}");
+                    assert_eq!(a.incoming, b.incoming, "level {level}");
+                    assert_eq!(a.locals, b.locals, "level {level}");
+                }
+                parents += ours.len();
+            }
+        }
+        assert!(parents > 64, "{parents} parents compared");
+    }
 
     #[test]
     fn strength_slots_follow_the_source_chunks() {
