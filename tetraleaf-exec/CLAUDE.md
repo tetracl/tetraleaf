@@ -165,6 +165,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   the node in one order (the levels agreed), held through an owned read guard for the tables' life,
   and freed when the FMM drops (a collective over the node). Never clone a table into a rayon worker
   (its drop could free a window off the MPI thread), and keep the shared parts out of the table store.
+  With a table store each rank's store holds its share, so an octave sweep per node rebuilds most of the
+  finer levels' parts on other ranks: measured and left at CH8.4 (`results/helmholtz-ch8-4.md`).
 - Source signatures per node (CH8.0c2a, `node_signatures.rs`): under `PerNode` (not
   `signatures_per_rank`, not `pair_calls`, not a device backend, CH7.4b) each diagonal level's signatures are formed once per node
   into a `tetraleaf_node::NodeBuffer`, its owners assigned at build on the final plan; every level
@@ -337,8 +339,8 @@ module docs `helmholtz::operator` unless named):
 - Yukawa, its M2L families, waves and costs (CH2.1b, d1, d2, d2b, d3a, d3b, d3c1, d3c2): "Yukawa";
   `operator_yukawa.rs`; `check_yukawa`, `check_yukawa_auto_levels`, `check_yukawa_term_waves`,
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
-- Table store (CH2.2a, b1, b2, b3a, CH2.2c): "The table store"; `tests/helmholtz/build.rs`,
-  `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`.
+- Table store (CH2.2a, b1, b2, b3a, CH2.2c; per node measured at CH8.4): "The table store"; `tests/helmholtz/build.rs`,
+  `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`, `check_octave_per_node`.
 - Tables per node (CH8.0b; the diagonal form's CH8.0c1, filled in parallel CH8.0c2b; its source signatures CH8.0c2a; the RCR tables CH8.0c3): `helmholtz::fmm`,
   "Tables per node"; `node_tables.rs`, `node_signatures.rs`; `tests/helmholtz_node.rs` (its own MPI
   executable, `check_signatures`), `tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node` and

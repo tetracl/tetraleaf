@@ -2143,7 +2143,8 @@ fn damping_scenario() -> Scenario {
 /// library's defaults and under Rotation, the FMM with a store, cold and warm (at 2 threads),
 /// the FMM without one bit for bit, the warm build taking every part from the store; and at k
 /// doubled on the same points and domain under Rotation, the output without a store bit for
-/// bit, every RCR part of the levels below the new coarse level 2 taken from the store. On every
+/// bit, every RCR part of the levels below the new coarse level 2 taken from the store, and under the
+/// tables per node bit for bit, the node's reuse printed (`check_octave_per_node`, Helmholtz CH8.4). On every
 /// rank or none (each rank keeps its own store).
 ///
 /// The defaults take the tables per node above one rank per node (Helmholtz CH8.0d), where each
@@ -2263,7 +2264,86 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             everywhere(ok, comm),
             "{name}: k doubled reuses every level below level 2"
         );
+        // The same octave under the tables per node (Helmholtz CH8.4).
+        let per_node = |b: HelmholtzFmmBuilder| b.tune(|t| t.node_tables(NodeTables::PerNode));
+        check_octave_per_node(
+            &format!("{name}, the RCR tables"),
+            (per_node(plain.clone()), per_node(doubled)),
+            |fmm| {
+                fmm.report()
+                    .table_build()
+                    .levels
+                    .iter()
+                    .map(|l| (l.built, l.reused))
+                    .collect()
+            },
+            |fmm| (3..fmm.nlevels()).collect(),
+            &inputs,
+            kind,
+            comm,
+        );
     }
+}
+
+/// An octave under the tables per node (Helmholtz CH8.4): `builders` at k and at 2k with the same
+/// points (the degrees a tolerance, so one level down), each with `NodeTables::PerNode` named, built
+/// with one store per rank, at k then at 2k: each output the storeless one's bit for bit, and `taken`
+/// (the levels below the new coarse one with the family's tables) not empty. Each rank's store holds
+/// its share of the parts (`assign_units`, by the units alone), and at 2k the shares fall to other
+/// ranks (CH8.0d's finding): the node's parts built and taken per level of the family that `levels`
+/// reports (this rank's share, summed over the node) are printed, the loss CH8.4 measured and left
+/// (`tetraleaf-validate/results/helmholtz-ch8-4.md`); on a node of one rank its store holds every part,
+/// so every level of `taken` builds nothing and takes something.
+fn check_octave_per_node(
+    name: &str,
+    builders: (HelmholtzFmmBuilder, HelmholtzFmmBuilder),
+    levels: impl Fn(&HelmholtzFmm<'_, f64>) -> Vec<(usize, usize)>,
+    taken: impl Fn(&HelmholtzFmm<'_, f64>) -> Vec<usize>,
+    inputs: &Inputs,
+    kind: ChargeKind,
+    comm: &SimpleCommunicator,
+) {
+    let node = Node::split(comm);
+    let stores = TableStores::unbounded();
+    let (first, second) = builders;
+    let (_, plain) = run(&first, inputs, kind, comm);
+    let (fmm, output) = run(&first.table_store(stores.clone()), inputs, kind, comm);
+    assert_same(&format!("{name}: per node, cold"), &output, &plain, comm);
+    let per_node = fmm.report().node_tables() == NodeTables::PerNode;
+    drop(fmm);
+    let (_, fresh) = run(&second, inputs, kind, comm);
+    let (fmm, output) = run(&second.table_store(stores.clone()), inputs, kind, comm);
+    assert_same(
+        &format!("{name}: per node, k doubled"),
+        &output,
+        &fresh,
+        comm,
+    );
+    let local: Vec<u64> = levels(&fmm)
+        .iter()
+        .flat_map(|&(built, reused)| [built as u64, reused as u64])
+        .collect();
+    let mut sum = vec![0u64; local.len()];
+    node.communicator()
+        .all_reduce_into(&local[..], &mut sum[..], SystemOperation::sum());
+    let taken = taken(&fmm);
+    drop(fmm);
+    let ok = per_node
+        && !taken.is_empty()
+        && taken.iter().all(|&l| sum[2 * l] + sum[2 * l + 1] > 0)
+        && (node.size() > 1 || taken.iter().all(|&l| sum[2 * l] == 0));
+    if !ok || comm.rank() == 0 {
+        println!(
+            "rank {}: {name}: per node, k doubled, levels {taken:?}, (built, reused) per level over \
+             the node {:?}",
+            comm.rank(),
+            sum.chunks(2).map(|c| (c[0], c[1])).collect::<Vec<_>>()
+        );
+    }
+    assert!(
+        everywhere(ok, comm),
+        "{name}: per node, k doubled, the levels {taken:?}"
+    );
 }
 
 /// The diagonal form's tables in the table store (Helmholtz CH2.2b2), under Rotation with the
@@ -2272,7 +2352,8 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
 /// (the conversions of one degree), warm every part taken from the store, on every rank; at k
 /// doubled with the same points (the degrees a tolerance, so one level down), the storeless output
 /// at 2k bit for bit, every diagonal level from 3 taken from the store whole, and at least one
-/// such level. The degree rule is named CH2.3d2's (complex k at Re(k) a): the default's complex-k
+/// such level; the same octave under the tables per node bit for bit, the node's reuse printed
+/// (`check_octave_per_node`, Helmholtz CH8.4). The degree rule is named CH2.3d2's (complex k at Re(k) a): the default's complex-k
 /// term (Helmholtz CH5.1b) reads Im(k) a₀, which doubling k doubles, so under it the degrees at 2k
 /// are not those of k one level down, as Yukawa's term's are not.
 fn check_diagonal_store(
@@ -2299,10 +2380,9 @@ fn check_diagonal_store(
             .m2l(HelmholtzM2l::Rotation)
             .diagonal(HelmholtzDiagonal::Rule)
             .tune(|t| t.diagonal_build(build))
-            // The tables per rank, the default before Helmholtz CH8.0d: per node each rank's store
-            // holds its share of the parts, and at k doubled the shares fall to other ranks, so the
-            // octave is taken from the stores only in part (`helmholtz_node`'s `check_fill_store`
-            // holds the per-node store on one k).
+            // The tables per rank, the default before Helmholtz CH8.0d, whose reports count every
+            // part on every rank; the octave per node, each rank's store its share, is
+            // `check_octave_per_node` below (Helmholtz CH8.4).
             .tune(|t| t.node_tables(NodeTables::PerRank))
     };
     let plain = at(Wavenumber::new(scenario.k.0, scenario.k.1).unwrap());
@@ -2369,6 +2449,25 @@ fn check_diagonal_store(
     assert!(
         everywhere(ok, comm),
         "{name}: k doubled takes every diagonal level from 3 from the store"
+    );
+    drop(fmm);
+    // The same octave under the tables per node (Helmholtz CH8.4).
+    let per_node = |b: HelmholtzFmmBuilder| b.tune(|t| t.node_tables(NodeTables::PerNode));
+    check_octave_per_node(
+        name,
+        (per_node(plain), per_node(doubled)),
+        |fmm| {
+            let report = fmm.report().diagonal_table_build();
+            report.levels.iter().map(|l| (l.built, l.reused)).collect()
+        },
+        |fmm| {
+            (3..fmm.nlevels())
+                .filter(|&l| fmm.report().operator().diagonal_classes(l).is_some())
+                .collect()
+        },
+        inputs,
+        kind,
+        comm,
     );
 }
 

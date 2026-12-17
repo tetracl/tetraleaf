@@ -394,7 +394,10 @@
 //! built parts' thread-seconds and the level's MB, and per run the store's MB after the
 //! operator's build, with its eviction (`Row::table_store_bytes`); each the largest rank's, so under
 //! `--node-tables node` (Helmholtz CH8.0c3) the parts built and reused are the largest rank's share
-//! and the MB the node's one copy (its leader's window). A table "M2L
+//! and the MB the node's one copy (its leader's window); the last three columns (Helmholtz CH8.4,
+//! "built Σ", "reused Σ", "thread-s Σ") are the parts built and reused and the thread-seconds summed
+//! over the ranks: under `--node-tables node` the node's whole build, under `rank` every rank's. A
+//! table "M2L
 //! tables by level" (Helmholtz CH2.2b3b) has the same columns and a "family" (`waves`,
 //! `matrices`, `diagonal`; `Row::family_tables`) for each family's levels with a part, built or
 //! reused; its k̂_l, p and q are the level's (the RCR tables'), its "store MB" the store's after
@@ -2209,7 +2212,8 @@ fn main() {
                     .map(|(l, t)| {
                         format!(
                             "| {} | {} | {kd_string} | {degrees_name} | {} | {} × {} | {l} \
-                             | {:.6} + {:.6}i | {} | {} | {} | {} | {:.4} | {:.2} | {} |",
+                             | {:.6} + {:.6}i | {} | {} | {} | {} | {:.4} | {:.2} | {} | {} | {} \
+                             | {:.4} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -2227,6 +2231,9 @@ fn main() {
                                 Some(b) => format!("{:.2}", b as f64 / 1e6),
                                 None => "–".into(),
                             },
+                            t.built_total,
+                            t.reused_total,
+                            t.seconds_total,
                         )
                     })
                     .collect()
@@ -2242,7 +2249,8 @@ fn main() {
                         }
                         lines.push(format!(
                             "| {} | {} | {kd_string} | {degrees_name} | {} | {} × {} | {} | {l} \
-                             | {:.6} + {:.6}i | {} | {} | {} | {} | {:.4} | {:.2} | {} |",
+                             | {:.6} + {:.6}i | {} | {} | {} | {} | {:.4} | {:.2} | {} | {} | {} \
+                             | {:.4} |",
                             workload.name(),
                             problem.len(),
                             setting_name(row),
@@ -2261,6 +2269,9 @@ fn main() {
                                 Some(b) => format!("{:.2}", b as f64 / 1e6),
                                 None => "–".into(),
                             },
+                            t.built_total,
+                            t.reused_total,
+                            t.seconds_total,
                         ));
                     }
                 }
@@ -3072,11 +3083,11 @@ fn main() {
             println!();
             println!(
                 "| Workload | N | kD | degrees | M2L | ranks × threads | level | k̂_l | p | q \
-                 | built | reused | thread-s | MB | store MB |"
+                 | built | reused | thread-s | MB | store MB | built Σ | reused Σ | thread-s Σ |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &table_rows {
                 println!("{line}");
@@ -3088,11 +3099,11 @@ fn main() {
             println!();
             println!(
                 "| Workload | N | kD | degrees | M2L | ranks × threads | family | level | k̂_l | p \
-                 | q | built | reused | thread-s | MB | store MB |"
+                 | q | built | reused | thread-s | MB | store MB | built Σ | reused Σ | thread-s Σ |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
             );
             for line in &family_rows {
                 println!("{line}");
