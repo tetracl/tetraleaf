@@ -1,6 +1,10 @@
 //! Panics: an M2L pair that is not a V-list pair, a non-parent pair (debug builds),
 //! chunks whose length is not a multiple of the size per point, and a leaf with more
 //! sources than the operator was built for.
+//!
+//! The non-parent pairs' tests are `cfg(debug_assertions)`, not `cfg(tetraleaf_unoptimized)`
+//! (Helmholtz CHA.21): their panic is the library's `debug_assert!`, which exists exactly where
+//! debug assertions are on (opt-level 1 included), not a case left out for time.
 
 use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_octree::morton;

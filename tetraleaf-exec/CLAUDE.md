@@ -410,8 +410,9 @@ The root rules apply ("MPI").
   and geometry tests (`tests/operator/`, `tests/geometry/`, `tests/helmholtz/`) do not initialise MPI.
 - Laplace scenarios go into `tests/mpi_exec.rs`'s `cases`, not new `#[test]`s, and evaluate through
   `evaluate_threaded` (2, 4 and 8 threads bit for bit) or, for small ones only, `evaluate_every_kernel`
-  (every ISA against `Reference`). Debug runs skip what exceeds `DEBUG_PLANE_BUDGET` and
-  `DEBUG_VECTORS_BUDGET` (0.5 s, agreed) and name it; the release runs check it.
+  (every ISA against `Reference`). Opt-level-0 runs (`cfg(tetraleaf_unoptimized)`, since CHA.21) skip what
+  exceeds `DEBUG_PLANE_BUDGET` and `DEBUG_VECTORS_BUDGET` (0.5 s, agreed) and name it; the optimised runs (CI's
+  opt-level 1, release) check it.
 - Large ignored tests get their own executable. A new Helmholtz check that runs more than a few seconds
   goes into the test executable of its family, or a new executable of the family, not the largest one.
   The Helmholtz FMM's families (CHA.8a): the core (`helmholtz_fmm.rs`: the direct sum, kernels, leaf
@@ -439,9 +440,11 @@ The root rules apply ("MPI").
   one rank, opt-level 0, on the M6 before CHA.8a; at opt-level 1 at CHA.8a, on a loaded M6: the core
   9 s, `helmholtz_m2l` 66 s, `helmholtz_near` 13 s, `helmholtz_yukawa` 64 s): record their times at each
   change in the task record.
-- `cfg(tetraleaf_unoptimized)` (set by `build.rs` at opt-level 0, Helmholtz CHA.16) lets an MPI test leave its slowest
+- `cfg(tetraleaf_unoptimized)` (set by `build.rs` at opt-level 0, Helmholtz CHA.16) lets a test leave its slowest
   cases to the opt-level-1 runs (CI, Kathleen, `/verify`'s tests), each named in its output (`helmholtz_node.rs`'
   `runs_here`); never in library code, and never `cfg!(debug_assertions)` for this, which CI's opt-level 1 also sets.
+  Every case selection of the tests reads it since CHA.21; `debug_assertions` stays only where a test needs a
+  `debug_assert!` itself (`tests/operator/panics.rs`).
 
 ## The device path
 Features `gpu` (`tetraleaf-kernels`) and `cpu`, `metal`, `cuda`, each enabling `gpu` and its backend;

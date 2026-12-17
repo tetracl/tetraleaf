@@ -54,12 +54,15 @@
 //!   (M2L alone on the device: the locals of every matrix level within 10⁻¹² relative L2 of the
 //!   host's) and the reading above, under `HelmholtzM2l::Batched` and `Dense` on real k with two
 //!   and one multipole planes, complex k and Yukawa (one and two real columns), Batched with one and
-//!   three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶ (debug builds: Batched with one vector,
+//!   three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶ (opt-level 0: Batched with one vector,
 //!   Dense on the first case).
 //! - **Charges and dipoles** at every source on the cube at kD = 1, bit for bit, and the output
 //!   pass's oracle `reference_output` on every case above, the evaluation's bits.
 //! - **A device error** (`inject_device_error` on rank 0): the evaluation fails on rank 0 with
 //!   `FmmError::Device` and on the others with `HelmholtzFmmError::OtherRank`.
+//!
+//! "In release" above means every optimised build (opt-level 1 too); at opt-level 0
+//! (`cfg(tetraleaf_unoptimized)`, Helmholtz CHA.16, CHA.21) those cases are left out.
 //!
 //! Without a device feature only the refusals run. By hand, on the CPU runtime at 1 and 2 ranks
 //! (macOS: `HWLOC_COMPONENTS=-darwin` and the loopback flags of the root `CLAUDE.md`):
@@ -1367,7 +1370,8 @@ fn helmholtz_device() {
     let start = Instant::now();
     check_refusals(&comm);
     let (backends, not_run) = device_backends();
-    let release = !cfg!(debug_assertions);
+    // Every optimised build, opt-level 1 too: only opt-level 0 leaves the larger cases out.
+    let release = !cfg!(tetraleaf_unoptimized);
     // Real k (the clusters at kD = 20, real charges, separate targets; the cube at kD = 1,
     // complex charges, gradients), complex k (kD = 20 + 2i, gradients, rank 0 empty), Yukawa
     // (κD = 1, the one-plane path, gradients, rank 0 empty; κD = 30, complex charges).
@@ -1514,7 +1518,7 @@ fn helmholtz_device() {
         // at kD = 20, p = 8 (real charges: one plane), the cube at kD = 20 + 2i (complex k, rank 0
         // empty), Yukawa at κD = 1 (one real column) and κD = 30 (complex charges, two real columns);
         // Batched with one and three vectors; in release Batched on the cube at kD = 20, ε = 10⁻⁶.
-        // Debug builds run Batched with one vector and Dense on the first case alone (the opt-level 0
+        // Opt-level 0 runs Batched with one vector and Dense on the first case alone (the opt-level 0
         // run took 1151 s on a loaded M6 with every case; CI runs this executable in release).
         let mut matrix_cases: Vec<(Scenario, HelmholtzM2l, &[usize])> = Vec::new();
         let batched_vectors: &[usize] = if release { &[1, 3] } else { &[1] };

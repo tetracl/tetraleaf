@@ -12,7 +12,7 @@
 //!   rank's targets within `ERROR_FACTOR` times ε for the default degree rule, or within
 //!   `P8_BOUND` for degree 8 on every level;
 //! - the output pass bit for bit the reference pass of `Densities::write_leaf_output`;
-//! - 4 threads bit for bit one (2 and 4 in release builds);
+//! - 4 threads bit for bit one (2 and 4 in optimised builds, not at opt-level 0);
 //! - the operator pair by pair (`PerPair`) bit for bit its level calls;
 //! - on several ranks, the one-rank FMM over the union of every rank's points and charges
 //!   in rank order (`SimpleCommunicator::self_comm()`, on every rank) bit for bit.
@@ -1793,11 +1793,16 @@ fn helmholtz_fmm() {
     );
     let comm = universe.world();
     let start = Instant::now();
-    let debug = cfg!(debug_assertions);
+    // At opt-level 0 (`tetraleaf_unoptimized`) the scenarios marked `debug: false` are left to
+    // the optimised runs (CI's and Kathleen's at opt-level 1), each named.
+    let unoptimized = cfg!(tetraleaf_unoptimized);
     for scenario in scenarios() {
-        if debug && !scenario.debug {
+        if unoptimized && !scenario.debug {
             if comm.rank() == 0 {
-                println!("{}: release builds only", scenario.name);
+                println!(
+                    "{}: left to the optimised runs (this build is opt-level 0)",
+                    scenario.name
+                );
             }
             continue;
         }
@@ -1811,7 +1816,7 @@ fn helmholtz_fmm() {
     // complex and with real charges), and complex k with real charges.
     for scenario in scenarios()
         .iter()
-        .filter(|s| !debug || s.debug)
+        .filter(|s| !unoptimized || s.debug)
         .chain(&resolving_scenarios()[1..2])
     {
         check_leaf_kernel(scenario, &comm);
