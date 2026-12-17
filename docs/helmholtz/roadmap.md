@@ -117,7 +117,8 @@ no pending run merged on green until the list is done. The earlier list (below) 
 1. CHA.5f `Plan`'s near-rule forms folded (#390, merged 2026-12-17); done
 2. CH4.7 The form choice prices the tables' build for small trees (all 9 flagged runs of the final comparison): CH4.7a,
    CH4.7b1, CH4.7b2 (split at CH4.7a's plan, 2026-12-17; CH4.7c off the list)
-3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen
+3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen: CHA.6a, CHA.6b, CHA.6c, CHA.6d
+   (split at CHA.6a's plan, 2026-12-17, all four on the list)
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
 5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
 6. CH9.1a2 The harness's remaining rows
@@ -1420,6 +1421,31 @@ item is removed only where the task names it.
   baseline), and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
   N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9; CH8.8 accepted placement without a run).
   On the priority list from 2026-12-17, item 3 (the H9 gate, question 4; the user: "1-4 as recommended").
+  Split on 2026-12-17 at CHA.6a's plan into CHA.6a–d, all four on the priority list (the user: "a–d, all on
+  (Recommended)"): four traversals, not three (CH7.5d2's `helmholtz/device/plane_wave.rs` `chunk_lists` came after the
+  H5 review). The split thresholds stay each operator's own constant (the user: "Keep both (Recommended)"). The parent's
+  Alsos go to the sub-tasks as below.
+- [ ] **CHA.6a One host plane-wave traversal.** *Done when:* the slot table, the parent runs, the sources by slot, the
+  parent call's order and the split by parents or by child of both host level calls (`operator_plane_wave.rs`,
+  `helmholtz/operator_plane_wave.rs`) exist once, in `driver::plane`, generic over a kernel trait (merge, gather,
+  convert); Laplace's and the Helmholtz outputs bit for bit `main`'s; Laplace within D9 on locust and Kathleen, the
+  report stating where the two sides' ranges do not overlap (B31); `PLANE_CHILD_SHARE` 4 and Helmholtz's 2 each its
+  operator's named constant. *Needs:* none. *Machines:* locust, Kathleen. *Sign-off:* the user, 2026-12-17: "Go
+  (Recommended)" (constraint 1).
+- [ ] **CHA.6b The device lists on the same traversal.** *Done when:* Laplace's `device.rs` `plane_wave_parents` and the
+  Helmholtz device's `chunk_lists` built from `driver::plane`'s parent runs and slot table; both lists the same as
+  `main`'s over the device tests' levels; the device outputs bit for bit; CUDA D9 on locust for Laplace's device path.
+  *Needs:* CHA.6a. *Machines:* locust (dps31 for x86 CUDA correctness). Also (the H5 gate's triage, review 2026-12-06,
+  L2): the third traversal.
+- [ ] **CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers.** *Done when:* `PlaneBuffer`,
+  `RcrBuffer` and `DiagonalBuffer` on one `SlotMap` (a level's distinct sources to slots) and one `ChunkBudget` (bound,
+  peak); every output bit for bit at every bound; Helmholtz only. *Needs:* CHA.6a. Also (the H4 gate's triage, review
+  2026-11-24, L2).
+- [ ] **CHA.6d B42's anchor.** *Done when:* one D9 set on locust (host and CUDA) and Kathleen against CHR.2's baseline
+  commit, and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
+  N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9), bisected between Phase 4S's commit and CHR.2's baseline
+  where no record explains it. *Needs:* none (after CHA.6a's D9, one timing campaign per machine at a time).
+  *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a
