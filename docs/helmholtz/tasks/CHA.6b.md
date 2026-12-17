@@ -86,9 +86,8 @@ Decision rule, before the runs: D9 as signed off; a row beyond the spread that t
   compares the lists, so a mismatch fails there.
 
 ## Pending runs
-- Kathleen job 693573 (`singlenode`, `run.sbatch`, 4 h, c11b-004/013 excluded): the host bits A/B (`cha-6a-bits.sh`, A
-  `src/cha-6b-main` at ad148fad, out `runs/cha-6b/bits`), D9 (`runs/cha-6b/d9`), D9 aligned (`runs/cha-6b/aligned`).
-  Decides acceptance 3 on AVX-512 and 4 on Kathleen.
+- Kathleen job 693573: done (node-c11a-020, 81 min): bits 216/0; D9 aligned all 25 rows within noise, placement in normal
+  builds (report §4), taken as recommended.
 - locust, detached since 22:13 GMT (`/data/ucahtbe/fmm/runs-cha6b-locust.sh`, status in
   `/data/ucahtbe/fmm/runs/cha-6b/status`, `DONE` at the end): done so far the CUDA bits (18 files, 0 differences), the
   Helmholtz CUDA A/B (4 diagonal lines, 0 differ), Clippy `cpu,cuda`, `cargo test --features cuda --release`; then the
