@@ -15,21 +15,28 @@ Invoking `/next-task` is the user's request to create the task's branch, commit 
 it, and open or update its PR (root `CLAUDE.md`, "Working agreement"). Merging, pushing to
 `main`, force-pushing, rewriting history, deleting a branch and closing a PR each need a yes
 in the current message. One standing yes for merging,
-under "Lanes" below (the user, 2026-12-12).
+under "Lanes" below (the user, 2026-12-12; extended to the merged groups, 2026-12-17).
 
-## Lanes (2026-12-12 to H9.G) and merging
+## Lanes and merging
 
-From H9.G (2026-12-17) the lanes have ended: one session takes the roadmap's "Priority list after H9" in
-order, and the rules below on worktrees, lanes' PRs and the Status paragraph no longer split the work. The
-rules on timed runs, one campaign per milestone, merging and questions first stay until that list is done
-(the H9 gate, question 4; the user: "1-4 as recommended").
+From 2026-12-18 the open tasks run as **merged groups in three lanes** (the roadmap's "The merged
+groups"; the user, 2026-12-17), under the rules below. A lane takes the next group of its own row of
+that section's "Order and lanes", after finishing its work in flight as it is. A group is one branch
+(`tbetcke/h-group-<letter>`), one plan file (`docs/helmholtz/tasks/group-<letter>.md`), one progress
+entry and one PR that ticks every member's line; `/next-task group-<letter>` names one. Its plan takes
+every member's *Done when* and asks every member's questions in one batch, before the runs. "One timing
+campaign per milestone" below reads "one per group and machine". **One timing campaign per machine at
+a time**: before a run on another lane's machine, message that lane's session (`SendMessage`; the
+names from `ListAgents`) and wait for its go.
 
-The open milestones ran in three lanes (the roadmap's "The plan to H9.G"; the user, 2026-12-12).
+The open milestones ran in three lanes until H9.G (the roadmap's "The plan to H9.G"; the user,
+2026-12-12), and on 2026-12-17 the priority list after H9 ran in one session.
 Every session runs on the development Mac and drives locust and Kathleen through `tools/` (the
 user: "I can only run it on the Mac").
 
-- **By name.** A session is started with a task of its lane (`/next-task CH7.2`) and stays in
-  that lane. Without a name, say which task each lane has next and ask.
+- **By name.** A session is started with a task or group of its lane (`/next-task CH7.2`,
+  `/next-task group-b`) and stays in that lane. Without a name, say which group each lane has next
+  and ask.
 - **Its own PRs.** Step 1 covers `main`'s CI and the PRs of this lane's tasks. Another lane's
   failing, commented or pending PR gets one line in the report and is left alone.
 - **Its own worktree.** One worktree per lane, with its own `target/`: never point
@@ -107,7 +114,10 @@ item 1 or 2 applied, that was this run's task: stop at step 10 after it.
 
 ## 2. Pick
 
-- If the user named a task, take it; if its *Needs* are not met, say which and ask.
+- If the user named a task or group, take it; if its *Needs* are not met, say which and ask.
+- Under the merged groups (from 2026-12-18), take the next group of this lane's row in the
+  roadmap's "Order and lanes" that is runnable (no branch or open PR, every member's *Needs*
+  outside the group met); "task" below reads "group" for it.
 - Otherwise take the first task in roadmap order that is runnable (the roadmap's "How
   `/next-task` reads this file"): open, no branch or open PR, every task in *Needs* ticked on
   `main`, every decision in *Needs* signed off, and D0 signed off.
@@ -118,10 +128,11 @@ item 1 or 2 applied, that was this run's task: stop at step 10 after it.
   commit it on the task's branch (step 4). Then take that task.
 - If nothing is runnable, say which PRs to merge, which decisions to take or which runs to
   wait for, and stop.
-- **Size.** A task that will not fit one reviewable PR (as a rule of thumb more than about
-  1,000 changed lines, more than two crates, or a new operator plus measurements on several
-  machines) is split in the roadmap into lettered sub-tasks, each with *Done when* and
-  *Needs*; commit the split on the branch and take the first.
+- **Size.** Size alone no longer splits a task or a group (the user, 2026-12-17: PRs may be much
+  larger than before). Split only where a sign-off or a machine run would otherwise hold work that
+  need not wait for it: lettered sub-tasks in the roadmap, each with *Done when* and *Needs*; commit
+  the split on the branch and take the first. Keep a large PR reviewable by its commits: moves
+  apart from changes, one member's change apart from another's.
 
 Say in one line which task you take and why it is next.
 
@@ -255,8 +266,9 @@ Otherwise go on without asking.
 ## 4. Branch
 
 `git switch -c tbetcke/h-<id>` from `main`, the ID lower-cased with dots as dashes
-(`tbetcke/h-chr-2`, `tbetcke/h-ch3-1a`). Commit the plan, and any decision or split, as
-`Helmholtz <ID>: plan`.
+(`tbetcke/h-chr-2`, `tbetcke/h-ch3-1a`); a merged group's `tbetcke/h-group-<letter>`, its commits
+`Helmholtz group <letter> (<member ID>): …`. Commit the plan, and any decision or split, as
+`Helmholtz <ID>: plan` (`Helmholtz group <letter>: plan`).
 
 ## 5. Implement
 
