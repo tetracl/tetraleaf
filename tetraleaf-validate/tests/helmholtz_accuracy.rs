@@ -3724,7 +3724,8 @@ fn check_oracle_cache(world: &SimpleCommunicator) {
 }
 
 /// Helmholtz CH9.1a2b1: the FMM on the regular volume grid (M26, M33) with the constant density,
-/// under the library's defaults, within ε at every point at real, imaginary (Yukawa) and complex k.
+/// under the library's defaults: the relative ℓ2 errors over every point within ε at real, imaginary
+/// (Yukawa) and complex k, with far-field work in the tree.
 fn check_grid(world: &SimpleCommunicator) {
     let grid = Workload::from_name("grid:4096", 10.0).expect("a cube");
     assert_eq!(grid, Workload::Grid { m: 16 });
@@ -3742,6 +3743,10 @@ fn check_grid(world: &SimpleCommunicator) {
         assert_eq!(problem.len(), 4096);
         let oracle = Oracle::sharded(complex_k(&case), &problem, true, 2, world);
         let row = run(&case, &problem, &oracle, 2, world).expect("the FMM runs on the grid");
+        assert!(
+            row.v_pairs.iter().any(|&n| n > 0),
+            "grid at k = {k:?}: no V pair, no far field"
+        );
         let errors = *row.errors.last().expect("errors");
         assert!(
             errors.iter().all(|e| e.is_finite() && *e <= epsilon),

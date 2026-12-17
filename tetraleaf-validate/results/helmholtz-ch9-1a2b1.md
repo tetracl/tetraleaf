@@ -11,13 +11,14 @@ Measured on 2026-12-17 from branch `tbetcke/h-ch9-1a2b1` (a0e53ea4):
 | --- | --- | ---: |
 | the M6 (macOS; correctness only) | `check_grid` (one rank); `helmholtz_fmm3d problem` and `compare --reference 1e-12` on `grid:32768` at 2 × 2 beside FMM3D `default` on 4 threads | – |
 | Kathleen, job 693489, node-c11a-016 (`singlenode`), 14:54–14:59 | `dry` over the six rows: ours at 2 × 20 (`ppr:1:socket:PE=20`), FMM3D on 40 threads, the reference at 10⁻¹² | 48, none failed |
-| locust (72 Grace cores; the other sessions' locust runs paused for it), 15:41–15:46 locust time, `GATE=1` | the same at 2 × 36, FMM3D on 72 threads | 48, none failed |
+| locust (72 Grace cores; after CHA.6a's D9 ended, with fmm-lane-locust's OK), 15:41–15:46 locust time, `GATE=1` | the same at 2 × 36, FMM3D on 72 threads | 48, none failed |
 
 Every machine launch is `tools/helmholtz/ch9-1-runs.sh <out> dry` with `TIER="4 5" ROWS='^m(26|33)-'`: release builds,
 rustc 1.99.0, BLAS threads 1, `helmholtz_fmm3d compare --settings defaults` (`Case::defaults`; the φ step the product),
 FMM3D v2.1.0 (`default`, `fastker`). Tables: `ch9-1-tables.py dry <dir>` and `matrix` over CH9.1a1's, CH9.1a2a's and this
 task's dry directories (`--grid-elsewhere L`; and the campaign's `--budget 2 --eps T3 --splits 1 --repeat 1`). Raw
-outputs: `fmm-archive/{kathleen,locust}/runs/ch9-1a2b1/`.
+outputs: `fmm-archive/{kathleen,locust,m6}/runs/ch9-1a2b1/` (the M6's: the smoke's `compare` tables and logs, and its
+script `smoke-grid.sh`).
 
 ## Summary
 
@@ -25,16 +26,18 @@ outputs: `fmm-archive/{kathleen,locust}/runs/ch9-1a2b1/`.
    ((i + ½)/m, (j + ½)/m, (k + ½)/m) of the root cube, x fastest, independent of kD; a count that is no cube is refused.
    W1–W4 are unchanged bit for bit (the census spike's `ported_workloads_equal_the_spike_bit_for_bit`).
 2. **The FMM on a grid** (`check_grid`, 16³ points, every point sampled, `Case::defaults` at 10⁻⁶, the constant density):
-   within ε at real k (kD = 10), Yukawa (κD = 10) and complex k (kD = 10 + 5i).
+   the relative ℓ2 errors over every point within ε at real k (kD = 10), Yukawa (κD = 10) and complex k (kD = 10 + 5i),
+   each tree with V pairs.
 3. **Beside FMM3D on the M6** (§2): on 32³ points at kD = 30, κD = 10 and kD = 30 + 5i, ours' sampled and all-target ℓ2
    errors within ε at 10⁻³ and 10⁻⁶; ours' worst box (§9.1's measure) at most 7.3 ε for ∇φ (kD = 30, 10⁻⁶) and 6.9 ε
-   (κD = 10), within §9.1's 100 ε; FMM3D's at most 2.9 ε. The lattice's worst box is CH9.1d's to measure at 10⁶ points
-   (M26's rows).
+   (κD = 10), within §9.1's 100 ε; FMM3D's at most 2.9 ε. Whether the lattice is a worse case than W1–W4 (whose defaults'
+   worst boxes reach 76–86 ε, §9.1) is CH9.1d's to measure at 10⁶ points (M26's rows); nothing here shows it.
 4. **The dry run passes on both machines** (§3): 48 launches each, none failed; ours' 12 outputs per machine parse, with
    finite errors within ε at the samples (§4).
 5. **The cut** (§5): the six rows take 0.10 h on Kathleen and 0.12 h on locust (CH9.1a1's estimate was 1.45 h and
-   1.31 h: half of W3's, a lattice being much cheaper for both codes than W3's random points at 4·10⁶). At 12 hours they
-   fall after the budget is spent by tiers 1–3 (tiers 4 and 5 not reached); they are CH9.1d's.
+   1.31 h, half of W3's at kD = 100, whose 4·10⁶ random points are four times the grid's; the dry run does not separate
+   the lattice from N). At 12 hours they fall after the budget is spent by the earlier tiers (on Kathleen tiers 1 and 2
+   alone take 18.2 h); they are CH9.1d's.
 
 ## 1. The workload
 
@@ -65,8 +68,10 @@ the reference's RMS):
 | | 10⁻⁶ | ours | 32×2 | 6.67e-12 | 5.08e-11 | 7.29e-12 | 7.88e-11 | 0.00 / 0.00 |
 | | | FMM3D | | 5.33e-9 | 1.77e-8 | 5.48e-9 | 1.81e-8 | 0.03 / 0.12 |
 
-The worst boxes of ours' ∇φ at 10⁻⁶ (7.3 ε, 6.9 ε) are the largest of the table and above FMM3D's (0.11 ε, 1.21 ε), as
-M26 suspected of a lattice's cancelling field; they stay within §9.1's bound of 100 ε. Under complex k at Im kD = 5 the
+The worst boxes of ours' ∇φ at 10⁻⁶ (7.3 ε, 6.9 ε) are the largest of the table and above FMM3D's (0.11 ε, 1.21 ε), part
+of the gap being FMM3D's ℓ2 errors 7–25× below ε; over ours' own ℓ2 errors the worst box is 25.9× (kD = 30) and 44.5×
+(κD = 10) at 10⁻⁶, FMM3D's 2.7× and 11.6× (`compare`'s "worst box / all" column). Both stay within §9.1's bound of 100 ε
+(stated for D1's range of real kD; Yukawa read by analogy). Under complex k at Im kD = 5 the
 defaults' degrees reach 32 (S's e^{Im kD} factor, CH5.4b2) and ours' errors fall 10⁵ below ε. These are one machine
 class's (NEON, the M6), at 32³: M26's and M33's rows at 10⁶ points on both classes are CH9.1d's.
 
@@ -122,7 +127,7 @@ At the samples, `Case::defaults`, the dry split; Kathleen (AVX-512) | locust (NE
 | the six | 0.10 | 0.12 | | | 1.45, 1.31 |
 
 (The margin 1.25 in; `cross` rows run the same launches under both protocols at T3, so their hours agree.) The rows are
-"not run" only because tiers 1–3 spend each budget first (`cut` takes rows in tier order); at about six minutes per
+"not run" only because the earlier tiers spend each budget first (`cut` takes rows in tier order); at about six minutes per
 machine they fit any CH9.1d campaign.
 
 ## Deviations
@@ -141,4 +146,5 @@ python3 tools/helmholtz/ch9-1-tables.py dry <out>
 python3 tools/helmholtz/ch9-1-tables.py matrix K=<CH9.1a1's two dirs>,<CH9.1a2a's>,<out K> \
     L=<CH9.1a1's dir>,<CH9.1a2a's>,<out L> --grid-elsewhere L
 (cd spikes && cargo test -p tetraleaf-spike-census --test ported_workloads)
+bash smoke-grid.sh        # the M6's §2 (fmm-archive/m6/runs/ch9-1a2b1/), correctness only
 ```

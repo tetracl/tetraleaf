@@ -9647,3 +9647,27 @@ request, using this template:
 - **Follow-ups:** CH9.1a2b (the volume grid, Laplace's rows, the cut over all 19); CH9.1d's Also (the vec8 rows on
   `fastker`, Kathleen's `v8-w1-500` without its coarsest grid eps; the memory rows beside FMM3D's launch peak).
 
+## 2026-12-17: CH9.1a2b1 The volume grid
+- **Done** (`/next-task CH9.1a2b`, item 6 of the priority list after H9; CH9.1a2b split at the plan into CH9.1a2b1 and
+  CH9.1a2b2, both on the list): `helmholtz_workloads::Workload::Grid` (`grid:<n>`, the m³ cell centres of the root cube, x
+  fastest, a count that is no cube refused), the matrix's six `m26` and `m33` rows runnable, `check_grid`. Report
+  `tetraleaf-validate/results/helmholtz-ch9-1a2b1.md`, record `docs/helmholtz/tasks/CH9.1a2b1.md`.
+- **Findings:**
+  - W1–W4 unchanged bit for bit (the census spike's port check); the relative ℓ2 over every point of 16³ within ε under
+    the defaults at kD = 10, κD = 10 and kD = 10 + 5i with the constant density, each tree with V pairs.
+  - On 32³ beside FMM3D (the M6): ours' worst box for ∇φ at 10⁻⁶ 7.3 ε (kD = 30) and 6.9 ε (κD = 10), within §9.1's
+    100 ε, above FMM3D's 0.11 and 1.21 ε (whose ℓ2 lies 7–25× below ε); whether the lattice is worse than W1–W4 is
+    CH9.1d's (M26's rows at 10⁶ points, both classes).
+  - The six rows take 0.10 h on Kathleen and 0.12 h on locust (estimated 1.45 h and 1.31 h).
+- **Checks:** fmt; Clippy of `tetraleaf-validate`; its tests at opt-level 1 on the M6 (the harness test 66 s); the census
+  spike's port check; rustdoc; `check.sbatch root strict` on Kathleen (job 693508, after the quota cleanup); the tables'
+  selftest, `shellcheck`; the dry runs (Kathleen 693489, locust).
+- **Decisions:** the split (the task's own); the deletion of the 92 merged trees on Kathleen, the user, 2026-12-17: "Delete
+  merged trees (Recommended)".
+- **Self-review** (a subagent): no blocking finding; fixed: `from_name`'s cube test without overflow, `check_grid` asserting V
+  pairs, the report's M26 wording (no claim the lattice is worse), the M6 smoke archived, comments.
+- **Deviations:** the first `check.sbatch` failed on the full quota; `check_grid` 14 s, not "a few seconds".
+- **Laplace:** not touched.
+- **Coordination:** locust's dry run after CHA.6a's D9 (its "done" at 15:09), with fmm-lane-locust's OK.
+- **Follow-ups:** CH9.1a2b2 (Laplace's rows, the cut over all 19); M26's and M33's rows in CH9.1d (its line names them).
+

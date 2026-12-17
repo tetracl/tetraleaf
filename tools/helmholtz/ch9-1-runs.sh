@@ -22,7 +22,8 @@
 # the rows' L builds; the M6 runs smoke checks only, never a timed run). A row marked a2 needs a feature
 # of CH9.1a2 (since CH9.1a2b1 only Laplace's rows, CH9.1a2b2's) and is skipped with a line in runs.log.
 # The runs `vec8` and `pot` (Helmholtz CH9.1a2a) modify a row's other runs: 8 charge vectors in one call
-# (FMM3D's `hfmm3d_s_c_g_vec`, ours `--vectors 8`; the problem file `<name>-v8.bin`) or potentials only (the driver's PG = 1, `hfmm3d_s_c_p`; ours `--no-gradients`; FMM3D's
+# (FMM3D's `hfmm3d_s_c_g_vec`, ours `--vectors 8`; the problem file `<name>-v8.bin`) or potentials only (the
+# driver's PG = 1, `hfmm3d_s_c_p`; ours `--no-gradients`; FMM3D's
 # outputs in a store directory of their own, `-pot`, never imported). Stages, each over the chosen rows that
 # name its run:
 #   problems  the problem file of every row (`helmholtz_fmm3d problem`) into the store (below)

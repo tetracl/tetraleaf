@@ -191,7 +191,7 @@ impl Workload {
             Some(("grid", n)) => {
                 let n = count(n)?;
                 let m = (n as f64).cbrt().round() as usize;
-                (m * m * m == n).then_some(Workload::Grid { m })
+                (m.checked_pow(3) == Some(n)).then_some(Workload::Grid { m })
             }
             Some((w4, n)) => Some(Workload::W4 {
                 distribution: Distribution::from_name(w4.strip_prefix("w4-")?)?,
@@ -387,7 +387,15 @@ mod tests {
             Workload::from_name("grid:1", 30.0),
             Some(Workload::Grid { m: 1 })
         );
-        for bad in ["grid:999", "grid:0", "grid:x", "grid:", "grid"] {
+        let huge = format!("grid:{}", usize::MAX);
+        for bad in [
+            "grid:999",
+            "grid:0",
+            "grid:x",
+            "grid:",
+            "grid",
+            huge.as_str(),
+        ] {
             assert_eq!(Workload::from_name(bad, 30.0), None, "{bad}");
         }
         let grid = Workload::Grid { m: 3 };

@@ -567,8 +567,8 @@ def row_seconds(row: Row, dry: Dry, machine: str, points: Optional[int] = None, 
 
 
 # What a row of CH9.1a2 is estimated from: (a row of the same or a like problem, a factor, the reason). Since
-# CH9.1a2a the memory, vec8 and pot rows have their own dry runs; `matrix` falls back to these where a machine's
-# directories hold none (and no analogue).
+# CH9.1a2a the memory, vec8 and pot rows, and since CH9.1a2b1 the grid rows (`estimate`'s `grid:` branch), have their
+# own dry runs; `matrix` falls back to these where a machine's directories hold none (and no analogue).
 ESTIMATES = {
     "memory": (lambda row: f"{row.id.replace('mem-', '')}", 0.25,
                "one split's two launches of ours at three ε, with the sampler"),

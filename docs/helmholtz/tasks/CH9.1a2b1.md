@@ -86,10 +86,27 @@ selftest, `shellcheck`. No library crate changes: no MPI list beyond the crate's
   them; at m = 16 none falls on a face of levels up to 4, so the dry run's m = 100 is the run with face points.
 - The cross rows' FMM3D reference at 10⁻¹² on 10⁶ lattice points: its memory is read from the dry run.
 
+## What was done
+
+- `Workload::Grid` as "Changes" says; its unit test, `check_grid` (14 s of the harness test at opt-level 1: 52 → 66 s),
+  the census spike's port check (bit for bit), the M6 smoke beside FMM3D with the crosscheck (report §2); the matrix's six
+  rows runnable (`needs` `-`), the tables' estimate kept as the fallback for grid rows without a dry run.
+- The dry runs: Kathleen job 693489 (node-c11a-016) and locust (15:41–15:46, `GATE=1`), 48 launches each, none failed,
+  every output of ours parsed with finite errors; the six rows 0.10 h (Kathleen) and 0.12 h (locust) of the matrix, against
+  CH9.1a1's estimate of 1.45 h and 1.31 h.
+- Report `tetraleaf-validate/results/helmholtz-ch9-1a2b1.md`.
+
+## Deviations
+
+- Kathleen's first `check.sbatch` (job 693490) failed on the full lustre quota (251 of 250 GiB); with the user's yes
+  ("Delete merged trees (Recommended)") the 92 trees of merged branches under `src/` were deleted, and job 693508 reran it.
+- `check_grid` takes about 14 s at opt-level 1, more than the plan's "a few seconds" (three FMMs on 4,096 points with every
+  point's direct sum).
+
 ## Pending runs
 
-(filled in step 6)
+None.
 
 ## Open questions
 
-(none yet)
+None.
