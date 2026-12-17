@@ -52,11 +52,12 @@ device's `chunk_lists` in `helmholtz/device/plane_wave.rs`) take their parent ru
   - Helmholtz (`helmholtz/device/plane_wave.rs`): full regions of 4³ and 8³ boxes, windows starting and ending
     mid-parent, boxes without rows, vectors 1 and 3, capacities from one parent to unbounded.
   - Laplace (`device.rs`, feature `gpu`): `Plan::from_key_types` on a uniform tree of 4 levels and an adaptive one
-    (one octant refined two levels deeper), every level.
-- `driver::plane`'s CHA.6a tests unchanged; one more: `parent_frames` against three `parent_call`s by frame on the
-  recorder.
-- Device outputs against `main`: `cha-6a-bits.rs` with a backend option (`--backend cpu|cuda`; host the default), the
-  same 216 files on the CPU runtime (the M6) and CUDA (locust); `tools/helmholtz/cha-5d-ab.py` on Helmholtz lines with
+    (two octants of level 3 refined once), every level, one rank (no ghosts).
+- `driver::plane`'s CHA.6a tests unchanged. `parent_frames` has no test of its own (the recorder writes locals, which
+  `parent_frames` does not pass): both oracle tests above run every parent through it.
+- Device outputs against `main`: `cha-6a-bits.rs` with a backend argument (`BACKEND=cpu|cuda` in `cha-6a-bits.sh`; host
+  unset), 18 files a side (f32/f64, p = 8, cube and sphere with one vector and the cube with three, 1 and 2 ranks) on
+  the CPU runtime (the M6) and CUDA (locust), and the host's 216 again; `tools/helmholtz/cha-5d-ab.py` on Helmholtz lines with
   `--backend cpu` (the M6) and `cuda` (dps31): checksums the same.
 - The existing device tests: `cargo test -p tetraleaf-exec --features cpu --release` (`device_` operator tests,
   `helmholtz_device`'s `check_plane_wave_*`), CUDA's `device_cuda.rs` and `helmholtz_device` on locust/dps31.

@@ -2799,6 +2799,7 @@ fn plane_wave_parents<T: DeviceScalar>(
 /// The list kernel of [`plane_wave_parents`] (Helmholtz CHA.6b): the traversal's calls written as
 /// one parent's lists.
 struct ParentLists<'a, T: DeviceScalar> {
+    /// The plane-wave tables (the geometry and the source shifts' offsets).
     tables: &'a HostPlaneWaveTables<T>,
 }
 
@@ -2806,11 +2807,18 @@ struct ParentLists<'a, T: DeviceScalar> {
 /// accumulator's index in the parent's list for the current direction, the current child's
 /// accumulators, and each child's incoming block per direction.
 struct ParentState {
+    /// The traversal's slots.
     slots: Slots,
+    /// The parent's lists so far.
     parent: PlaneWaveParent,
+    /// The current accumulator's entries.
     entries: Vec<(u32, u32, u32)>,
+    /// Each accumulator's index in `parent.accumulators` for the current direction (present
+    /// ones only).
     found: Vec<u32>,
+    /// The current child's accumulators.
     mine: Vec<u32>,
+    /// Each child's incoming block per direction, or [`NO_BLOCK`].
     incoming: [[u32; DIRECTIONS]; PLANE_CHILDREN],
 }
 

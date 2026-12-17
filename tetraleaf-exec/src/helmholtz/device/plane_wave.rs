@@ -56,8 +56,11 @@ impl Lists {
 /// The window of a level as the traversal reads it (`driver::plane::PlaneLevel`; Helmholtz
 /// CHA.6b): box t of the level (from 0) at its Morton key, its row the view's row t − `start`.
 struct Window<'a> {
+    /// The window's rows (row r box `start + r`).
     v: &'a GroupedHost,
+    /// The window's first box.
     start: usize,
+    /// The keys of the window's boxes.
     keys: Vec<MortonKey>,
 }
 
@@ -201,18 +204,26 @@ pub(super) fn chunks(
 /// The list kernel of one vector of a chunk: the traversal's calls (`driver::plane::parent_frames`)
 /// written as CH7.5d1's lists, the sources at `base` plus their `position` in the chunk.
 struct ListKernel<'a> {
+    /// The level's waves tables (the source shifts' indices).
     merge: &'a MergeLevel<f64>,
+    /// The accumulators per direction.
     geometry: &'a MergeGeometry,
+    /// Each source box's position among the vector's sources of the chunk.
     position: &'a [u32],
+    /// The first source of the vector in the chunk's list.
     base: u32,
 }
 
 /// The lists being written and one parent's state: its slots, each accumulator's merge list of
 /// the current direction, each child's incoming block per direction.
 struct ListState {
+    /// The traversal's slots.
     slots: Slots,
+    /// The chunk's lists so far.
     lists: Lists,
+    /// Each accumulator's merge list of the current direction (present ones only).
     index: Vec<u32>,
+    /// Each child's incoming block per direction of the current parent, or `NO_BLOCK`.
     incoming: [[u32; 6]; CHILDREN],
 }
 
