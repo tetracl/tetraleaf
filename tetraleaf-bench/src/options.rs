@@ -50,7 +50,7 @@ pub const USAGE: &str = "usage: tetraleaf-bench [--n N,...] [--precision f32|f64
 [--gather auto|separate|fused] [--reduction by-chunk|walk] [--scratch MB] [--leaf-size n] \
 [--max-level l] [--table-cache DIR] [--tuning-cache DIR] [--output FILE.md] [--quick] [--help]
        tetraleaf-bench --write-problem FILE [--dist cube|sphere|plummer|clusters] [--n N] \
-[--vectors m] [--accuracy TARGETS] [--threads n]
+[--vectors m] [--accuracy TARGETS] [--threads n] [--density random|constant]
        tetraleaf-bench --check-output OUT,... --problem FILE
        tetraleaf-bench --write-output OUT --problem FILE [--degree p] [--strategy S] [--threads n]
        tetraleaf-bench --compare REF,OUT,...";
@@ -109,6 +109,7 @@ A problem for another code (Phase 6 T9, tools/fmm3d/README.md), without MPI:
     --vectors m            charge vectors (default 8)
     --accuracy TARGETS     sampled targets (default 1000)
     --threads n            threads of the direct sum (default: every core)
+    --density D            random or constant (every charge 1; default random)
   --check-output OUT,...   the errors of each output file (phi and grad phi at the
                            sampled targets) against the direct sum of
     --problem FILE         the problem file; one line per output, the scaling

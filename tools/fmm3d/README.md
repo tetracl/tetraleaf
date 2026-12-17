@@ -318,6 +318,7 @@ T9's Laplace comparison for the matrix's rows of the H4 gate's B14 and B15: `DEN
 `<dist>-n<N>-constant.bin`, `tetraleaf-bench --write-problem --density constant`: every charge 1, carried in the header's
 distribution code + 16), `T9_DISTS`, `T9_STRATEGY=auto` (the library's default M2L) and `T9_DENSITY` in
 `tools/scaling/run.sh t9-fmm3d`, and `match` taking the default strategy's runs (`requested=Auto`, whose PlaneWave runs
-at `mul_add=fused`). Every default leaves T9's launches as they were. `tools/helmholtz/ch9-1-runs.sh`'s stage `laplace`
-runs both per row.
+at `mul_add=fused`). Every default leaves T9's launches as they were. `match` tells ours' runs apart by distribution, N and p only: an `OURS`
+directory holds one strategy's runs of one density (a second would replace the first's lines silently).
+`tools/helmholtz/ch9-1-runs.sh`'s stage `laplace` runs both per row, each row into directories of its own.
 

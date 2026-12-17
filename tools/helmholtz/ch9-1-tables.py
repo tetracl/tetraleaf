@@ -724,9 +724,9 @@ def cmd_matrix(args):
                 sec[row.id] = None if s is None else s * margin
             elif row.id not in sec:
                 s, note = analogue_seconds(row, rows, measured, machine)
-                if s is None and (set(ESTIMATES) & set(row.runs) or row.case.startswith("grid:")):
-                    # A memory, vec8, pot (CH9.1a2a) or grid (CH9.1a2b1) row without its own dry run: the estimate of
-                    # before.
+                if s is None and (set(ESTIMATES) & set(row.runs) or row.case.startswith(("grid:", "laplace:"))):
+                    # A memory, vec8, pot (CH9.1a2a), grid (CH9.1a2b1) or Laplace (CH9.1a2b2) row without its own dry
+                    # run: the estimate of before.
                     s, note = estimate(row, rows, measured[machine])
                 if s is not None:
                     old = notes.get((machine, row.id), "")

@@ -105,7 +105,7 @@ ranks by hand, as the crate's CLAUDE.md asks); rustdoc; `check.sbatch root stric
   starts the ranks in process groups of their own; the first locust start counted them as another user's load and
   repeated the first launch), a3ce7078.
 - Tests: `scaling`'s `charge_densities`; `tests/scaling.rs`' `constant_density` (1 and 2 ranks); `tetraleaf-bench`'s
-  `the_constant_density_is_written_and_read` and the parse of `--density`; the M6 smoke through `ch9-1-runs.sh laplace` on
+  `the_constant_density_is_written_and_read` and the parse of `--density`; the M6 smoke through `ch9-1-runs.sh dry` (its stage `laplace`) on
   `laplace:sphere:20000/constant`; `DRY_RUN=1` of `t9-fmm3d` and of `tools/fmm3d/run.sh` identical before and after; the
   tables' selftest with a laplace row.
 - Runs: the dry run on Kathleen (job 693528, 6 launches, none failed) and locust (6, none failed); the cut over all 19

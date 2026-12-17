@@ -1327,7 +1327,7 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   Report `helmholtz-ch9-1a2b1.md`. No sign-off.
 - [x] **CH9.1a2b2 Laplace's rows.** `scaling::ChargeDensity` (`--density`, `Random` the default, every workload bit for
   bit), the problem file's density (code + 16), `t9-fmm3d`'s `T9_DISTS`/`T9_STRATEGY`/`T9_DENSITY`, the matrix's stage
-  `laplace`; the 3 rows' dry runs (Kathleen 693528, locust; ours PlaneWave, on the cube T9's Batched errors), 0.28–0.44 h
+  `laplace`; the 3 rows' dry runs (Kathleen 693528, locust; ours PlaneWave, on the cube T9's Batched φ, ∇φ within 2 %), 0.28–0.44 h
   per row; the 19 rows 6.33 h and 3.08 h. Report `helmholtz-ch9-1a2b2.md`. No sign-off.
 - [x] **CH9.1b The Kathleen runs.** `helmholtz-ch9-1b.md`. 20 rows on one node (692477), four splits (the user: "4 splits
   (Recommended)"), 4 × 10 the node's split; 2 and 4 nodes labelled apart ("As proposed (Recommended)").
@@ -1354,6 +1354,8 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   Also (CH9.1a2a §3): `v8-w1-500` and `v8-w3-100` on `fastker` alone (FMM3D's `default` cannot allocate its plane-wave
   workspace with 8 vectors at N ≥ 2·10⁶), Kathleen's `v8-w1-500` grid without its 3·10⁻³ (killed at 188 GB): its matches
   from the remaining eps, named in the report; the `memory` rows beside FMM3D's launch peak, two measures (CH9.1c).
+  Also (CH9.1a2b2): `ch9-1c-tables.py`'s `expected_outputs` taught the `laplace` run (`laplace-<id>/`,
+  `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
   On the priority list from 2026-12-17, item 7 (the H9 gate, question 4).
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to

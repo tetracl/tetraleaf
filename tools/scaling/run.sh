@@ -288,7 +288,8 @@
 #            and the t13 sweeps' ISAs (default "auto"; "avx2 avx512" on Kathleen)
 #   T12_EVALS  timed evaluations of the t12 sweeps (default 3)
 #   T9_NS, T9_PS, T9_SPLIT, T9_P2P, T9_LARGE_EVALS  the t9 sweeps' problems and settings
-#   T9_DISTS, T9_STRATEGY, T9_DENSITY  t9-fmm3d's distributions (default "cube plummer"), M2L
+#   T9_DISTS, T9_STRATEGY, T9_DENSITY  t9-fmm3d's distributions (T9_DISTS and T9_DENSITY also
+#            t9-device's problems) (default "cube plummer"), M2L
 #            strategy (batched, T9's, both multiply-add modes; auto, the library's default, the
 #            launches named t9-fmm3d-<problem>-auto-…) and charges (random; constant: every charge 1,
 #            the problems named <dist>-n<N>-constant-…; Helmholtz CH9.1a2b2, the H4 gate's B14, B15)

@@ -11,7 +11,7 @@ Measured on 2026-12-17 from branch `tbetcke/h-ch9-1a2b2`:
 
 | machine | where, how | launches |
 | --- | --- | ---: |
-| the M6 (macOS; correctness only) | `ch9-1-runs.sh dry` on a temporary matrix row `laplace:sphere:20000/constant` (p 8, 1 × 6 and 2 × 3), FMM3D `default` and `fastker` | 2, none failed |
+| the M6 (macOS; correctness only) | `ch9-1-runs.sh dry` on a temporary matrix row `laplace:sphere:20000/constant` (p 8; ours 1 × 1 and 1 × 6), FMM3D `default` and `fastker` | 2, none failed |
 | Kathleen, job 693528, node-c11a-025 (`singlenode`), 19:09–20:04, b3678d66 | `dry` over the three rows | 6, none failed |
 | locust (72 Grace cores; announced to the other two sessions, both idle), 20:09–20:55 locust time, `GATE=1`, a3ce7078 | the same | 6, none failed |
 
@@ -40,7 +40,7 @@ Tables: `ch9-1-tables.py dry <dir>` and `matrix` over CH9.1a1's, CH9.1a2a's, CH9
    before (`DRY_RUN=1` before and after, identical).
 3. **The dry run passes on both machines** (§2): 6 launches each, none failed. Ours ran PlaneWave (`requested=Auto`) at
    both degrees on AVX-512 (Kathleen) and NEON (locust), with finite errors that equal T9's under Batched on the cube
-   (§3); FMM3D's sweep, match and timed launches left their files on every row.
+   for φ, ∇φ within 2 % (§3); FMM3D's sweep, match and timed launches left their files on every row.
 4. **The cut redone over all 19 rows of CH9.1a2** (§4): the three rows take 0.28, 0.42 and 0.44 h on Kathleen and 0.31,
    0.32 and 0.33 h on locust (CH9.1a1's estimate 0.62 h each). The 19 rows sum to 6.33 h on Kathleen and 3.08 h on locust
    at the 12-hour budget; the rows in or out of either cut are unchanged.
@@ -84,9 +84,13 @@ Relative ℓ2 errors at the 1,000 samples against the problem file's f64 direct 
 | b15-const | 8 | PlaneWave | 4.465e-7 | 1.348e-6 | – |
 | b15-const | 12 | PlaneWave | 1.189e-8 | 3.958e-8 | – |
 
-On the cube PlaneWave's errors equal T9's Batched ones at both degrees (`results/phase6-fmm3d.md` §3), so the matched
-eps stay T9's (2e-3 at p = 8, 2e-4 at p = 12). On the constant density's sphere the matched eps move (2e-5 at p = 12; at
-p = 8 `fastker` 5e-3), as both codes' relative errors are smaller there. Whether PlaneWave's
+On the cube PlaneWave's φ equals T9's Batched one to the printed digits at both degrees and its ∇φ is within 2 %
+(`results/phase6-fmm3d.md` §3), so the matched eps stay T9's (2e-3 at p = 8, 2e-4 at p = 12). On the constant density's
+sphere both codes' errors are smaller and the matched eps move at p = 12 (2e-5). At p = 8 they do not match: FMM3D's φ
+stays at 3.84e-6 from eps 1e-2 to 5e-4 and falls to 7.2e-9 at 2e-4 (Kathleen's `fastker` sweep; `default` alike), and
+ours' 4.47e-7 lies between the steps, so the matched FMM3D (2e-3 `default`, 5e-3 `fastker`, a tie on that plateau) is
+8.6× less accurate than ours. B15's p = 8 comparison in CH9.1d is therefore not at matched accuracy, as T9's p = 8 and
+12 were not (1.8–2.2× and 7.8–10×). Whether PlaneWave's
 constant-density errors hold B15's concern over every point and box is CH9.1d's to measure.
 
 ## 4. The cut redone

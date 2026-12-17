@@ -51,7 +51,8 @@
 //! §14.4, S7): point i is drawn from its own generator, seeded by a hash of the seed and
 //! i, so a rank produces its own points without drawing the others', and the problem of
 //! N points is the first N points of every larger one (the weak-scaling problems are
-//! nested). The charges of vector k are drawn the same way from `seed + 1 + k`. The
+//! nested). The charges of vector k are drawn the same way from `seed + 1 + k` (or are all 1,
+//! [`ChargeDensity::Constant`]). The
 //! distributions are those of [`fmm_accuracy`](crate::fmm_accuracy) (design §8.2), drawn
 //! point by point; the Gaussian clusters take point i in cluster i mod 5. The tree is the
 //! adaptive one of the C3.3 problems: `max_level` 16 and 64 points per leaf.

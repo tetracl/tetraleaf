@@ -9787,9 +9787,9 @@ request, using this template:
   tables' pricing of it. Report `tetraleaf-validate/results/helmholtz-ch9-1a2b2.md`, record `docs/helmholtz/tasks/CH9.1a2b2.md`.
 - **Findings:**
   - T9 under Laplace's defaults runs PlaneWave at f64 p = 8 and 12 on both classes (AVX-512, NEON); on the cube at 10⁶
-    its errors equal T9's under Batched (φ 1.9e-5 and 6.9e-7), so the matched eps stay T9's; on the constant density's
-    sphere both codes' relative errors are lower and the matched eps move (2e-5 at p = 12). B14's and B15's comparisons
-    are CH9.1d's.
+    its φ equals T9's under Batched (1.9e-5 and 6.9e-7), ∇φ within 2 %, so the matched eps stay T9's; on the constant
+    density's sphere both codes' errors are lower, the matched eps move at p = 12 (2e-5), and at p = 8 FMM3D's plateau
+    (3.84e-6 from eps 1e-2 to 5e-4) leaves its match 8.6× less accurate than ours. B14's and B15's comparisons are CH9.1d's.
   - The three rows take 0.28, 0.42, 0.44 h on Kathleen and 0.31–0.33 h on locust (estimated 0.62 h each), FMM3D's launch
     86–92 % of each; the 19 rows of CH9.1a2 6.33 h and 3.08 h at 12 h; no row moves in or out of either cut.
   - The locust gate counted Laplace's `scaling` ranks as another user's load (Open MPI 5's own process groups); it now
@@ -9804,4 +9804,9 @@ request, using this template:
 - **Laplace:** the harness (`scaling`) and the benchmark tool only; no library path or default; every existing workload,
   charge, problem file and T9 launch unchanged at the defaults.
 - **Coordination:** locust's dry run announced to fmm-lane-locust and fmm-lane-mac (both idle), "done" sent at its end.
-- **Follow-ups:** none new; the rows are CH9.1d's.
+- **Self-review** (a subagent): no correctness finding; fixed: `--density` in `tetraleaf-bench`'s usage and help and its
+  crate docs, the `scaling` module docs, the tables' 1,800 s fallback for a Laplace row without a dry run (the plan's,
+  missing), the report's ∇φ wording and the p = 8 match on B15's plateau, the M6 smoke's splits, `match`'s one strategy
+  and density per `OURS` and `t9-device`'s use of `T9_DISTS`/`T9_DENSITY` documented.
+- **Follow-ups:** CH9.1d: `ch9-1c-tables.py`'s `expected_outputs` knows no `laplace` run (it would report a run Laplace row
+  missing `<laplace: CH9.1a2>`); B15's p = 8 not at matched accuracy (above).
