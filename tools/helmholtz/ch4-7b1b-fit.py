@@ -36,6 +36,10 @@ base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 
 FLOOR = 1e-4
+# A variant reported beside the plan's fit, never adopted by itself (CH4.7b1b's report §3): KHAT_MAX=<k̂> leaves the
+# points above k̂ out of both the fit and the held-out set, for the families named in KHAT_FAMILIES (default rcr).
+KHAT_MAX = float(__import__("os").environ.get("KHAT_MAX", "inf"))
+KHAT_FAMILIES = __import__("os").environ.get("KHAT_FAMILIES", "rcr").split(",")
 FMM_FLOOR = 5e-4
 MEDIAN_BOUND = 0.25
 RATIO_BOUNDS = (0.5, 2.0)
@@ -97,6 +101,8 @@ def points(directory):
     out = {}
     for key, rows in launches.items():
         row = dict(rows[0])
+        if row["family"] in KHAT_FAMILIES and row["k_hat"] > KHAT_MAX:
+            continue
         row["seconds"] = statistics.median(r["seconds"] for r in rows)
         if row["quadrature"] is not None:
             row["quadrature"] = statistics.median(r["quadrature"] for r in rows)
@@ -136,7 +142,9 @@ def fit_all(rows):
 
 
 def modelled(params, group, row):
-    return sum(params.get(k, 0.0) * f(row) for k, f in terms_of(group).items()) * 1e-9
+    """The model's seconds of `row` in `group`, `params` every group's constants."""
+    constants = params.get(group, {})
+    return sum(constants.get(k, 0.0) * f(row) for k, f in terms_of(group).items()) * 1e-9
 
 
 def reading(ratios):

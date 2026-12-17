@@ -751,14 +751,24 @@ impl TableBuildCosts {
     }
 }
 
-/// [`TableBuildCosts`] of x86 (Kathleen, Xeon Gold 6248, one thread; AVX-512, AVX2 and the scalar
-/// kernel: no table build reads the ISA).
+/// [`TableBuildCosts`] of x86 (Kathleen, Xeon Gold 6248, one thread, job 693443; AVX-512, AVX2 and
+/// the scalar kernel: no table build reads the ISA). Fitted on real k at k̂ ≤ 32 (RCR's at k̂ ≤ 22:
+/// above, its M2L tables cost more per entry, 3.5× the model at k̂ = 32), ε 10⁻³ to 10⁻⁸ and
+/// Batched's p ≤ 20 (its dense budget); no level of the grid took iprec 1, which takes iprec 2's.
 pub const TABLE_BUILD_COSTS_X86: TableBuildCosts = TableBuildCosts {
-    rcr_m2l: [0.0; 3],
-    batched: [0.0; 3],
-    diagonal: [0.0; 4],
-    plane_wave: [[0.0; 4]; 3],
-    quadrature: [[0.0; 2]; 3],
+    rcr_m2l: [93709.4, 0.0, 415.511],
+    batched: [1.11456e6, 6571.61, 948.99],
+    diagonal: [4.9592e6, 8440.36, 0.0, 0.0],
+    plane_wave: [
+        [8.83674e6, 7041.81, 0.0, 1050.88],
+        [8.83674e6, 7041.81, 0.0, 1050.88],
+        [1.74239e7, 0.0, 0.0, 1129.95],
+    ],
+    quadrature: [
+        [1.48982e7, 2.13134e6],
+        [1.48982e7, 2.13134e6],
+        [2.59664e7, 2.36873e6],
+    ],
 };
 
 /// [`TableBuildCosts`] of NEON (locust, Neoverse-V2, one thread; the M6 takes them unmeasured).
