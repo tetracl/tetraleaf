@@ -6,6 +6,7 @@ level (docs/helmholtz/tasks/CH4.7b1c.md), from tools/helmholtz/ch4-7b1c-runs.sh'
     python3 tools/helmholtz/ch4-7b1c-tables.py summary <class>=<dir> …
     python3 tools/helmholtz/ch4-7b1c-tables.py named <class>=<dir> …
     python3 tools/helmholtz/ch4-7b1c-tables.py errors <class>=<dir> …
+    python3 tools/helmholtz/ch4-7b1c-tables.py misses <class>=<dir> …
     python3 tools/helmholtz/ch4-7b1c-tables.py selftest
 
 A launch is one case under one setting (`<case>-<setting>-<round>.md`: off, machine, form, rcr). Per (case, setting) a
@@ -126,10 +127,11 @@ def cmd_choices(args):
 
 
 def cmd_summary(args):
-    print("| class | levels scored | hits (≤ 1.05×) | misses | seconds lost | seconds at the best | below the floor |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+    print("| class | levels scored | hits (≤ 1.05×) | misses | of them with a choice (hits / levels) | seconds lost "
+          "| seconds at the best | below the floor |")
+    print("| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |")
     for cls, data in arguments(args):
-        n = hits = small = 0
+        n = hits = small = choice_n = choice_hits = 0
         lost = at_best = 0.0
         for case in data:
             for level, p, ka, options, own, took, s_m in choices(data[case]):
@@ -138,10 +140,31 @@ def cmd_summary(args):
                     small += 1
                     continue
                 n += 1
-                hits += took_s <= WITHIN * best
+                hit = took_s <= WITHIN * best
+                hits += hit
+                # A level with one option (no class passes, so `form` and `rcr` keep the waves) is a hit by itself.
+                if len(options) > 1:
+                    choice_n += 1
+                    choice_hits += hit
                 lost += took_s - best
                 at_best += best
-        print(f"| {cls} | {n} | {hits} | {n - hits} | {lost:.3f} | {at_best:.3f} | {small} |")
+        print(f"| {cls} | {n} | {hits} | {n - hits} | {choice_hits} / {choice_n} | {lost:.3f} | {at_best:.3f} | {small} |")
+
+
+def cmd_misses(args):
+    """Each miss above the floor with its seconds lost over the case's M2L (`machine`'s Σ of medians)."""
+    print("| class | case | level | took | ÷ best | lost s | case's M2L s | share |")
+    print("| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |")
+    for cls, data in arguments(args):
+        for case in sorted(data):
+            if "machine" not in data[case]:
+                continue
+            total = sum(v[2] for v in data[case]["machine"]["levels"].values())
+            for level, p, ka, options, own, took, s_m in choices(data[case]):
+                took_s, best = scored(options, took, s_m)
+                if best >= FLOOR and took_s > WITHIN * best:
+                    print(f"| {cls} | {case} | {level} | {took} | {took_s / best:.2f} | {took_s - best:.4f} "
+                          f"| {total:.3f} | {100 * (took_s - best) / total:.1f} % |")
 
 
 def cmd_named(args):
@@ -204,7 +227,8 @@ def main(argv):
     if cmd == "selftest":
         selftest()
         return 0
-    {"choices": cmd_choices, "summary": cmd_summary, "named": cmd_named, "errors": cmd_errors}[cmd](argv[2:])
+    {"choices": cmd_choices, "summary": cmd_summary, "named": cmd_named, "errors": cmd_errors,
+     "misses": cmd_misses}[cmd](argv[2:])
     return 0
 
 

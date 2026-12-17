@@ -9714,7 +9714,7 @@ request, using this template:
   - The rule within 1.05× of the fastest option on 52/53 levels (AVX-512), 53/54 (AVX2), 46/51 (NEON); W2 (outside the fit)
     misses only at 10⁻⁸ on NEON.
   - Every miss is the waves kept against a faster form at ε ≤ 10⁻⁷, k a 10.8–27.1 (1.10–1.64×); five above 5 % of their
-    case's M2L, among them CH4.6a2's four levels on the class that named each.
+    case's M2L (three of them CH4.6a2's named levels; the fourth, NEON's W1 at kD = 500, level 5, 2.6 %).
   - Every forced setting within 1.1× of the rule off's errors.
 - **Checks:** the scripts' selftests and smoke (the M6, untimed); no library code changed.
 - **Decisions:** none asked.

@@ -74,7 +74,7 @@ That is 13 cases × 4 settings × 3 launches = 156 launches per class.
   whose fastest option takes below 5 ms are listed but left out of the hits (their launches' spread exceeds 5 %,
   CH4.3b1 §4.3).
 - **The four named levels:** each read individually.
-- **The errors:** every forced setting within `DIAGONAL_RATIO`/`PLANE_WAVE_RATIO` (1.1) of the defaults' (samples, φ and
+- **The errors:** every forced setting within `DIAGONAL_RATIO`/`PLANE_WAVE_RATIO` (1.1) of the rule off's (samples, φ and
   ∇φ), else the level's option is reported as not matched.
 - **Output:** no constant changes. The misses (rule's option > 1.05× the best) and their seconds go to CH4.7b2, as an Also
   on its line where they cost more than 5 % of a case's M2L.
@@ -118,6 +118,8 @@ None. Kathleen jobs 693513 (AVX-512) and 693514 (AVX2); locust 17:17–17:40 GMT
 
 ## Deviations
 
+- The self-review's notes: the hit counts also given on levels with more than one option (`summary`'s column); each
+  miss's share of its case's M2L printed by the script (`misses`); the errors check stated as one-sided.
 - locust's gate read the busy cores over 2 s (`/proc/stat`) rather than the load average, which lags the script's own
   72-thread launches.
 

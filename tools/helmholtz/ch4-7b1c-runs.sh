@@ -30,8 +30,6 @@ out=$(cd "$out" && pwd)
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 \
     BLIS_NUM_THREADS=1
 TIMEOUT=${TIMEOUT:-3600}
-QUIET=${QUIET:-50}
-LOAD_MAX=${LOAD_MAX:-8}
 # With GATE=1 a launch starts when the machine's busy cores over 2 s (/proc/stat, Linux) are at most BUSY_MAX: the load
 # average lags this script's own 72-thread launches by minutes, and ps's %CPU is a lifetime average.
 BUSY_MAX=${BUSY_MAX:-2}
@@ -54,15 +52,7 @@ esac
 
 note() { echo "$*" | tee -a "$out/runs.log"; }
 
-group=$(ps -o pgid= -p $$ | tr -d ' ')
-others() {
-    ps -A -o %cpu=,pgid=,user=,comm= | awk -v me="$group" -v user="$(id -un)" \
-        '$2 != me && $4 !~ /(^| |\/)ps$/ &&
-         !($3 == user && $4 ~ /^(helmholtz_|prterun|prted|python3)/) { s += $1 }
-         END { printf "%d", s }'
-}
 load() { if [ -r /proc/loadavg ]; then cut -d' ' -f1 /proc/loadavg; else echo 0; fi; }
-loaded() { awk -v l="$(load)" -v m="$LOAD_MAX" 'BEGIN { exit !(l > m) }'; }
 # The busy cores over 2 s, 0 where /proc/stat is missing.
 busy() {
     [ -r /proc/stat ] || { echo 0; return; }
