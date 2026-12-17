@@ -64,13 +64,15 @@ use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsErro
 use tetraleaf_exec::helmholtz::rules::{
     DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86, WX_COSTS_X86, capped_threads,
-    default_max_points_per_leaf, pruned_levels, work_capped_threads,
+    default_max_points_per_leaf, helmholtz_costs, pruned_levels, table_build_costs,
+    work_capped_threads,
 };
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DegreeRule, Degrees, DensityError, DiagonalTolerance, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l, MultipoleBuffers,
-    NodeTables, OperatorError, Output, PointsPerThread, Pruning, RangeLimit, Regime, TopBytes,
-    TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind, WorkPerThread, WxNear,
+    ChargeKind, Charges, DegreeRule, Degrees, DensityError, DiagonalCosts, DiagonalTolerance,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
+    LevelM2l, MultipoleBuffers, NodeTables, OperatorError, Output, PointsPerThread, Pruning,
+    RangeLimit, Regime, TopBytes, TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind,
+    WorkPerThread, WxNear,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_octree::PhysicalBox;
@@ -585,7 +587,18 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
         .tune(|t| t.pruning(Pruning::default()).node_tables(node_tables));
     let (_, output_named) = run(&named, &inputs, kind, comm);
     assert_same(&format!("{name}: named"), &output_named, &output, comm);
-    let (_, threaded) = run(&defaults.clone().threads(2), &inputs, kind, comm);
+    // Two threads whatever the caps give this small tree (Helmholtz CH4.7a, CH4.7b2d1).
+    let two = defaults.clone().threads(2).tune(|t| {
+        t.points_per_thread(PointsPerThread::Off)
+            .work_per_thread(WorkPerThread::Off)
+    });
+    let (fmm, threaded) = run(&two, &inputs, kind, comm);
+    assert!(
+        everywhere(fmm.report().threads() == 2, comm),
+        "{name}: {} threads with both caps off",
+        fmm.report().threads()
+    );
+    drop(fmm);
     assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
     check_one_rank(name, &defaults, &inputs, kind, &output, comm);
 }
@@ -1001,12 +1014,73 @@ fn check_thread_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     }
 }
 
+/// The planned work of a one-rank FMM recomputed from its report (Helmholtz CH4.7b2d1;
+/// `HelmholtzFmmBuilder`'s `planned_pool_work`, which reads the settings before the tables): per
+/// level the class's cost model (`helmholtz_costs` of the P2P kernel's ISA, charges) over
+/// `level_counts`, every kind but a waves level's M2L, which the time rule's per-box model prices at
+/// the level's degree over its boxes with a V row (none where its M2L does no work); and on each
+/// level with a V pair the M2L tables' modelled build (`modelled_table_builds` of the class's
+/// `table_build_costs`: the waves with their quadrature, Batched's matrices, the diagonal form)
+/// plus RCR's M2L tables on the levels from 2 that run neither waves nor a matrix family. On one
+/// rank the ghost leaves the build prices at the mean are none, so the two agree to rounding.
+fn pool_work_model(fmm: &HelmholtzFmm<'_, f64>) -> f64 {
+    let report = fmm.report();
+    let isa = match report.p2p_kernel() {
+        P2pChoice::Isa(isa) => isa,
+        _ => Isa::Scalar,
+    };
+    let operator = report.operator();
+    let costs = report.level_costs(&helmholtz_costs(isa));
+    let counts = report.level_counts();
+    let work = operator.level_work(false);
+    let tables = operator.modelled_table_builds(&table_build_costs(isa));
+    let build = table_build_costs(isa);
+    let waves = operator.diagonal_costs().plane_wave;
+    let m2l = OperatorKind::M2l as usize;
+    (0..counts.len())
+        .map(|l| {
+            let c = &costs[l];
+            let n = &counts[l];
+            let other: f64 = n
+                .kinds
+                .iter()
+                .filter(|&(kind, _)| kind as usize != m2l)
+                .map(|(kind, count)| c.alpha[kind as usize] * count as f64)
+                .sum();
+            let pairs = n.kinds.get(OperatorKind::M2l);
+            let wave_level = matches!(work[l].m2l, LevelM2l::PlaneWave { .. });
+            let m2l_cost = if !wave_level {
+                c.alpha[m2l] * pairs as f64 + c.m2l_boxes(n.v_boxes)
+            } else if work[l].skipped[m2l] {
+                0.0
+            } else {
+                n.v_boxes as f64 * DiagonalCosts::unit(waves, work[l].degree)
+            };
+            let built = if pairs == 0 {
+                0.0
+            } else {
+                let rcr = match operator.m2l_on(l) {
+                    HelmholtzM2l::PlaneWave
+                    | HelmholtzM2l::Batched
+                    | HelmholtzM2l::Dense
+                    | HelmholtzM2l::Classes => 0.0,
+                    _ if l < 2 => 0.0,
+                    _ => build.rcr_m2l(operator.degree(l)),
+                };
+                tables.plane_waves[l] + tables.matrices[l] + tables.diagonal[l] + rcr
+            };
+            (other + m2l_cost) * 1e-9 + built
+        })
+        .sum()
+}
+
 /// The pool's cap by the planned work (Helmholtz CH4.7b2d1, `HelmholtzTuning::work_per_thread`) on
 /// `scenario` at 4 threads asked for, the points cap off: without a work cap no planned work is
 /// reported; under `Seconds(w)` the planned work W is reported, positive, finite and the same on
-/// every rank, and for w = W, W / 2, W / 3, W / 100 the pool has `work_capped_threads(4, W, w)`
-/// threads (1, 2, 3 and 4), also under the points cap's `Points(1)` (4 threads by points: the work
-/// cap decides); every output bit for bit the uncapped build's, and the two-thread cap's the one-rank
+/// every rank, and on one rank within 10⁻⁹ of [`pool_work_model`] (the model recomputed from the
+/// report); for w = W, W / 2, W / 2.5, W / 100 the pool has `work_capped_threads(4, W, w)` threads
+/// (1, 2, 3 and 4), also under the points cap's `Points(1)` (4 threads by points: the work cap
+/// decides); every output bit for bit the uncapped build's, and the two-thread cap's the one-rank
 /// FMM's. On every rank or none.
 fn check_work_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
@@ -1057,13 +1131,20 @@ fn check_work_cap(scenario: &Scenario, comm: &SimpleCommunicator) {
         agreed[1],
         probe.report().threads()
     );
+    if comm.size() == 1 {
+        let model = pool_work_model(&probe);
+        assert!(
+            (work - model).abs() <= 1e-9 * model,
+            "{name}: planned work {work} against the model's {model}"
+        );
+    }
     drop(probe);
     assert_same(&format!("{name}: every thread"), &output, &reference, comm);
     let mut lines = vec![format!("{name}: planned work {work:.3e} s")];
     for (label, w, points) in [
         ("W", work, PointsPerThread::Off),
         ("W/2", work / 2.0, PointsPerThread::Off),
-        ("W/3", work / 3.0, PointsPerThread::Off),
+        ("W/2.5", work / 2.5, PointsPerThread::Off),
         ("W/100", work / 100.0, PointsPerThread::Off),
         (
             "W/2 with the points cap at 1",

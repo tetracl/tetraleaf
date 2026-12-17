@@ -13,8 +13,9 @@
 //!    Re k = 0, runs every M2L setting since Helmholtz CH2.1d2);
 //! 2. whether any rank has a point; then the thread pool, its threads capped by the most points
 //!    one rank passes (Helmholtz CH4.7a; `HelmholtzTuning::points_per_thread`), which changes no
-//!    bit; under a work cap (Helmholtz CH4.7b2d1; `HelmholtzTuning::work_per_thread`) the pool comes
-//!    after the operator's settings instead, capped by the plan's modelled work;
+//!    bit; under a work cap (Helmholtz CH4.7b2d1; `HelmholtzTuning::work_per_thread`) a pool of the
+//!    count the plan's modelled work gives replaces it after the operator's settings where the two
+//!    counts differ by more than an eighth;
 //! 3. the domain, the supplied one or the bounding box of every rank's points, with every
 //!    point strictly inside it;
 //! 4. the octree of every point, with the leaf rule (proposal §3.7):
@@ -1605,13 +1606,15 @@ impl HelmholtzTuning {
     /// The pool's cap by the planned work (Helmholtz CH4.7b2d1; default [`WorkPerThread::Machine`],
     /// the machine class's seconds per thread where its calibration passed, else no work cap):
     /// each rank's pool takes [`work_capped_threads`] of the threads asked for, with the planned
-    /// work W of the largest rank, agreed (the module documentation, "Build", step 6: the cost model
-    /// per level and kind over the plan's counts and the tables' modelled build, at one thread;
-    /// `HelmholtzFmm::report`'s `pool_work`). The points cap's pool
+    /// work W of the largest rank, agreed (the cost model per level and kind over the plan's counts
+    /// and the M2L tables' modelled build, at one thread; `HelmholtzFmm::report`'s `pool_work`). The
+    /// cap, W and the pools' counts are agreed over the ranks (the cap the largest seconds per thread,
+    /// none where a rank's class has none). The points cap's pool
     /// ([`points_per_thread`](Self::points_per_thread)) is built after step 2 as without a work
     /// cap and serves the steps before the operator's settings; after them the work cap's count
-    /// replaces it where the two differ (a pool built after the plan starts its threads near the
-    /// build's memory, so the large trees, where both caps give every thread, keep the early one).
+    /// replaces it where the two differ by more than an eighth of the work cap's (a pool built after
+    /// the plan starts its threads near the build's memory, so the large trees, where both caps give
+    /// every thread, keep the early one).
     /// Without a work cap ([`WorkPerThread::Off`], or
     /// `Machine` on a class without its constant) the pool is the points cap's alone, as before
     /// CH4.7b2d1. The output is the same bit for bit at every setting.
@@ -2262,10 +2265,12 @@ pub fn default_work_per_thread(isa: Isa) -> Option<f64> {
 /// assert_eq!(work_capped_threads(40, 10.0, 0.004), 40);
 /// assert_eq!(work_capped_threads(40, 0.0, 0.004), 1);
 /// assert_eq!(work_capped_threads(1, 0.0125, 0.004), 1);
+/// assert_eq!(work_capped_threads(40, f64::NAN, 0.004), 40);
 /// ```
 pub fn work_capped_threads(threads: usize, work: f64, per_thread: f64) -> usize {
     let wanted = (work / per_thread).ceil();
-    if wanted >= threads as f64 {
+    // A work that is not a number caps nothing.
+    if wanted.is_nan() || wanted >= threads as f64 {
         threads
     } else {
         (wanted as usize).max(1)

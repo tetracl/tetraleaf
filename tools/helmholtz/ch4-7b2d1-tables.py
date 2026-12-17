@@ -179,7 +179,7 @@ def ab(dirs, names=("base", "after"), adopt=False):
     print(f"| case | class | {first} build s | {second} build s | {first} evaluate s | {second} evaluate s | "
           f"{first} sum s | {second} sum s | {second} ÷ {first} | spread {first}, {second} | pool threads | "
           "pool work s | checksums |")
-    print("| --- | --- |" + " ---: |" * 8 + " --- | --- | ---: | --- |")
+    print("| --- | --- |" + " ---: |" * 7 + " --- | --- | ---: | --- |")
     by_class = defaultdict(list)
     for key, by in sorted(groups.items()):
         base, after = by.get(first, []), by.get(second, [])
