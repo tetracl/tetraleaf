@@ -120,7 +120,7 @@ no pending run merged on green until the list is done. The earlier list (below) 
 3. CHA.6 One plane-wave M2L traversal, with B42's anchor for D9 on locust and Kathleen
 4. CHA.8's device part: the shared device plumbing and `helmholtz/device/` split (review 2026-12-16, C19), before CH7.8
 5. CH7.8 The Helmholtz expansions resident on the device (A30, A33, B39, G7)
-6. CH9.1a2 The harness's remaining rows
+6. CH9.1a2 The harness's remaining rows: CH9.1a2a, CH9.1a2b (split at CH9.1a2a's plan, 2026-12-17)
 7. CH9.1d The matrix beyond the two-hour budget (with G9's per-level table)
 
 Off the list: every other open task (the earlier list's "Off the list" below), and the rest of CHA.8.
@@ -1285,7 +1285,20 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   (`--levels`, `--node-memory`); a regular volume grid workload (M26, M33; W1–W4 unchanged point for point); the
   constant density in Laplace's T9 problems (B15) and its sweep under Laplace's defaults (PlaneWave, B14; T9's is
   `--strategy batched`); each with its dry-run seconds on Kathleen and locust and the matrix's cut redone. *Needs:*
-  CH9.1a1. *Machines:* Kathleen, locust.
+  CH9.1a1. *Machines:* Kathleen, locust. Split on 2026-12-17 at CH9.1a2a's plan into CH9.1a2a and CH9.1a2b (both on the
+  priority list, item 6); ours per level is CH9.1c1's table "Levels", printed by every `compare` (no `--levels` needed).
+- [ ] **CH9.1a2a The interface rows: several vectors, potentials only, the memory per node.** *Done when:* the driver
+  runs several vectors in one call (`hfmm3d_s_c_g_vec`, a problem file of m charge vectors) and potentials only
+  (`hfmm3d_s_c_p`, `_p_vec`), each checked against its one-vector, gradients call; `helmholtz_fmm3d`'s `problem`,
+  `errors` and `compare` take `--vectors m` and `--no-gradients` (the errors over all vectors, ∇φ's columns a dash
+  without gradients) and `compare` prints ours' memory per node under `--node-memory`; `ch9-1-runs.sh` runs the
+  matrix's `vec8`, `pot` and `memory` rows (10) and `ch9-1-tables.py` models their launches; their dry-run seconds on
+  Kathleen and locust and the matrix's cut redone with them. *Needs:* CH9.1a1. *Machines:* Kathleen, locust.
+- [ ] **CH9.1a2b The new problems: the volume grid and Laplace's rows.** *Done when:* a regular volume grid workload
+  (`grid:<n>`, M26, M33; W1–W4 unchanged point for point) in `helmholtz_workloads` and the harness; the constant density
+  in Laplace's T9 problems (B15) and the T9 sweep under Laplace's defaults (PlaneWave, B14; T9's is `--strategy
+  batched`) as the matrix's `laplace` runs; the 9 rows (m26, m33, b14, b15) with their dry-run seconds on Kathleen and
+  locust and the matrix's cut redone over all 19 rows of CH9.1a2. *Needs:* CH9.1a2a. *Machines:* Kathleen, locust.
 - [x] **CH9.1b The Kathleen runs.** `helmholtz-ch9-1b.md`. 20 rows on one node (692477), four splits (the user: "4 splits
   (Recommended)"), 4 × 10 the node's split; 2 and 4 nodes labelled apart ("As proposed (Recommended)").
 - [x] **CH9.1c The report.** Done in CH9.1c1 and CH9.1c2.
