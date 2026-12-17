@@ -12,17 +12,17 @@ use super::*;
 /// [module documentation](self)).
 ///
 /// ```no_run
-/// # use mpi::traits::Communicator;
 /// # use tetraleaf_exec::helmholtz::{Degrees, HelmholtzFmmBuilder, Wavenumber};
-/// # use tetraleaf_exec::{Densities, Points};
 /// # let universe = mpi::initialize().unwrap();
-/// # let comm = universe.world();
-/// # let points: Vec<[f64; 3]> = vec![[0.5, 0.5, 0.5]];
-/// # let fmm = HelmholtzFmmBuilder::new(Wavenumber::Real(10.0), Degrees::Rule(1e-6))
-/// #     .build::<f64, _>(&points, &points, &comm)
-/// #     .unwrap();
+/// # let world = universe.world();
+/// # let points: Vec<[f64; 3]> = vec![[0.25, 0.5, 0.75]; 8];
+/// # let k = Wavenumber::new(20.0, 0.0).unwrap();
+/// let fmm = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6))
+///     .build::<f64, _>(&points, &points, &world)
+///     .unwrap();
 /// let report = fmm.report();
 /// let counts = report.level_counts();
+/// println!("{} levels, {} counted", fmm.nlevels(), counts.len());
 /// ```
 #[doc(hidden)]
 pub struct HelmholtzReport<'a, 'o, T, C = SimpleCommunicator>
