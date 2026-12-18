@@ -1074,6 +1074,38 @@ fn pool_work_model(fmm: &HelmholtzFmm<'_, f64>) -> f64 {
         .sum()
 }
 
+/// The one-leaf build (Helmholtz CH4.7b2d2): on a tree of one leaf (every point in one box, the
+/// agreed octree's depth 0) the build counts no box's subtree and prices no near rule, and the
+/// output is that of the build with the far field's steps (`far_steps_everywhere`, the trusted
+/// path) bit for bit, under the library's near rules and empty-box rule, at every rank count and
+/// against the one-rank FMM. The tree is one leaf by a leaf size of every point.
+fn check_one_leaf(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, one leaf", scenario.name);
+    let all = scenario.n.0 + scenario.n.1.unwrap_or(0);
+    let builder = |everywhere: bool| {
+        default_builder(scenario)
+            .max_points_per_leaf(all)
+            .tune(|t| {
+                t.empty_boxes(true)
+                    .near_v(VNear::CostModel)
+                    .near_wx(WxNear::CostModel)
+                    .far_steps_everywhere(everywhere)
+            })
+    };
+    let (fmm, reference) = run(&builder(true), &inputs, kind, comm);
+    let levels = fmm.nlevels();
+    drop(fmm);
+    assert_eq!(levels, 1, "{name}: the tree has {levels} levels");
+    let (_, got) = run(&builder(false), &inputs, kind, comm);
+    assert_same(name, &got, &reference, comm);
+    check_one_rank(name, &builder(false), &inputs, kind, &got, comm);
+    if comm.rank() == 0 {
+        println!("{name}: the one-leaf build bit for bit the far field's steps");
+    }
+}
+
 /// The pool's cap by the planned work (Helmholtz CH4.7b2d1, `HelmholtzTuning::work_per_thread`) on
 /// `scenario` at 4 threads asked for, the points cap off: without a work cap no planned work is
 /// reported; under `Seconds(w)` the planned work W is reported, positive, finite and the same on
@@ -2042,6 +2074,25 @@ fn helmholtz_fmm() {
     check_thread_cap(&sphere_scenario(), &comm);
     check_work_cap(&scenarios()[1], &comm);
     check_work_cap(&sphere_scenario(), &comm);
+    // The one-leaf build (CH4.7b2d2): complex k (rank 0 empty), real k, real k with separate targets,
+    // Yukawa; at kD ≤ 2, where the leaf rule leaves the domain one box.
+    let one_leaf = [
+        Scenario {
+            name: "cube, kD = 2 + 0.5i, ε = 1e-3, complex charges, gradients, rank 0 empty",
+            k: (2.0, 0.5),
+            ..scenarios().swap_remove(0)
+        },
+        scenarios().swap_remove(1),
+        Scenario {
+            name: "clusters, kD = 2, p = 8, real charges, separate targets",
+            k: (2.0, 0.0),
+            ..scenarios().swap_remove(2)
+        },
+        yukawa_scenarios().swap_remove(0),
+    ];
+    for scenario in &one_leaf {
+        check_one_leaf(scenario, &comm);
+    }
     // The multipole exchange's buffers (CH8.8): a cube and the sphere.
     check_multipole_buffers(&scenarios()[1], &comm);
     check_multipole_buffers(&sphere_scenario(), &comm);

@@ -1453,6 +1453,8 @@ pub struct HelmholtzTuning {
     reference_leaves: bool,
     m2l_tables_everywhere: bool,
     translations_everywhere: bool,
+    /// The far field's build steps on a tree without one (Helmholtz CH4.7b2d2).
+    far_steps_everywhere: bool,
     empty_boxes: bool,
     near_v: VNear,
     near_wx: WxNear,
@@ -1517,6 +1519,7 @@ impl Default for HelmholtzTuning {
             reference_leaves: false,
             m2l_tables_everywhere: false,
             translations_everywhere: false,
+            far_steps_everywhere: false,
             empty_boxes: true,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
@@ -1974,6 +1977,16 @@ impl HelmholtzTuning {
     #[doc(hidden)]
     pub fn translations_everywhere(mut self, everywhere: bool) -> Self {
         self.translations_everywhere = everywhere;
+        self
+    }
+
+    /// The build steps that serve the far field run on a tree without one too (default `false`:
+    /// on a tree of one leaf, the agreed octree's depth 0, the build counts no box's subtree and
+    /// prices no near rule, as no level holds a V, W or X pair; Helmholtz CH4.7b2d2): the trusted
+    /// path of the one-leaf build, a test hook. No output changes.
+    #[doc(hidden)]
+    pub fn far_steps_everywhere(mut self, everywhere: bool) -> Self {
+        self.far_steps_everywhere = everywhere;
         self
     }
 

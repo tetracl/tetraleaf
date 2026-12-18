@@ -401,12 +401,23 @@ where
                     agreed,
                     comm,
                 )?;
-                let boxes = builder.box_counts((octree, &index), points)?;
-                let near = builder.near_prices(octree, boxes, &levels, agreed, comm)?;
+                // A tree of one leaf has no far field (Helmholtz CH4.7b2d2): no box's subtree
+                // counted, no near rule priced. Its depth is the agreed octree's, the same on
+                // every rank, so every rank skips the same collectives.
+                let near = if builder.far_field(&index) {
+                    let boxes = builder.box_counts((octree, &index), points)?;
+                    builder.near_prices(octree, boxes, &levels, agreed, comm)?
+                } else {
+                    builder.no_near_prices(&levels, agreed)
+                };
                 (levels, near)
             }
             Some((levels, near)) => {
-                let counts = builder.box_counts((octree, &index), points)?;
+                let counts = if builder.far_field(&index) {
+                    builder.box_counts((octree, &index), points)?
+                } else {
+                    None
+                };
                 let near = NearPrices {
                     counts,
                     parent: Cell::new(None),
@@ -1031,6 +1042,30 @@ impl HelmholtzFmmBuilder {
             Ok(Some(counts))
         } else {
             Ok(None)
+        }
+    }
+
+    /// Whether the build runs the steps that serve the far field on the tree of `index`: on a tree
+    /// of more than one level (one leaf has no V, W or X pair), or under the test hook
+    /// `far_steps_everywhere` (Helmholtz CH4.7b2d2). A function of the agreed octree's depth and the
+    /// settings alone, the same on every rank.
+    pub(super) fn far_field(&self, index: &BoxIndex) -> bool {
+        index.nlevels() > 1 || self.tuning.far_steps_everywhere
+    }
+
+    /// The near rules' prices of a tree without a far field ([`far_field`](Self::far_field)
+    /// false; Helmholtz CH4.7b2d2): no counts, so no plan rule; no crossover is read. Without
+    /// communication.
+    pub(super) fn no_near_prices(&self, levels: &Levels, agreed: &Agreed) -> NearPrices {
+        let n = levels.degrees.len();
+        NearPrices {
+            counts: None,
+            v_cost_model: self.priced_near_costs(agreed.isa).0,
+            wx: vec![0.0; 2 * n],
+            raised_waves: vec![false; n],
+            crossovers: vec![0.0; n],
+            raised_v_shapes: None,
+            parent: Cell::new(None),
         }
     }
 
