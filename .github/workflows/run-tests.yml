@@ -339,8 +339,8 @@ jobs:
   # The device code, type-checked (Helmholtz CHA.19). Until then this job ran tetraleaf-kernels'
   # tests, tetraleaf-exec's `tests/operator` device tests and `helmholtz_device` on the CubeCL
   # CPU runtime (Phase 4 T4, the H1 gate, Helmholtz CH7.2a); since the runtime was removed no
-  # CI job runs device code. CUDA (and Metal where the runner builds it) is compiled and
-  # linted here; the device tests run per pull request by hand on dps31 (CUDA, correctness only)
+  # CI job runs device code. CUDA and Metal are compiled and linted here (Metal's backend
+  # compiled out on Linux); the device tests run per pull request by hand on dps31 (CUDA, correctness only)
   # through `/verify`, on locust, and Metal on the development Mac (root CLAUDE.md, "Checks").
   run-tests-kernels:
     name: run-tests-kernels (device type-checks)
@@ -388,10 +388,13 @@ jobs:
 
       # CUDA is type-checked here, never run (Phase 4S decision 6). The runner has no
       # nvcc, so cudarc assumes its default CUDA version, which is enough for a check.
-      - name: Clippy of tetraleaf-kernels, without a backend and with CUDA
+      # Metal (wgpu-msl) builds on Linux too, its backend compiled out: type-checked here, run on the
+      # development Mac (Helmholtz CHA.19).
+      - name: Clippy of tetraleaf-kernels, without a backend, with CUDA and with Metal
         run: |
           cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings
           cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings
+          cargo clippy -p tetraleaf-kernels --all-targets --features metal -- -D warnings
 
       # The kernels' host-side unit tests (layouts, grids, plans): no device runs.
       - name: Run the kernels' host-side tests

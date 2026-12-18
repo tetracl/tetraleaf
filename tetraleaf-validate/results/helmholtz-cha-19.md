@@ -64,7 +64,7 @@ checks of the Helmholtz kernels refuse a cube of no units.
 
 ## 3. CI without device execution, and the check that replaces it
 
-`run-tests-kernels` now runs Clippy of `tetraleaf-kernels` without a backend and with `cuda`, the kernels' host-side unit
+`run-tests-kernels` now runs Clippy of `tetraleaf-kernels` without a backend, with `cuda` and with `metal`, the kernels' host-side unit
 tests (layouts, grids, plans), and `cargo check` of exec, validate and bench with `cuda` (every target). **No CI job runs
 device code.** What it ran until now on the CPU runtime: the kernels' 121 tests, exec's 5 `operator` device tests and
 `helmholtz_device` at one rank. The per-PR replacement (review 2026-12-14, T13; decision 1 of the record) is `/verify`'s
@@ -81,7 +81,8 @@ MPI_TESTS_ONLY="helmholtz_device mpi_exec" MPI_TESTS_FEATURES=cuda .github/scrip
 and Metal's tests on the M6. A self-hosted runner on dps31 was the alternative, refused: a shared university machine
 running pull-request code is an outward-facing change for the user to make, not a task's.
 
-Metal: CI's Linux runner type-checks CUDA; Metal's type-check and tests stay the M6's (`/verify`). METAL-LINUX
+Metal: `cargo check -p tetraleaf-kernels --features metal` builds on x86_64 Linux (dps31; wgpu's Metal backend compiled
+out), so CI's job lints the kernels with `metal` too; Metal's tests stay the M6's (`/verify`).
 
 ## 4. Runs (correctness)
 

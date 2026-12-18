@@ -232,12 +232,14 @@ cargo test -p tetraleaf-simd --release -- --ignored --show-output
 ```
 
 A third job, `run-tests-kernels` (Phase 4 T4; device type-checks only since Helmholtz CHA.19),
-compiles and lints the device code on `ubuntu-latest` and runs none of it: CUDA is type-checked,
-never run (Phase 4S T2, decision 6); for the tetraleaf-exec check it installs MPI and libclang:
+compiles and lints the device code on `ubuntu-latest` and runs none of it: CUDA and Metal (its backend
+compiled out on Linux) are type-checked, never run (Phase 4S T2, decision 6); for the tetraleaf-exec check
+it installs MPI and libclang:
 
 ```sh
 cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings
 cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings
+cargo clippy -p tetraleaf-kernels --all-targets --features metal -- -D warnings
 cargo test -p tetraleaf-kernels --release        # the host-side unit tests; kernels' area only
 cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cuda
 ```
