@@ -62,15 +62,15 @@
 //! | Call | Collectives, in order |
 //! | --- | --- |
 //! | [`SourceExchange::new`] | all-reduce (validity, point size agreed); rlst build (three validity all-reduces, an all-to-all, two graph creates, two neighbour all-to-alls); all-reduce (layout) |
-//! | [`ReductionExchange::new`] | all-reduce (validity, sizes agreed); one rlst build per reduction level, ascending; all-reduce (layout) |
+//! | [`ReductionExchange::new`], [`ReductionExchange::with_zero_levels`] | all-reduce (validity, sizes and zero levels agreed); one rlst build per reduction level, ascending; all-reduce (layout) |
 //! | [`TopExchange::new`], [`TopExchange::with_cap`] | all-reduce (validity, sizes and cap agreed); communicator duplicate; one rlst build (the readers); all-reduce (layout and the boxes per threshold, with a byte cap also the values per threshold); all-gather (counts); all-gather-v (keys) |
 //! | [`MultipoleExchange::new`] | all-reduce (validity, sizes and routing agreed); `Direct`: one rlst build per level, l = 0..nlevels; `Tree`: a communicator duplicate and two sparse exchanges (rlst's `sparse_all_to_allv`: the requests with the requester's node, then the instructions); all-reduce (layout) |
-//! | [`LocalExchange::new`] | without levels none; else all-reduce (validity, sizes agreed); one rlst build per level, ascending; all-reduce (layout) |
-//! | [`LocalExchange::forward`] | one neighbour all-to-all on the level's communicator |
+//! | [`LocalExchange::new`], [`LocalExchange::with_zero_levels`] | without levels none; else all-reduce (validity, sizes and zero levels agreed); one rlst build per level, ascending; all-reduce (layout) |
+//! | [`LocalExchange::forward`] | one neighbour all-to-all on the level's communicator; none on a zero level |
 //! | [`SourceExchange::forward`] | one neighbour all-to-all |
-//! | [`ReductionExchange::forward`] | one neighbour all-to-all on the level's communicator |
+//! | [`ReductionExchange::forward`] | one neighbour all-to-all on the level's communicator; none on a zero level |
 //! | [`TopExchange::gather`] | one all-gather-v, counts fixed at construction |
-//! | [`MultipoleExchange::forward`] | `Direct`: one neighbour all-to-all on the level's communicator; `Tree`: none, point-to-point messages, each forward posted once its copies have arrived |
+//! | [`MultipoleExchange::forward`] | `Direct`: one neighbour all-to-all on the level's communicator (none on a zero level); `Tree`: none, point-to-point messages, each forward posted once its copies have arrived |
 //! | [`MultipoleExchange::forward_all`] | [`forward`](MultipoleExchange::forward) for l = 0..nlevels, in order |
 //! | [`SourceExchange::forward_overlapped`] | none: point-to-point requests on the exchange's graph communicator |
 //! | [`ReductionExchange::forward_all_overlapped`] | none: point-to-point requests on every reduction level's graph communicator |
@@ -173,6 +173,21 @@
 //! level's sends plus the largest level's receives ([`MultipoleExchange::held_values`]). The messages, the bits and the slots are the
 //! same; [`MultipoleExchange::receive_buffer`] holds a level's values from its forward to
 //! the next level's, and the overlapped path refuses it.
+//!
+//! # Zero levels
+//!
+//! An operator whose multipoles and locals of the levels 0..n stay zero on every rank in every
+//! evaluation (the Helmholtz FMM's pruned levels, Helmholtz CH2.3e) names n as the zero levels
+//! ([`ReductionExchange::with_zero_levels`], [`LocalExchange::with_zero_levels`]; the
+//! evaluator's `ExchangeOptions::zero_levels`), and no exchange moves a value of them: the
+//! reduction and the multipole exchange have no ghost there and make no call (every rank knows
+//! n, agreed at build), no box of a zero level is a need of the replicated top (so R holds
+//! none and its threshold is chosen among the other boxes; [`TopExchange`] and
+//! [`MultipoleExchange`] take n from the reduction they are built from), and the local
+//! exchange copies none. Their slots keep `reset`'s zeros, which are the values the owners
+//! hold, so every store has the bits of the exchanges without zero levels. A row of a zero
+//! level still names its boxes: the plan is the operator's. With n = 0, the default, every
+//! exchange is the one before.
 //!
 //! # Guarantees
 //!

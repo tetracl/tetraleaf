@@ -38,6 +38,9 @@ pub(super) struct LevelExchange<T> {
     pub(super) size: usize,
     /// What the exchange sends.
     pub(super) sends: Sends,
+    /// Whether the level is a zero level (Helmholtz CH2.3e): no ghost, and `forward` makes no
+    /// call (every rank knows it).
+    pub(super) zero: bool,
     /// The boxes of `level` the buffers it is handed hold: every box, or the local window.
     pub(super) window: Range<usize>,
     pub(super) send_boxes: Vec<u32>,
@@ -55,12 +58,14 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
     /// ascending: one rlst build on `comm`. A key requested from this rank that is not one of
     /// its boxes of `level` that `sends` names, or (under [`Sends::Computed`]) ghosts that do
     /// not arrive in box order, set `layout` to the first error, to be agreed by the caller.
+    /// A `zero` level (agreed by the caller, its `ghosts` empty on every rank) exchanges
+    /// nothing and its `forward` makes no call.
     pub(super) fn new<C: CommunicatorCollectives>(
         plan: &Plan,
         comm: &C,
         (level, size): (usize, usize),
         ghosts: &[(u32, usize)],
-        sends: Sends,
+        (sends, zero): (Sends, bool),
         layout: &mut Result<(), ExchangeError>,
     ) -> Self {
         let index = plan.index();
@@ -100,6 +105,7 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
             nlevels: index.nlevels(),
             size,
             sends,
+            zero,
             window: match sends {
                 Sends::Computed => 0..index.len(level),
                 Sends::Assigned => plan.local_window(level),
@@ -156,13 +162,20 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
 
     /// The blocking exchange: pack, one neighbour all-to-all, scatter; in the level's own
     /// buffers, or in `shared`'s (Helmholtz CH8.8). Panics, after taking part, if
-    /// `multipoles` does not have the layout.
+    /// `multipoles` does not have the layout. On a zero level, nothing (but the layout's
+    /// check): every rank skips it.
     pub(super) fn forward(
         &mut self,
         multipoles: &mut LevelBuffers<T>,
         shared: Option<&mut SharedBuffers<T>>,
     ) {
         let layout = self.has_layout(multipoles);
+        if self.zero {
+            if !layout {
+                self.refuse();
+            }
+            return;
+        }
         let Some(shared) = shared else {
             if layout {
                 self.pack(multipoles);

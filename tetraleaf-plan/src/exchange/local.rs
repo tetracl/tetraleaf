@@ -67,6 +67,26 @@ impl<T: Equivalence + Copy + Default> LocalExchange<T> {
         comm: &C,
         sizes: &[usize],
     ) -> Result<Self, ExchangeError> {
+        Self::with_zero_levels(plan, comm, sizes, 0)
+    }
+
+    /// [`new`](Self::new) with the levels 0..`zero_levels` zero levels (Helmholtz CH2.3e;
+    /// [Zero levels](super#zero-levels)): their locals are zero on every rank, so the exchange
+    /// copies none of them. `zero_levels` is taken at most the plan's level count; 0 is
+    /// [`new`](Self::new).
+    ///
+    /// # Collective operation
+    /// As [`new`](Self::new); with levels, `zero_levels` is agreed with the sizes.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new), and [`ExchangeError::SizesDisagree`] on every rank if the ranks
+    /// pass different zero levels (with levels to exchange).
+    pub fn with_zero_levels<C: CommunicatorCollectives>(
+        plan: &Plan,
+        comm: &C,
+        sizes: &[usize],
+        zero_levels: usize,
+    ) -> Result<Self, ExchangeError> {
         let levels = plan.global_local_levels();
         if levels.is_empty() {
             return Ok(Self {
@@ -74,19 +94,28 @@ impl<T: Equivalence + Copy + Default> LocalExchange<T> {
                 levels: Vec::new(),
             });
         }
-        let (local, sizes) = level_sizes(sizes, plan.nlevels());
-        agree(comm, local, &sizes)?;
+        let nlevels = plan.nlevels();
+        let zero_levels = zero_levels.min(nlevels);
+        let (local, mut agreed) = level_sizes(sizes, nlevels);
+        agreed.push(zero_levels);
+        agree(comm, local, &agreed)?;
+        let sizes = &agreed[..nlevels];
         let mut layout = Ok(());
         let exchanges = levels
             .clone()
             .map(|level| {
-                let ghosts = local_ghosts(plan, level);
+                let zero = level < zero_levels;
+                let ghosts = if zero {
+                    Vec::new()
+                } else {
+                    local_ghosts(plan, level)
+                };
                 LevelExchange::new(
                     plan,
                     comm,
                     (level, sizes[level]),
                     &ghosts,
-                    Sends::Assigned,
+                    (Sends::Assigned, zero),
                     &mut layout,
                 )
             })

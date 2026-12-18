@@ -180,8 +180,13 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
         agree(comm, local, &agreed)?;
         let sizes = &agreed[..nlevels];
 
+        // A zero level of the reduction has no ghost (Helmholtz CH2.3e).
+        let zero = reduction.zero_levels();
         let ghosts: Vec<Vec<(u32, usize)>> = (0..nlevels)
             .map(|level| {
+                if level < zero {
+                    return Vec::new();
+                }
                 let mut ghosts = multipole_ghosts(plan, level);
                 ghosts.retain(|&(i, _)| {
                     !reduction.receives(level, i) && !top.replicates(index.key(level, i as usize))
@@ -202,7 +207,7 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
                             comm,
                             (level, size),
                             ghosts,
-                            Sends::Computed,
+                            (Sends::Computed, level < zero),
                             &mut layout,
                         )
                     })

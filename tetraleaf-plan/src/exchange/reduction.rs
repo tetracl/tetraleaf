@@ -39,6 +39,8 @@ pub struct ReductionExchange<T> {
     first: usize,
     /// The levels `first..first + levels.len()`.
     pub(super) levels: Vec<LevelExchange<T>>,
+    /// The zero levels 0..n ([`with_zero_levels`](Self::with_zero_levels)).
+    zero_levels: usize,
 }
 
 impl<T: Equivalence + Copy + Default> ReductionExchange<T> {
@@ -58,21 +60,51 @@ impl<T: Equivalence + Copy + Default> ReductionExchange<T> {
         comm: &C,
         sizes: &[usize],
     ) -> Result<Self, ExchangeError> {
-        let (local, sizes) = level_sizes(sizes, plan.nlevels());
-        agree(comm, local, &sizes)?;
+        Self::with_zero_levels(plan, comm, sizes, 0)
+    }
+
+    /// [`new`](Self::new) with the levels 0..`zero_levels` zero levels (Helmholtz CH2.3e;
+    /// [Zero levels](super#zero-levels)): their multipoles are zero on every rank, so the
+    /// reduction moves none of them, and the replicated top and the multipole exchange built
+    /// from it ([`zero_levels`](Self::zero_levels)) none either. `zero_levels` is taken at
+    /// most the plan's level count; 0 is [`new`](Self::new).
+    ///
+    /// # Collective operation
+    /// As [`new`](Self::new); `zero_levels` is agreed with the sizes.
+    ///
+    /// # Errors
+    /// As [`new`](Self::new), and [`ExchangeError::SizesDisagree`] on every rank if the ranks
+    /// pass different zero levels.
+    pub fn with_zero_levels<C: CommunicatorCollectives>(
+        plan: &Plan,
+        comm: &C,
+        sizes: &[usize],
+        zero_levels: usize,
+    ) -> Result<Self, ExchangeError> {
+        let nlevels = plan.nlevels();
+        let zero_levels = zero_levels.min(nlevels);
+        let (local, mut agreed) = level_sizes(sizes, nlevels);
+        agreed.push(zero_levels);
+        agree(comm, local, &agreed)?;
+        let sizes = &agreed[..nlevels];
 
         let levels = plan.reduction_levels();
         let mut layout = Ok(());
         let exchanges = levels
             .clone()
             .map(|level| {
-                let ghosts = reduction_ghosts(plan, level);
+                let zero = level < zero_levels;
+                let ghosts = if zero {
+                    Vec::new()
+                } else {
+                    reduction_ghosts(plan, level)
+                };
                 LevelExchange::new(
                     plan,
                     comm,
                     (level, sizes[level]),
                     &ghosts,
-                    Sends::Computed,
+                    (Sends::Computed, zero),
                     &mut layout,
                 )
             })
@@ -81,6 +113,7 @@ impl<T: Equivalence + Copy + Default> ReductionExchange<T> {
         Ok(Self {
             first: levels.start,
             levels: exchanges,
+            zero_levels,
         })
     }
 
@@ -88,6 +121,13 @@ impl<T: Equivalence + Copy + Default> ReductionExchange<T> {
     /// multipoles of level l. Deepest first in an evaluation.
     pub fn levels(&self) -> Range<usize> {
         self.first..self.first + self.levels.len()
+    }
+
+    /// Return the zero levels n: the levels 0..n whose multipoles no exchange built from
+    /// this reduction moves ([`with_zero_levels`](Self::with_zero_levels); 0 under
+    /// [`new`](Self::new)), the same on every rank.
+    pub fn zero_levels(&self) -> usize {
+        self.zero_levels
     }
 
     /// The position of `level` in `levels`.

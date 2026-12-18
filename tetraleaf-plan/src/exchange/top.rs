@@ -170,8 +170,9 @@ impl<T: Equivalence + Copy + Default> TopExchange<T> {
 
         // The readers: every rank names the top-tree boxes it reads but neither computes
         // nor receives through the reduction; each owner counts the requests per box.
+        // No box of a zero level of the reduction is a need (Helmholtz CH2.3e).
         let mut needs = Vec::new();
-        for level in 0..nlevels {
+        for level in reduction.zero_levels().min(nlevels)..nlevels {
             for (i, owner) in multipole_ghosts(plan, level) {
                 if plan.is_top(level, i as usize) && !reduction.receives(level, i) {
                     needs.push((index.key(level, i as usize), owner));
