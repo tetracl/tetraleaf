@@ -127,10 +127,29 @@ licenses`; the spikes' `cargo check` with `metal` (M6) and `cuda` (dps31); `carg
    `units_cap` stays where a GPU layout reads it. (recommended; standing rule, 2026-12-17)
 7. The spikes lose the feature and its code paths; their reports stay as dated records. (recommended; standing rule,
    2026-12-17)
-8. The plane-wave sharing (L16) lands in this PR as its own commit after the removal, bit for bit by the kernels' tests on
-   CUDA and Metal; if it is not, a roadmap line CHA.19a takes it. (recommended; standing rule, 2026-12-17)
+8. The plane-wave sharing (L16) goes to a roadmap line of its own, CHA.19a, off the lanes: this PR is already wide (some
+   150 files), the sharing is a kernel refactor of Laplace's `plane_wave.rs` (constraint 1, its own D9), and a group B
+   regression interleaved (below). The CPU layouts' `cube` branch it waited for is gone here, so CHA.19a needs nothing else.
+   (recommended; standing rule, 2026-12-17)
 9. D9 on locust is the one timing (constraint 1); Laplace's device bits by the A/B tool on CUDA (dps31, locust) and Metal
    (the M6). (recommended; standing rule, 2026-12-17)
+10. The GPU kernels' source stays as it compiles today where the CPU runtime only added a branch: the elementwise grid's
+    `chunk` (1 on every GPU) and the movement kernels' block loop stay; the plane-wave kernels lose their comptime `cube`
+    flag (always true on a GPU, so the same IR). (recommended; standing rule, 2026-12-17)
+11. `tests/mpi_exec`'s device repeats, its device errors and tuning on several ranks, `reusable_outputs`' device passes and
+    the variants block (chunks of one column, the hand-written GEMM, the host fallback kinds, synchronous stages, a leaf
+    cube layout) move to CUDA (`--features cuda`, by hand on dps31 and locust) rather than going; the CPU runtime's own
+    rules (no pool, the units cap) go with it. (recommended; standing rule, 2026-12-17)
+12. `tune::CANDIDATE_SET_VERSION` is not bumped: only the CPU runtime's candidate sets go, Metal's and CUDA's are unchanged,
+    so no cache entry a build can read becomes stale. (recommended; standing rule, 2026-12-17)
+13. The `tracel-llvm` bundle leaves every build but CUDA's: CubeCL's CUDA compiler is LLVM's NVPTX back end
+    (`cubecl-cuda` → `cubecl-llvm` → `tracel-llvm-bundler`), so the line's "the bundle out of the build" holds for the
+    default, host and Metal builds; the machines' env scripts keep the bundle's directories. `Cargo.lock` keeps the
+    `cubecl-cpu` entry (cargo locks every optional dependency of `cubecl`); `cargo tree -i cubecl-cpu` finds nothing.
+    (a deviation, recorded; recommended; standing rule, 2026-12-17)
+14. Every kernel test's identity is bit for bit again (`assert_same`); a "CPU layout refused" check becomes "a cube of no
+    units refused"; a GPU test that listed the CPU layout as a second layout takes a second cube layout instead (leaf cube
+    8 × 4, GEMM cube 4 × 2 × 2, rotation cube 8). (recommended; standing rule, 2026-12-17)
 
 ## Constraints and risks
 - Constraint 1: Laplace's device kernels lose their CPU arms only; the GPU layouts' launches are untouched, so outputs
@@ -141,10 +160,20 @@ licenses`; the spikes' `cargo check` with `metal` (M6) and `cuda` (dps31); `carg
 - dps31 may be shared: check `uptime` and `nvidia-smi` before its builds.
 
 ## Members and progress
-- Plan: this file.
+- Plan: this file (commit cbbd3f1d).
+- The removal (uncommitted at this checkpoint, 2026-12-18 ~08:00): kernels, exec, validate, bench, spikes, tools, CI, root and
+  crate `CLAUDE.md`s, `/verify`'s device check, CONVENTIONS §3.13, cubecl-upstream entry 6. The validate/bench/spikes part
+  and the exec/kernels prose by two subagents of this session, reviewed here.
+- Interleaved, before this PR merges (asked by `fmm-8a`): the group B regression on x86 CUDA (`helmholtz_device`'s
+  `check_host_bits` and the device-against-host checks), fixed in #417 (`tbetcke/h-group-b-fix`, separate worktree); this
+  branch merges `main` after #417 so that its CUDA runs on dps31 hold.
 
 ## Pending runs
-- None yet.
+- dps31 (correctness): the kernels' suite with `cuda --include-ignored`, exec `--features cuda --release` (logs
+  `/local/betcke/fmm/runs/cha-19/`), then after #417: `helmholtz_device` at 1, 2, 4 ranks, `mpi_exec` with CUDA at 2 and 4,
+  validate's `device_fmm`, the A/B bits `cha-6a-bits.sh BACKEND=cuda` against `main`.
+- The M6: Metal's kernels and exec gates, `cha-6a-bits.sh BACKEND=metal`.
+- locust: D9 (host and CUDA, `main` against the branch), queued in the slot ledger behind group D, group I and CHA.22.
 
 ## Open questions
 - None (every question takes the recommended option; decisions above).

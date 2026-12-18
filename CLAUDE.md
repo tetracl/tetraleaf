@@ -167,8 +167,9 @@ the nearly full NFS home directory; `env.sh` moves `HOME` and every cache there,
 by default, so `env.sh` needs no linker override. A session on the development Mac drives dps31
 with `tools/dps31/sync.sh` and `tools/dps31/remote.sh <command>` (outside the sandbox). dps31
 never commits or pushes, may be shared with other users (check `uptime` and `nvidia-smi` before
-heavy builds), and is for **correctness only** (f64 CUDA tests and x86 CubeCL CPU-runtime
-checks; never take timings on it, as the RTX A4000 runs f64 at ~1/64 of f32).
+heavy builds), and is for **correctness only** (f32 and f64 CUDA tests: the per-PR device
+check of `/verify` since Helmholtz CHA.19; never take timings on it, as the RTX A4000 runs f64
+at ~1/64 of f32).
 
 Kathleen (`ssh kathleen`, UCL's Slurm cluster: diskless nodes of 2 × 20 Cascade Lake
 cores, Omni-Path; Phase 5N) builds and runs in an environment made by `tools/kathleen/`
@@ -202,8 +203,8 @@ The test step builds no examples (Clippy's `--all-targets` type-checks them) and
 Helmholtz FMM executables' one-rank runs: `run-tests-mpi` runs them at 2 and 4 ranks, `/verify`'s
 `cargo test --workspace` at one rank (2026-12-12, to halve CI's time). A first job, `changes`
 (`.github/scripts/changed-areas.py`), lists what a pull request changed: one of documentation
-alone (`docs/` but `CONVENTIONS.md`, `.claude/`, Markdown) runs no other job, the kernel tests on
-the CPU runtime run only when tetraleaf-kernels or a crate it depends on changed, and
+alone (`docs/` but `CONVENTIONS.md`, `.claude/`, Markdown) runs no other job, the kernels'
+host-side tests run only when tetraleaf-kernels or a crate it depends on changed, and
 `run-tests-simd` only when tetraleaf-simd or one of its crates did; a change to the manifests, the
 lock file, the toolchain pin or `.github/` runs everything, and so do pushes to `main` and runs by
 hand (`gh workflow run run-tests.yml --ref <branch>`). A skipped job passes the required check.
@@ -230,30 +231,26 @@ cargo test -p tetraleaf-simd -- --show-output
 cargo test -p tetraleaf-simd --release -- --ignored --show-output
 ```
 
-A third job, `run-tests-kernels` (Phase 4 T4, kept at its sign-off on 2026-10-03), runs
-tetraleaf-kernels alone on the CubeCL CPU runtime on `ubuntu-latest`, with the cargo
-registry, the target directory and the `tracel-llvm` bundle cached. Since Phase 4S T2
-(decision 6) it also type-checks CUDA, never runs it; for the tetraleaf-exec check it
-installs MPI and libclang, and its tests still run without MPI:
+A third job, `run-tests-kernels` (Phase 4 T4; device type-checks only since Helmholtz CHA.19),
+compiles and lints the device code on `ubuntu-latest` and runs none of it: CUDA is type-checked,
+never run (Phase 4S T2, decision 6); for the tetraleaf-exec check it installs MPI and libclang:
 
 ```sh
-cargo clippy -p tetraleaf-kernels --all-targets --features cpu -- -D warnings
-cargo check -p tetraleaf-kernels --features cuda
-cargo check -p tetraleaf-exec --features cuda
-cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
-cargo test -p tetraleaf-kernels --features cpu --release -- --show-output   # kernels' area only
-RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test operator device_
-RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device
+cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings
+cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings
+cargo test -p tetraleaf-kernels --release        # the host-side unit tests; kernels' area only
+cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cuda
 ```
 
-The lines on tetraleaf-exec's tests were added at the H1 gate (review 2026-11-19, T4). They
-type-check tetraleaf-exec's device-path tests on every pull request (built in release until
-2026-12-12) and run the device operator tests, which need no MPI initialisation. The last line (Helmholtz CH7.2a)
-runs the Helmholtz device FMM against its host path at one rank, MPI as a singleton. The other device tests stay
-checks by hand (`tetraleaf-exec/CLAUDE.md`).
+**No CI job runs device code** (Helmholtz CHA.19, signed off as recommended under the standing
+rule, 2026-12-17). Until CHA.19 this job ran tetraleaf-kernels' tests, tetraleaf-exec's
+`tests/operator` device tests (the H1 gate, review 2026-11-19, T4) and `helmholtz_device` at one
+rank (Helmholtz CH7.2a) on the CubeCL CPU runtime, which CHA.19 removed. The per-PR device check
+that replaces them is `/verify`'s, by hand: a branch that changes device code runs the device
+suite on dps31 (CUDA; locust when dps31 is down) and Metal's on the development Mac, and its PR
+names the result (`.claude/skills/verify/SKILL.md`, "Device check"). The `tracel-llvm` bundle
+stays in CUDA builds alone: CubeCL's CUDA compiler is LLVM's NVPTX back end.
 
-Its one test run (since Phase 4S T10) sets `CUBECL_DEBUG_LOG`, and the next step prints
-the kernel compile times from that log with `tetraleaf-kernels/tools/compile_times.awk`.
 A fourth job, `run-tests-mpi` (Phase 5 T3; README decision 4), runs the MPI test
 executables and the tetraleaf-octree MPI examples at 2 and at 4 ranks on `ubuntu-latest`, one
 job per rank count in parallel since 2026-10-31 (`run-tests-mpi (2 ranks)`,
@@ -271,7 +268,7 @@ the Helmholtz FMM's four (Helmholtz CHA.8a: `helmholtz_fmm`, the core of Helmhol
 `helmholtz_m2l`, the M2L families; `helmholtz_near`, the near rules; `helmholtz_yukawa`, Yukawa;
 over `tetraleaf-exec/tests/helmholtz_common/`), `helmholtz_node` (the M2L families' tables per
 node, Helmholtz CH8.0b), `helmholtz_device` (the Helmholtz device path, Helmholtz CH7.2a: its
-refusals here; its device runs on the CPU runtime in `run-tests-kernels`), `tetraleaf-node`'s
+refusals here; its device runs on CUDA by hand, `/verify`'s device check), `tetraleaf-node`'s
 `node_window` (Helmholtz CH8.0a), and the seven registered tetraleaf-octree examples (`test_mpi_locally_essential` since Phase 5S T3). The runner's 4 vCPUs are 2 cores, so the ranks
 oversubscribe (`OMPI_MCA_rmaps_base_oversubscribe=1` for Open MPI 4,
 `PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe` for Open MPI 5, which
@@ -315,9 +312,9 @@ tetraleaf-kernels is a workspace member, not a default member: the default and
 `--workspace` checks build it without a backend. For a change to it, also run
 
 ```sh
-cargo clippy -p tetraleaf-kernels --all-targets --features cpu,metal -- -D warnings
-cargo check -p tetraleaf-kernels --features cuda   # CUDA: type-checked here, run on locust (or dps31 for correctness)
-cargo test -p tetraleaf-kernels --features cpu --release -- --show-output
+cargo clippy -p tetraleaf-kernels --all-targets --features metal -- -D warnings
+cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings   # CUDA: type-checked here, run on dps31 or locust
+cargo test -p tetraleaf-kernels --release
 # By hand on the development Mac, outside the sandbox (Metal has no adapter inside it):
 cargo test -p tetraleaf-kernels --release --features metal -- --ignored --show-output
 ```
@@ -345,9 +342,9 @@ for tetraleaf-kernels (Phase 4S T2) and tetraleaf-exec (Phase 4S T4; `tests/devi
 the CUDA blocks of the ignored gates and the operator tests):
 
 ```sh
-cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored --show-output
-cargo clippy -p tetraleaf-kernels --all-targets --features cpu,cuda -- -D warnings
-cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings
+cargo test -p tetraleaf-kernels --release --features cuda -- --include-ignored --show-output
+cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings
+cargo clippy -p tetraleaf-exec --all-targets --features cuda -- -D warnings
 RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release
 RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release -- --ignored
 ```

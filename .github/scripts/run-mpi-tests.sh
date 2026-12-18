@@ -60,7 +60,7 @@ fi
 # the window of one copy per node of Helmholtz CH8.0a (tetraleaf-node, against private copies);
 # helmholtz_node the M2L families' tables per node of Helmholtz CH8.0b (against tables per rank);
 # helmholtz_device the Helmholtz device path of Helmholtz CH7.2a (without a device feature its
-# refusals; with MPI_TESTS_FEATURES=cpu the device FMM against the host's, bit for bit).
+# refusals; with MPI_TESTS_FEATURES=cuda, on a CUDA machine, the device FMM against the host's).
 TARGETS="test tetraleaf-plan mpi_regressions
 test tetraleaf-exec mpi_exec
 test tetraleaf-exec mpi_threading

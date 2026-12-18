@@ -89,9 +89,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   under `PlaneWaveSplit` the same bits as by parents; `PLANE_CHILD_SHARE` a quarter, the Helmholtz
   exponential M2L's own a half, each its operator's constant (CHA.6a)).
 - Several charge vectors: vector v of every output is the one-vector `Fmm`'s on vector v, bit for
-  bit (on the device's CPU runtime on AArch64 within 100 u_T relative L2, where LLVM may split an
-  explicit `fma`: `device_common::fma_may_split`, Helmholtz CH7.5f); `tetraleaf-plan` carries m
-  through sizes alone.
+  bit, on the host and every device backend; `tetraleaf-plan` carries m through sizes alone.
 - Dipoles: with `SourceType::Charges` (the default) `evaluate_sources(Sources::charges(c))` is
   `evaluate(c)` bit for bit.
 - The near rule: a converted pair is exact, so the output is not the rule off's; the tests bound the
@@ -483,10 +481,11 @@ The root rules apply ("MPI").
   `debug_assert!` itself (`tests/operator/panics.rs`).
 
 ## The device path
-Features `gpu` (`tetraleaf-kernels`) and `cpu`, `metal`, `cuda`, each enabling `gpu` and its backend;
-none on by default. `Backend::Host` stays the default, and without the features the host path builds
-and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/design/device-path.md; the
-`device` and `tune` module docs.
+Features `gpu` (`tetraleaf-kernels`), `metal` and `cuda`, the last two each enabling `gpu` and its
+backend (`cpu`, the CubeCL CPU runtime, until Helmholtz CHA.19); none on by default.
+`Backend::Host` stays the default, and without the features the host path builds and runs unchanged.
+Requirements 3–9 of docs/phase4/README.md; design docs/design/device-path.md; the `device` and `tune`
+module docs.
 - Residency (Laplace's device path): plan views, geometry and tables uploaded once per `Fmm`, points once
   per build, charges and output once per evaluation, one sync per evaluation (at the download); every other
   launch is queued; the Helmholtz device path the same since its expansions are resident (CH7.8), a host-fallback
@@ -508,11 +507,14 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   `DeviceReport::tuning`; never tune inside `evaluate`, never call CubeCL's autotune; on several ranks
   rank 0 tunes and broadcasts. A change to any candidate set bumps `tune::CANDIDATE_SET_VERSION`; the
   cache file is rejected and re-tuned when stale or corrupt.
-- Threads: with `Backend::Cpu` no rayon pool (`threads(n)` caps the CPU runtime's units per cube);
-  with Metal and CUDA the pool serves host-fallback kinds, the charge load and the host output pass.
+- Threads: `threads(n)` builds the rayon pool on every backend (the CPU runtime's cap on its units
+  per cube went with it at Helmholtz CHA.19); with Metal and CUDA the pool serves host-fallback
+  kinds, the charge load and the host output pass.
 - Every device test prints the backends it ran, and on several ranks the ranks. Metal tests are ignored
   and run by hand outside the sandbox (`tests/device_metal.rs`); CUDA tests are ignored, type-checked in
   CI and run by hand on locust (or on dps31 for correctness only, via `tools/dps31/remote.sh`, never timings; Helmholtz CHA.17).
+  CI runs no device code since Helmholtz CHA.19 removed the CPU runtime: the per-PR device check is
+  the CUDA run on dps31 (`/verify`), and Metal on the Mac.
 
 ## Before finishing
 - `cargo clippy -p tetraleaf-exec --all-targets -- -D warnings` and
@@ -523,26 +525,23 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 - A change to the Helmholtz FMM: its four MPI executables at 2 and 4 ranks (`run-mpi-tests.sh`), and
   with `--features rustfft` where the φ step is touched (CI's `run-tests-rustfft`).
 - A change to the device path also:
-  - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`;
-  - `cargo check -p tetraleaf-exec --features cuda`;
-  - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release` (every
-    `tests/mpi_exec/` scenario on the CPU runtime), and by hand at 2 and 4 ranks under an external
-    timeout, with the ignored `tests/device_ranks.rs` at 2 and 4 ranks (its module docs give the
-    commands; Metal at 2 ranks outside the sandbox, CUDA at 2 and 4 on locust);
-  - `cargo doc -p tetraleaf-exec --no-deps --features cpu`;
-  - the ignored gates on the CPU runtime: `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec
-    --features cpu --release -- --ignored` (`accuracy.rs`, `adaptive.rs` and `device_fmm.rs` with every
-    kind on the device, `device_tune.rs`'s scenarios, the whole output on the C3.2 tree);
+  - `cargo clippy -p tetraleaf-exec --all-targets --features metal -- -D warnings` and the same with
+    `--features cuda`;
+  - `cargo doc -p tetraleaf-exec --no-deps --features cuda`;
   - by hand on the development Mac, outside the sandbox (build the tests sandboxed first):
-    `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`;
-  - on locust (after `tools/gh200/sync.sh`, each as `tools/gh200/remote.sh '<command>'`), or on dps31
-    for correctness only (never timings; `tools/dps31/sync.sh`, `tools/dps31/remote.sh`):
-    `cargo clippy -p tetraleaf-exec --all-targets --features cpu,cuda -- -D warnings`,
-    `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release`, and the same with
-    `-- --ignored`.
+    `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`, and
+    the ignored `tests/device_ranks.rs` with Metal at 2 ranks;
+  - on dps31 for correctness (never timings; after `tools/dps31/sync.sh`, each as
+    `tools/dps31/remote.sh '<command>'`) or on locust (`tools/gh200/sync.sh`, `tools/gh200/remote.sh`):
+    `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release` (every
+    `tests/mpi_exec/` scenario repeated on CUDA, its device errors and tuning, `tests/helmholtz_device.rs`
+    on the device), the same with `-- --ignored` (`accuracy.rs`, `adaptive.rs` and `device_fmm.rs` with
+    every kind on the device, `device_cuda.rs`, the CUDA operator tests, the whole output on the C3.2
+    tree), and `tests/mpi_exec/` and the ignored `tests/device_ranks.rs` at 2 and 4 ranks under an
+    external timeout (their module docs give the commands).
 
 ### The Helmholtz device path (CH7.2a; `helmholtz::device`)
-- f64 only, on the CPU runtime and CUDA: f32 with a device backend and Metal are refused in step 1
+- f64 only, on CUDA: f32 with a device backend and Metal are refused in step 1
   (`HelmholtzFmmError::DevicePrecision`), `pair_calls` with a device (`DevicePairCalls`), and a device on some ranks only
   in step 2 (`BackendDiffers`); the f32 contracts are
   CH7.7's.
@@ -550,9 +549,8 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   the same data, so with every kind on the host (`host_fallback`) the output is the host FMM's bit for bit
   (`tests/helmholtz_device.rs` at 1, 2 and 4 ranks, one and three vectors, real and complex k, Yukawa).
 - P2P runs on the device by default (CH7.2c): one `helmholtz_p2p` launch per level with targets and near entries, the
-  plan's near views, leaf coordinates and point offsets uploaded at attach, k̂ per level from the tables; a cube of
-  one unit on the CPU runtime (correctness only; no CPU layout, and a multi-unit cube spins), Laplace's default
-  layout on CUDA. Its checks: against the host FMM of the same settings within 10⁻¹² relative L2 (φ, ∇φ, every
+  plan's near views, leaf coordinates and point offsets uploaded at attach, k̂ per level from the tables; Laplace's
+  default layout on CUDA. Its checks: against the host FMM of the same settings within 10⁻¹² relative L2 (φ, ∇φ, every
   target), errors against the direct sum within 0.1 % of the host's (every target, per vector), P ranks bit for bit
   the one-rank device FMM, charges and dipoles.
 - P2M, L2P, M2P and P2L run on the device by default (CH7.3d): one `helmholtz_leaf` launch per level call with work,
@@ -606,7 +604,9 @@ Measured on locust's H100 in Phase 4S (docs/design/device-path.md §18; `tetrale
 - CUDA tests are `#[ignore = "CUDA: run by hand on locust"]`: `tests/device_cuda.rs` (its own MPI test,
   at `Funneled`; it also runs the tuner scenarios and the strategy at f64 p = 12), the CUDA blocks of
   `device_fmm.rs`, `accuracy.rs` and `adaptive.rs` (behind `Backend::Cuda.is_compiled()`), and
-  `tests/operator/device_*.rs` (`…_on_cuda`). The whole ignored run takes about 16 min.
+  `tests/operator/device_*.rs` (`…_on_cuda`). With `--features cuda` the default run also repeats
+  `tests/mpi_exec/`'s scenarios on CUDA (the CPU runtime's until Helmholtz CHA.19) and runs
+  `tests/helmholtz_device.rs` on the device. The whole ignored run takes about 16 min.
 - Both precisions run on CUDA, each with its own bounds.
 - The library GEMM never runs on CUDA (F28; since CubeCL 0.11.0 the input-precision guard rejects it):
   every call the static rule gives it reports a `library_rejection` and runs the hand-written kernel; the
