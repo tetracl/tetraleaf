@@ -12,6 +12,16 @@
 #               four times, a build each), at 1 × T and at 2 × T/2 (a rank per socket), at 1 × T under
 #               `numactl --interleave=all`, and at 1 × T with one build and `--evaluations 4`; three rounds. A sampler
 #               writes `numastat -p` of the example's processes every 5 s beside each launch (<name>.numa).
+#   ab <a> <b>  CH4.7b2c and CH4.7b2d2's baseline: binaries <a> (`main`) and <b> (the branch) in A B B A A B order (three
+#               launches each), `--settings defaults --levels`: the flagged runs of CH9.1c on this machine (CH4.7a's fit
+#               cases) under the defaults and under `--form-choice build`, and CH4.5's large cases at the node's split at
+#               10⁻⁶ and 10⁻⁸ (K: W1 and W3 at kD = 100, 4 × 10; L: 4 × 18). The build's parts (counts, replan, the waves'
+#               tables) and the checksums.
+#   ranks <b>   CH4.3f, the waves' cost per box at many ranks per node (CH4.3b2c §8): W3 at N = 10⁶, kD = 500, 10⁻⁸
+#               and W1 at kD = 500, 10⁻⁶ and 10⁻⁸, `--settings defaults --levels`, one setting per launch (the drift
+#               stage: a second build in a 1 × T launch is slower) — the defaults, `--diagonal off` (the waves where the
+#               rules keep them) and `--diagonal-costs form` (the form where a class passes) — at 1 × T, 2 × T/2, 4 × T/4
+#               and T × 1 (L: 1 × 72, 2 × 36, 4 × 18, 72 × 1); ROUNDS rounds (default 1).
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), TIMEOUT per launch (default 1800 s), DRY_RUN (print the
 # launches only), GATE=1 (wait for a quiet machine before each launch; QUIET in % of a core, default 50), as
 # tools/helmholtz/ch4-7b2d1-runs.sh. `tools/helmholtz/group-c-tables.py <stage> <out-dir>…` reads the outputs. Times are
@@ -123,7 +133,73 @@ run() {
 # CH4.3b2c's settings (its runs script's COMMON), so that its §6 table repeats.
 CH4_3B2C=(--near-v cost --near-wx cost --m2l auto-pw --diagonal-build interpolated)
 
+case $MACHINE in
+K) FLAGGED=("w1@10 2x20 1e-3" "w2@10 4x10 1e-3" "w3@10 1x40 1e-3" "w3@10 4x10 1e-8" "w4-sphere:100000@10 4x10 1e-3")
+   LARGE=("w1@100 4x10 1e-6" "w1@100 4x10 1e-8" "w3@100 4x10 1e-6" "w3@100 4x10 1e-8") ;;
+L) FLAGGED=("w2@10 1x72 1e-6" "w2@10 1x72 1e-3" "w2@10 1x72 1e-8" "w3@10 1x72 1e-3" "w3@10 1x72 1e-6"
+       "w4-cube:100000@10 4x18 1e-3")
+   LARGE=("w1@100 4x18 1e-6" "w1@100 4x18 1e-8" "w3@100 4x18 1e-6" "w3@100 4x18 1e-8") ;;
+*) FLAGGED=("w2@10 1x6 1e-6" "w3@10 2x3 1e-8")
+   LARGE=("w3@100 2x3 1e-6") ;;
+esac
+
+# `case_run <name> <binary> <case: problem split ε> <options…>`: one launch of a case at its split, the library's
+# settings.
+case_run() {
+    local n=$1 b=$2 problem split eps
+    read -r problem split eps <<< "$3"
+    shift 3
+    local workload=${problem%@*} kd=${problem#*@}
+    run "$n" "$b" "$split" - --workload "$workload" --kd "$kd" --eps "$eps" --settings defaults "$@"
+}
+
+# `label <case>`: a file-name part, e.g. w4-sphere-10-1e-3-4x10.
+label() {
+    local problem split eps
+    read -r problem split eps <<< "$1"
+    local name=${problem%%[:@]*} kd=${problem#*@}
+    echo "$name-$kd-$eps-$split"
+}
+
 case $stage in
+ranks)
+    b=$1
+    layouts="1x$cores 2x$((cores / 2)) 4x$((cores / 4)) ${cores}x1"
+    for round in $(seq 1 "${ROUNDS:-1}"); do
+        for c in "w3:1000000@500 - 1e-8" "w1@500 - 1e-6" "w1@500 - 1e-8"; do
+            read -r problem _ eps <<< "$c"
+            for split in $layouts; do
+                l=$(label "$problem $split $eps")
+                case_run "$l-defaults-r$round" "$b" "$problem $split $eps"
+                case_run "$l-off-r$round" "$b" "$problem $split $eps" --diagonal off
+                case_run "$l-form-r$round" "$b" "$problem $split $eps" --diagonal-costs form
+            done
+        done
+    done
+    ;;
+ab)
+    a=$1 b=$2
+    for round in 1 2 3; do
+        for c in "${FLAGGED[@]}" "${LARGE[@]}"; do
+            l=$(label "$c")
+            if [ "$round" = 2 ]; then order="b a"; else order="a b"; fi
+            for side in $order; do
+                bin=$a
+                [ "$side" = b ] && bin=$b
+                case_run "$l-$side-r$round" "$bin" "$c"
+            done
+        done
+        for c in "${FLAGGED[@]}"; do
+            l=$(label "$c")
+            if [ "$round" = 2 ]; then order="b a"; else order="a b"; fi
+            for side in $order; do
+                bin=$a
+                [ "$side" = b ] && bin=$b
+                case_run "$l-form-$side-r$round" "$bin" "$c" --form-choice build
+            done
+        done
+    done
+    ;;
 drift)
     b=$1
     half=$((cores / 2))
