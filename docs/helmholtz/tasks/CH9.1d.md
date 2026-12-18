@@ -208,6 +208,13 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
   (`ch9-1d-runs.sh m6`, `helmholtz_boxes --study single`), running from 17:25 into `fmm-archive/m6/runs/ch9-1d/m6`;
   m21-1000 not run (does not fit 24 GB), m16-700 and m21-750 at 10⁻³ and 10⁻⁶ only; `m26-yk-*` with CH9.1d2.
 
+- locust: done 16:09–22:48 (1,438 launches, every one exit 0; archived `fmm-archive/locust/runs/ch9-1d/l`); 224 node runs,
+  ours ÷ FMM3D gmean 0.29, 5 flagged (W2, W3 at kD = 10): their trace queued in the ledger behind groups G and E.
+- Report draft `tetraleaf-validate/results/helmholtz-ch9-1d.md` from `ch9-1c-tables.py`'s tables (its builder outside the
+  repository, the tables regenerated from the archive); waits for locust's trace and the M6.
+- The Laplace sphere's build at p = 8: the leaf of 64 points and the empty boxes (the locust lane's counts), group G's
+  (CH4.0g, CH4.0k, in flight): a pointer in the report, no Also (the locust lane, 2026-12-18).
+
 ## Pending runs
 - Kathleen: **done** (`e` 693813 done 17:15–18:20, 38 launches exit 0; the plane wave at kD = 1000 ours ÷ FMM3D 0.05–0.06;
   `t1-cross` 693820 done 18:58–19:26, 200 launches exit 0).

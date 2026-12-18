@@ -1380,6 +1380,14 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
 - [ ] **CH9.1d2 Yukawa, complex k and CH6.1i.** *Done when:* the `ck-*`, `ckc-*`, `yk-*`, `m26-yk-*` and `m33-*` rows
   run under group D's defaults, and CH6.1i's runs (its *Done when* and A22's Also), in the same report. *Needs:* CH9.1d1,
   group D, CH6.1e. *Machines:* Kathleen, locust.
+- [ ] **CH9.2 Several charge vectors per call.** Added at CH9.1d1 (its trace of `v8-w3-100` at 10⁻³, taken as recommended;
+  standing rule, 2026-12-17), off the list. With 8 vectors in one call ours' evaluation costs 7.7× one vector's on W3 at
+  kD = 100 (Kathleen 4 × 10: P2P 11.3 s against FMM3D's 5.5 s, the RCR levels 4–5 9.3 s against FMM3D's 0.9 s at level 5),
+  FMM3D's vectorised call 2.5× (`helmholtz-ch9-1d.md` §2). *Done when:* the P2P and the RCR levels take the vectors of a
+  call together (one pass over the sources and the pairs per call, the vectors innermost), or the report says why not; the
+  `v8-*` rows of `ch9-1-matrix.txt` rerun on Kathleen and locust; outputs bit for bit per vector against one vector's call
+  (constraint 2). *Needs:* CH9.1d1. *Machines:* Kathleen, locust. Proposal: none (a §10 row for several vectors, CH9.1's
+  interface rows, a question for the next gate).
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
   the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,
