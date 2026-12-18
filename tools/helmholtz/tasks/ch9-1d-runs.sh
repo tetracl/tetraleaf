@@ -20,6 +20,7 @@
 #   d      Laplace (B14, B15, and B15's sphere under Batched, T9's strategy), B16, W1 at kD = 1000
 #   e      the plane wave at kD = 1000
 #   m6     the M6's NEON accuracy (ours only, untimed) on the real-k accuracy rows closed on locust
+#   m6-t1  the same on tier 1's rows new in CH9.1d
 #   nodes2, nodes4   CH9.1b's multi-node rows at the closing defaults, ours only (Kathleen, a 4-node `small` job)
 # Ours at two splits, the node's (CH9.1c2: 4 × 10 on Kathleen, 4 × 18 on locust) and one rank of every core; the
 # crosscheck at the node's split. FMM3D's timed launches at REPEAT 1 (A and B). Other settings pass through (GATE=1 on
@@ -116,10 +117,20 @@ for s in "$@"; do
             problems boxes
         MATRIX=$m6_matrix BOXES_STUDY=single step m6 1e-3,1e-6 'm16-700|m21-750' problems boxes
         ;;
+    m6-t1)
+        # The M6's NEON accuracy on tier 1's rows new in CH9.1d (their crosscheck ran on Kathleen alone; locust's run was
+        # cut, CH9.1d decision 8), as the step m6: the defaults' box measure and §9.1's samples, T3.
+        m6_matrix=$root/m6-t1-matrix.txt
+        mkdir -p "$root"
+        awk '$1 == 1 && $7 == "node,cross" { $7 = "boxes" } { print }' "$here/../ch9-1-matrix.txt" > "$m6_matrix"
+        MATRIX=$m6_matrix BOXES_STUDY=single step m6 T3 \
+            'w1-30|w1-250|w2-30|w2-250|w3-30|w3u-500|cube-1|cube-100|sphere-1|sphere-100|plum-1|plum-100|clus-1|clus-100' \
+            problems boxes
+        ;;
     nodes2) NODES=2 SPLITS='80x1 8x10' step nodes2 T3 "$MULTI" problems ours ;;
     nodes4) NODES=4 SPLITS='160x1 16x10' step nodes4 T3 "$MULTI" problems ours ;;
     *)
-        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b t1-cross a b c d e m6 nodes2 nodes4)" >&2
+        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b t1-cross a b c d e m6 m6-t1 nodes2 nodes4)" >&2
         exit 2
         ;;
     esac

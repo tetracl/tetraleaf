@@ -169,6 +169,10 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
 5. Tier 6: three one-thread rows closed with their cost; the rest run.
 6. SCTL on locust stated scalar.
 7. Kathleen's `v8-w1-500` grid without 3·10⁻³.
+8. Tier 1's crosscheck (`cross`), which `t1a` and `t1b` left out (a defect of the step list, found by `notrun`): on Kathleen
+   for all 27 tier-1 rows (step `t1-cross`, T3); on locust not run (the user's cut freed locust), NEON's evidence for the 14
+   rows new in CH9.1d from the M6's box run (step `m6-t1`), as for the cut accuracy rows; the core rows' locust crosscheck
+   is CH7.6's.
 
 ## Members (checkpoint)
 - CH9.1d1: in progress. Plan (d563d8e8); the campaign script `tools/helmholtz/tasks/ch9-1d-runs.sh` and `ch9-1c-tables.py`'s
