@@ -9,7 +9,7 @@
 #   ranks     CH4.3f at 1 × 72, 2 × 36, 4 × 18, 72 × 1: main (<out>/ranks-main) and the branch (<out>/ranks-branch)
 #   isolate   CHA.13a on NEON, the branch
 #   cache     CHA.7d5's held-out W1 at kD = 250, 350, 400, main (today's constants; the measured times are the input)
-#   campaign  CH4.7b2b's campaign, the branch
+#   campaign  CH4.7b2b's campaign, the branch: `rules`, `build`, `decided` and `matrices` (CHOICES)
 #   leaves    CH4.7c's A11, the branch
 # A line per stage in <out-dir>/locust.log. Times are read on a quiet locust only (the gate), never asserted.
 set -u
@@ -30,7 +30,7 @@ for stage in "${stages[@]}"; do
         ;;
     isolate) "$runs" "$out" isolate "$branch" ;;
     cache) "$runs" "$out" cache "$main" ;;
-    campaign) "$runs" "$out" campaign "$branch" ;;
+    campaign) CHOICES=${CHOICES:-rules build decided matrices} "$runs" "$out" campaign "$branch" ;;
     leaves) "$runs" "$out" leaves "$branch" ;;
     *) echo "unknown stage $stage" >> "$out/locust.log" ;;
     esac
