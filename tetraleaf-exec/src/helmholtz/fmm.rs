@@ -1269,7 +1269,7 @@ impl HelmholtzFmmBuilder {
         let output_values = densities.target_output_point_size(self.gradients);
         let (points, owned) = self.routes(
             &densities,
-            (&tree, plan.index()),
+            (&tree, plan.index(), agreed.pool.as_deref()),
             keys,
             sources.len(),
             coordinates,

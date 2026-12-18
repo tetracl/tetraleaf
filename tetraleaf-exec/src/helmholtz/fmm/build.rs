@@ -872,11 +872,11 @@ impl HelmholtzFmmBuilder {
     /// first plan's (every plan of the octree has its local leaves; Helmholtz CHA.7e1: after
     /// the plan, as in Laplace's build). Three coordinates per point move now, and on every
     /// evaluation c m strengths per source and the output values per target. The keys and the
-    /// coordinates go once routed.
+    /// coordinates go once routed. The arrivals' leaves are looked up on `pool` (Helmholtz CH4.0k).
     pub(super) fn routes<C: CommunicatorCollectives>(
         &self,
         densities: &Densities,
-        (tree, index): (&Tree<'_, C>, &BoxIndex),
+        (tree, index, pool): (&Tree<'_, C>, &BoxIndex, Option<&ThreadPool>),
         keys: Vec<MortonKey>,
         nsources: usize,
         coordinates: Vec<f64>,
@@ -886,7 +886,7 @@ impl HelmholtzFmmBuilder {
         let per_item = output_values.max(3).max(densities.strengths());
         let routed = Points::route(
             &tree.octree,
-            index,
+            (index, pool),
             (&keys, nsources),
             &coordinates,
             domain,

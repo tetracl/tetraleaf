@@ -1598,7 +1598,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         // Step 6: the points of every local leaf, its radius, and the output order.
         let (points, owned) = Points::route(
             &octree,
-            plan.index(),
+            (plan.index(), pool.as_deref()),
             (&keys, sources.len()),
             &coordinates,
             &domain,

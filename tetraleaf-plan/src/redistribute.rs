@@ -147,8 +147,12 @@ use mpi::{
     collective::SystemOperation,
     traits::{CommunicatorCollectives, Equivalence},
 };
+use rayon::{
+    ThreadPool,
+    iter::{IntoParallelRefIterator, ParallelIterator},
+};
 use rlst::distributed_tools::SparseRoutes;
-use tetraleaf_octree::{MortonKey, Octree};
+use tetraleaf_octree::{MortonKey, Octree, morton};
 
 use super::index::BoxIndex;
 use super::plan::Plan;
@@ -313,6 +317,26 @@ impl Redistribution {
         index: &BoxIndex,
         keys: &[MortonKey],
     ) -> Result<Self, RedistributionError> {
+        Self::with_index_and_pool(octree, index, keys, None)
+    }
+
+    /// [`with_index`](Self::with_index)'s redistribution, the leaf of every arriving item
+    /// looked up on `pool`'s threads (Helmholtz CH4.0k): by the octree's local leaves and the
+    /// index's, as [`Octree::local_leaf`] and [`BoxIndex::find_leaf`] find it, in the items'
+    /// order, so the result is [`with_index`](Self::with_index)'s. Every collective stays on the
+    /// calling thread; without a pool it is [`with_index`](Self::with_index).
+    ///
+    /// # Collective operation
+    /// Those of [`new`](Self::new).
+    ///
+    /// # Errors
+    /// Those of [`with_index`](Self::with_index).
+    pub fn with_index_and_pool<C: CommunicatorCollectives>(
+        octree: &Octree<'_, C>,
+        index: &BoxIndex,
+        keys: &[MortonKey],
+        pool: Option<&ThreadPool>,
+    ) -> Result<Self, RedistributionError> {
         let comm = octree.comm();
         let nranks = comm.size() as usize;
         let nlocal = index.leaves().nlocal();
@@ -374,18 +398,38 @@ impl Redistribution {
         drop(routed);
 
         let positions: Vec<u32> = arrived.iter().map(|item| item.position).collect();
-        let arrival_leaves: Vec<u32> = arrived
-            .iter()
-            .map(|item| {
-                let leaf = octree
-                    .local_leaf(item.key)
-                    .expect("a received key is a valid finest-level key")
-                    .expect("every rank routes by the same partition bounds");
-                index
-                    .find_leaf(leaf)
-                    .expect("every leaf of the octree is a local leaf of the plan")
-            })
-            .collect();
+        let arrival_leaves: Vec<u32> = match pool {
+            None => arrived
+                .iter()
+                .map(|item| {
+                    let leaf = octree
+                        .local_leaf(item.key)
+                        .expect("a received key is a valid finest-level key")
+                        .expect("every rank routes by the same partition bounds");
+                    index
+                        .find_leaf(leaf)
+                        .expect("every leaf of the octree is a local leaf of the plan")
+                })
+                .collect(),
+            // The octree's local leaf of a key this rank owns: the last local leaf at or
+            // before it, an ancestor of it (`Octree::local_leaf`); the octree itself stays on
+            // this thread.
+            Some(pool) => {
+                let leaves = octree.leaf_keys();
+                let leaf_of = |item: &Routed| {
+                    let at = leaves.partition_point(|&leaf| leaf <= item.key);
+                    let leaf = at
+                        .checked_sub(1)
+                        .map(|at| leaves[at])
+                        .filter(|&leaf| morton::is_ancestor(leaf, item.key))
+                        .expect("every rank routes by the same partition bounds");
+                    index
+                        .find_leaf(leaf)
+                        .expect("every leaf of the octree is a local leaf of the plan")
+                };
+                pool.install(|| arrived.par_iter().map(leaf_of).collect())
+            }
+        };
         drop(arrived);
         let mut receive_counts = vec![0usize; nranks];
         for (&source, &count) in routes.sources().iter().zip(routes.receive_counts()) {
