@@ -63,7 +63,7 @@ pub use super::operator::{
     diagonal_costs, diagonal_rule_classes, offset_class, rcr_by_pairs, rustfft_cpu_features,
     wave_level_choice, yukawa_m2l_costs, yukawa_wave_choice,
 };
-pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
+pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels, pruned_levels_by_spacing};
 
 /// The deepest level of a Morton key, 16 (CONVENTIONS §3.12).
 const DEEPEST: usize = DEEPEST_LEVEL as usize;

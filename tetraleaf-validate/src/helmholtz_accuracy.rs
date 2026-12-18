@@ -319,6 +319,10 @@ pub struct Case {
     /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
     /// default).
     pub pruning: Option<Pruning>,
+    /// The pruning's second clause by the points' spacing (`HelmholtzTuning::pruning_spacing`;
+    /// Helmholtz CH2.3g): `Some(false)` in [`Case::new`] (the pruning before CH2.3g), `None` in
+    /// [`Case::defaults`] (the library's).
+    pub pruning_spacing: Option<bool>,
     /// The dense, class and batched tables' bytes per node (`HelmholtzTuning::dense_node_budget`;
     /// `None` the library's
     /// [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::rules::DEFAULT_DENSE_NODE_BUDGET),
@@ -478,6 +482,7 @@ impl Case {
             yukawa_v_price: None,
             table_store: None,
             pruning: Some(Pruning::Off),
+            pruning_spacing: Some(false),
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
@@ -515,6 +520,7 @@ impl Case {
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
             pruning: None,
+            pruning_spacing: None,
             node_tables: NodeTables::Auto,
             top_bytes: None,
             multipole_buffers: None,
@@ -2611,6 +2617,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(pruning) = case.pruning {
         builder = builder.tune(|t| t.pruning(pruning));
+    }
+    if let Some(on) = case.pruning_spacing {
+        builder = builder.tune(|t| t.pruning_spacing(on));
     }
     if let Some(price) = case.v_raised_price {
         builder = builder.tune(|t| t.v_raised_price(price));

@@ -550,9 +550,11 @@
 //! (Helmholtz CH5.1a: no transfer functions, signatures or buffer there). A pruned level is the
 //! regime D of proposal §3.6 ([`regimes`](HelmholtzOperator::regimes)). The plan and its
 //! exchanges are unchanged; [`m2l_on`](HelmholtzOperator::m2l_on) reports the M2L a pruned level
-//! would run. The rule leaves no occupied leaf on a pruned level, so the leaves' own calls there
-//! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
-//! field and its sources drop out of every other box's (its P2M is skipped too).
+//! would run. The first clause leaves no occupied leaf on a pruned level, so the leaves' own calls
+//! there hold no point; under the second, by the points' spacing (Helmholtz CH2.3g), or with a level
+//! named by hand, a pruned level may hold leaves: their targets lose their far field from that
+//! level's lists and their sources drop out of every other box's (their P2M is skipped too), but a
+//! leaf's M2P, whose W sources lie on the next level, runs unless that level is pruned too.
 //!
 //! The levels above the first far level
 //! ([`with_first_far_level`](HelmholtzOperator::with_first_far_level); Helmholtz CH8.3) are left
@@ -2456,9 +2458,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             // The parents' level; above the first far level too (Helmholtz CH8.3).
             OperatorKind::M2m => !self.kernel.translates(level),
             OperatorKind::L2l => !self.kernel.translates(level - 1),
-            OperatorKind::P2m | OperatorKind::P2l | OperatorKind::L2p | OperatorKind::M2p => {
-                self.kernel.pruned(level)
-            }
+            OperatorKind::P2m | OperatorKind::P2l | OperatorKind::L2p => self.kernel.pruned(level),
+            // The W sources' level, the next (Helmholtz CH2.3g: a pruned level may hold leaves,
+            // whose W sources lie at least w_{l+1} away).
+            OperatorKind::M2p => self.kernel.pruned(level + 1),
         }
     }
 
@@ -5939,7 +5942,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
     }
 
     fn m2p(&mut self, batch: M2p<'_, T>) {
-        if self.kernel.pruned(batch.level) {
+        // The W sources' level (Helmholtz CH2.3g; `skips`).
+        if self.kernel.pruned(batch.level + 1) {
             return;
         }
         // The W pairs read the multipoles of the next finer level.
@@ -6067,7 +6071,8 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
         target_output: &mut [T],
     ) {
         let level = morton::level(target) as usize;
-        if self.kernel.pruned(level) {
+        // The W source's level (Helmholtz CH2.3g; `skips`).
+        if self.kernel.pruned(morton::level(source) as usize) {
             return;
         }
         self.kernel

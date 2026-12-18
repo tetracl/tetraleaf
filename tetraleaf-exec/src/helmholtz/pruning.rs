@@ -28,6 +28,26 @@
 //! M2L, P2L and M2P calls are empty, the M2M calls into them and the L2L calls out of them are skipped, and their multipoles and
 //! locals stay zero (`HelmholtzOperator::with_pruned_levels`); the plan is unchanged.
 //!
+//! The second clause (Helmholtz CH2.3g; review 2026-12-03, A15): the ratio above is 1 at the
+//! coarsest occupied leaf level for every κ, so where κ w_leaf is large a far field that carries
+//! nothing is computed (W3 at 10⁶, κD = 1000: the errors at P2P's floor at every ε). A target's
+//! nearest sources lie about the points' spacing s away, so its field is at least about the kernel
+//! at s, and level l is pruned also where
+//!
+//! ```text
+//! e^{−κ (w_l − s)} · s / w_l ≤ θ_D ε,
+//! ```
+//!
+//! on every level, the leaves' included ([`pruned_levels_by_spacing`]). s = w_c / n̄^{1/3} at most
+//! w_c, with w_c the coarsest occupied leaf's width and n̄ the mean source points per occupied leaf
+//! (a leaf holding a source), both over the whole tree (the builder all-reduces the counts), the
+//! conservative reading: a deeper leaf never widens the clause. As s ≤ w_c and x e^{κx} grows with x,
+//! the clause prunes every level the first does. A pruned level may then hold leaves: their P2M and
+//! L2P are skipped (their expansions are read by nothing), their X sources' P2L and their M2L are
+//! empty (separation at least w_l), and a leaf's M2P, whose W sources lie on the next level at least
+//! w_{l+1} away, runs unless that level is pruned too (`HelmholtzOperator::skips`). The builder's
+//! `HelmholtzTuning::pruning_spacing` turns the clause on or off.
+//!
 //! θ_D is [`DEFAULT_PRUNING_THRESHOLD`] by default since Helmholtz CH2.3c, which calibrated it on
 //! the FMM's errors (tetraleaf-validate/results/helmholtz-ch2-3c.md): [`Pruning::default`] is
 //! `Threshold(DEFAULT_PRUNING_THRESHOLD)`, so Yukawa with a tolerance prunes by default, and so
@@ -144,4 +164,49 @@ pub fn pruned_levels(
             (-kappa * (width - leaf)).exp() * leaf / width <= bound
         })
         .map_or(0, |l| l + 1)
+}
+
+/// The number n of pruned levels under both clauses (Helmholtz CH2.3g; module documentation): the
+/// larger of [`pruned_levels`] and the count of the levels l < `nlevels` (the leaves' included) with
+/// e^{−κ (w_l − s)} s / w_l ≤ θ_D ε, s = w_c / max(1, `mean_points`)^{1/3}, w_c the width of
+/// `leaf_level` (the coarsest occupied leaf's) and `mean_points` the mean source points per occupied
+/// leaf over the whole tree. 0 for real k. A function of k, the domain, ε, θ_D, the two levels and
+/// the mean alone, so every rank given the agreed counts prunes the same levels (constraint 9).
+///
+/// # Panics
+///
+/// Unless 0 < ε < 1, θ_D is finite and positive, `mean_points` is finite and not negative, and
+/// `leaf_level` < `nlevels`.
+pub fn pruned_levels_by_spacing(
+    k: &Wavenumber,
+    domain: &Domain,
+    epsilon: f64,
+    theta: f64,
+    leaf_level: usize,
+    nlevels: usize,
+    mean_points: f64,
+) -> usize {
+    let first = pruned_levels(k, domain, epsilon, theta, leaf_level);
+    assert!(
+        mean_points.is_finite() && mean_points >= 0.0,
+        "the mean points per leaf must be finite and not negative, got {mean_points}"
+    );
+    assert!(
+        leaf_level < nlevels,
+        "the coarsest occupied leaf level {leaf_level} must lie below the {nlevels} levels"
+    );
+    if k.kind() == WavenumberKind::Real {
+        return 0;
+    }
+    let kappa = k.im();
+    let spacing = 2.0 * radius(leaf_level, domain) / mean_points.max(1.0).cbrt();
+    let bound = theta * epsilon;
+    let second = (0..nlevels)
+        .rev()
+        .find(|&l| {
+            let width = 2.0 * radius(l, domain);
+            (-kappa * (width - spacing)).exp() * spacing / width <= bound
+        })
+        .map_or(0, |l| l + 1);
+    first.max(second)
 }

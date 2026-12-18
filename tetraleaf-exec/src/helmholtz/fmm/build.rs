@@ -73,7 +73,8 @@ use super::super::rules::{
     DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
     auto_yukawa_batched_min_columns, capped_threads, diagonal_costs, min_leaf_level, offset_class,
-    pruned_levels, table_build_costs, work_capped_threads, yukawa_m2l_costs,
+    pruned_levels, pruned_levels_by_spacing, table_build_costs, work_capped_threads,
+    yukawa_m2l_costs,
 };
 use super::super::{
     Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelM2l,
@@ -1409,9 +1410,35 @@ impl HelmholtzFmmBuilder {
             .unwrap_or(u64::MAX);
         let mut occupied_level = 0u64;
         comm.all_reduce_into(&local, &mut occupied_level, SystemOperation::min());
+        // The source points and the leaves holding one, summed over the ranks (each leaf counted by
+        // the rank that holds it): the mean of the spacing clause (Helmholtz CH2.3g). Counted on
+        // every rank, whatever the setting.
+        let local = [
+            sources.iter().map(|&n| n as u64).sum::<u64>(),
+            sources.iter().filter(|&&n| n > 0).count() as u64,
+        ];
+        let occupied = reduced(comm, &local, SystemOperation::sum());
+        let mean_points = if occupied[1] > 0 {
+            occupied[0] as f64 / occupied[1] as f64
+        } else {
+            0.0
+        };
         let pruned = match (self.tuning.pruning, agreed.tolerance) {
             (Pruning::Threshold(theta), Some(epsilon)) if occupied_level != u64::MAX => {
-                pruned_levels(&self.k, domain, epsilon, theta, occupied_level as usize)
+                let leaf_level = occupied_level as usize;
+                if self.tuning.pruning_spacing {
+                    pruned_levels_by_spacing(
+                        &self.k,
+                        domain,
+                        epsilon,
+                        theta,
+                        leaf_level,
+                        plan.nlevels(),
+                        mean_points,
+                    )
+                } else {
+                    pruned_levels(&self.k, domain, epsilon, theta, leaf_level)
+                }
             }
             _ => 0,
         };

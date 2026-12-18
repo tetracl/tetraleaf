@@ -1478,6 +1478,7 @@ pub struct HelmholtzTuning {
     dipole_pricing: DipolePricing,
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
+    pruning_spacing: bool,
     pair_calls: bool,
     /// With a device backend, a diagonal level's other pairs on the host after its download, for
     /// the tests (Helmholtz CH7.4b).
@@ -1544,6 +1545,7 @@ impl Default for HelmholtzTuning {
             dipole_pricing: DipolePricing::Charges,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
+            pruning_spacing: false,
             pair_calls: false,
             diagonal_rcr_on_host: false,
             signatures_per_rank: false,
@@ -2125,6 +2127,16 @@ impl HelmholtzTuning {
     /// ([`HelmholtzFmmError::Pruning`]).
     pub fn pruning(mut self, pruning: Pruning) -> Self {
         self.pruning = pruning;
+        self
+    }
+
+    /// The pruning's second clause, by the points' spacing (Helmholtz CH2.3g; default off, the first
+    /// clause alone, the FMM before CH2.3g and the clause's trusted path): with [`Pruning::Threshold`]
+    /// the levels [`pruned_levels_by_spacing`](super::rules::pruned_levels_by_spacing) gives, from the
+    /// mean source points per occupied leaf (summed over the ranks), may include levels that hold
+    /// leaves (module documentation of [`pruning`](super::pruning)).
+    pub fn pruning_spacing(mut self, on: bool) -> Self {
+        self.pruning_spacing = on;
         self
     }
 

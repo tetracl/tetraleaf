@@ -52,6 +52,7 @@
 //! | `--diagonal-fill` | `leader`, `node` | `diagonal_tables_by_leader` |
 //! | `--work-cut` | `on`, `off` | `work_cut` |
 //! | `--wave-sources` | `targets`, `ranks` | `rank_wave_sources` |
+//! | `--pruning-spacing` | `on`, `off` | `pruning_spacing` |
 //! | `--top-bytes` | `off` (unbounded), `default` (the library's), `node:<MiB>` | `top_bytes` |
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
@@ -325,6 +326,8 @@ pub struct HarnessFlags {
     pub work_cut: Option<bool>,
     /// `--wave-sources` (`true`: `ranks`; Helmholtz CH4.3f).
     pub rank_wave_sources: Option<bool>,
+    /// `--pruning-spacing` (Helmholtz CH2.3g).
+    pub pruning_spacing: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
     pub top_bytes: Option<Option<TopBytes>>,
     /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
@@ -607,6 +610,7 @@ impl HarnessFlags {
         "--diagonal-fill",
         "--work-cut",
         "--wave-sources",
+        "--pruning-spacing",
         "--top-bytes",
         "--points-per-thread",
         "--form-choice",
@@ -759,6 +763,9 @@ impl HarnessFlags {
                 .map(|l| self.diagonal_tables_by_leader = Some(l))
                 .is_some(),
             "--work-cut" => on_off(value).map(|w| self.work_cut = Some(w)).is_some(),
+            "--pruning-spacing" => on_off(value)
+                .map(|w| self.pruning_spacing = Some(w))
+                .is_some(),
             "--wave-sources" => match value {
                 "targets" => Some(false),
                 "ranks" => Some(true),
@@ -1070,6 +1077,9 @@ impl HarnessFlags {
         );
         set(&mut case.work_cut, &self.work_cut);
         set(&mut case.rank_wave_sources, &self.rank_wave_sources);
+        if let Some(on) = self.pruning_spacing {
+            case.pruning_spacing = Some(on);
+        }
         set(&mut case.top_bytes, &self.top_bytes);
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
@@ -1252,6 +1262,10 @@ mod tests {
                 Box::new(|c| c.rank_wave_sources = true),
             ),
             ("--wave-sources targets", Box::new(|_| {})),
+            (
+                "--pruning-spacing on",
+                Box::new(|c| c.pruning_spacing = Some(true)),
+            ),
             ("--top-bytes default", Box::new(|c| c.top_bytes = None)),
             (
                 "--points-per-thread default",

@@ -37,8 +37,9 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::rules::{
     CH2_3D2_YUKAWA, DEFAULT_PRUNING_THRESHOLD, V_COSTS_NEON, YUKAWA_M2L_COST_CONSTANTS,
-    auto_yukawa_batched_max_degree, pruned_levels, v_costs, v_costs_for, v_crossover, wx_costs,
-    wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_raised_crossover, yukawa_wave_choice,
+    auto_yukawa_batched_max_degree, pruned_levels, pruned_levels_by_spacing, v_costs, v_costs_for,
+    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_raised_crossover,
+    yukawa_wave_choice,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
@@ -1360,6 +1361,95 @@ fn pruning_scenarios() -> Vec<Scenario> {
     ]
 }
 
+/// The pruning's second clause, by the points' spacing (Helmholtz CH2.3g), on `scenario` (sources and
+/// targets the same points) at the default θ_D: the pruned levels `pruned_levels_by_spacing`'s from
+/// the coarsest occupied leaf and the mean points per occupied leaf (summed over the ranks), the same
+/// on every rank and at least the first clause's; within the bound against the direct sum; the pair
+/// bodies and 2 threads bit for bit, and on P ranks the one-rank FMM. Returns whether a level holding
+/// a leaf was pruned.
+fn check_pruning_spacing(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    assert!(
+        scenario.n.1.is_none(),
+        "{}: targets the sources",
+        scenario.name
+    );
+    let name = format!("{}: pruning by the spacing", scenario.name);
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let first = builder(scenario).tune(|t| t.pruning(Pruning::default()));
+    let spacing = first.clone().tune(|t| t.pruning_spacing(true));
+    let (fmm, _) = run(&first, &inputs, kind, comm);
+    let n_first = fmm.report().pruned_levels();
+    drop(fmm);
+    let (fmm, output) = run(&spacing, &inputs, kind, comm);
+    let n = fmm.report().pruned_levels();
+    let local: Vec<u64> = fmm
+        .report()
+        .leaves_by_level()
+        .iter()
+        .map(|counts| counts[1] as u64)
+        .collect();
+    let mut occupied = vec![0u64; local.len()];
+    comm.all_reduce_into(&local[..], &mut occupied[..], SystemOperation::sum());
+    let leaf_level = occupied
+        .iter()
+        .position(|&c| c > 0)
+        .expect("a leaf holds a point");
+    let leaves: u64 = occupied.iter().sum();
+    let points = global_sum(inputs.sources.len() as f64, comm);
+    let Degrees::Tolerance(epsilon) = scenario.degrees else {
+        panic!("{name}: a tolerance")
+    };
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let want = pruned_levels_by_spacing(
+        &k,
+        fmm.domain(),
+        epsilon,
+        DEFAULT_PRUNING_THRESHOLD,
+        leaf_level,
+        fmm.nlevels(),
+        points / leaves as f64,
+    );
+    let (mut low, mut high) = (0u64, 0u64);
+    comm.all_reduce_into(&(n as u64), &mut low, SystemOperation::min());
+    comm.all_reduce_into(&(n as u64), &mut high, SystemOperation::max());
+    assert_eq!(
+        (low, high),
+        (n as u64, n as u64),
+        "{name}: the levels differ over the ranks"
+    );
+    assert_eq!(n, want, "{name}: the rule's levels");
+    assert!(
+        n >= n_first,
+        "{name}: {n} below the first clause's {n_first}"
+    );
+    let nlevels = fmm.nlevels();
+    drop(fmm);
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: {n} levels pruned of {nlevels} (the first clause {n_first}; occupied leaves \
+             from level {leaf_level}, {:.1} points each), φ {phi:.2e}, ∇φ {grad:.2e}",
+            points / leaves as f64
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
+    );
+    let (_, pairs) = run(
+        &spacing.clone().tune(|t| t.pair_calls(true)),
+        &inputs,
+        kind,
+        comm,
+    );
+    assert_same(&format!("{name}, the pair bodies"), &pairs, &output, comm);
+    let (_, threaded) = run(&spacing.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&name, &spacing, &inputs, kind, &output, comm);
+    n > leaf_level
+}
+
 /// Real k with a pruning threshold (Helmholtz CH2.3a): nothing pruned, the output the setting
 /// off's bit for bit. Complex k prunes since Helmholtz CH5.1a (`check_pruning` in the core,
 /// `helmholtz_fmm.rs`).
@@ -1540,6 +1630,16 @@ fn helmholtz_yukawa() {
         "every rank's own coarsest occupied leaf level is the agreed one"
     );
     check_no_pruning(&scenarios()[1], &comm);
+    // The second clause (CH2.3g): the dense cube at κD = 300 (its leaf level pruned) and the cube and
+    // blob (leaves on several levels).
+    let mut leaf_pruned = false;
+    for scenario in [
+        pruning_scenarios()[0].clone(),
+        pruning_scenarios()[2].clone(),
+    ] {
+        leaf_pruned |= check_pruning_spacing(&scenario, &comm);
+    }
+    assert!(leaf_pruned, "the spacing pruned no level holding a leaf");
     // The degrees without gradients (CH2.3h): Yukawa on the sphere at κD = 30 and the clusters at
     // κD = 30 (whose term tightens the levels), complex k on the cube at kD = 20 + 2i.
     let mut fell = false;
