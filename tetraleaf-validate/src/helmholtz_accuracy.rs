@@ -337,6 +337,12 @@ pub struct Case {
     /// a breakdown (`HelmholtzTuning::device_kind_sync`, a measurement setting; Helmholtz CH7.8): off
     /// in both constructors.
     pub device_kind_sync: bool,
+    /// The backend whose machine class chooses the class-read constants
+    /// (`HelmholtzTuning::machine_class_backend`, an oracle setting; the group B fix, #417): `None`
+    /// (the FMM's own backend) in both constructors; a host case names `Some(Backend::Cuda)` to be the
+    /// reference of a CUDA case of the same settings (Helmholtz CHA.19: CUDA's class differs from an
+    /// x86 host's).
+    pub machine_class_backend: Option<Backend>,
     /// Whether the time rule prices the waves per source a rank computes
     /// (`HelmholtzTuning::rank_wave_sources`; Helmholtz CH4.3f): off in both constructors (the
     /// library's default).
@@ -486,6 +492,7 @@ impl Case {
             node_tables: NodeTables::PerRank,
             work_cut: false,
             device_kind_sync: false,
+            machine_class_backend: None,
             rank_wave_sources: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
@@ -2559,6 +2566,9 @@ pub fn run_output<C: CommunicatorCollectives>(
                 .near_wx(case.near_wx)
                 .plane_wave_precision(case.plane_wave.clone())
         });
+    if let Some(backend) = case.machine_class_backend {
+        builder = builder.tune(|t| t.machine_class_backend(backend));
+    }
     if let Some(bytes) = case.dense_node_budget {
         builder = builder.tune(|t| t.dense_node_budget(bytes));
     }

@@ -162,11 +162,17 @@ fn check(
 /// The Helmholtz harness's device backend (Helmholtz CH7.6): `Case::defaults` at `k` on W1 with
 /// 20,000 points at ε = 10⁻⁶ on CUDA against the host of the same case.
 fn check_helmholtz_case(k: (f64, f64), comm: &SimpleCommunicator) {
-    let host_case = Case::defaults(Workload::W1n { n: 20_000 }, k, Degrees::Tolerance(1e-6));
-    assert_eq!(host_case.backend, Backend::Host, "the library's default");
+    let defaults = Case::defaults(Workload::W1n { n: 20_000 }, k, Degrees::Tolerance(1e-6));
+    assert_eq!(defaults.backend, Backend::Host, "the library's default");
     let device_case = Case {
         backend: Backend::Cuda,
-        ..host_case.clone()
+        ..defaults.clone()
+    };
+    // The host reference reads CUDA's machine class (the group B fix, #417): on an x86 host the
+    // host's class gives other near pairs (the CPU runtime kept the host's class until CHA.19).
+    let host_case = Case {
+        machine_class_backend: Some(Backend::Cuda),
+        ..defaults
     };
     let problem = Problem::new(&host_case);
     let oracle = Oracle::sharded(complex_k(&host_case), &problem, true, 1, comm);
