@@ -11,10 +11,11 @@ Status (2026-12-18, CH4.7b2a): **every milestone closed: HR, H0 to H9** (H9 on 2
 the gates' reports in `docs/helmholtz/gates/`). The priority list after H9 runs in one session: CHA.5f (#390) done; CH4.7
 split into CH4.7a, CH4.7b1, CH4.7b2 (on the list) and CH4.7c (off it); CH4.7a done (#395), CH4.7b1 done (CH4.7b1a #397,
 CH4.7b1b #400: the build model per class, CH4.7b1c #403: the time rule scored per level); CHA.6 split into CHA.6a–d (all on
-the list), CHA.6a done (#399: one host plane-wave traversal for both operators, bit for bit, D9 signed off); CH9.1a2 done
+the list), CHA.6a done (#399: one host plane-wave traversal for both operators, bit for bit, D9 signed off), CHA.6b
+done (#408); CH9.1a2 done
 (CH9.1a2a #398: several vectors, potentials only, the memory per node; CH9.1a2b1 #401: the volume grid, M26, M33;
 CH9.1a2b2: Laplace's rows, B14 and B15, the cut over all 19 rows); CH4.7b2 split into CH4.7b2a–d, CH4.7b2a done (the form
-choice on the build, opt-in); next CH4.7b2b–d, CHA.6b–d, CHA.8's device part, CH7.8, CH9.1d (the merged groups of
+choice on the build, opt-in); next CH4.7b2b–d, CHA.6c–d, CHA.8's device part, CH7.8, CH9.1d (the merged groups of
 2026-12-17). No timed run on
 the M6. Off the list: eight H4 tasks, CH4.6b, CH4.7c, CH4.9c, CH6.1i, CH2.3e, CH2.3g, CH2.3h, CH2.1d3d, CH2.1d3c3, CHA.7d4,
 CHA.7d5, CH8.6c, CH7.5g, CH7.7, CH7.9 and the other HA tasks (CHA.5g, CHA.5h, CH8.4 and CHA.21 done, #393, #396, #394, #402). The project was renamed
@@ -1568,11 +1569,11 @@ item is removed only where the task names it.
   table stating the ranges (B31). Report `tetraleaf-validate/results/helmholtz-cha-6a.md`, record
   `docs/helmholtz/tasks/CHA.6a.md`. Signed off at the plan (constraint 1): "Go (Recommended)"; Kathleen's two
   untouched paths in unaligned builds as placement, on #399: "Q1 as recommended".
-- [ ] **CHA.6b The device lists on the same traversal.** *Done when:* Laplace's `device.rs` `plane_wave_parents` and the
-  Helmholtz device's `chunk_lists` built from `driver::plane`'s parent runs and slot table; both lists the same as
-  `main`'s over the device tests' levels; the device outputs bit for bit; CUDA D9 on locust for Laplace's device path.
-  *Needs:* CHA.6a. *Machines:* locust (dps31 for x86 CUDA correctness). Also (the H5 gate's triage, review 2026-12-06,
-  L2): the third traversal.
+- [x] **CHA.6b The device lists on the same traversal.** Laplace's `plane_wave_parents` and the Helmholtz device's
+  `chunk_lists` on `driver::plane` (`parent_frames`, list kernels); lists equal to the old builders (test oracles), every
+  device output bit for bit `main`'s (CPU runtime, CUDA x86 and GH200); D9 within noise on CUDA and on the host (Kathleen
+  aligned; placement in normal builds taken as recommended). Report `tetraleaf-validate/results/helmholtz-cha-6b.md`, record
+  `docs/helmholtz/tasks/CHA.6b.md`. Signed off at the plan: "Go: CUDA + host D9 (Recommended)".
 - [ ] **CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers.** *Done when:* `PlaneBuffer`,
   `RcrBuffer` and `DiagonalBuffer` on one `SlotMap` (a level's distinct sources to slots) and one `ChunkBudget` (bound,
   peak); every output bit for bit at every bound; Helmholtz only. *Needs:* CHA.6a. Also (the H4 gate's triage, review
@@ -1584,6 +1585,7 @@ item is removed only where the task names it.
   *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42). Also (CHA.6a §4): D9's quiet gate
   on locust by the load average and a check at each run's end (another project's tests, as the same user, evaded the
   `ps` gate and disturbed both of CHA.6a's locust launches).
+  Also (CHA.6b §4): CUDA f64 p = 8 at N = 10⁶ read 44.5–48.8 ms on locust on 2026-12-17 (`main` and the branch alike).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a

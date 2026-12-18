@@ -1,0 +1,13 @@
+# The command lines of Helmholtz CHA.6b's A/B of the Helmholtz device's plane-wave lists (tools/helmholtz/cha-5d-ab.py,
+# `main` against the branch, both built with `--features cpu` or `cuda`): the defaults at kD where the waves take levels,
+# on the device backend. <example> <ranks> <arguments…>; for CUDA, `cpu` replaced by `cuda` (sed).
+helmholtz_fmm3d 1 compare --settings defaults --workload w3:3000 --kd 100 --eps 1e-6 --backend cpu
+helmholtz_fmm3d 1 compare --settings defaults --workload w1:3000 --kd 60 --eps 1e-6 --backend cpu --vectors 3
+helmholtz_fmm3d 2 compare --settings defaults --workload w2:3000 --kd 100 --eps 1e-6 --backend cpu
+helmholtz_fmm3d 1 compare --settings defaults --workload w3:3000 --kd 100 --kim 5 --eps 1e-6 --backend cpu
+# The same with the diagonal form off, so that the defaults take the waves on those levels and the device runs the
+# exponential M2L's lists (the lines above take the diagonal form: 0 plane-wave launches in their "Device" table).
+helmholtz_fmm3d 1 compare --settings defaults --workload w3:3000 --kd 100 --eps 1e-6 --backend cpu --diagonal off
+helmholtz_fmm3d 1 compare --settings defaults --workload w1:3000 --kd 60 --eps 1e-6 --backend cpu --vectors 3 --diagonal off
+helmholtz_fmm3d 2 compare --settings defaults --workload w2:3000 --kd 100 --eps 1e-6 --backend cpu --diagonal off
+helmholtz_fmm3d 1 compare --settings defaults --workload w3:3000 --kd 100 --kim 5 --eps 1e-6 --backend cpu --diagonal off
