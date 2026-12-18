@@ -182,10 +182,12 @@ tests); `cargo deny --locked check licenses` (a manifest change); the moves scri
 - `/verify` on the M6: **done**, every step passed after 80055a32 (the MPI list at 2 and 4 ranks, `helmholtz_m2l` with
   `rustfft` at 1 and 2, release Clippy); H7's device checks in its worktree (section Members). The self-review: done, its
   four fixes in e5864cbe.
-- locust D9 (host and CUDA): **the one pending run**, queued in the slot ledger behind group C's hold (to about 08:30).
-  Then: `tools/gh200/sync.sh` from this worktree and from a detached `origin/main` worktree, and
-  `GATE=1 BACKENDS=host,cuda PARTS=chr2 tools/helmholtz/group-a-anchor.sh <main tree> <branch tree> <out>` detached through
-  `tools/gh200/remote.sh` (as group A's chain), tables by `group-a-tables.py`, into the report's §2; then the PR ready.
+- locust D9 (host and CUDA): **running**, the one pending run. Started 2026-12-18 05:28 (ledger hold `fmm-lane-mac`;
+  group B released locust at 05:25), PID 1812090 (setsid), `GATE=1 BACKENDS=host,cuda PARTS=chr2
+  tools/helmholtz/group-a-anchor.sh` A = locust:`/data/ucahtbe/fmm/detached-3e4cce46` (`origin/main` 3e4cce46), B =
+  locust:`/data/ucahtbe/fmm/tbetcke/h-group-h` (73e7ac0c), out `/data/ucahtbe/fmm/runs/group-h-d9` (`chain.log`,
+  `runs.log`). Then: tables by `group-a-tables.py <out> main branch` into the report's §2 and progress.md's placeholder,
+  the ledger line removed, `origin/main` merged, the PR ready.
 
 ## Open questions
 None (standing rule: every question takes the recommended option).
