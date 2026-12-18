@@ -72,6 +72,10 @@ boxes of Laplace's trees counted to decide whether Laplace takes Helmholtz's emp
    timed against the rule off (host, locust and Kathleen, three launches per setting); proposed as Laplace's default only if
    the evaluation is faster than off by more than D9's spread on a tree where it drops and within the spread on the cube, and
    the build within D9. Else the report shows it does not pay and CH4.0g closes there.
+   Taken (fe36686a): on, by Kathleen's 1 × 40 (the sphere 0.69–0.83×, the clusters within the spread, the cube's plan the
+   rule off's) and 2 × 20 (the cube within the spread, 1.012×); the cube's 1 × 40 p = 6 row (1.08–1.14×, the same plan) is a
+   deviation of reading, placement of one rank over two sockets, recorded with its margin. locust's one-socket rows and D9
+   confirm or refute it.
 3. CH4.0k's means of threading: rayon in tetraleaf-plan (and tetraleaf-octree if its step pays), the FMM's pool passed
    explicitly (`PlanRules::pool`) and used only around local loops, so that every collective stays on the calling thread
    (recommended) / the steps run inside `pool.install` (refused: the plan's collectives would run on a pool thread, against
@@ -151,12 +155,13 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   4.5: within), build 0.85×; the sphere 0.624×, build 0.60×. The 1 × 40 cube row is placement of one rank over two sockets.
 
 ## Pending runs
-- Kathleen job 693838 (`small`, 2 nodes, 3 h, c11b-004/013 excluded; running from 22:04) from the branch at ed7d70fb:
-  `TREES="/scratch/scratch/ucahtbe/fmm/src/main ." tools/helmholtz/tasks/group-g-runs.sh
-  /scratch/scratch/ucahtbe/fmm/runs/group-g/k2 empty-time build`: CH4.0g's rule off and on (decision 2), and CH4.0k's build by
-  part with the counts on the pool (decision 4, the acceptance at 1 × 40).
-- locust (queued in the ledger behind fmm-solo-ch9-1d, ~23:00): `build` (1 × 72) and `empty-time`; then D9 (host) on both
-  machines after decision 2 settles the rule's default.
+- Kathleen job 693844 (`small`, 2 nodes, 2 h 30, c11b-004/013 excluded; submitted 22:47): D9 (decision 5),
+  `tools/helmholtz/tasks/cha-7c-d9.sh /scratch/scratch/ucahtbe/fmm/src/main . /scratch/scratch/ucahtbe/fmm/runs/group-g/k-d9`,
+  A `main` 9390844a, B the branch fe36686a (the rule on by default); evaluation by `cha-7c-d9.py`, the build by
+  `group-g-tables.py d9build`.
+- locust (held from 22:50, detached, log `/data/ucahtbe/logs/group-g-l1.log`): `GATE=1 TREES="/data/ucahtbe/fmm/main-g ."
+  group-g-runs.sh /data/ucahtbe/runs/group-g/l1 build empty-time` (CH4.0k at 1 × 72, CH4.0g on one socket), then
+  `GATE=1 cha-7c-d9.sh /data/ucahtbe/fmm/main-g . /data/ucahtbe/runs/group-g/l-d9` (D9 host); branch at 90fffafb.
 
 ## Open questions
 None (the standing rule).
