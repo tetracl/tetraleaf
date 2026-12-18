@@ -57,6 +57,7 @@
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
+//! | `--batched-rows` | `auto`, `off`, a count of slices, `default` (the library's) | `batched_rows` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
 //! | `--form-choice` | `machine`, `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
@@ -90,11 +91,11 @@ use std::time::Duration;
 use tetraleaf_exec::fmm::MultipoleRouting;
 use tetraleaf_exec::helmholtz::rules::{v_costs, wx_costs};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts, DipolePricing,
-    FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep, MultipoleBuffers,
-    NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit, SourceType,
-    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaTerm,
-    YukawaVPrice,
+    BatchedRows, ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts,
+    DipolePricing, FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep,
+    MultipoleBuffers, NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning,
+    RcrSplit, SourceType, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, WorkPerThread,
+    WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -323,6 +324,8 @@ pub struct HarnessFlags {
     pub global_assignment: Option<Option<GlobalAssignment>>,
     /// `--multipole-buffers` (`Some(None)`: `default`).
     pub multipole_buffers: Option<Option<MultipoleBuffers>>,
+    /// `--batched-rows` (`Some(None)`: `default`; Helmholtz CH4.0f).
+    pub batched_rows: Option<Option<BatchedRows>>,
     /// `--dipole-prices` (`Some(None)`: `default`).
     pub dipole_prices: Option<Option<DipolePricing>>,
     /// `--split`.
@@ -599,6 +602,7 @@ impl HarnessFlags {
         "--routing",
         "--global-assignment",
         "--multipole-buffers",
+        "--batched-rows",
         "--dipole-prices",
         "--split",
         "--rcr-split",
@@ -806,6 +810,9 @@ impl HarnessFlags {
             })
             .map(|b| self.multipole_buffers = Some(b))
             .is_some(),
+            "--batched-rows" => auto(value, "default", |v| v.parse().ok())
+                .map(|r| self.batched_rows = Some(r))
+                .is_some(),
             "--dipole-prices" => auto(value, "default", |v| v.parse().ok())
                 .map(|p| self.dipole_prices = Some(p))
                 .is_some(),
@@ -1068,6 +1075,7 @@ impl HarnessFlags {
         }
         set(&mut case.global_assignment, &self.global_assignment);
         set(&mut case.multipole_buffers, &self.multipole_buffers);
+        set(&mut case.batched_rows, &self.batched_rows);
         set(&mut case.dipole_prices, &self.dipole_prices);
         first(&mut case.plane_wave_split, &self.split);
         first(&mut case.rcr_split, &self.rcr_split);
@@ -1324,6 +1332,18 @@ mod tests {
             (
                 "--multipole-buffers default",
                 Box::new(|c| c.multipole_buffers = None),
+            ),
+            (
+                "--batched-rows auto",
+                Box::new(|c| c.batched_rows = Some(BatchedRows::Auto)),
+            ),
+            (
+                "--batched-rows 3",
+                Box::new(|c| c.batched_rows = Some(BatchedRows::Slices(3))),
+            ),
+            (
+                "--batched-rows default",
+                Box::new(|c| c.batched_rows = None),
             ),
             (
                 "--dipole-prices measured",

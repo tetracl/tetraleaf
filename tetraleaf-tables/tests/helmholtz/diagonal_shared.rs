@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use tetraleaf_math::{Complex, RealScalar};
+use tetraleaf_simd::SimdScalar;
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::diagonal::{
     ConversionScratch, Conversions, DiagonalM2l, TransferBuild,
@@ -174,7 +175,7 @@ fn transfer_functions_from_held_values_are_the_built_ones() {
 }
 
 /// `from_shared` against `new`, at T: the values, S → F and F → R of a batch.
-fn conversions_case<T: RealScalar>() {
+fn conversions_case<T: SimdScalar>() {
     for (p, scale) in [(9, 1.0), (14, 1.0), (6, 0.37)] {
         let built = Conversions::<T>::new(p, scale);
         let (legendre, phi) = Conversions::<T>::values_len_for(p);

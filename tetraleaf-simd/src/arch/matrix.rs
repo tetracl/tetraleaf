@@ -72,6 +72,53 @@ pub(crate) fn accumulate_body<T: SimdScalar, S: Simd<T>, const R: usize, const F
     }
 }
 
+/// The rows `rows` of C[:, c_j] += A · B[:, b_j] for every j, on the layer `s` with blocks of
+/// `R` row vectors (Helmholtz CH4.0f; `MatrixKernel::accumulate_rows`): `c[c_columns[j]]` holds
+/// rows `rows` of column j, and every element receives the chain [`accumulate_body`] gives it.
+///
+/// The caller has checked the shapes: `a` holds n² values; `rows` lies in 0..n; every
+/// `b_offsets[j] + n` is at most `b.len()`; `c_columns` has the length of `b_offsets`, is
+/// strictly ascending and below `c.len()`, and each `c[c_columns[j]]` holds `rows.len()`
+/// values; `pack` holds at least [`COLUMNS`] n values.
+///
+/// # Panics
+///
+/// If the shapes are not as above.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of the public `MatrixKernel::accumulate_rows`, plus the layer"
+)]
+#[inline(always)]
+pub(crate) fn accumulate_rows_body<T: SimdScalar, S: Simd<T>, const R: usize, const FUSED: bool>(
+    s: S,
+    n: usize,
+    rows: core::ops::Range<usize>,
+    a: &[T],
+    b: &[T],
+    b_offsets: &[usize],
+    c: &mut [&mut [T]],
+    c_columns: &[usize],
+    pack: &mut [T],
+) {
+    let pack = &mut pack[..COLUMNS * n];
+    let (b_groups, b_rest) = b_offsets.as_chunks::<COLUMNS>();
+    let (c_groups, c_rest) = c_columns.as_chunks::<COLUMNS>();
+    for (bs, cs) in b_groups.iter().zip(c_groups) {
+        pack_columns::<T, COLUMNS>(n, b, bs, pack);
+        let columns = c
+            .get_disjoint_mut(*cs)
+            .expect("the columns of C are distinct and in bounds");
+        let mut columns: [&mut [T]; COLUMNS] = columns.map(|column| &mut **column);
+        row_blocks::<T, S, R, COLUMNS, FUSED>(s, n, rows.clone(), a, pack, &mut columns);
+    }
+    for (&bo, &co) in b_rest.iter().zip(c_rest) {
+        let pack = &mut pack[..n];
+        pack_columns::<T, 1>(n, b, &[bo], pack);
+        let mut columns: [&mut [T]; 1] = [&mut *c[co]];
+        row_blocks::<T, S, R, 1, FUSED>(s, n, rows.clone(), a, pack, &mut columns);
+    }
+}
+
 /// One group of `NB` columns: packs its B columns k-major into `pack`, then runs every
 /// row block of its C columns.
 #[expect(
@@ -145,6 +192,89 @@ fn block<T: SimdScalar, S: Simd<T>, const R: usize, const NB: usize, const FUSED
     for (i, acc_i) in acc.iter().enumerate() {
         for (j, &value) in acc_i.iter().enumerate() {
             s.store(value, &mut c[j][r0 + i * w..]);
+        }
+    }
+}
+
+/// Packs the `NB` B columns at `b_offsets` k-major into `pack`, `pack[k NB + j] = B[k, b_j]`:
+/// the packing of [`group`], for the row slices.
+#[inline(always)]
+fn pack_columns<T: SimdScalar, const NB: usize>(
+    n: usize,
+    b: &[T],
+    b_offsets: &[usize; NB],
+    pack: &mut [T],
+) {
+    let columns: [&[T]; NB] = core::array::from_fn(|j| &b[b_offsets[j]..b_offsets[j] + n]);
+    for (k, packed) in pack.as_chunks_mut::<NB>().0.iter_mut().enumerate() {
+        for (value, column) in packed.iter_mut().zip(&columns) {
+            *value = column[k];
+        }
+    }
+}
+
+/// The rows `rows` of a group's C columns `c`, which hold those rows from their first value
+/// (`c[j][r − rows.start]` is row r): the row blocks of [`group`] over `rows`, in blocks of R
+/// vectors, then of one vector while whole vectors remain, then one row at a time on the
+/// scalar layer. Apart from [`group`] and [`block`] so that `accumulate_body`'s code stays as
+/// it was (Helmholtz CH4.0f; tetraleaf-simd/CLAUDE.md, constraint 1).
+#[inline(always)]
+fn row_blocks<T: SimdScalar, S: Simd<T>, const R: usize, const NB: usize, const FUSED: bool>(
+    s: S,
+    n: usize,
+    rows: core::ops::Range<usize>,
+    a: &[T],
+    pack: &[T],
+    c: &mut [&mut [T]; NB],
+) {
+    let (w, block_rows, base) = (S::W, R * S::W, rows.start);
+    let mut r0 = rows.start;
+    while r0 + block_rows <= rows.end {
+        row_block::<T, S, R, NB, FUSED>(s, n, r0, base, a, pack, c);
+        r0 += block_rows;
+    }
+    while r0 + w <= rows.end {
+        row_block::<T, S, 1, NB, FUSED>(s, n, r0, base, a, pack, c);
+        r0 += w;
+    }
+    while r0 < rows.end {
+        row_block::<T, Scalar, 1, NB, FUSED>(Scalar, n, r0, base, a, pack, c);
+        r0 += 1;
+    }
+}
+
+/// [`block`] for C columns held from row `base`: rows `r0 .. r0 + R W`, loaded once, every k
+/// in order, stored once; each element the same chain.
+#[inline(always)]
+fn row_block<T: SimdScalar, S: Simd<T>, const R: usize, const NB: usize, const FUSED: bool>(
+    s: S,
+    n: usize,
+    r0: usize,
+    base: usize,
+    a: &[T],
+    pack: &[T],
+    c: &mut [&mut [T]; NB],
+) {
+    let (w, at) = (S::W, r0 - base);
+    let mut acc: [[S::V; NB]; R] =
+        core::array::from_fn(|i| core::array::from_fn(|j| s.load(&c[j][at + i * w..])));
+    for (column, packed) in a.chunks_exact(n).zip(pack.as_chunks::<NB>().0) {
+        let rows = &column[r0..r0 + R * w];
+        let av: [S::V; R] = core::array::from_fn(|i| s.load(&rows[i * w..]));
+        for (j, &value) in packed.iter().enumerate() {
+            let bv = s.splat(value);
+            for (acc_i, &a_i) in acc.iter_mut().zip(&av) {
+                acc_i[j] = if FUSED {
+                    s.fma(a_i, bv, acc_i[j])
+                } else {
+                    s.add(acc_i[j], s.mul(a_i, bv))
+                };
+            }
+        }
+    }
+    for (i, acc_i) in acc.iter().enumerate() {
+        for (j, &value) in acc_i.iter().enumerate() {
+            s.store(value, &mut c[j][at + i * w..]);
         }
     }
 }

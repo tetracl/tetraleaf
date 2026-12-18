@@ -122,15 +122,15 @@ use tetraleaf_exec::helmholtz::rules::{
     table_build_costs,
 };
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalCounts,
-    DiagonalTimes, DiagonalTolerance, DipolePricing, Dipoles, FormChoice, GlobalAssignment,
-    GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelCosts, LevelFormChoice, LevelMemory,
-    LevelShape, M2lOverride, MultipoleBuffers, NodeTables, Output, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, PointsPerThread, Pruning,
-    RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap, TransferBuild, VAfterPlan, VCosts,
-    VNear, VRaisedPrice, Wavenumber, WorkPerThread, WxCosts, WxNear, YukawaVPrice,
-    YukawaWaveChoice,
+    BatchedRows, ChargeKind, Charges, DampingFactor, DegreeRule, Degrees, DiagonalCosts,
+    DiagonalCounts, DiagonalTimes, DiagonalTolerance, DipolePricing, Dipoles, FormChoice,
+    GlobalAssignment, GlobalLocalsReport, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, HelmholtzPhiStep, HelmholtzSources, LevelCosts,
+    LevelFormChoice, LevelMemory, LevelShape, M2lOverride, MultipoleBuffers, NodeTables, Output,
+    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes,
+    PointsPerThread, Pruning, RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap,
+    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WorkPerThread, WxCosts,
+    WxNear, YukawaVPrice, YukawaWaveChoice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_math::Complex;
@@ -407,6 +407,11 @@ pub struct Case {
     /// device path (f64 only), with this crate's feature of the backend. [`Row::device`] then holds
     /// its transfers, launches and placement.
     pub backend: Backend,
+    /// How Batched's level call splits a level of few blocks by rows
+    /// (`HelmholtzTuning::batched_rows`; Helmholtz CH4.0f): [`BatchedRows::Off`] in [`Case::new`]
+    /// (CH4.0's blocks, as before), `None`, the library's (also `Off`), in [`Case::defaults`]. No
+    /// bit depends on it.
+    pub batched_rows: Option<BatchedRows>,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -506,6 +511,7 @@ impl Case {
             diagonal_tables_by_leader: false,
             node_memory: None,
             backend: Backend::Host,
+            batched_rows: Some(BatchedRows::Off),
         }
     }
 
@@ -534,6 +540,7 @@ impl Case {
             points_per_thread: None,
             form_choice: None,
             work_per_thread: None,
+            batched_rows: None,
             ..Self::new(workload, k, degrees)
         }
     }
@@ -2662,6 +2669,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(cap) = case.work_per_thread {
         builder = builder.tune(|t| t.work_per_thread(cap));
+    }
+    if let Some(rows) = case.batched_rows {
+        builder = builder.tune(|t| t.batched_rows(rows));
     }
     let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);

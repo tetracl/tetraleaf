@@ -61,6 +61,12 @@
 //! line.) The gradient, when wanted, roughly quadruples the cost of L2P, M2P and P2P.
 //! Every operator adds into its output; a leaf with no points is a no-op.
 //!
+//! P2M (charges and dipoles) and L2P run `tetraleaf_simd::LeafKernel` on the P2P choice's ISA
+//! (Helmholtz CH4.9c): a leaf's points as the lanes of vectors, the same harmonics and, for
+//! L2P, `leaf::l2p_many`'s bits; P2M's sums over the points in 16 fixed partials, the same bits
+//! on every ISA and within its contract of `leaf::p2m_many`'s. [`P2pChoice::Reference`] keeps
+//! `tetraleaf_ref::leaf`'s per-point operators, the trusted path, and their bits.
+//!
 //! # Several charge vectors
 //!
 //! With m vectors every operator gives each vector exactly the chain of operations it
@@ -329,7 +335,7 @@ use tetraleaf_plan::operator::{
 };
 use tetraleaf_ref::{Frame, Workspace, leaf, p2p};
 pub use tetraleaf_simd::{Isa, IsaUnavailable, MulAdd, SimdScalar};
-use tetraleaf_simd::{MatrixKernel, P2pKernel, WaveKernel};
+use tetraleaf_simd::{LeafKernel, LeafScratch, MatrixKernel, P2pKernel, WaveKernel};
 use tetraleaf_tables::MatrixSet;
 use thiserror::Error;
 
@@ -585,6 +591,9 @@ pub(crate) struct Kernels<T: SimdScalar> {
     max_leaf_points: usize,
     /// The P2P kernel of `tetraleaf-simd`, or `None` for `tetraleaf_ref::p2p::p2p`.
     p2p: Option<P2pKernel<T>>,
+    /// The leaf kernels of P2M and L2P on the P2P choice's ISA (Helmholtz CH4.9c), or `None`
+    /// for `tetraleaf_ref::leaf`'s per-point operators (`P2pChoice::Reference`).
+    leaf: Option<LeafKernel<T>>,
     /// The column kernel of the batched M2L, on the ISA of the P2P choice (the scalar
     /// path for the reference) in the operator's multiply–add mode; `None` unless the
     /// tables are `Batched`.
@@ -617,6 +626,9 @@ pub(crate) struct Scratch<T: RealScalar> {
     columns: Columns<T>,
     /// The plane-wave M2L's scratch; `None` unless `PlaneWave`.
     plane: Option<PlaneScratch<T>>,
+    /// The leaf kernels' buffers (Helmholtz CH4.9c): degree p and m vectors with a leaf kernel,
+    /// else degree 0 and one vector.
+    leaf: LeafScratch<T>,
 }
 
 impl<T: SimdScalar> Scratch<T> {
@@ -652,6 +664,10 @@ impl<T: SimdScalar> Scratch<T> {
             moments,
             columns,
             plane: kernels.tables.plane_waves().map(PlaneScratch::new),
+            leaf: match kernels.leaf {
+                Some(_) => LeafScratch::new(kernels.p, kernels.vectors),
+                None => LeafScratch::new(0, 1),
+            },
         }
     }
 }
@@ -680,6 +696,7 @@ impl<T: SimdScalar> LaplaceOperator<T> {
             gradients,
             max_leaf_points,
             p2p: Some(P2pKernel::detect()),
+            leaf: Some(LeafKernel::detect()),
             matrix,
             mul_add: MulAdd::Separate,
             vectors: 1,
@@ -725,6 +742,10 @@ impl<T: SimdScalar> LaplaceOperator<T> {
     /// [`IsaUnavailable`] for `P2pChoice::Isa(isa)` if this machine cannot run `isa`.
     pub fn with_p2p(mut self, choice: P2pChoice) -> Result<Self, IsaUnavailable> {
         self.kernels.p2p = choice.kernel()?;
+        self.kernels.leaf = match &self.kernels.p2p {
+            Some(kernel) => Some(LeafKernel::new(kernel.isa())?),
+            None => None,
+        };
         self.kernels.matrix = self.kernels.matrix_kernel(self.kernels.mul_add)?;
         let isa = self
             .kernels
@@ -735,6 +756,8 @@ impl<T: SimdScalar> LaplaceOperator<T> {
             Some(tables) => Some(PlaneWaveKernel::new(tables, isa)?),
             None => None,
         };
+        // The leaf kernel's buffers follow it (Helmholtz CH4.9c).
+        self.renew_scratch();
         Ok(self)
     }
 
@@ -1268,12 +1291,27 @@ impl<T: SimdScalar> Kernels<T> {
         if points.is_empty() {
             return;
         }
-        let ws = &mut scratch.workspace;
-        if self.sources.has_charges() {
-            leaf::p2m_many(self.p, &unit_frame(), points, charges, ws, multipole);
-        }
-        if self.sources.has_dipoles() {
-            leaf::p2m_dipoles(self.p, &unit_frame(), points, moments, ws, multipole);
+        let (p, unit) = (self.p, [T::zero(); 3]);
+        match &self.leaf {
+            // The leaf kernel at the unit frame (Helmholtz CH4.9c).
+            Some(kernel) => {
+                let lane = &mut scratch.leaf;
+                if self.sources.has_charges() {
+                    kernel.p2m(p, unit, T::one(), points, charges, lane, multipole);
+                }
+                if self.sources.has_dipoles() {
+                    kernel.p2m_dipoles(p, unit, T::one(), points, moments, lane, multipole);
+                }
+            }
+            None => {
+                let ws = &mut scratch.workspace;
+                if self.sources.has_charges() {
+                    leaf::p2m_many(p, &unit_frame(), points, charges, ws, multipole);
+                }
+                if self.sources.has_dipoles() {
+                    leaf::p2m_dipoles(p, &unit_frame(), points, moments, ws, multipole);
+                }
+            }
         }
     }
 
@@ -1348,15 +1386,32 @@ impl<T: SimdScalar> Kernels<T> {
         if targets.is_empty() {
             return;
         }
-        leaf::l2p_many(
-            self.p,
-            &unit_frame(),
-            local,
-            targets,
-            &mut s.workspace,
-            potential,
-            gradient,
-        );
+        match &self.leaf {
+            // The leaf kernel at the unit frame (Helmholtz CH4.9c): the reference's bits.
+            Some(kernel) => {
+                let unit = [T::zero(); 3];
+                let lane = &mut s.leaf;
+                kernel.l2p(
+                    self.p,
+                    unit,
+                    T::one(),
+                    local,
+                    targets,
+                    lane,
+                    potential,
+                    gradient,
+                );
+            }
+            None => leaf::l2p_many(
+                self.p,
+                &unit_frame(),
+                local,
+                targets,
+                &mut s.workspace,
+                potential,
+                gradient,
+            ),
+        }
     }
 
     /// M2P at `frame` = (ĉ(s|t), r̂(s|t)), of every vector.

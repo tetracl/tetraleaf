@@ -32,10 +32,11 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   leaf kernels also through tetraleaf-simd and `tetraleaf_tables::helmholtz::leaf`. Do not re-derive
   one here.
 - The host FMM's leaf operators are tetraleaf-ref's, called per leaf (a decision, review 2026-11-19, C4):
-  Laplace's four (`leaf::*_many`, `leaf::*_dipoles` in `operator.rs`) and Helmholtz's charge P2L and M2P
-  (`helmholtz/operator.rs`). There is no second trusted path below them, and a change to the oracle's leaf
+  Laplace's P2L and M2P (`leaf::*_many`, `leaf::p2l_dipoles` in `operator.rs`) and Helmholtz's charge P2L and
+  M2P (`helmholtz/operator.rs`). There is no second trusted path below them, and a change to the oracle's leaf
   arithmetic moves the FMM's times. Batched leaf kernels only where a profile showed it: the Helmholtz P2M
-  and L2P and the dipoles' P2M and P2L, in `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3).
+  and L2P and the dipoles' P2M and P2L, in `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3);
+  Laplace's P2M and L2P by `tetraleaf_simd::LeafKernel` (CH4.9c), `P2pChoice::Reference` the reference.
 - Geometry comes from integer keys: tables by `morton::child_index` and V-list offset, frames between
   boxes from `geometry::relative_frame`. Never form a shift as a difference of floating-point centres
   in library code.
@@ -253,7 +254,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - Cost model per level and kind (CHA.7d1–d3), cut (CHA.7e2): `check_level_counts`, `check_work_cut`.
 - Routing (CHA.7b), top cap (CH8.1b), buffers (CH8.8): `check_routing`, `check_top_cap`, `check_multipole_buffers`.
 - Assigned `Global` locals (CH8.6b, CH8.7), local windows (CH8.1d): `check_global_locals`, `check_level_memory`.
-- Dense, Classes, Batched, Auto (CH3.2a–d, CH4.0): "M2L"; `check_tables`, `check_auto`.
+- Dense, Classes, Batched, Auto (CH3.2a–d, CH4.0; rows CH4.0f): "M2L"; `check_tables`, `check_auto`, `check_batched_term`.
 - Exponential M2L (CH6.1d–h, CH6.2a–i): "M2L"; `tests/helmholtz/plane_wave.rs`, `check_plane_wave`.
 - Waves only where V pairs (CH8.5, CH4.7b1a, CH4.7b2c): `check_wave_tables`, `check_v_free_after_plan`.
 - Pool caps (CH4.7a, CH4.7b2d1): `check_thread_cap`, `check_work_cap`, `check_early_pool`.

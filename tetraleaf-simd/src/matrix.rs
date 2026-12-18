@@ -2,6 +2,7 @@
 //! M2L (docs/design/optimisation.md §2.2, §2.3, §2.11; Phase 6 T2, C6.6).
 
 use core::fmt;
+use core::ops::Range;
 use core::str::FromStr;
 use std::marker::PhantomData;
 
@@ -196,6 +197,133 @@ impl<T: SimdScalar> MatrixKernel<T> {
             c_offsets,
             pack,
         );
+    }
+
+    /// Adds rows `rows` of A · B[:, b_j] into C[:, c_j] for every j (Helmholtz CH4.0f): the
+    /// row slice of [`accumulate_columns`](Self::accumulate_columns), for a caller that splits
+    /// one product's rows across threads. A is the n × n matrix `a`, column-major, column b_j
+    /// of B the n values `b[b_offsets[j]..][..n]`, and C is given by its row slices: the
+    /// slice `c[c_columns[j]]` holds rows `rows` of column c_j, row r at index `r − rows.start`.
+    ///
+    /// Every element receives the chain [`accumulate_columns`](Self::accumulate_columns) gives
+    /// it, from its own row of A and column of B only, so the rows of a product split into
+    /// slices are the unsplit product's bit for bit, however they are split, on every ISA.
+    /// Work: 2 n × `rows.len()` flops per column; the B columns are packed into `pack` once per
+    /// call, as in [`accumulate_columns`](Self::accumulate_columns).
+    ///
+    /// ```
+    /// use tetraleaf_simd::{Isa, MatrixKernel, MulAdd};
+    ///
+    /// let kernel = MatrixKernel::<f64>::new(Isa::detect(), MulAdd::Separate).unwrap();
+    /// let a = [1.0, 2.0, 3.0, 4.0]; // A = [1 3; 2 4], column-major
+    /// let b = [1.0, 1.0, 0.0, 1.0]; // two columns: (1, 1) and (0, 1)
+    /// let mut pack = vec![0.0; MatrixKernel::<f64>::pack_len(2)];
+    /// // Row 1 of C[:, 0] += A B[:, 0] and of C[:, 1] += A B[:, 1], into two one-row slices.
+    /// let (mut c0, mut c1) = ([20.0], [0.0]);
+    /// let mut c: [&mut [f64]; 2] = [&mut c0, &mut c1];
+    /// kernel.accumulate_rows(2, 1..2, &a, &b, &[0, 2], &mut c, &[0, 1], &mut pack);
+    /// assert_eq!((c0, c1), ([26.0], [4.0]));
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If `a` does not hold n² values, `rows` does not lie in 0..n, the offset lists differ in
+    /// length, a column of B lies outside `b`, the column indices are not strictly ascending
+    /// below `c.len()`, a slice of C does not hold `rows.len()` values, or `pack` holds fewer
+    /// than [`pack_len`](Self::pack_len)`(n)` values.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a matrix, a row range, two column lists, and the packing buffer"
+    )]
+    pub fn accumulate_rows(
+        &self,
+        n: usize,
+        rows: Range<usize>,
+        a: &[T],
+        b: &[T],
+        b_offsets: &[usize],
+        c: &mut [&mut [T]],
+        c_columns: &[usize],
+        pack: &mut [T],
+    ) {
+        check_row_shapes(
+            n,
+            &rows,
+            a.len(),
+            b.len(),
+            b_offsets,
+            c,
+            c_columns,
+            pack.len(),
+        );
+        if rows.is_empty() || b_offsets.is_empty() {
+            return;
+        }
+        T::accumulate_rows(
+            self.isa,
+            self.mul_add,
+            n,
+            rows,
+            a,
+            b,
+            b_offsets,
+            c,
+            c_columns,
+            pack,
+        );
+    }
+}
+
+/// Panics unless the shapes of [`MatrixKernel::accumulate_rows`] hold.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shapes of `MatrixKernel::accumulate_rows`"
+)]
+fn check_row_shapes<T>(
+    n: usize,
+    rows: &Range<usize>,
+    a: usize,
+    b: usize,
+    b_offsets: &[usize],
+    c: &[&mut [T]],
+    c_columns: &[usize],
+    pack: usize,
+) {
+    assert_eq!(a, n * n, "`a` must hold n² = {} values, got {a}", n * n);
+    assert!(
+        rows.start <= rows.end && rows.end <= n,
+        "the rows {rows:?} must lie in 0..{n}"
+    );
+    assert_eq!(
+        b_offsets.len(),
+        c_columns.len(),
+        "`b_offsets` and `c_columns` must have the same length"
+    );
+    assert!(
+        pack >= COLUMNS * n,
+        "`pack` must hold at least {} values, got {pack}",
+        COLUMNS * n
+    );
+    for &offset in b_offsets {
+        assert!(
+            offset.checked_add(n).is_some_and(|end| end <= b),
+            "the column of `b` at {offset} ends beyond its {b} values"
+        );
+    }
+    let mut next = 0;
+    for &column in c_columns {
+        assert!(
+            column >= next && column < c.len(),
+            "the columns of `c` must be strictly ascending below {}: {column} after {next}",
+            c.len()
+        );
+        assert_eq!(
+            c[column].len(),
+            rows.len(),
+            "the slice of C column {column} must hold the {} rows",
+            rows.len()
+        );
+        next = column + 1;
     }
 }
 
