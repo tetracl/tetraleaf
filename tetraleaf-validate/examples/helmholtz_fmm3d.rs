@@ -94,8 +94,9 @@
 //! kept in DIR for reuse (`helmholtz_accuracy::Oracle::cached`, a file named by the problem's
 //! fingerprint, k and the gradients; the same values bit for bit), a log line `oracle: computed in
 //! <s> s, written to <file>` or `oracle: read from <file>`, a cache file that disagrees with its name
-//! stopping every rank; and to `compare` `--phi-step product|rustfft` (`Case::phi_step`; `rustfft`
-//! only in a build with the feature `rustfft`, refused before MPI otherwise), the header's settings
+//! stopping every rank; and to `compare` `--phi-step product|rustfft|fftw` (`Case::phi_step`;
+//! `rustfft` and `fftw` only in a build with the feature of that name, refused before MPI
+//! otherwise; `fftw` Helmholtz CH4.6b), the header's settings
 //! line ending in `the φ step: <step>` and the log naming each ε's φ step as built
 //! (`tools/helmholtz/ch9-1-runs.sh`).
 //!
@@ -245,7 +246,7 @@ fn arguments() -> Arguments {
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
-             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cpu|cuda] \
+             [--oracle-cache DIR] [--phi-step product|rustfft|fftw] [--backend host|cpu|cuda] \
              [the other settings of helmholtz_flags]; \
              got {args:?}"
         );

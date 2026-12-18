@@ -2010,8 +2010,8 @@ mod phi_tests {
     }
 
     /// A box's samples at every element offset of a larger buffer (0 to 7: every alignment the
-    /// signature buffer can give a box, f64 and f32) transform to the same bits: the buffer's
-    /// alignment never reaches the plan (FFTW runs on the aligned window of the scratch,
+    /// signature buffer can give a box, f64 and f32), with the thread's scratch at the same offset,
+    /// transform to the same bits: neither buffer's alignment reaches the plan (FFTW runs on the aligned window of the scratch,
     /// Helmholtz CH4.6b; rustfft has no alignment classes).
     #[test]
     fn a_box_has_the_same_bits_at_every_offset() {
@@ -2026,7 +2026,8 @@ mod phi_tests {
                 .map(|&[re, im]| Complex::new(re, im))
                 .collect();
             let zero = Complex::new(T::zero(), T::zero());
-            let mut scratch = vec![zero; fft.scratch_len()];
+            // The scratch slides too, so FFTW's search for its aligned window takes every branch.
+            let mut scratch = vec![zero; fft.scratch_len() + 8];
             let bits = |z: &[Complex<T>]| -> Vec<(u64, u64)> {
                 z.iter()
                     .map(|z| (z.re.to_f64().to_bits(), z.im.to_f64().to_bits()))
@@ -2037,9 +2038,10 @@ mod phi_tests {
             for offset in 0..8 {
                 let mut buffer = vec![zero; samples + 8];
                 buffer[offset..offset + samples].copy_from_slice(&input);
-                fft.synthesis(&mut buffer[offset..offset + samples], &mut scratch);
+                let scratch = &mut scratch[offset..offset + fft.scratch_len()];
+                fft.synthesis(&mut buffer[offset..offset + samples], scratch);
                 let synthesis = bits(&buffer[offset..offset + samples]);
-                fft.analysis(&mut buffer[offset..offset + samples], &mut scratch);
+                fft.analysis(&mut buffer[offset..offset + samples], scratch);
                 let analysis = bits(&buffer[offset..offset + samples]);
                 match &first {
                     None => first = Some((synthesis, analysis)),

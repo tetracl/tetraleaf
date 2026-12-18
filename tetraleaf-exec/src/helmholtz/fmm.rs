@@ -2180,7 +2180,7 @@ impl HelmholtzTuning {
         self
     }
 
-    /// A test hook (Helmholtz CH4.6a1): `salt` is xored into this rank's φ-step fingerprints
+    /// A test hook (Helmholtz CH4.6a1; FFTW's levels too since CH4.6b): `salt` is xored into this rank's φ-step fingerprints
     /// before the agreement, so that a test can make one rank's differ. 0, the default, in every
     /// real build.
     #[doc(hidden)]

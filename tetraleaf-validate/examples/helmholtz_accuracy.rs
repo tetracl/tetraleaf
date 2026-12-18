@@ -1212,7 +1212,7 @@ fn main() {
         // end): rustfft's version and the CPU features it dispatches on, this rank's.
         let features = rustfft_cpu_features();
         println!(
-            "φ step: {}{}",
+            "φ step: {}{}{}",
             arguments
                 .phi_steps
                 .iter()
@@ -1222,17 +1222,20 @@ fn main() {
             match arguments
                 .phi_steps
                 .iter()
-                .any(|&s| s != HelmholtzPhiStep::Product)
+                .any(|&s| phi_name(s) == "rustfft")
             {
                 true => format!(
-                    "; rustfft {RUSTFFT_VERSION}, {} features {}{}",
+                    "; rustfft {RUSTFFT_VERSION}, {} features {}",
                     std::env::consts::ARCH,
                     match features.is_empty() {
                         true => "none".to_string(),
                         false => features.join(", "),
-                    },
-                    fftw_note()
+                    }
                 ),
+                false => String::new(),
+            },
+            match arguments.phi_steps.iter().any(|&s| phi_name(s) == "fftw") {
+                true => fftw_note(),
                 false => String::new(),
             }
         );

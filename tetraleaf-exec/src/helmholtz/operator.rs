@@ -333,9 +333,10 @@
 //! ([`PairOperator`]) takes a diagonal offset by S → F, the pair and F → R of the pair alone,
 //! the level call to rounding. Its tables are built in the table store where the operator has
 //! one ("The table store"); their build time is [`TableTimings::diagonal`]. The φ step of its
-//! S → F and F → R is the product by default; with the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
-//! [`HelmholtzPhiStep`] may make it rustfft's FFT per box and ring (Helmholtz CH4.6a1; proposal
-//! §6.7, D7), the product to rounding, with the same guarantees of bits;
+//! S → F and F → R is the product by default; with the feature `rustfft` or `fftw`,
+//! [`with_phi_step`](HelmholtzOperator::with_phi_step)'s [`HelmholtzPhiStep`] may make it rustfft's
+//! FFT per box and ring (Helmholtz CH4.6a1) or FFTW's per box (CH4.6b, GPL-licensed; proposal §6.7,
+//! D7), the product to rounding, with the same guarantees of bits;
 //! [`phi_step_on`](HelmholtzOperator::phi_step_on) reports each level's, and
 //! [`phi_fingerprints`](HelmholtzOperator::phi_fingerprints) and
 //! [`with_phi_product`](HelmholtzOperator::with_phi_product) are the builder's agreement of the

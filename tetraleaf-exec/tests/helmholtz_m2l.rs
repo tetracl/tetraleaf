@@ -1725,7 +1725,7 @@ fn check_m2l_tables(
 /// the same settings: every diagonal level runs `step`; the output's distance from the product's (relative ℓ2 over every value) within
 /// `PHI_SHARE` of the product's error against the direct sum (each conversion is the product's
 /// within a few u, and the form's low-frequency conditioning amplifies that as it does the
-/// product's own rounding: the operator's unit test `rustfft_within_the_forms_own_rounding`;
+/// product's own rounding: the operator's unit test `the_fft_within_the_forms_own_rounding`;
 /// rustfft 4.8·10⁻¹² and 1.8·10⁻⁸ here, at most 3.1·10⁻³ of the error), and its errors within
 /// `PHI_RATIO` of the product's; 2 threads (4 in optimised builds) and
 /// chunks of 3 bit for bit; on several ranks the one-rank FMM bit for bit; and the test hook: one

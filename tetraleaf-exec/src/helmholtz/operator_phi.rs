@@ -113,7 +113,9 @@ pub(super) trait PhiTransform<T>: Send + Sync {
 }
 
 /// The level's φ step by FFT under `step` at length N_φ = `azimuths` over `rings` rings per box
-/// (2p + 1): `None` for the product.
+/// (2p + 1): `None` for the product, and for FFTW where its planner refuses the plans on this
+/// rank (its fingerprint then 0, so the build's agreement puts the level on the product on every
+/// rank rather than one rank panicking before a collective).
 pub(super) fn transform<T: SimdScalar>(
     step: HelmholtzPhiStep,
     azimuths: usize,
@@ -127,7 +129,7 @@ pub(super) fn transform<T: SimdScalar>(
         #[cfg(feature = "rustfft")]
         HelmholtzPhiStep::RustFft => Some(rust::plans::<T>(azimuths)),
         #[cfg(feature = "fftw")]
-        HelmholtzPhiStep::Fftw => Some(fftw::plans::<T>(azimuths, rings)),
+        HelmholtzPhiStep::Fftw => fftw::plans::<T>(azimuths, rings),
     }
 }
 
@@ -310,9 +312,11 @@ mod fftw {
     }
 
     impl<F: FftwReal> Plans<F> {
-        fn new(n: usize, rings: usize) -> Self {
-            let as_extent = |v: usize| isize::try_from(v).expect("N_φ and the rings fit isize");
-            let (n, howmany) = (as_extent(n), as_extent(rings));
+        /// The plans, or `None` where FFTW or RLST refuses them on this rank (an FFTW older than
+        /// RLST's minimum at run time, a failed plan): never a panic before the build's
+        /// agreement, which then puts the level on the product on every rank.
+        fn new(n: usize, rings: usize) -> Option<Self> {
+            let (n, howmany) = (isize::try_from(n).ok()?, isize::try_from(rings).ok()?);
             let layout = Layout::new(
                 &[Dim { n, is: 1, os: 1 }],
                 &[Dim {
@@ -322,19 +326,14 @@ mod fftw {
                 }],
                 Placement::InPlace,
             )
-            .expect("a box's rings make a valid layout");
+            .ok()?;
             // `Rigor::Estimate` (the planner's default), alignment class 0, one thread.
             let planner = Planner::<F>::new();
-            let plan = |direction| {
-                planner
-                    .c2c_inplace(&layout, direction)
-                    .expect("FFTW plans a box's rings")
-            };
-            Self {
-                synthesis: plan(Direction::Backward),
-                analysis: plan(Direction::Forward),
-                samples: (n * howmany) as usize,
-            }
+            Some(Self {
+                synthesis: planner.c2c_inplace(&layout, Direction::Backward).ok()?,
+                analysis: planner.c2c_inplace(&layout, Direction::Forward).ok()?,
+                samples: n.checked_mul(howmany)?.unsigned_abs(),
+            })
         }
 
         /// The class-0 window of `scratch` of one box's length.
@@ -342,10 +341,14 @@ mod fftw {
             let first = (0..PLAN_ALIGNMENT / size_of::<Complex<F>>())
                 .find(|&i| {
                     i < scratch.len()
-                        && AlignmentClass::of_ptr(scratch[i..].as_ptr()) == AlignmentClass::default()
+                        && AlignmentClass::of_ptr(scratch[i..].as_ptr())
+                            == AlignmentClass::default()
                 })
                 .expect(
-                    "the φ step's scratch holds a 64-byte-aligned box (the allocator aligns a                      Vec of complex values to at least 16 bytes)",
+                    "the φ step's scratch has no 64-byte-aligned element: its allocation is not \
+                     16-byte aligned (the system allocators of macOS, glibc and Windows align \
+                     every allocation of 16 bytes or more to 16; a custom global allocator may \
+                     not)",
                 );
             &mut scratch[first..first + self.samples]
         }
@@ -387,17 +390,20 @@ mod fftw {
     }
 
     /// The plans of `rings` rings of length `n` for `T`, f32 or f64 (`SimdScalar` is sealed to
-    /// the two), handed back through `Any` as rustfft's.
-    pub(super) fn plans<T: SimdScalar>(n: usize, rings: usize) -> Box<dyn PhiTransform<T>> {
+    /// the two), handed back through `Any` as rustfft's; `None` where FFTW refuses them
+    /// ([`Plans::new`]).
+    pub(super) fn plans<T: SimdScalar>(n: usize, rings: usize) -> Option<Box<dyn PhiTransform<T>>> {
         let any: Box<dyn Any> = if TypeId::of::<T>() == TypeId::of::<f64>() {
-            Box::new(Box::new(Plans::<f64>::new(n, rings)) as Box<dyn PhiTransform<f64>>)
+            Box::new(Box::new(Plans::<f64>::new(n, rings)?) as Box<dyn PhiTransform<f64>>)
         } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-            Box::new(Box::new(Plans::<f32>::new(n, rings)) as Box<dyn PhiTransform<f32>>)
+            Box::new(Box::new(Plans::<f32>::new(n, rings)?) as Box<dyn PhiTransform<f32>>)
         } else {
             unreachable!("SimdScalar is f32 or f64")
         };
-        *any.downcast::<Box<dyn PhiTransform<T>>>()
-            .expect("the plans' type is T's")
+        Some(
+            *any.downcast::<Box<dyn PhiTransform<T>>>()
+                .expect("the plans' type is T's"),
+        )
     }
 }
 
