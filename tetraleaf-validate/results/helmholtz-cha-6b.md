@@ -55,7 +55,7 @@ The chain `/data/ucahtbe/fmm/runs-cha6b-locust.sh` (22:13–23:59 GMT; raw outpu
 the trees A (`main` at ad148fad) and B (the branch at bbf1d0b3), every timed launch gated and the gates read after:
 other processes at 3–5 % of a core before and during every launch, load averages at most 7.9 (the bench's own threads).
 
-**CUDA** (the H100; `tools/helmholtz/ch7-5f-runs.sh`'s stage `bench`, `tetraleaf-bench --backend cuda --precision f32,f64
+**CUDA** (the H100; `tools/helmholtz/tasks/ch7-5f-runs.sh`'s stage `bench`, `tetraleaf-bench --backend cuda --precision f32,f64
 --degree 8 --n 1000000`, whose `Auto` on CUDA is `PlaneWave` with merge and shift on the device since CH7.5e; ten launches
 A B B A A B B A A B; the evaluation's median of 10 per launch, ms):
 
@@ -67,7 +67,7 @@ A B B A A B B A A B; the evaluation's median of 10 per launch, ms):
 (For CHA.6d, B42: CUDA f64 p = 8 at N = 10⁶ reads 44.5–48.8 ms today, against 25.79 ms in `device-path.md` §18 and
 54.6–58 ms in the earlier Helmholtz-era D9s.)
 
-**Host** (`tools/helmholtz/cha-7c-d9.sh`, `GATE=1`, five runs a side): every untimed row within noise, every range
+**Host** (`tools/helmholtz/tasks/cha-7c-d9.sh`, `GATE=1`, five runs a side): every untimed row within noise, every range
 overlapping; the `PlaneWave` rows +0.5 % and −2.4 % untimed, +0.0 % and −2.7 % kinds timed. Two kind-timed rows beyond
 the spread, both on paths the change does not run: f32 p = 6 `auto` (Batched, +1.6 %, ranges overlapping) and f32 p = 6
 Classes (+2.2 %, apart). Code placement, the size CHA.5f's locust rows had (+2.4–2.8 %, accepted as placement), and
@@ -112,7 +112,7 @@ Kathleen's aligned set (below) clears the same pattern: taken as recommended.
 ### Kathleen
 
 Job 693573 (`singlenode`, node-c11a-020, 40 Cascade Lake cores, AVX-512; c11b-004 and c11b-013 excluded; 81 min): the
-host bits A/B, then D9 (`tools/helmholtz/cha-7c-d9.sh`, A `main` at ad148fad, B the branch at bbf1d0b3, five runs a side
+host bits A/B, then D9 (`tools/helmholtz/tasks/cha-7c-d9.sh`, A `main` at ad148fad, B the branch at bbf1d0b3, five runs a side
 A B B A A B B A A B), then the same with both sides' loops aligned (`RUSTFLAGS='-C llvm-args=-align-loops=64'`, the
 target directories `target-aligned`). Raw outputs `~/projects/fmm-archive/kathleen/cha-6b/`.
 

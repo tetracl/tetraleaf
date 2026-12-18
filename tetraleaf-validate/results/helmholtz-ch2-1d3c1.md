@@ -6,7 +6,7 @@ priority list, Yukawa on the host; proposal §5.5, §6.3). The code is
 YUKAWA_WX_COSTS_NEON, v_costs_for, wx_costs_for}`, `VCosts::p2p_potential_share`,
 `HelmholtzFmmBuilder::wx_costs` and `HelmholtzFmm::wx_crossovers`. Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-1d3c1/` and `~/projects/fmm-archive/locust/runs/ch2-1d3c1/`; the
-launches are `tools/helmholtz/ch2-1d3c1-runs.sh`'s, the tables `tools/helmholtz/ch2-1d3c1-tables.py`'s
+launches are `tools/helmholtz/tasks/ch2-1d3c1-runs.sh`'s, the tables `tools/helmholtz/tasks/ch2-1d3c1-tables.py`'s
 (`fit`, `potential`, `time`, `accuracy`, `worst`).
 
 ## 0. Summary

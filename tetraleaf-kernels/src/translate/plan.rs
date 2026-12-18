@@ -471,7 +471,7 @@ pub struct PlanSettings {
 impl PlanSettings {
     /// The settings of a hand-written or library plan of tables of order n in `layout`
     /// under `policy` with `budget`, box-major, the gather separate and the reduction by
-    /// chunk: the defaults of the fields added since Phase 4.
+    /// chunk.
     pub fn new(n: usize, layout: GemmLayout, policy: GemmPolicy, budget: u64) -> Self {
         Self {
             n,

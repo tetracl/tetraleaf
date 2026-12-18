@@ -79,7 +79,7 @@ with Laplace's and the Helmholtz exponential M2L's level calls on it, both bit f
 - Laplace, bit for bit within the branch: `tests/mpi_exec.rs`' `check_plane_wave` (2, 4, 8 threads, the split by child
   against by parents, every ISA against `Reference`) at 1, 2 and 4 ranks; `tests/operator`'s plane-wave tests (against
   `tetraleaf-ref` within their bounds); `invariance`.
-- Laplace, bit for bit against `main` (acceptance 2): `tools/helmholtz/cha-6a-bits.rs`, an example copied into
+- Laplace, bit for bit against `main` (acceptance 2): `tools/helmholtz/tasks/cha-6a-bits.rs`, an example copied into
   `tetraleaf-validate/examples/` of both checkouts (uncommitted there), writes `Fmm::evaluate`'s output bytes for
   PlaneWave at f32 and f64, p = 6 and 8, every split, 1 and 4 threads, on 2·10⁴ points (cube and sphere); `cmp` per
   pair, on the M6 and on locust (NEON, both) and Kathleen (AVX-512, in the D9 job). Plus D9's "errors equal" on every row.
@@ -99,7 +99,7 @@ with Laplace's and the Helmholtz exponential M2L's level calls on it, both bit f
 in Kathleen's D9 job.
 
 ## Machine runs
-D9 (acceptance 4), as at CHA.5f: `tools/helmholtz/cha-7c-d9.sh` unchanged, A `main` at the branch's base (a detached
+D9 (acceptance 4), as at CHA.5f: `tools/helmholtz/tasks/cha-7c-d9.sh` unchanged, A `main` at the branch's base (a detached
 checkout, its own target directory), B the branch, A B B A A B B A A B, tetraleaf-bench at N = 10⁶ on the cube, host
 only, every core, its 13 rows (the auto rows at p = 8 run PlaneWave on both machines; the others are the control).
 - locust: `tools/gh200/remote.sh`, `GATE=1`, after the CH4.7b1 session's locust timings (one timing campaign at a time).

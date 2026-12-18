@@ -516,10 +516,9 @@ pub const FUSED_MUL_ADD_MIN_P: usize = 6;
 
 /// The multiply–add mode of the batched M2L when the builder names none
 /// ([`FmmBuilder::m2l_mul_add`]): [`MulAdd::Fused`] from p = [`FUSED_MUL_ADD_MIN_P`],
-/// [`MulAdd::Separate`] below (Phase 6 T11, decision 7 of docs/phase6/README.md). Measured
-/// on the three machines (tetraleaf-validate/results/phase6.md), the fused mode was 1.05–1.4×
-/// faster than the separate one inside the FMM at p ≥ 6 and tied at p = 3, except at f64
-/// p = 3 with 72 ranks on locust, where it was 1.08–1.5× slower.
+/// [`MulAdd::Separate`] below: the fused mode is faster inside the FMM at p ≥ 6 on every
+/// machine class and not at p = 3 (measured at Phase 6 T11, decision 7 of
+/// docs/phase6/README.md; tetraleaf-validate/results/phase6.md).
 ///
 /// ```
 /// use tetraleaf_exec::fmm::default_m2l_mul_add;
@@ -544,14 +543,14 @@ pub const DEFAULT_MAX_LEVEL: usize = DEEPEST_LEVEL as usize;
 
 /// The least gain for which [`FmmBuilder::work_cut`] moves blocks (Phase 5S T7): the second
 /// cut is taken where it lowers the busiest rank's modelled cost of its blocks by at least
-/// 2 %, and the first cut stays otherwise (`Octree::repartition`'s `min_gain`). Signed off
-/// on 2026-10-13 (tetraleaf-validate/results/phase5s-t7.md §9, question 2): at 40–160 ranks with
-/// one thread per rank every measured second cut gained more, at 2–8 ranks most gained
-/// less than the cost of a second `Plan::new`.
+/// 2 %, and the first cut stays otherwise (`Octree::repartition`'s `min_gain`): at many ranks
+/// with one thread per rank a second cut gains more, at a few ranks most gain less than the
+/// cost of a second `Plan::new` (measured at Phase 5S T7, tetraleaf-validate/results/phase5s-t7.md
+/// §9).
 pub const WORK_CUT_MIN_GAIN: f64 = 0.02;
 
-/// The refinement target of Phases 3–6 T10, and since Phase 6 T11 the default of
-/// [`FmmBuilder::max_points_per_leaf`] at low p ([`default_max_points_per_leaf`]).
+/// The default of [`FmmBuilder::max_points_per_leaf`] at low p
+/// ([`default_max_points_per_leaf`]), and the size the other sizes are measured against.
 pub const DEFAULT_MAX_POINTS_PER_LEAF: usize = 64;
 
 /// The refinement target when the builder names none ([`FmmBuilder::max_points_per_leaf`];
@@ -559,12 +558,10 @@ pub const DEFAULT_MAX_POINTS_PER_LEAF: usize = 64;
 /// other than 64 only where the geometric mean of the evaluation times over the cube and
 /// the Plummer sphere, N and precision is at least 5 % lower, at errors no worse) applied
 /// on each backend (tetraleaf-validate/results/phase6.md):
-/// - on the host, 128 from p = 12 (6–21 % faster on the M3 Max, locust and Kathleen),
-///   64 below (at p = 6–8 128 gained 7–14 % on Kathleen but nothing on the NEON
-///   machines);
-/// - on Metal, 128 at p = 6 and 7 (15 % faster at p = 6) and 256 from p = 8 (30 % at
-///   p = 8), 64 below;
-/// - on CUDA and the CubeCL CPU runtime, 64 (Phase 4S T8's rule kept).
+/// - on the host, 128 from p = 12, faster on every machine class measured, 64 below (where
+///   128 gains on x86 alone);
+/// - on Metal, 128 at p = 6 and 7 and 256 from p = 8, 64 below;
+/// - on CUDA and the CubeCL CPU runtime, 64 (Phase 4S T8's rule).
 ///
 /// ```
 /// use tetraleaf_exec::fmm::{Backend, default_max_points_per_leaf};
@@ -1027,8 +1024,7 @@ impl<T> FmmBuilder<T> {
     /// loads the tables, building and storing those that are missing, while the others
     /// wait at a barrier of the node's communicator (the one `split_shared` of `build`),
     /// then load them. So a cold directory is filled once per node instead of every rank
-    /// building at once (at p = 8 on 40 ranks of a Kathleen node 0.84 s against 2.8 s for
-    /// every rank storing), and a warm one costs one load more on the first rank. The cache
+    /// building at once, and a warm one costs one load more on the first rank. The cache
     /// itself, its atomic stores and its checks are those of `tetraleaf_tables::TableCache`.
     pub fn table_cache(mut self, dir: impl Into<PathBuf>) -> Self {
         self.table_cache = Some(dir.into());
@@ -1168,7 +1164,7 @@ impl<T> FmmBuilder<T> {
     /// Allocated once at build, no larger than the widest chunk, and counted in the device
     /// memory check. A budget named here holds for every level call whatever
     /// [`vectors`](Self::vectors); the default is per vector (m times its bytes with m
-    /// vectors, on Metal at most eight times and on CUDA once since Phase 6 T7, at most an
+    /// vectors, on Metal at most eight times and on CUDA once (Phase 6 T7), at most an
     /// eighth of the device's memory; Phase 6 T5). Ignored by [`Backend::Host`].
     pub fn device_scratch_budget(mut self, bytes: u64) -> Self {
         self.device_scratch_budget = Some(bytes);
@@ -1176,7 +1172,7 @@ impl<T> FmmBuilder<T> {
     }
 
     /// Sets how a device runs M2L under [`M2lStrategy::PlaneWave`] ([`DevicePlaneWave`];
-    /// Helmholtz CH7.5b). The default since Helmholtz CH7.5c, [`DevicePlaneWave::Kernels`],
+    /// Helmholtz CH7.5b). The default, [`DevicePlaneWave::Kernels`] (Helmholtz CH7.5c),
     /// runs merge and shift on the device: its output approximates M2L as the host's
     /// `PlaneWave` does, and agrees with the host's within the FMM bounds.
     /// [`DevicePlaneWave::Dense`] runs it as `Dense`, "PlaneWave, run as dense on the
@@ -1308,8 +1304,8 @@ impl<T> FmmBuilder<T> {
     /// point moves, where that lowers the busiest rank's modelled cost of its blocks by at
     /// least [`WORK_CUT_MIN_GAIN`] (2 %; otherwise the cut by points stays,
     /// [`Fmm::recut`]). The leaves, the plan's rows and the output stay the same bit for
-    /// bit; only which rank owns which blocks changes. Off, the blocks stay cut by points,
-    /// as before Phase 5S T7. On one rank it does nothing. Every rank must pass the same
+    /// bit; only which rank owns which blocks changes. Off, the blocks stay cut by points.
+    /// On one rank it does nothing. Every rank must pass the same
     /// setting.
     pub fn work_cut(mut self, on: bool) -> Self {
         self.work_cut = on;
@@ -1318,7 +1314,7 @@ impl<T> FmmBuilder<T> {
 
     /// The per-kind constants of the [`work_cut`](Self::work_cut) ([`CostModel`]). By
     /// default [`CostModel::calibrated`] for the strategy, the precision and p, measured
-    /// on Kathleen; name others for another machine. Only the partition depends on them,
+    /// on x86 (AVX-512); name others for another machine. Only the partition depends on them,
     /// never the output. Every rank must pass the same model.
     pub fn cost_model(mut self, model: CostModel) -> Self {
         self.cost_model = Some(model);
@@ -1327,7 +1323,7 @@ impl<T> FmmBuilder<T> {
 
     /// The near rule (Phase 6 T12, C6.9; [The near rule](self#the-near-rule-c69)): W and X
     /// pairs between two leaves whose fine leaf holds fewer points than a crossover run as
-    /// P2P, exactly, instead of M2P and P2L. By default since Phase 6 T11
+    /// P2P, exactly, instead of M2P and P2L. By default (Phase 6 T11)
     /// [`NearRuleChoice::CostModel`], which takes the crossovers from the
     /// [`cost_model`](Self::cost_model); [`NearRuleChoice::Off`] keeps M2P and P2L for
     /// every pair. The output changes (the converted pairs lose
@@ -2232,7 +2228,7 @@ impl<T: SimdScalar + Stored + Equivalence + Default> Engine<T> {
 
 /// The operator of the evaluator: the [`Engine`] that runs the level calls, and the
 /// per-kind timer of [`FmmBuilder::kind_timings`] around them (Phase 4S T5; the crate's
-/// one timing wrapper since Helmholtz CHA.7c, [`Timed`]). Every level call passes through
+/// one timing wrapper, [`Timed`], Helmholtz CHA.7c). Every level call passes through
 /// its [`FmmOperator`] implementation, the one place where it is timed; with
 /// [`KindTiming::Off`] it only checks the mode and delegates. The same place times the
 /// upward reduction and the replicated top from the host-data events that bracket them

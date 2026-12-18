@@ -26,7 +26,7 @@ the worst box ≤ 100 ε within D1 (kD ≤ 500).
   `tests/helmholtz_common/mod.rs`' `default_builder` (names `Pruning::Off`).
 - `tetraleaf-ref/src/helmholtz/diagonal/bound.rs` (the damped bound as built).
 - `tetraleaf-validate/examples/helmholtz_boxes.rs` (`--kim`, `--pruning`, `--density`, `--m2l defaults`),
-  `tools/helmholtz/ch2-3f1-runs.sh` (the runs script's form), `tools/helmholtz/common.py`.
+  `tools/helmholtz/tasks/ch2-3f1-runs.sh` (the runs script's form), `tools/helmholtz/common.py`.
 - Records: CH2.3a, CH2.3c (θ_D on Yukawa, the constant density binding at κ w_leaf ≈ 1–2), CH4.3a
   report §2, §3, §5 (the damped FMM cases 500 + 50i and 100 + 100i, no pruning).
 
@@ -45,7 +45,7 @@ the worst box ≤ 100 ε within D1 (kD ≤ 500).
 - tetraleaf-validate: the regimes in `helmholtz_accuracy::Row` (a new field after the others) and a
   line per run in `helmholtz_boxes`; `Case::defaults` unchanged in form (it takes the library's
   pruning), `Case::new` names `Pruning::Off` as now.
-- `tools/helmholtz/ch5-1a-runs.sh` (stages `smoke`, `grid`, `w2`) and `ch5-1a-tables.py` on `common.py`.
+- `tools/helmholtz/tasks/ch5-1a-runs.sh` (stages `smoke`, `grid`, `w2`) and `ch5-1a-tables.py` on `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch5-1a.md`.
 - Conventions: none. Dependencies: none. tetraleaf-plan: untouched.
 
@@ -81,7 +81,7 @@ module, its tests, tetraleaf-validate's Helmholtz harness).
 
 ## Machine runs
 Kathleen, AVX-512 (singlenode, 1 × 40, one rank with every core; accuracy only, launches may share),
-`tools/helmholtz/ch5-1a-runs.sh` under the defaults (`--m2l defaults`), each launch `--pruning
+`tools/helmholtz/tasks/ch5-1a-runs.sh` under the defaults (`--m2l defaults`), each launch `--pruning
 default,off`, D1's six ε, the box measure (`helmholtz_boxes`):
 - `grid`: W1 (§9.1's N from Re kD) at Re kD ∈ {10, 30, 100, 300, 500} × Im kD ∈ {1, 10, 30, 100, 300},
   random charges and the constant density (CH2.3c's binding density for pruning, CH4.3c3's worst for

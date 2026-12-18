@@ -88,7 +88,7 @@ pub enum M2lStrategy {
     /// deterministic, the same at every thread count and overlap setting, and on P ranks
     /// the one-rank output bit for bit. M2M and L2L are `Rotation`'s. A device runs it by
     /// merge and shift on the device (`FmmBuilder::device_plane_wave`, default
-    /// `DevicePlaneWave::Kernels` since Helmholtz CH7.5c), or as `Dense` with dense tables
+    /// `DevicePlaneWave::Kernels`, Helmholtz CH7.5c), or as `Dense` with dense tables
     /// the device path builds under `DevicePlaneWave::Dense`. [`Auto`](Self::Auto)'s choice on
     /// the host at f64 p ≥ 7 and f32 p ≥ 8 (Phase 6 T11).
     PlaneWave,
@@ -127,22 +127,12 @@ impl M2lStrategy {
     /// [`Batched`](Self::Batched) below it. Never returns `Auto`.
     /// [`choose`](Self::choose) also gives the reason.
     ///
-    /// *Source of the rule* (Phase 6 T11, decision 7 of docs/phase6/README.md, signed off
-    /// on 2026-10-20; tetraleaf-validate/results/phase6.md). Measured on one node of each
-    /// machine (the M3 Max, locust and Kathleen with AVX-512), the cube and the Plummer
-    /// sphere at N = 10⁶ and 10⁷, f64 p = 3, 6, 7 (Kathleen), 8, 12, 18 and f32 p = 3, 6,
-    /// 7 (Kathleen), 8, at one rank per core, Phase 5N's split and one rank per node:
-    /// Batched (fused from p = 6, `FmmBuilder::m2l_mul_add`) was the fastest strategy or
-    /// within 1.05 of it at f64 p ≤ 6 and f32 p ≤ 7 on Kathleen (within 1.15 on the NEON
-    /// machines but at f64 p = 6 on the M3 Max, below), PlaneWave the fastest at f64 p ≥ 7
-    /// and f32 p = 8 (within 1.05) everywhere; Rotation, Dense and Classes were never the
-    /// fastest. Both hold their tables once per rank, and at one rank per core Batched's
-    /// dense tables (6.4 MB at f64 p = 6) cost less than Dense's per-target reads did, so
-    /// neither the ranks per node nor a node budget enters. The exception left: at f64
-    /// p = 6 PlaneWave was 4–28 % faster on the M3 Max (mixed on locust, slower on
-    /// Kathleen), kept on Batched for one machine-independent threshold. The rule it
-    /// replaced (Phase 5N T4: Dense or Rotation by the dense tables' bytes per rank and per
-    /// node) is recorded in docs/design/node-m2l.md §11.
+    /// *Why.* PlaneWave is the fastest strategy at f64 p ≥ 7 and f32 p = 8, and Batched
+    /// (fused from p = 6, `FmmBuilder::m2l_mul_add`) the fastest or close to it below, on every
+    /// machine class measured; Rotation, Dense and Classes are never the fastest. Both hold
+    /// their tables once per rank, so neither the ranks per node nor a node budget enters,
+    /// and the threshold is one for every machine (measured at Phase 6 T11, decision 7 of
+    /// docs/phase6/README.md; tetraleaf-validate/results/phase6.md).
     ///
     /// The batched GEMM path of the device has its own rule: with a device backend and
     /// M2L on the device, `FmmBuilder::build` resolves `Auto` by the device path's

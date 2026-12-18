@@ -53,7 +53,7 @@ entries; limits p_src + p_tgt 173–175 at t = 4 and 212–216 at t = 2√27 whe
 
 ## Allowed dependencies
 num-traits, num-complex (Helmholtz CH1.2b, signed off 2026-10-30); dev-dependencies:
-proptest, approx, serde_json (fixture loading), tetraleaf-test-support (the tests' generator,
+proptest, serde_json (fixture loading), tetraleaf-test-support (the tests' generator,
 Helmholtz CHA.4).
 Anything else needs a note in the PR.
 

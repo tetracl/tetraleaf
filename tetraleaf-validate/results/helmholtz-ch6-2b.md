@@ -7,7 +7,7 @@ proposal [docs/design/helmholtz-fmm-proposal.md](../../docs/design/helmholtz-fmm
 §2 (constraints 2, 7, 9), §5.3, §6.4. Measured on:
 
 - **the M6** (Apple M6, 24 GB, macOS; `tools/m6/machine.md`): one rank × 6 threads, under
-  the quiet gate of `tools/helmholtz/ch6-2b-runs.sh` (one launch repeated for contention),
+  the quiet gate of `tools/helmholtz/tasks/ch6-2b-runs.sh` (one launch repeated for contention),
   on 2026-11-04, binary of cd67415 (the branch's code; the seconds printed to the µs);
 - **locust** (NVIDIA GH200, 72 Neoverse-V2 cores, `tools/gh200/`; idle, load average 0.00
   before): 1 × 72 for every case, and 8 × 9 and 72 × 1 for the large ones, on 2026-11-04,
@@ -117,7 +117,7 @@ task's `Row::{m2l_seconds, v_pairs, first_evaluate}` and `Case::evaluations`. Pe
   at one rank; W1 at kD = 500 and W3 at kD = 100 (N = 2.0 × 10⁶ and 4.0 × 10⁶) on locust
   and Kathleen at each split (not on the M6: 14–17 GB of peak).
 
-`tools/helmholtz/ch6-2b-tables.py` makes the tables from the launches' outputs (§8).
+`tools/helmholtz/tasks/ch6-2b-tables.py` makes the tables from the launches' outputs (§8).
 
 ## 2. The summary per case
 
@@ -449,15 +449,15 @@ as the report's tables come from them (§8).
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-THREADS=6 tools/helmholtz/ch6-2b-runs.sh <out> matrix                          # the M6, unsandboxed
-THREADS=72 SPLITS="1x72 8x9 72x1" tools/helmholtz/ch6-2b-runs.sh <out> matrix large   # locust
-tools/helmholtz/ch6-2b-tables.py m6=<out-m6> locust=<out-locust> kathleen=<out-kathleen> > tables.md
+THREADS=6 tools/helmholtz/tasks/ch6-2b-runs.sh <out> matrix                          # the M6, unsandboxed
+THREADS=72 SPLITS="1x72 8x9 72x1" tools/helmholtz/tasks/ch6-2b-runs.sh <out> matrix large   # locust
+tools/helmholtz/tasks/ch6-2b-tables.py m6=<out-m6> locust=<out-locust> kathleen=<out-kathleen> > tables.md
 ```
 
 On Kathleen inside one-node jobs: `tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch
 'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' 'THREADS=40
-tools/helmholtz/ch6-2b-runs.sh <out> matrix large'` (job 628611), then the same with
-`'THREADS=40 SPLITS="4x10 40x1" tools/helmholtz/ch6-2b-runs.sh <out> large'` (job 629953).
+tools/helmholtz/tasks/ch6-2b-runs.sh <out> matrix large'` (job 628611), then the same with
+`'THREADS=40 SPLITS="4x10 40x1" tools/helmholtz/tasks/ch6-2b-runs.sh <out> large'` (job 629953).
 
 ## Appendix: every case per level
 

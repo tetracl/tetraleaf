@@ -221,7 +221,7 @@ impl PartitionMap {
     ///   owner, the rank of its first descendant block.
     ///
     /// On one rank the only block is the root, which is `Global` unless it is a leaf,
-    /// as [`crate::Octree::all_keys`] has it since Phase 5.
+    /// as [`crate::Octree::all_keys`] has it.
     pub fn top_kind(&self, key: MortonKey) -> Option<KeyType> {
         if !morton::is_valid(key) {
             return None;

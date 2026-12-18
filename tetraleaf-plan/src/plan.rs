@@ -45,7 +45,7 @@
 //!   resolved: the plan does not hold its neighbourhood (Phase 5S T4). Since Phase 5S T5
 //!   every `Global` box of [`Plan::new`] is a shared ancestor, so P2 drops no row there;
 //!   it still applies to a key map that types other keys `Global`
-//!   ([`Plan::from_key_types`]). Every row that stays is the row it would be without P2,
+//!   ([`Plan::from_key_types_with_rules`]). Every row that stays is the row it would be without P2,
 //!   so every value of a needed box is the same, bit for bit.
 //! - **The assigned `Global` locals** (Helmholtz CH8.6a; [`PlanRules::global_locals`], the
 //!   [`global`] module): optional, applied by the collective builds. Each
@@ -446,7 +446,9 @@ impl Plan {
         })
     }
 
-    /// Build the plan from a key classification and a partition map; local, for tests on
+    /// Build the plan from a key classification and a partition map with the rules of `rules`
+    /// (the near rule and the empty-box rule, each optional, as in
+    /// [`with_rules`](Self::with_rules); `&PlanRules::default()` for none); local, for tests on
     /// hand-built maps.
     ///
     /// `all_keys` must describe a complete, 2:1 (26-neighbour) balanced tree together with
@@ -459,22 +461,7 @@ impl Plan {
     /// # Errors
     /// Returns the first defect found, scanning levels and keys in ascending order, so the
     /// error does not depend on the iteration order of `all_keys`. Never panics on a
-    /// malformed map.
-    pub fn from_key_types(
-        all_keys: &HashMap<MortonKey, KeyType>,
-        nlevels: usize,
-        map: &PartitionMap,
-    ) -> Result<Self, PlanError> {
-        Self::from_key_types_with_rules(all_keys, nlevels, map, &PlanRules::default())
-    }
-
-    /// [`from_key_types`](Self::from_key_types) with the rules of `rules` (the near rule
-    /// and the empty-box rule, each optional; [`with_rules`](Self::with_rules)); local, for
-    /// tests on hand-built maps.
-    ///
-    /// # Errors
-    /// Those of [`from_key_types`](Self::from_key_types), and
-    /// [`PlanError::MissingCount`] where a rule's counts lack a count it reads.
+    /// malformed map. [`PlanError::MissingCount`] where a rule's counts lack a count it reads.
     pub fn from_key_types_with_rules(
         all_keys: &HashMap<MortonKey, KeyType>,
         nlevels: usize,
@@ -809,7 +796,7 @@ impl Plan {
 
 /// Number the keys of `all_keys` on the levels `0..nlevels` ([`BoxIndex`]), with their
 /// kinds and the local leaves; local. The checks of
-/// [`Plan::from_key_types`] that need no rows, in its order.
+/// [`Plan::from_key_types_with_rules`] that need no rows, in its order.
 pub(crate) fn index_from_keys(
     all_keys: &HashMap<MortonKey, KeyType>,
     nlevels: usize,

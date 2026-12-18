@@ -197,8 +197,8 @@ use tetraleaf_math::radial::{bessel_j, bessel_j_real, bessel_j_real_derivatives,
 use tetraleaf_math::{Complex, Layout, RealScalar};
 use tetraleaf_ref::helmholtz::Level;
 
-/// The points per batch: 16, the fastest of 4, 8 and 16 lanes for the routines on Kathleen
-/// and locust, or within 5 % (Helmholtz CH4.9a2a, its report §5).
+/// The points per batch: 16, the fastest of 4, 8 and 16 lanes for the routines, or within
+/// 5 % (measured at Helmholtz CH4.9a2a, its report §5).
 pub const LANES: usize = 16;
 
 const B: usize = LANES;

@@ -48,7 +48,7 @@ pairs under the defaults' plan against 2,296 under Rotation's (W1 at kD = 200, l
 ## 1. Setup
 
 - **Runs.** `helmholtz_accuracy` (release, BLAS threads 1), one rank with 40 threads bound to the
-  node's cores, launched by `tools/helmholtz/ch4-3b2b-runs.sh`; §9.1's complex charges and 1,000
+  node's cores, launched by `tools/helmholtz/tasks/ch4-3b2b-runs.sh`; §9.1's complex charges and 1,000
   samples, gradients, the W and X rules of the defaults, the interpolated build, two evaluations
   (the rows the second's).
   - `errors`: W1 at kD = 100, 200, 500, 1000 and W3 at N = 10⁶, kD = 200 and 500, at 10⁻³ and
@@ -71,7 +71,7 @@ pairs under the defaults' plan against 2,296 under Rotation's (W1 at kD = 200, l
   identical plan where a raised level's leaf pairs all lie above the new crossover (W3 at
   kD = 200, level 4, at 10⁻⁷ and 10⁻⁸: 0.21 s).
 - **Raw outputs**: `~/projects/fmm-archive/kathleen/runs/ch4-3b2b/` and `ch4-3b2b-reverse/`.
-- **Tables**: `tools/helmholtz/ch4-3b2b-tables.py errors|runs|levels|summary <dir>`.
+- **Tables**: `tools/helmholtz/tasks/ch4-3b2b-tables.py errors|runs|levels|summary <dir>`.
 - **Spread.** Two runs of the same plan in one launch (`taken` and `all` where no waves level rose)
   differ by up to 30 % in the evaluation and 50 % in a small level's seconds (W1 at kD = 200, 10⁻³:
   0.317 against 0.415 s; W3 at kD = 200, 10⁻⁷ and 10⁻⁸, an unchanged plan: +0.32 and +0.41 s of

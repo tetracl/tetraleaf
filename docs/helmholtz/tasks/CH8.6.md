@@ -53,7 +53,7 @@ modelled compute.
   `check_against_one_rank`, the recorder's events).
 - `tetraleaf-exec/src/cost.rs` (`visit_rows`, `level_counts`), `cost/helmholtz.rs` (`block_level_counts`,
   `block_weights`), `helmholtz/fmm/build.rs` (where the plan's rules are set), `tests/shadow/`.
-- `tetraleaf-validate/results/helmholtz-ch8-2.md` §1, §2, §5; `tools/helmholtz/ch8-2-runs.sh`, `ch8-2-campaign.sh`.
+- `tetraleaf-validate/results/helmholtz-ch8-2.md` §1, §2, §5; `tools/helmholtz/tasks/ch8-2-runs.sh`, `ch8-2-campaign.sh`.
 
 ## Changes
 
@@ -98,7 +98,7 @@ modelled compute.
    and with the one-rank FMM, at real k, complex k and Yukawa, with the diagonal form's signatures per node.
 3. The harness: `Case::global_locals`, `--global-locals shared|assigned`; "Work model per rank"'s `Global` columns count
    the assigned rows only.
-4. `tools/helmholtz/ch8-6-runs.sh`, `ch8-6-tables.py` on `common.py`; report `tetraleaf-validate/results/helmholtz-ch8-6.md`.
+4. `tools/helmholtz/tasks/ch8-6-runs.sh`, `ch8-6-tables.py` on `common.py`; report `tetraleaf-validate/results/helmholtz-ch8-6.md`.
 
 No dependency, no convention, no Laplace default. `tetraleaf-plan`'s interface gains a rule field, two accessors, an
 exchange type and two event kinds (question 1).
@@ -119,7 +119,7 @@ crates touched); `tetraleaf-plan`'s `mpi_regressions` at 2, 4, 8 ranks under a t
 (a structural task: rank-count invariance at 80 against 40, 20, 10).
 
 ## Machine runs
-- CH8.6a: D9 (locust 1 rank, Kathleen one `singlenode` job), as at CHA.7c and CH8.1d: `tools/helmholtz/cha-7c-d9.sh`
+- CH8.6a: D9 (locust 1 rank, Kathleen one `singlenode` job), as at CHA.7c and CH8.1d: `tools/helmholtz/tasks/cha-7c-d9.sh`
   unchanged (tetraleaf-bench at N = 10⁶ on the cube, host only, every core, 10 timed evaluations after 2 warm-ups), its
   thirteen rows, five runs per side in the order A B B A A B B A A B, A `main` (2e03dc1d, a detached worktree, its own
   target directory), B the branch with `main` merged. **The reading, written down before the results** (2026-12-13,
@@ -185,7 +185,7 @@ final plan (`with_node_signatures`, after it), so on the rule's rows.
 4. The harness: `Case::global_assignment` (`None` the library's; `Case::new` names `Shared`), `--global-assignment
    shared|assigned`, `Row::global` (summed over the ranks: boxes left, locals copied, values sent) with a line in the
    output; "Work model per rank"'s `Global` columns already count the rows a rank keeps (the assigned ones).
-5. `tools/helmholtz/ch8-6-runs.sh` (CH8.2's runs with the setting), `ch8-6-campaign.sh`, `ch8-6-tables.py` on
+5. `tools/helmholtz/tasks/ch8-6-runs.sh` (CH8.2's runs with the setting), `ch8-6-campaign.sh`, `ch8-6-tables.py` on
    `common.py`; report `tetraleaf-validate/results/helmholtz-ch8-6.md`.
 6. If the reading adopts `Assigned`: the default, `Case::defaults`, the crate `CLAUDE.md`'s defaults line; `default_builder`
    need not name `Shared` (bit for bit).
@@ -309,7 +309,7 @@ CH8.6a's questions, signed off 2026-12-14 (the user, in the session):
 the plan it replaces; `cost::helmholtz::global_weight` (L2L per row, M2L per V pair and per box, P2L per source point at
 the agreed leaf size) with its unit test. `tetraleaf-validate`: `Case::global_assignment` (`Shared` in `Case::new`),
 `Row::global`, `--global-assignment shared|assigned|default`, three columns at the end of "Work model". Scripts
-`tools/helmholtz/ch8-6-runs.sh`, `ch8-6-campaign.sh`, `ch8-6-tables.py` (on `common.py` and ch8-2-tables.py's reader).
+`tools/helmholtz/tasks/ch8-6-runs.sh`, `ch8-6-campaign.sh`, `ch8-6-tables.py` (on `common.py` and ch8-2-tables.py's reader).
 Report `tetraleaf-validate/results/helmholtz-ch8-6.md`. Proposal §6.6 amended (Appendix A).
 
 Tests: `check_global_locals` (`tests/helmholtz_common/checks.rs`): `Assigned` bit for bit `Shared` and the one-rank FMM,

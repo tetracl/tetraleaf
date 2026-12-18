@@ -298,9 +298,12 @@ Rokhlin (1999); `tetraleaf-plan` implements them (the per-key rule in
 `interaction_manager`, the index lists in `lists`), with the definitions in its module
 documentation.
 
-Accuracy: for the standard one-box separation, the classical bound for evaluating a
-multipole expansion decays like (√3 / (4 − √3))ᵖ ≈ 0.76ᵖ; the M2L-to-local step has a
-somewhat worse worst-case ratio. Observed errors are usually much better than the bound,
+Accuracy: for the standard one-box separation (boxes of side h), evaluating a multipole
+expansion directly at a well-separated target converges like (√3 / 3)ᵖ ≈ 0.58ᵖ (the
+sources within √3 h/2 of the centre, the target at least 3h/2 from it); the M2L, whose
+local expansion must hold over the whole target box, converges like (√3 / (4 − √3))ᵖ ≈
+0.76ᵖ (both radii √3 h/2, the centres at least 2h apart), the worse ratio and the one that
+sets p (corrected at Helmholtz CHA.9; review 2026-11-12, M10). Observed errors are usually much better than the bound,
 so the plan calibrates p against accuracy empirically (Section 8).
 
 ## 3. State of the art: translation operator families

@@ -41,7 +41,7 @@ whose D1 is κD 10⁻²–10³: beyond 500 reported, as for real k at kD = 1000)
 - `helmholtz_boxes` (`--margin`, `--offset`: a named domain; `--pruning`; `--rule`).
 - Reports: `helmholtz-ch2-3d1.md` (the rule, §2–§5), `helmholtz-ch2-3c.md` (the box measure under
   pruning), `helmholtz-ch4-8a.md` and `helmholtz-ch4-8b.md` (W2's cap stacking levels, the box bound),
-  `tools/helmholtz/ch2-3d1-runs.sh` and `ch2-3d1-tables.py`.
+  `tools/helmholtz/tasks/ch2-3d1-runs.sh` and `ch2-3d1-tables.py`.
 
 ## Changes
 
@@ -67,8 +67,8 @@ whose D1 is κD 10⁻²–10³: beyond 500 reported, as for real k at kD = 1000)
 - Conventions: none. `tetraleaf-plan`: none. Laplace: none (Yukawa's degrees only; real and complex
   k's degrees bit for bit, tested).
 
-**Scripts:** `tools/helmholtz/ch2-3d2-runs.sh` (stages below), `ch2-3d2-tables.py` (on
-`tools/helmholtz/common.py`; what it shares with `ch2-3d1-tables.py` moved into `common.py` with a
+**Scripts:** `tools/helmholtz/tasks/ch2-3d2-runs.sh` (stages below), `ch2-3d2-tables.py` (on
+`tools/helmholtz/common.py`; what it shares with `tools/helmholtz/tasks/ch2-3d1-tables.py` moved into `common.py` with a
 selftest case). Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`.
 
 ## Tests that prove it
@@ -92,13 +92,13 @@ selftest case). Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`.
 opt-level 1; docs; the MPI list at 2 and 4 ranks, since `tetraleaf-exec` changes); `cargo clippy -p
 tetraleaf-validate --all-targets -- -D warnings`; `RUST_MIN_STACK=8388608 cargo test -p
 tetraleaf-validate`; `cargo test -p tetraleaf-exec --test helmholtz degree`; `python3
-tools/helmholtz/common.py selftest`, `python3 tools/helmholtz/ch2-3d2-tables.py selftest`.
+tools/helmholtz/common.py selftest`, `python3 tools/helmholtz/tasks/ch2-3d2-tables.py selftest`.
 
 ## Machine runs
 
 Kathleen, `singlenode`, 1 × 40, slow nodes excluded (c11b-004, c11b-013), real charges, gradients,
 §9.1's samples, pruning at the default. Before submitting a sweep, the most expensive launch of each
-stage is timed alone (CH2.3d1's lesson). Stages of `tools/helmholtz/ch2-3d2-runs.sh`:
+stage is timed alone (CH2.3d1's lesson). Stages of `tools/helmholtz/tasks/ch2-3d2-runs.sh`:
 
 - `verify` (accuracy; one launch per rule): `helmholtz_accuracy` on W2 at 10⁵ (`w2:100000`, 1.6 × 10⁵
   points) and with the cap refined 100× (`w2:100000x100`, about 7.6 × 10⁵), κD 0.01, 0.1, 1, 3, 10, 30,
@@ -149,7 +149,7 @@ stage is timed alone (CH2.3d1's lesson). Stages of `tools/helmholtz/ch2-3d2-runs
   `--rule ch4-8b`; the term the default (`DegreeRule::CALIBRATED`), `CH4_8B` the default before;
   `tests/helmholtz_fmm.rs`'s `default_builder` and `check_table_store`'s doubled κ name `CH4_8B`
   (the store check needs the same degree on every level, which the term no longer gives);
-  `tools/helmholtz/ch2-3d2-runs.sh` and `ch2-3d2-tables.py`; `common.py` gained `accuracy_worst`,
+  `tools/helmholtz/tasks/ch2-3d2-runs.sh` and `ch2-3d2-tables.py`; `common.py` gained `accuracy_worst`,
   `plateau`, `yukawa_degree` and `yukawa_points` (`ch2-3d1-tables.py` on them, byte-identical).
 - **The rule amended** (the *Done when*'s "or the rule amended until they are"), in two steps.
   - Under CH2.3d1's term (c₂ = 0.15) one worst box missed §9.1's bound: W1@16, constant, κD = 300,

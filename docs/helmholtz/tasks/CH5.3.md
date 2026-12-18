@@ -48,7 +48,7 @@ Read as (CH2.5's reading, signed off 2026-12-03, carried over to complex k):
   `helmholtz-ch5-1b.md` (the default's term on three classes), `helmholtz-ch5-2.md` §2 (the worst cases per class).
 - `tetraleaf-validate/examples/helmholtz_fmm3d.rs` (`--kd`, `--kim` both taken already), `tests/helmholtz_accuracy.rs`
   (`check_fmm3d_measures`), `tools/fmm3d/run.sh` (`helmholtz_case`: real kD or `i<κD>` only),
-  `tools/fmm3d/README.md`, `tools/helmholtz/ch2-5-runs.sh`, `ch2-5-tables.py`, `common.py`.
+  `tools/fmm3d/README.md`, `tools/helmholtz/tasks/ch2-5-runs.sh`, `ch2-5-tables.py`, `common.py`.
 
 ## Changes
 
@@ -64,8 +64,8 @@ Read as (CH2.5's reading, signed off 2026-12-03, carried over to complex k):
    leaf size, for real, `i<κD>` and complex kD) and `compare_reference` (its "Reference:" line), each with a
    `selftest` case: CH2.5's tables and this task's both need them (`ch2-5-tables.py` keeps its own copies; no
    drive-by change).
-4. `tools/helmholtz/ch5-3-runs.sh` (stages below, through `run.sh helmholtz` with the stage's environment) and
-   `tools/helmholtz/ch5-3-tables.py` on `common.py` (`gate`, `cross`, `time`, `check`).
+4. `tools/helmholtz/tasks/ch5-3-runs.sh` (stages below, through `run.sh helmholtz` with the stage's environment) and
+   `tools/helmholtz/tasks/ch5-3-tables.py` on `common.py` (`gate`, `cross`, `time`, `check`).
 5. The report `tetraleaf-validate/results/helmholtz-ch5-3.md`; `tetraleaf-validate/CLAUDE.md` if a rule changes
    (a pointer only).
 

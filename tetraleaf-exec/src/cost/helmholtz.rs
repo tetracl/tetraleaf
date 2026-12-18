@@ -52,8 +52,8 @@ pub struct VCosts {
     pub plane_wave: f64,
 }
 
-/// [`VCosts`] of x86 (AVX-512 and AVX2; measured on Kathleen, Xeon Gold 6248, one rank ×
-/// 40 threads).
+/// [`VCosts`] of x86 (AVX-512 and AVX2; measured on a Xeon Gold 6248 node, one rank ×
+/// 40 threads, at Helmholtz CH4.0d2).
 pub const V_COSTS_X86: VCosts = VCosts {
     p2p: 6.5,
     p2p_potential_share: V_P2P_POTENTIAL_SHARE,
@@ -62,8 +62,8 @@ pub const V_COSTS_X86: VCosts = VCosts {
     plane_wave: 30.0,
 };
 
-/// [`VCosts`] of NEON (measured on locust, Neoverse-V2, one rank × 72 threads; the M6 takes
-/// them unmeasured).
+/// [`VCosts`] of NEON (measured on a Neoverse-V2 node, one rank × 72 threads, at Helmholtz
+/// CH4.0d2; other NEON machines take them unmeasured).
 pub const V_COSTS_NEON: VCosts = VCosts {
     p2p: 14.0,
     p2p_potential_share: V_P2P_POTENTIAL_SHARE,
@@ -89,16 +89,16 @@ pub struct WxCosts {
     pub p2l: [f64; 2],
 }
 
-/// [`WxCosts`] of x86 (AVX-512 and AVX2; measured on Kathleen, Xeon Gold 6248, one rank ×
+/// [`WxCosts`] of x86 (AVX-512 and AVX2; measured on a Xeon Gold 6248 node, one rank ×
 /// 40 threads, P2L at p = 7, 15 and 32, M2P also at 11: tetraleaf-validate/results/helmholtz-ch4-0d3.md).
 pub const WX_COSTS_X86: WxCosts = WxCosts {
     m2p: [274.0, 26.4],
     p2l: [339.0, 7.85],
 };
 
-/// [`WxCosts`] of NEON (measured on locust, Neoverse-V2, one rank × 72 threads, P2L at p = 7,
+/// [`WxCosts`] of NEON (measured on a Neoverse-V2 node, one rank × 72 threads, P2L at p = 7,
 /// 15 and 32, M2P also at 11: tetraleaf-validate/results/helmholtz-ch4-0d3.md; the fitted M2P
-/// constant term, −87 ns, set to 0; the M6 takes them unmeasured).
+/// constant term, −87 ns, set to 0; other NEON machines take them unmeasured).
 pub const WX_COSTS_NEON: WxCosts = WxCosts {
     m2p: [0.0, 20.2],
     p2l: [129.0, 5.67],
@@ -136,12 +136,12 @@ pub fn v_costs(machine: impl Into<Machine>) -> VCosts {
     MachineClass::of(machine).constants().v
 }
 
-/// [`VCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 and AVX2, measured on AVX-512 on
-/// Kathleen, Xeon Gold 6248, one rank × 40 threads, job 687127, 1,168 launches): its P2P per interaction
+/// [`VCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 and AVX2, measured with AVX-512
+/// on a Xeon Gold 6248 node, one rank × 40 threads): its P2P per interaction
 /// (`evaluate_yukawa`, one real charge column with gradients, f64; 0.79 of it without gradients) and
 /// its M2L per V pair on one plane in and out (Rotation, Batched and the waves on Yukawa's tables),
 /// fitted as [`V_COSTS_X86`] was, from the time saved per V pair removed and added per P2P interaction
-/// on 1,416 levels (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md). With complex charges every term counts two
+/// (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md). With complex charges every term counts two
 /// columns, so the crossovers are the real charges'.
 pub const YUKAWA_V_COSTS_X86: VCosts = VCosts {
     p2p: 4.4,
@@ -151,8 +151,8 @@ pub const YUKAWA_V_COSTS_X86: VCosts = VCosts {
     plane_wave: 50.0,
 };
 
-/// [`VCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; measured on locust, Neoverse-V2, one rank
-/// × 72 threads, 1,168 launches, 1,458 levels; the M6 takes them unmeasured), as [`YUKAWA_V_COSTS_X86`]
+/// [`VCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; measured on a Neoverse-V2 node, one rank
+/// × 72 threads; other NEON machines take them unmeasured), as [`YUKAWA_V_COSTS_X86`]
 /// (0.76 of the P2P without gradients).
 pub const YUKAWA_V_COSTS_NEON: VCosts = VCosts {
     p2p: 9.0,
@@ -162,8 +162,8 @@ pub const YUKAWA_V_COSTS_NEON: VCosts = VCosts {
     plane_wave: 15.0,
 };
 
-/// [`WxCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 on Kathleen, one rank × 40 threads,
-/// job 687127): M2P per target point and P2L per source point (`leaf::m2p_yukawa`, `leaf::p2l_yukawa`,
+/// [`WxCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512, one rank × 40 threads):
+/// M2P per target point and P2L per source point (`leaf::m2p_yukawa`, `leaf::p2l_yukawa`,
 /// one real column with gradients, f64), fitted as [`WX_COSTS_X86`] was, at p = 7 to 33, on the levels
 /// of the Rotation and Batched launches (a raised wave level runs them below its p_w).
 pub const YUKAWA_WX_COSTS_X86: WxCosts = WxCosts {
@@ -171,8 +171,9 @@ pub const YUKAWA_WX_COSTS_X86: WxCosts = WxCosts {
     p2l: [330.0, 8.2],
 };
 
-/// [`WxCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; locust, one rank × 72 threads; the fitted
-/// M2P constant term, −47 ns, set to 0, as [`WX_COSTS_NEON`]'s; the M6 takes them unmeasured), as
+/// [`WxCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; one rank × 72 threads; the fitted
+/// M2P constant term, −47 ns, set to 0, as [`WX_COSTS_NEON`]'s; other NEON machines take them
+/// unmeasured), as
 /// [`YUKAWA_WX_COSTS_X86`].
 pub const YUKAWA_WX_COSTS_NEON: WxCosts = WxCosts {
     m2p: [0.0, 15.0],
@@ -332,9 +333,9 @@ fn per_box_crossover(v: &VCosts, per_box: f64, shape: LeafVShape, gradients: boo
 /// fitted per machine class (x86's AVX-512, AVX2, NEON) on the per-(level, kind) times of
 /// `tetraleaf-validate`'s `helmholtz_accuracy --work` (`tools/helmholtz/cha-7d3-fit.py`, CHA.7d2's
 /// forms with the terms above a degree and Batched's per call that its rule adopted;
-/// tetraleaf-validate/results/helmholtz-cha-7d3.md, and helmholtz-cha-7d2.md before), the M2L net of
-/// the diagonal form's barriers under the signatures per node. They were measured under the defaults
-/// of 2026-12-11 (real k, ε = 10⁻⁶, `NodeTables::Auto`), fitted on W1 from kD = 50 to 1000 and W3
+/// tetraleaf-validate/results/helmholtz-cha-7d3.md), the M2L net of the diagonal form's barriers
+/// under the signatures per node. They were measured under the defaults of Helmholtz CHA.7d3 (real
+/// k, ε = 10⁻⁶, `NodeTables::Auto`), fitted on W1 from kD = 50 to 1000 and W3
 /// at kD = 500, and verified held out on W1 at kD = 300 and 700 (within 4–11 % per rank on
 /// AVX-512 and AVX2 at one rank per core; NEON, Dense and two nodes outside: the report);
 /// Yukawa (real RCR, real waves), f32, other tolerances and several threads per rank take them
@@ -630,12 +631,11 @@ impl HelmholtzCosts {
 /// The number of constants of a [`HelmholtzCosts`].
 pub const HELMHOLTZ_COST_CONSTANTS: usize = 46;
 
-/// [`HelmholtzCosts`] of x86's AVX-512 (fitted on Kathleen, Xeon Gold 6248, 40 ranks × 1 thread on
-/// one node, jobs 690662 and 690688, and CHA.7d2's verification jobs 690666 and 690671; Helmholtz
-/// CHA.7d3). No run of the fit set converted a W or an X pair or ran the waves on x86: P2L and M2P
-/// are [`WX_COSTS_X86`]'s (one rank × 40 threads, thread-ns), the waves NEON's × 2.0 (the median
-/// ratio of the two machines' waves per box on the levels both ran with the diagonal form off,
-/// Kathleen job 690663).
+/// [`HelmholtzCosts`] of x86's AVX-512 (fitted on a Xeon Gold 6248 node, 40 ranks × 1 thread;
+/// Helmholtz CHA.7d3). No run of the fit set converted a W or an X pair or ran the waves on x86:
+/// P2L and M2P are [`WX_COSTS_X86`]'s (one rank × 40 threads, thread-ns), the waves NEON's × 2.0
+/// (the median ratio of the two classes' waves per box on the levels both ran with the diagonal
+/// form off).
 pub const HELMHOLTZ_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
     p2m: [247.852, 1.92976],
     l2p: [322.187, 4.39448],
@@ -659,19 +659,18 @@ pub const HELMHOLTZ_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
     dense_step: [0.588415, 18.0],
 };
 
-/// [`HelmholtzCosts`] of x86's AVX2 (Helmholtz CHA.7d3): [`HELMHOLTZ_COSTS_X86`] but P2P, fitted on
-/// Kathleen with the AVX2 kernels (`--p2p avx2`, which also sets the leaf kernels and the leaf size;
-/// job 690688 and CHA.7d2's 690666, 690671); x86's P2M and L2P were within 10 % of its runs.
+/// [`HelmholtzCosts`] of x86's AVX2 (Helmholtz CHA.7d3): [`HELMHOLTZ_COSTS_X86`] but P2P, fitted
+/// with the AVX2 kernels (`--p2p avx2`, which also sets the leaf kernels and the leaf size); x86's
+/// P2M and L2P are within 10 % of its runs.
 pub const HELMHOLTZ_COSTS_AVX2: HelmholtzCosts = HelmholtzCosts {
     p2p: 9.37744,
     ..HELMHOLTZ_COSTS_X86
 };
 
-/// [`HelmholtzCosts`] of NEON (fitted on locust, Neoverse-V2, 72 ranks × 1 thread, 2026-12-11, with
-/// CHA.7d2's verification launches; Helmholtz CHA.7d3; the M6 takes them unmeasured). RCR's pair and
-/// the diagonal form's terms refitted at CHA.7d5 (group C, `results/helmholtz-group-c.md` §7): the
-/// cache term at K = 1764360 in place of CHA.7d3's step at q ≥ 90, by the held-out W1 runs at
-/// kD = 250–400 and 300, 700 (the diagonal part's measure 0.158 against the step's 0.246).
+/// [`HelmholtzCosts`] of NEON (fitted on a Neoverse-V2 node, 72 ranks × 1 thread; Helmholtz CHA.7d3;
+/// other NEON machines take them unmeasured). RCR's pair and the diagonal form's terms are CHA.7d5's
+/// refit (group C, `results/helmholtz-group-c.md` §7): a cache term at K = 1764360, which fits the
+/// held-out W1 runs better than a step at q ≥ 90.
 pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
     p2m: [116.735, 0.81847],
     l2p: [272.049, 1.92323],
@@ -774,7 +773,7 @@ impl TableBuildCosts {
     }
 }
 
-/// [`TableBuildCosts`] of x86 (Kathleen, Xeon Gold 6248, one thread, job 693443; AVX-512, AVX2 and
+/// [`TableBuildCosts`] of x86 (a Xeon Gold 6248, one thread; AVX-512, AVX2 and
 /// the scalar kernel: no table build reads the ISA). Fitted on real k at k̂ ≤ 32 (RCR's at k̂ ≤ 22:
 /// above, its M2L tables cost more per entry, 2.8× the q³ trend at k̂ = 32), ε 10⁻³ to 10⁻⁸ and
 /// Batched's p ≤ 20 (its dense budget); no level of the grid took iprec 1, which takes iprec 2's.
@@ -794,7 +793,7 @@ pub const TABLE_BUILD_COSTS_X86: TableBuildCosts = TableBuildCosts {
     ],
 };
 
-/// [`TableBuildCosts`] of NEON (locust, Neoverse-V2, one thread, 2026-12-17; the M6 takes them
+/// [`TableBuildCosts`] of NEON (a Neoverse-V2, one thread; other NEON machines take them
 /// unmeasured), the ranges of [`TABLE_BUILD_COSTS_X86`].
 pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
     rcr_m2l: [62877.0, 0.0, 278.086],
@@ -815,10 +814,10 @@ pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
 /// The load factor λ of x86's builds (Helmholtz CH4.7b2a): a part built in the FMM at full threads
 /// over its one-thread [`TableBuildCosts`], the median over CH4.7b1b's FMM levels above 0.5 ms, the
 /// families pooled (18 levels on AVX-512 and AVX2, 1.02–1.71; `tetraleaf-validate/results/
-/// helmholtz-ch4-7b1b.md` §4; CH4.7b1b's question 2, signed off 2026-12-17).
+/// helmholtz-ch4-7b1b.md` §4).
 pub const BUILD_LOAD_X86: f64 = 1.37;
 
-/// The load factor λ of NEON's builds (Helmholtz CH4.7b2a; as [`BUILD_LOAD_X86`], 23 levels on locust,
+/// The load factor λ of NEON's builds (Helmholtz CH4.7b2a; as [`BUILD_LOAD_X86`], 23 levels,
 /// 0.88–1.52).
 pub const BUILD_LOAD_NEON: f64 = 1.05;
 
@@ -941,8 +940,8 @@ pub struct DipolePrices {
 
 impl DipolePrices {
     /// A dipole priced as a charge (every ratio 1; a charge and a dipole at a point then cost two
-    /// charges). The builder's `DipolePricing::Charges`, the prices before Helmholtz CH9.0c2b, does
-    /// not scale at all: it prices every source point as one charge.
+    /// charges). The builder's default `DipolePricing::Charges` does not scale at all: it prices
+    /// every source point as one charge.
     pub const SAME: Self = Self {
         p2p: 1.0,
         p2p_potential: 1.0,
@@ -1010,9 +1009,9 @@ impl DipolePrices {
     }
 }
 
-/// [`DipolePrices`] of x86's AVX-512 on the complex path (measured at real k; complex k takes them) (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// [`DipolePrices`] of x86's AVX-512 on the complex path (measured at real k; complex k takes them; Helmholtz CH9.0c2b): P2P the median of the
 /// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
-/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// CH9.0c3), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
 /// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
@@ -1022,9 +1021,9 @@ pub const DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
     p2l: 1.309,
 };
 
-/// [`DipolePrices`] of x86's AVX2 on the complex path (Kathleen with the AVX2 kernels (`--p2p avx2`), job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// [`DipolePrices`] of x86's AVX2 on the complex path (with the AVX2 kernels, `--p2p avx2`; Helmholtz CH9.0c2b): P2P the median of the
 /// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
-/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// CH9.0c3), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
 /// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
@@ -1034,9 +1033,9 @@ pub const DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
     p2l: 1.592,
 };
 
-/// [`DipolePrices`] of NEON on the complex path (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P the median of the
+/// [`DipolePrices`] of NEON on the complex path (other NEON machines take them unmeasured; Helmholtz CH9.0c2b): P2P the median of the
 /// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
-/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// CH9.0c3), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
 /// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
@@ -1046,9 +1045,9 @@ pub const DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
     p2l: 1.349,
 };
 
-/// [`DipolePrices`] of x86's AVX-512 on Yukawa (Kathleen, job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// [`DipolePrices`] of x86's AVX-512 on Yukawa (Helmholtz CH9.0c2b): P2P the median of the
 /// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
-/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// CH9.0c3), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
 /// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const YUKAWA_DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
@@ -1058,9 +1057,9 @@ pub const YUKAWA_DIPOLE_PRICES_X86: DipolePrices = DipolePrices {
     p2l: 1.45,
 };
 
-/// [`DipolePrices`] of x86's AVX2 on Yukawa (Kathleen with the AVX2 kernels, job 692634; Helmholtz CH9.0c2b): P2P the median of the
+/// [`DipolePrices`] of x86's AVX2 on Yukawa (with the AVX2 kernels; Helmholtz CH9.0c2b): P2P the median of the
 /// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
-/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// CH9.0c3), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
 /// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const YUKAWA_DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
@@ -1070,9 +1069,9 @@ pub const YUKAWA_DIPOLE_PRICES_AVX2: DipolePrices = DipolePrices {
     p2l: 1.284,
 };
 
-/// [`DipolePrices`] of NEON on Yukawa (locust; the M6 takes them unmeasured; Helmholtz CH9.0c2b): P2P the median of the
+/// [`DipolePrices`] of NEON on Yukawa (other NEON machines take them unmeasured; Helmholtz CH9.0c2b): P2P the median of the
 /// in-FMM ratios over the counted levels (CH9.0c2b), P2M's with the batched dipole P2M (Helmholtz
-/// CH9.0c3; Kathleen job 692691, locust), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
+/// CH9.0c3), the potential's P2P CH9.0c2a's per pair (f64); P2L, which
 /// no level ran enough of to measure, the P2P's, so that the X rule's choice is the charges'
 /// (tetraleaf-validate/results/helmholtz-ch9-0c2b.md, helmholtz-ch9-0c3.md).
 pub const YUKAWA_DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {

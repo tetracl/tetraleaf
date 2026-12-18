@@ -1,7 +1,7 @@
 //! The diagonal form's rounding per pair under damping, in the input-relative measure (Helmholtz
 //! CH5.1c1; `tetraleaf_validate::helmholtz_diagonal_pairs`, docs/helmholtz/tasks/CH5.1c1.md): per
 //! unit (k a, η, p) of the sets, per build of the transfer functions and placement, the 34 classes'
-//! errors and the parts of their bound, for `tools/helmholtz/ch5-1c1-tables.py` to fit the damping
+//! errors and the parts of their bound, for `tools/helmholtz/tasks/ch5-1c1-tables.py` to fit the damping
 //! factor. Prints Markdown: the units with their origins, then one row per (unit, build, placement,
 //! class):
 //!

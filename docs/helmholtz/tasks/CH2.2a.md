@@ -81,7 +81,7 @@ build per level (built or reused, time, bytes).
   seconds, parts summed over the ranks); the example's `--table-store MB` (one store for the whole
   launch, shared by every case in order), `--kim` as a list (a Yukawa sweep in one launch), and with
   `--levels` a table "RCR tables by level" (k̂_l, p_l, q_l, parts built and reused, seconds, MB).
-- `tools/helmholtz/ch2-2a-runs.sh` (stages `smoke`, `real`, `rotation`, `yukawa`; each with the
+- `tools/helmholtz/tasks/ch2-2a-runs.sh` (stages `smoke`, `real`, `rotation`, `yukawa`; each with the
   store and without, in separate launches) and `ch2-2a-tables.py` (on `common.py`).
 - Report `tetraleaf-validate/results/helmholtz-ch2-2a.md`.
 - No convention change; no dependency; `tetraleaf-plan` untouched.
@@ -120,7 +120,7 @@ manifest change unless one appears).
 
 ## Machine runs
 Kathleen, `singlenode`, one node, 1 × 40 (the store per process; build times on 40 threads):
-`tools/helmholtz/ch2-2a-runs.sh real|rotation|yukawa`, each a launch with `--table-store` over the
+`tools/helmholtz/tasks/ch2-2a-runs.sh real|rotation|yukawa`, each a launch with `--table-store` over the
 whole sweep (W1n at N = 10⁶, kD 62.5, 125, 250, 500, 1000 at ε = 10⁻⁶; Yukawa `--kd 0 --kim
 15.625,…,1000`) and a launch without (the cold builds), checksums equal. Decides nothing: it shows
 the reuse and reports the build per level. Times in one launch are not compared across settings

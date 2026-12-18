@@ -75,7 +75,7 @@ Spike only; no product crate, root manifest or root lock file changes.
     N/2 values per plane computed on the host from exact index reduction. (a) against the shipped
     kernel isolates the f32 π; (b) against (a) is the cost of the per-butterfly twiddles.
 - `examples/s5.rs`: `accuracy`, `times` and `memory` sub-commands writing Markdown tables;
-  `results/<machine>/` holds the raw outputs; `tools/helmholtz/ch0-5-tables.py` (importing
+  `results/<machine>/` holds the raw outputs; `tools/helmholtz/tasks/ch0-5-tables.py` (importing
   `tools/helmholtz/common.py`) builds the report's tables; `run.sh` runs the settings.
 - `SPIKE_REPORT.md`; `spikes/README.md`'s table gains the row.
 

@@ -55,7 +55,7 @@ charges, and reports per ε the smallest degree whose larger error of φ and ∇
 1,000 sampled targets, against the direct sum) meets ε/2 at three degrees in a row. Starting
 below both rules makes the measured degree the smallest that suffices (A8's point).
 
-The scans (`tools/helmholtz/ch4-3c2-runs.sh`): W1 at kD = 250 level 2 and kD = 500 levels 2 and 3
+The scans (`tools/helmholtz/tasks/ch4-3c2-runs.sh`): W1 at kD = 250 level 2 and kD = 500 levels 2 and 3
 (job 653797); W4's cube at N = 10⁵ at kD = 250 level 2 and kD = 500 levels 2–4 (job 653796). At
 N = 10⁵ the cube costs about 760 s per degree at kD = 1000 (job 653806, level 3, x = 108,
 cancelled after 4 h with 10⁻³ … 10⁻⁵ settled: 111, 116 and 120, within the other workloads';
@@ -139,7 +139,7 @@ The fit's offset raised by Δ, uncapped (job 663585), Rotation, φ, ∇φ / ε a
 
 ## 5. Pair evidence
 
-`tools/helmholtz/ch4-3c2-pairs.py` reads S7's per-pair worst case
+`tools/helmholtz/tasks/ch4-3c2-pairs.py` reads S7's per-pair worst case
 (`spikes/truncation/results/c1_curves.csv`: the one-level chain in extended precision, the worst of
 316 offsets and three placements, φ and ∇φ, per-pair relative ℓ2) at the FMM's measured degrees
 (x ≥ 43, interpolated between S7's half-octave grid) and at the rule's degree on the grid:
@@ -299,11 +299,11 @@ verification 663586 (c11a-144), 663587 (c11b-043); times 663589 (c11a-144).
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_calibrate \
     --example helmholtz_accuracy --example helmholtz_boxes
-tools/helmholtz/ch4-3c2-runs.sh scans-w1 <out>           # and scans-cube, scans-cube-small
+tools/helmholtz/tasks/ch4-3c2-runs.sh scans-w1 <out>           # and scans-cube, scans-cube-small
 cargo run --release -p tetraleaf-validate --example helmholtz_calibrate -- refit <out>/*.md
-tools/helmholtz/ch4-3c2-pairs.py <points> --rule rule=0.30,0.25,2.60,2.30,-0.75,-5.73,5,0.80
-tools/helmholtz/ch4-3c2-runs.sh verify-matrix <out>      # and verify-w1 (ONLY= to split it)
-tools/helmholtz/ch4-3c2-tables.py matrix <out>           # §6's tables; `w1 <files>` for W1
+tools/helmholtz/tasks/ch4-3c2-pairs.py <points> --rule rule=0.30,0.25,2.60,2.30,-0.75,-5.73,5,0.80
+tools/helmholtz/tasks/ch4-3c2-runs.sh verify-matrix <out>      # and verify-w1 (ONLY= to split it)
+tools/helmholtz/tasks/ch4-3c2-tables.py matrix <out>           # §6's tables; `w1 <files>` for W1
 ```
 
 The raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch4-3c2/`.

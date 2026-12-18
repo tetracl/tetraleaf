@@ -3,18 +3,18 @@
 Record `docs/helmholtz/tasks/CH8.2.md`; proposal §10 CH8.2 ("efficiency and memory reported as Phase 5S"), §6.6; the plan
 to H9.G, decision 11 (H8's one timing campaign). The plan's questions 1–4, signed off 2026-12-13, each "(Recommended)":
 NEON by one W3 run on locust, the byte cap's reading as proposed, the `Global` rows measured with the reason, the gate
-cases at several ranks per node rerun as they ran. Runs by `tools/helmholtz/ch8-2-campaign.sh` (on
-`ch8-2-runs.sh`), tables by `tools/helmholtz/ch8-2-tables.py`; raw outputs in
+cases at several ranks per node rerun as they ran. Runs by `tools/helmholtz/tasks/ch8-2-campaign.sh` (on
+`ch8-2-runs.sh`), tables by `tools/helmholtz/tasks/ch8-2-tables.py`; raw outputs in
 `~/projects/fmm-archive/kathleen/ch8-2/` and `~/projects/fmm-archive/locust/ch8-2/neon/` (outside the repository).
 Reproduce (`<B>` `target/release/examples/helmholtz_accuracy`, `<R>` an out-root):
 
 ```sh
-tools/helmholtz/ch8-2-campaign.sh <B> <R> 1     # singlenode
-tools/helmholtz/ch8-2-campaign.sh <B> <R> 2     # small, 2 nodes
-tools/helmholtz/ch8-2-campaign.sh <B> <R> 4     # small, 4 nodes
-GATE=1 tools/helmholtz/ch8-2-runs.sh <B> <N> 72 base-w3k500 cuton-w3k500 cuton-w3k500 base-w3k500   # locust
-tools/helmholtz/ch8-2-tables.py <R> <N>
-tools/helmholtz/ch8-2-tables.py gates <R>/gates/ch2-5/gate-w1 <archive>/ch2-5/gate-w1 …   # §9, the pairs listed there
+tools/helmholtz/tasks/ch8-2-campaign.sh <B> <R> 1     # singlenode
+tools/helmholtz/tasks/ch8-2-campaign.sh <B> <R> 2     # small, 2 nodes
+tools/helmholtz/tasks/ch8-2-campaign.sh <B> <R> 4     # small, 4 nodes
+GATE=1 tools/helmholtz/tasks/ch8-2-runs.sh <B> <N> 72 base-w3k500 cuton-w3k500 cuton-w3k500 base-w3k500   # locust
+tools/helmholtz/tasks/ch8-2-tables.py <R> <N>
+tools/helmholtz/tasks/ch8-2-tables.py gates <R>/gates/ch2-5/gate-w1 <archive>/ch2-5/gate-w1 …   # §9, the pairs listed there
 ```
 
 **Machines.** Kathleen: Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores and 192 GB per node, Open MPI 4.1.6 over Omni-Path

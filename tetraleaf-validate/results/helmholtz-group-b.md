@@ -1,7 +1,7 @@
 # Helmholtz group B: the device's structure, resident expansions and constants
 
 Group B of the merged groups (docs/helmholtz/roadmap.md, "The merged groups"; the locust lane): CHA.8's device part, CH7.8,
-CH7.9 and CH7.5g. Record `docs/helmholtz/tasks/group-b.md`; scripts `tools/helmholtz/group-b-runs.sh` (the stages) and
+CH7.9 and CH7.5g. Record `docs/helmholtz/tasks/group-b.md`; scripts `tools/helmholtz/tasks/group-b-runs.sh` (the stages) and
 `group-b-tables.py` (every table here). All runs on locust (NVIDIA GH200: 72 Neoverse-V2 cores, one H100; CUDA 12.6),
 release builds, the BLAS threads at 1, the quiet gate (`GATE=1`), 2026-12-18; ours on one rank × 72 threads, the device
 CUDA in f64; `main` at 3e4cce46, the branch at af5dc47b (the residency A/B's and every later stage's source). Raw outputs
@@ -394,7 +394,7 @@ Not adopted: the device's crossovers convert far fewer pairs but move the evalua
 ## 8. D9 (CHA.8c, constraint 1)
 
 Laplace's device code changes by moves (`Link` and three functions into `device_shared.rs`) and two new `DataKind`s, which
-Laplace never moves; its host path is untouched. `tools/helmholtz/ch7-5f-runs.sh`'s stage `bench` (`tetraleaf-bench
+Laplace never moves; its host path is untouched. `tools/helmholtz/tasks/ch7-5f-runs.sh`'s stage `bench` (`tetraleaf-bench
 --backend cuda --precision f32,f64 --degree 8 --n 1000000`, `Auto`: PlaneWave on the device), `main` 3e4cce46 (A) against the
 branch af5dc47b (B), ten launches A B B A A B B A A B, the gate quiet (no other GPU process, load ≤ 1.1), the evaluation's
 median of 10 per launch, ms:
@@ -410,12 +410,12 @@ Within the noise at both precisions, the errors equal; Laplace's device outputs 
 On locust from the branch's tree (`tools/gh200/sync.sh`; base tree a checkout of `main`):
 
 ```sh
-tools/helmholtz/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> build residency kinds lalpha leaf
-python3 tools/helmholtz/group-b-tables.py lalpha /data/ucahtbe/runs/group-b /data/ucahtbe/runs/group-b/lnear.txt
-LNEAR=/data/ucahtbe/runs/group-b/lnear.txt tools/helmholtz/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> lnear
-CAND=<candidate tree> AB_NAME=wx tools/helmholtz/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> cand-build ab
-CAND=<candidate tree> AB_NAME=leaf EPS=1e-3,1e-6 tools/helmholtz/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> cand-build ab
-ONLY=bench tools/helmholtz/ch7-5f-runs.sh <base-tree> . /data/ucahtbe/runs/group-b/d9-cuda
-python3 tools/helmholtz/group-b-tables.py residency|kinds|leaf|lnear /data/ucahtbe/runs/group-b
-python3 tools/helmholtz/group-b-tables.py ab /data/ucahtbe/runs/group-b wx|leaf
+tools/helmholtz/tasks/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> build residency kinds lalpha leaf
+python3 tools/helmholtz/tasks/group-b-tables.py lalpha /data/ucahtbe/runs/group-b /data/ucahtbe/runs/group-b/lnear.txt
+LNEAR=/data/ucahtbe/runs/group-b/lnear.txt tools/helmholtz/tasks/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> lnear
+CAND=<candidate tree> AB_NAME=wx tools/helmholtz/tasks/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> cand-build ab
+CAND=<candidate tree> AB_NAME=leaf EPS=1e-3,1e-6 tools/helmholtz/tasks/group-b-runs.sh /data/ucahtbe/runs/group-b <base-tree> cand-build ab
+ONLY=bench tools/helmholtz/tasks/ch7-5f-runs.sh <base-tree> . /data/ucahtbe/runs/group-b/d9-cuda
+python3 tools/helmholtz/tasks/group-b-tables.py residency|kinds|leaf|lnear /data/ucahtbe/runs/group-b
+python3 tools/helmholtz/tasks/group-b-tables.py ab /data/ucahtbe/runs/group-b wx|leaf
 ```

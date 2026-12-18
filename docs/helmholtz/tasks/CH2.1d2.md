@@ -105,7 +105,7 @@ and 4 ranks; docs); `cargo test -p tetraleaf-tables --release -- --ignored yukaw
 tetraleaf-exec --test helmholtz`.
 
 ## Machine runs
-Kathleen, accuracy only (one `singlenode` job per stage, 1 × 40), `tools/helmholtz/ch2-1d2-runs.sh`:
+Kathleen, accuracy only (one `singlenode` job per stage, 1 × 40), `tools/helmholtz/tasks/ch2-1d2-runs.sh`:
 - `accuracy`: CH2.1b's 114 cases (W1, W3, W4's four at 10⁵; κD 10⁻²–10³; 10⁻³, 10⁻⁶, 10⁻⁸; W3 at
   10⁶ at 10⁻⁶) under `planewave` and under `rotation`, each case's errors as the ratio;
 - `worst`: the record's worst cases (CH2.3d2): the constant density on W1 with 16-point leaves at

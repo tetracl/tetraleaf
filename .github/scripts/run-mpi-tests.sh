@@ -11,7 +11,9 @@
 # for the tests, `cargo build` for the examples) and takes each executable's path from
 # cargo's JSON output (`--message-format=json`), never from a glob over target/debug/deps.
 # It writes one line per target to <list>: kind, name, path, separated by tabs, and fails
-# if a target produced no executable.
+# if a target produced no executable. A <list> inside the work tree must lie under target/ or be
+# ignored by git (a list with local paths was committed at the root once; review 2026-12-03, K12);
+# a list outside the tree (CI's $RUNNER_TEMP) is taken as given.
 #
 # `run` launches each executable as `timeout mpirun -n <ranks>`, tests with
 # `--test-threads=1 --nocapture`, examples with no arguments, both with stdin from
@@ -25,9 +27,9 @@
 # after 30 more) ends such a run, and the workflow bounds the step as well.
 #
 # Two variables narrow `build` for a job with a feature (Helmholtz CH4.6a1's
-# run-tests-rustfft): MPI_TESTS_ONLY names the targets to build (space-separated, by target
-# name; default all), MPI_TESTS_FEATURES is passed to every cargo call as `--features`
-# (default none).
+# run-tests-rustfft, run-tests-fft since CH4.6b): MPI_TESTS_ONLY names the targets to
+# build (space-separated, by target name; default all), MPI_TESTS_FEATURES is passed to
+# every cargo call as `--features` (default none).
 #
 # The environment passes through mpirun to the ranks: the workflow sets RUST_MIN_STACK,
 # the BLAS thread variables and Open MPI's oversubscription there. MPIRUN_FLAGS adds
@@ -117,8 +119,28 @@ selected() {
     return 1
 }
 
+# Refuses a list path inside the git work tree that is neither under target/ nor ignored.
+check_list_path() {
+    local list=$1 top dir
+    top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+    # The list's directory, resolved without creating it (a refused list leaves nothing behind).
+    dir=$(python3 -c 'import os, sys; print(os.path.realpath(os.path.dirname(os.path.abspath(sys.argv[1]))))' "$list")
+    top=$(cd "$top" && pwd -P)
+    case "$dir/" in
+    "$top/target/"*) return 0 ;;
+    "$top/"*)
+        if git -C "$top" check-ignore -q "$dir/$(basename "$list")"; then
+            return 0
+        fi
+        echo "run-mpi-tests.sh: $list is inside the work tree but neither under target/ nor ignored" >&2
+        exit 2
+        ;;
+    esac
+}
+
 build() {
     local list=$1 found kind package target args path
+    check_list_path "$list"
     mkdir -p "$(dirname "$list")"
     found=$list.cargo
     : >"$found"

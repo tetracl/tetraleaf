@@ -121,7 +121,7 @@ Laplace's device near rule priced by device constants (CH7.5g).
 
 - B1: `cargo test -p tetraleaf-exec` (all features the M6 has: default, `cpu`), `helmholtz_device` at 1, 2, 4 ranks on the
   CPU runtime; Laplace's device tests on the CPU runtime (`--features cpu --release`, ignored too); A/B bits against `main`'s
-  binary: Laplace device (`tools/helmholtz/cha-6a-bits.sh` style, CPU runtime, dps31, locust), Helmholtz device
+  binary: Laplace device (`tools/helmholtz/tasks/cha-6a-bits.sh` style, CPU runtime, dps31, locust), Helmholtz device
   (`cha-6b-lines.txt`). Bit for bit.
 - B2: `tests/helmholtz_device.rs` unchanged and passing (host-fallback bit for bit the host FMM; each kind alone on the
   host within the bounds; P ranks bit for bit the one-rank device FMM at 2 and 4 ranks); new: a transfer check per
@@ -242,3 +242,35 @@ locust released in the ledger at 05:26.
 ## Open questions
 
 None (every question takes the recommended option; the lanes' rule).
+
+## Fix after the merge (2026-12-18, `tbetcke/h-group-b-fix`)
+
+Found by `fmm-solo-cha-6e` on dps31 (x86 AVX2, RTX A4000): `cargo test -p tetraleaf-exec --features cuda --release --test
+helmholtz_device` failed at `main` d0cf1ae0 (#413) in its first check, `check_host_bits` ("cuda: clusters, kD = 20, p = 8,
+real charges, separate targets with 1 vectors: not bit for bit on every rank"), and passed at 311ebdae, `main` before #413.
+Reproduced on dps31 in this branch's tree. CI did not see it: `run-tests-kernels` ran `helmholtz_device` on the CPU runtime
+alone, whose class is the host's, and the group's own CUDA runs were on locust, a NEON host.
+
+- **Cause.** CH7.9 gave CUDA a machine class of its own (`MachineClass::Cuda`, NEON's table). A CUDA build with every kind on
+  the host fallback read its class-chosen constants (Batched's crossover and m*, the waves' smallest degree, Yukawa's M2L
+  costs, the cost model) from CUDA's class, the host FMM it is compared with from the host ISA's. On a NEON host the two
+  tables are equal (decision 5's reason for NEON's table), so locust's runs passed; on an x86 host they differ, the M2L forms
+  differ, and the crate's rule "with every kind on the host fallback the output is the host FMM's bit for bit" broke.
+- **Fix, library.** `HelmholtzFmmBuilder::machine_backend`: the class is the device's only where a kind runs on the device;
+  with every kind on the host fallback the build takes `Backend::Host`'s class, for both reads of step 1 (`Agreed::machine`
+  and the default points per leaf, `default_max_points_per_leaf`, which also read the backend: the second failure, at the
+  defaults on the clusters at kD = 100, 128 points per leaf from NEON's table against AVX2's). A partial fallback keeps CUDA's
+  class, as CH7.9 decided.
+- **Fix, tests.** With kinds on the device the device FMM keeps CUDA's class, so its host reference must read the same
+  constants: the hidden oracle setting `HelmholtzTuning::machine_class_backend(backend)` (off by default; with the
+  builder's host fallback, as `machine_backend` reads it) and `tests/helmholtz_device.rs`' `host_reference`, used by every
+  device-against-host comparison with kinds on the device (`check_device`, the diagonal, matrix and waves checks, the
+  dipoles'). The third failure without it: `[P2p] on the device`, the defaults on the clusters at kD = 100, 2.59e-8 (φ)
+  from the host against the bound 1e-12 (different trees). `check_host_bits` and `check_dipoles` keep the plain host FMM: they
+  hold the library's own rule. Unit test `the_machine_class_follows_where_the_kinds_run`.
+- **Effect.** No default build changes: a CUDA build without a full fallback chooses as before; the host backend is untouched;
+  on a NEON host nothing changes at all. Laplace is not touched.
+- **Decision** (recommended; standing rule, 2026-12-17): the full fallback's class in the library (the crate's rule holds as
+  stated), the partial placement's comparisons by the oracle setting (CH7.9's class kept); not a test-only fix naming every
+  class-read constant (Batched's crossover, the waves' smallest degree, the leaf size, the near rules' and Yukawa's costs, the
+  cost model), which a new class-read constant would silently break.

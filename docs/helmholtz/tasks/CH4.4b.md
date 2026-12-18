@@ -122,7 +122,7 @@ How it is read (to be confirmed in the PR, question 1):
     the deepest level without V pairs; the self-review), `--raise-levels v` and `--raise-together`
     (every level raised at once: the error at the worst box spreads over levels 2–5).
   - The crate's CLAUDE.md entry.
-- `tools/helmholtz/ch4-4b-runs.sh` (the jobs' stages) and `ch4-4b-tables.py` (the report's tables
+- `tools/helmholtz/tasks/ch4-4b-runs.sh` (the jobs' stages) and `ch4-4b-tables.py` (the report's tables
   from the outputs); report `tetraleaf-validate/results/helmholtz-ch4-4b.md`.
 - Conventions: none.
 

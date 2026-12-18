@@ -53,7 +53,7 @@ Rotation run without the diagonal form.
   `Row::diagonal_build_kind` (`Row::diagonal_build` already holds the build seconds); the example's `--diagonal-build direct|interpolated,…` (inside
   `--diagonal`'s loop; the column "M2L" ending `/interp`); `check_diagonal` with the interpolated
   build.
-- `tools/helmholtz/ch4-2c2-runs.sh` and `ch4-2c2-tables.py`; the report
+- `tools/helmholtz/tasks/ch4-2c2-runs.sh` and `ch4-2c2-tables.py`; the report
   `fmm-validate/results/helmholtz-ch4-2c2.md`.
 - No convention, no dependency, no `nd-fmm-plan` interface, no Laplace file, no default of the
   diagonal form (still `Off` until CH4.3).

@@ -50,7 +50,7 @@ Kathleen). *Needs:* CHA.5e. *Machines:* locust, Kathleen. *Sign-off:* the user, 
 device change.
 
 ## Machine runs
-D9 (constraint 1.4), as at CHA.7c, CH8.1d and CH8.6a: `tools/helmholtz/cha-7c-d9.sh` unchanged, five runs per side,
+D9 (constraint 1.4), as at CHA.7c, CH8.1d and CH8.6a: `tools/helmholtz/tasks/cha-7c-d9.sh` unchanged, five runs per side,
 A B B A A B B A A B, A `main` (a detached checkout at the branch's base with its own target directory), B the branch;
 tetraleaf-bench at N = 10⁶ on the cube, 10 timed evaluations after 2 warm-ups, host only, every core, its 13 rows (Auto
 f32/f64 p = 3, 6, 8; Dense, Classes, Rotation f32/f64 p = 6; Auto f64 p = 6 untimed). The bench's Laplace FMM takes
@@ -90,7 +90,7 @@ None.
 Not run: kernels, SIMD and device checks (no change there); `spikes/` (no caller, checked by grep).
 
 ### D9 (constraint 1.4)
-`tools/helmholtz/cha-7c-d9.sh`, A = `main` at 837a698c (a detached worktree, its own target directory), B = the branch at
+`tools/helmholtz/tasks/cha-7c-d9.sh`, A = `main` at 837a698c (a detached worktree, its own target directory), B = the branch at
 88ec7f30 (the code of the PR; later commits change documents only). Each table cell lists the five run values of a side;
 "spread" is max − min of `main`'s five. Two tables per machine: "Untimed" is the bench summary (Laplace's default,
 untimed path); "Kinds timed" is the per-kind timed build's mean evaluation.

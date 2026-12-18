@@ -33,7 +33,7 @@
 //! is a check per level (`DiagonalSettings::fits`); the buffer holds each rank's largest share over
 //! the levels, which over the node may exceed the largest level's union.
 
-use std::any::{Any, TypeId};
+use crate::precision::{self, Width};
 
 use mpi::datatype::{Partition, PartitionMut};
 use mpi::traits::{Communicator, Root};
@@ -250,25 +250,19 @@ struct Assigned {
 
 /// The node's buffer of `Complex<T>` at its concrete type, this rank's segment `len` values.
 fn complex_buffer<T: SimdScalar>(node: &Node, len: usize) -> Box<dyn SignatureBuffer<T>> {
-    fn made<P: RealScalar>(node: &Node, len: usize) -> Box<dyn Any>
+    fn made<P: RealScalar>(node: &Node, len: usize) -> Box<dyn SignatureBuffer<P>>
     where
         Complex<P>: Plain,
     {
         let buffer: NodeBuffer<Complex<P>> = node
             .buffer(len)
             .unwrap_or_else(|error| panic!("the node's buffer of signatures: {error}"));
-        let boxed: Box<dyn SignatureBuffer<P>> = Box::new(buffer);
-        Box::new(boxed)
+        Box::new(buffer)
     }
-    let any = if TypeId::of::<T>() == TypeId::of::<f64>() {
-        made::<f64>(node, len)
-    } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-        made::<f32>(node, len)
-    } else {
-        unreachable!("SimdScalar is f32 or f64")
-    };
-    *any.downcast::<Box<dyn SignatureBuffer<T>>>()
-        .expect("the buffer of T's complex type")
+    match precision::of::<T>() {
+        Width::F64 => precision::cast(made::<f64>(node, len)),
+        Width::F32 => precision::cast(made::<f32>(node, len)),
+    }
 }
 
 /// Every rank's `keys` (sorted, distinct) to the node's leader, which assigns each key of their

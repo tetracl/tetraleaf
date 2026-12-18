@@ -84,7 +84,7 @@ log beside it); the first runs without `--refine-faces` in `~/projects/fmm-archi
   (`OverrideM2l::Setting`, the form at the new degree), and every level with V pairs raised at once
   by 1, 2 and 4. Pair evidence: spike S7's worst pair over the 316 offsets and three placements at
   each level's k a and degree (`spikes/truncation/results/c1_curves.csv`, read as CH4.3c2's pair
-  evidence; `tools/helmholtz/ch4-4b-tables.py pairs`).
+  evidence; `tools/helmholtz/tasks/ch4-4b-tables.py pairs`).
 
 ## 2. The reference against CH4.4a's
 

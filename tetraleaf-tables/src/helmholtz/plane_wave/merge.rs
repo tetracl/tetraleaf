@@ -107,7 +107,7 @@ use crate::plane_wave::geometry::{self, CHILDREN, Direction, MergeGeometry, SLOT
 /// The smallest tolerance at which a level with a quadrature runs at its own degree
 /// (Helmholtz CH6.1e; the [module documentation](self)); below it [`resolving_degree`]
 /// raises the degree. With [`RESOLVING_STEP_TOLERANCE`] the band 10⁻⁷ ≤ ε < 10⁻⁶ in which
-/// `HelmholtzM2l::Auto` keeps Rotation (D8, amended at Helmholtz CH6.1g).
+/// `HelmholtzM2l::Auto` keeps Rotation (D8; Helmholtz CH6.1g).
 pub const PLANE_WAVE_MIN_TOLERANCE: f64 = 1e-6;
 
 /// The tolerance below which the [`resolving_degree`] is [`RESOLVING_DEGREE_TIGHT`]
@@ -119,11 +119,11 @@ pub const RESOLVING_STEP_TOLERANCE: f64 = 1e-7;
 pub const RESOLVING_MIN_TOLERANCE: f64 = 1e-8;
 
 /// The resolving degree for [`RESOLVING_STEP_TOLERANCE`] ≤ ε < [`PLANE_WAVE_MIN_TOLERANCE`]
-/// (Helmholtz CH6.1g; signed off 2026-11-11).
+/// (Helmholtz CH6.1g).
 pub const RESOLVING_DEGREE: usize = 28;
 
 /// The resolving degree for [`RESOLVING_MIN_TOLERANCE`] ≤ ε < [`RESOLVING_STEP_TOLERANCE`]
-/// (Helmholtz CH6.1f; signed off 2026-11-09).
+/// (Helmholtz CH6.1f).
 pub const RESOLVING_DEGREE_TIGHT: usize = 32;
 
 /// The largest degree [`precision_for_degree`] gives a precision: the calibrated plateau
@@ -372,7 +372,7 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     /// `reach` ([`Quadrature::with_reach`]; Helmholtz CH6.2e; [`RHO_MAX`] the FMM's). Builds in
     /// f64, in parts of `parts`: the same tables bit for bit on any map. Each level's quadrature
     /// counts by node, its [`PlaneWaveLevel`] and its shift tables one by one, every level's
-    /// together (Helmholtz CH4.0j; each level one part since CH4.0h): the module documentation,
+    /// together (Helmholtz CH4.0j): the module documentation,
     /// "The build in parts". Allocates.
     ///
     /// With a `store`, each level is taken from it where it holds it and put into it where built

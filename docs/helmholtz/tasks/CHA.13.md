@@ -100,7 +100,7 @@ Helmholtz cost table, bit for bit; a test relating the two models' RCR-pair and 
   - By construction: the same constants read. Checked by the pinning test, `cargo test -p tetraleaf-exec` (the
     tests that name the costs and crossovers), the Helmholtz MPI list at 2 and 4 ranks on the M6, and CI's x86_64
     (`run-tests`, `run-tests-mpi`) and arm64 jobs.
-  - `helmholtz_accuracy`'s checksums against `main`'s binary on the M6 (NEON's class: `tools/helmholtz/cha-7a2-runs.sh`
+  - `helmholtz_accuracy`'s checksums against `main`'s binary on the M6 (NEON's class: `tools/helmholtz/tasks/cha-7a2-runs.sh`
     stages `real`, `yukawa`, `complex` and `trees` at 1 rank; `cha-7a2-compare.py`). Every compared cell equal.
 
 ## Checks

@@ -4,7 +4,7 @@ Task: docs/helmholtz/tasks/CH2.1e.md (roadmap CH2.1e, item 15 of the priority li
 proposal §10 CH2.1, §5.5). The kernel is `tetraleaf_tables::helmholtz::leaf::LeafL2p` on Yukawa's
 real path (its module docs, "L2P"), run by `Densities::l2p_kernel` in the FMM. Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-1e/` (`acc`, `time`, the job's log); the tables come from
-`tools/helmholtz/ch2-1e-tables.py`, the launches from `tools/helmholtz/ch2-1e-runs.sh`.
+`tools/helmholtz/tasks/ch2-1e-tables.py`, the launches from `tools/helmholtz/tasks/ch2-1e-runs.sh`.
 
 ## 0. Summary
 

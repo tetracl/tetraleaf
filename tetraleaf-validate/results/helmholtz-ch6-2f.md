@@ -75,7 +75,7 @@ Commands: §10.
 ## 1. Method
 
 - **Problems**: W1 and W3 at kD = 100 and W1 at kD = 500, ε = 10⁻³ and 10⁻⁶ (CH6.2b's
-  problems), `tools/helmholtz/ch6-2f-runs.sh coarse`: per case one launch of
+  problems), `tools/helmholtz/tasks/ch6-2f-runs.sh coarse`: per case one launch of
   `helmholtz_accuracy --m2l rotation,planewave --split parents,children,auto`, then one with
   both lists reversed (ABBA), `--evaluations 2 --levels`, the second evaluation's times, the
   mean of the two launches (± half their range where the range exceeds 10 % of the mean).
@@ -91,7 +91,7 @@ Commands: §10.
   `times-<case>-timed-{a,b}.log`, Kathleen job 630125 and locust 2026-11-07), not run again:
   the loop's wall time (`gather`) and its threads busy ((plane-wave + list-3
   thread-seconds) ÷ wall time); levels matched by κ as CH6.2d §1.
-- `tools/helmholtz/ch6-2f-tables.py` prints §3's tables and the appendix.
+- `tools/helmholtz/tasks/ch6-2f-tables.py` prints §3's tables and the appendix.
 
 ## 2. Where merge and shift's time goes
 
@@ -386,19 +386,19 @@ was before this task.
 # Build (each machine), then the runs:
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
 # locust (quiet; tools/gh200/sync.sh first)
-tools/gh200/remote.sh 'THREADS=72 tools/helmholtz/ch6-2f-runs.sh /data/ucahtbe/logs/ch6-2f-b coarse'
+tools/gh200/remote.sh 'THREADS=72 tools/helmholtz/tasks/ch6-2f-runs.sh /data/ucahtbe/logs/ch6-2f-b coarse'
 # Kathleen (tools/kathleen/sync.sh first)
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
   'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-  'THREADS=40 SPLITS="1x40 4x10" tools/helmholtz/ch6-2f-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2f coarse'
+  'THREADS=40 SPLITS="1x40 4x10" tools/helmholtz/tasks/ch6-2f-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2f coarse'
 # Kathleen, the re-run with the third rule (job 630756)
 tools/kathleen/submit.sh --time=02:00:00 -- run.sbatch \
   'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-  "THREADS=40 SPLITS=\"1x40 4x10\" ONLY='w1-100|w3-100|w1-500-4x10' tools/helmholtz/ch6-2f-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2f-b coarse"
+  "THREADS=40 SPLITS=\"1x40 4x10\" ONLY='w1-100|w3-100|w1-500-4x10' tools/helmholtz/tasks/ch6-2f-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2f-b coarse"
 # the M6 (quiet gate built in)
-THREADS=6 ONLY='w1-100|w3-100' tools/helmholtz/ch6-2f-runs.sh bench-results/ch6-2f/m6 coarse
+THREADS=6 ONLY='w1-100|w3-100' tools/helmholtz/tasks/ch6-2f-runs.sh bench-results/ch6-2f/m6 coarse
 # The tables (outputs fetched to bench-results/ch6-2f/<machine>/)
-tools/helmholtz/ch6-2f-tables.py locust=bench-results/ch6-2f/locust \
+tools/helmholtz/tasks/ch6-2f-tables.py locust=bench-results/ch6-2f/locust \
   kathleen=bench-results/ch6-2f/kathleen kathleen-b=bench-results/ch6-2f/kathleen-b \
   m6=bench-results/ch6-2f/m6
 ```

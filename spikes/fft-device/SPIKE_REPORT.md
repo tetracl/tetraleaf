@@ -123,7 +123,7 @@ of each direction, and the tables sum synthesis and analysis.
 Raw outputs are in `results/locust/`: `tests.txt`, `accuracy-cuda.md`, `accuracy-cpu.md`,
 `times-cuda.md`, `times-cpu.md`, `load.txt`, `gate.txt`, `machine.txt`. Also `results/cases.md` and
 `results/memory.md` (`s5 cases`, `s5 memory`). The tables below come from
-`tools/helmholtz/ch0-5-tables.py spikes/fft-device/results/locust cuda` (and `cpu`).
+`tools/helmholtz/tasks/ch0-5-tables.py spikes/fft-device/results/locust cuda` (and `cpu`).
 
 ## 2. Accuracy (CUDA)
 

@@ -4,8 +4,8 @@ Task plan: `docs/helmholtz/tasks/CH5.5.md`. Branch `tbetcke/h-ch5-5`. Roadmap: C
 gate, its finding G1, `docs/helmholtz/gates/H5.md` §1.8; the Also of CH5.4b2). Proposal §3.6 (the rule and its bound
 E, "Complex k"), §5.4, §5.6; §2 constraints 1, 2, 6 and 9.
 
-Runs: `tools/helmholtz/ch5-5-runs.sh`, stages `g1` and `ends`, with `main`'s `helmholtz_boxes` (989f3bb1) and this
-branch's (db88a780), each into its own directory. Tables: `tools/helmholtz/ch5-5-tables.py`, modes `runs` and
+Runs: `tools/helmholtz/tasks/ch5-5-runs.sh`, stages `g1` and `ends`, with `main`'s `helmholtz_boxes` (989f3bb1) and this
+branch's (db88a780), each into its own directory. Tables: `tools/helmholtz/tasks/ch5-5-tables.py`, modes `runs` and
 `same`. Raw outputs and both binaries: `~/projects/fmm-archive/m6/runs/ch5-5/` (`main`, `branch`). The M6, one rank ×
 6 threads, accuracy only (nothing timed), D1's six ε, the constant density, complex charges.
 

@@ -596,7 +596,7 @@ impl HelmholtzFmmBuilder {
             _ => Isa::Scalar,
         };
         let max_points_per_leaf = self.max_points_per_leaf.unwrap_or_else(|| {
-            super::default_max_points_per_leaf(tolerance, Machine::new(isa, self.backend))
+            super::default_max_points_per_leaf(tolerance, Machine::new(isa, self.machine_backend()))
         });
         // The tables per node as set, and the largest number of ranks on one node, which resolves
         // `NodeTables::Auto` (Helmholtz CH8.0d): one all-reduce on every rank, whatever the setting,
@@ -683,7 +683,7 @@ impl HelmholtzFmmBuilder {
             points: agreed[0] as usize,
             supplied,
             tolerance,
-            machine: Machine::new(isa, self.backend),
+            machine: Machine::new(isa, self.machine_backend()),
             node_tables,
             ranks_per_node,
             node_id,
@@ -1726,9 +1726,10 @@ impl HelmholtzFmmBuilder {
         };
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level
         // whose fingerprints differ over the ranks (or that runs the product on some rank) runs
-        // the product on every rank. Without the feature every level runs the product and there
-        // is nothing to agree.
-        #[cfg(feature = "rustfft")]
+        // the product on every rank (an all-gather's decision: the levels whose fingerprints are
+        // not all equal). Without an FFT feature (`rustfft`, `fftw`; Helmholtz CH4.6b) every level
+        // runs the product and there is nothing to agree.
+        #[cfg(any(feature = "rustfft", feature = "fftw"))]
         let operator = {
             let local = operator.phi_fingerprints(self.tuning.phi_salt);
             let low = reduced(comm, &local, SystemOperation::min());

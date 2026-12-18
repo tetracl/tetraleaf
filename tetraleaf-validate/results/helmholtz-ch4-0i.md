@@ -74,7 +74,7 @@ untouched):
   `helmholtz_accuracy`; `--levels`' column "ran" says `rotation by pairs`.
 - The `helmholtz_rcr_pair` example, which times the pair on one core with blocks stored,
   formed per call and formed per call in class order, and the box path against the pair path.
-- `tools/helmholtz/ch4-0i-runs.sh` (stages `levels`, `stored`, `matrix`, `pairs`, `rotation`,
+- `tools/helmholtz/tasks/ch4-0i-runs.sh` (stages `levels`, `stored`, `matrix`, `pairs`, `rotation`,
   `crossover`, `pair`) and `ch4-0i-tables.py`.
 
 Tests:
@@ -538,7 +538,7 @@ over boxes:
   - W1 at kD = 1000 by hand (`kd1000-*`), after the self-review, from 935dbab with its fixes.
 - The M6: the tests and checks only, no timing.
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/logs/ch4-0i/`. The tables come from
-  `tools/helmholtz/ch4-0i-tables.py levels|stored|matrix|pairs|degrees <these launches>
+  `tools/helmholtz/tasks/ch4-0i-tables.py levels|stored|matrix|pairs|degrees <these launches>
   <CH4.0h's launches>`; every launch's checksum was compared with CH4.0h's launches of the
   same case and ε, with no difference.
 

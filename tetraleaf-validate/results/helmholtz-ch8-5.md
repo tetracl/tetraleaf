@@ -1,15 +1,15 @@
 # Helmholtz CH8.5: the waves buffer for the levels with V pairs
 
 Record `docs/helmholtz/tasks/CH8.5.md` (the plan, with the reading fixed before the runs). Runs by
-`tools/helmholtz/ch8-5-runs.sh`, tables by `tools/helmholtz/ch8-5-tables.py`; raw outputs in
+`tools/helmholtz/tasks/ch8-5-runs.sh`, tables by `tools/helmholtz/tasks/ch8-5-tables.py`; raw outputs in
 `~/projects/fmm-archive/kathleen/ch8-5/` (outside the repository). Reproduce (`<B>` a `helmholtz_accuracy` built at the
 branch's base, `<A>` one built on the branch, both `cargo build --release -p tetraleaf-validate --example
 helmholtz_accuracy`; `<R>` an out-dir):
 
 ```sh
-tools/helmholtz/ch8-5-runs.sh <B> <A> <R> 40 before-w1k1000e8 after-w1k1000e8 before-w1k500e8 after-w1k500e8 \
+tools/helmholtz/tasks/ch8-5-runs.sh <B> <A> <R> 40 before-w1k1000e8 after-w1k1000e8 before-w1k500e8 after-w1k500e8 \
     before-w3k500 after-w3k500
-tools/helmholtz/ch8-5-tables.py <R>
+tools/helmholtz/tasks/ch8-5-tables.py <R>
 ```
 
 **Machine.** Kathleen: Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores and 192 GB per node, Open MPI 4.1.6, BLAS threads

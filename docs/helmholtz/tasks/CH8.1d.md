@@ -35,7 +35,7 @@ CH8.1a's runs.
   (`expansions`, `level_memory`); `device.rs` (its own stores and host mirrors, `index.len(l)` per level; it drops the
   batch's locals on every call).
 - CH8.1a's report §4 (the ghosts' locals), CH8.1b's runs script and tables (`tools/helmholtz/ch8-1b-*`), CHA.7c's D9
-  (`tools/helmholtz/cha-7c-d9.sh`, `.py`).
+  (`tools/helmholtz/tasks/cha-7c-d9.sh`, `.py`).
 
 ## Changes
 **The window (question 1).** On every level the boxes whose locals any view writes or reads are the targets of the
@@ -79,7 +79,7 @@ locals MiB" becomes "locals saved MiB", (held − window) × local size; a colum
 expected 0); `tests/helmholtz_accuracy.rs`'s level-memory check. `src/scaling.rs`'s `MemoryModel` (Laplace, "a slot for
 every held box") stays as it is, now an upper bound, named in the report.
 
-**Records and tools**: CH8.1b's `tools/helmholtz/ch8-1b-runs.sh` unchanged (its stages `cap-500`, `w3cap-500`,
+**Records and tools**: CH8.1b's `tools/helmholtz/tasks/ch8-1b-runs.sh` unchanged (its stages `cap-500`, `w3cap-500`,
 `cap-1000`: CH8.1b's three cases at the default cap, the same launches; no new runs script) and
 `ch8-1d-tables.py` (on `common.py`, `ch8-1a-tables.py`, `ch8-1b-tables.py`); report
 `tetraleaf-validate/results/helmholtz-ch8-1d.md`. Conventions: none (CONVENTIONS §3.6's per-box layout unchanged).
@@ -122,7 +122,7 @@ go to CH8.2).
    --evaluations 1 --node-memory 20`, one thread per rank, at 2 × 40 (`test`) and 4 × 40 (`small`): six runs, two jobs,
    the slow nodes excluded. Compared with CH8.1b's capped runs (690851, 690850: the same flags and cases).
 2. **D9** (constraint 1.4), as at CHA.7c: five runs per side, A B B A A B B A A B, A `main` (a detached worktree with its
-   own target directory), B the branch; `tools/helmholtz/cha-7c-d9.sh` unchanged (tetraleaf-bench at N = 10⁶ on the cube,
+   own target directory), B the branch; `tools/helmholtz/tasks/cha-7c-d9.sh` unchanged (tetraleaf-bench at N = 10⁶ on the cube,
    10 timed evaluations after 2 warm-ups, host only, every core), its 13 rows, on locust (`remote.sh`, idle checked)
    and Kathleen (one `singlenode` job). One rank: the window is every box, so D9 measures the offset arithmetic, which
    is what constraint 1.4 protects (question 4). Not re-measured: the C3S.4 P2P gate (tetraleaf-simd unchanged), the
@@ -174,7 +174,7 @@ Report `tetraleaf-validate/results/helmholtz-ch8-1d.md`; raw outputs `~/projects
   loops aligned (+0.4 %): code placement. Kathleen: four rows beyond the spread in 691277 (f64 p = 6 Classes +8.6 %, f64 Batched +6.0 %, f32 Rotation +4.4 %, f64 Dense timed +4.8 %; f64 Rotation −8.7 %), three again in the repeat 691297, every row within noise with the loops aligned (691296): code placement (question 1).
 
 ## Deviations
-- The runs reuse `tools/helmholtz/ch8-1b-runs.sh` (its capped stages are CH8.1b's launches) instead of a new
+- The runs reuse `tools/helmholtz/tasks/ch8-1b-runs.sh` (its capped stages are CH8.1b's launches) instead of a new
   `ch8-1d-runs.sh` (the plan's Changes, corrected in the plan).
 - The harness keeps "ghost locals MiB max" and appends "locals saved MiB max" and "window ghosts max" after the checksum
   (the plan proposed renaming the column; the crate's rule keeps old columns, the self-review's finding 1). The Kathleen

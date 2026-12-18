@@ -22,7 +22,7 @@ gather per accumulator and per child, convert per child, and clock hooks that on
 
 ## 2. Laplace's bits against `main`
 
-`tools/helmholtz/cha-6a-bits.sh` (the example `tools/helmholtz/cha-6a-bits.rs`, copied into both checkouts' examples for
+`tools/helmholtz/tasks/cha-6a-bits.sh` (the example `tools/helmholtz/tasks/cha-6a-bits.rs`, copied into both checkouts' examples for
 the run and removed after): φ and ∇φ of one evaluation, little-endian, per rank, compared byte for byte; strategy
 `PlaneWave` with gradients; f32 and f64; p = 6 and 8; 2·10⁴ points on the cube and on the sphere's surface with one
 charge vector, and on the cube with three (`evaluate_many`); the splits auto, parents and children at 1 and 4 threads;
@@ -37,7 +37,7 @@ side; each compared against `main`'s, and on each side every split and thread co
 
 ## 3. The Helmholtz outputs against `main`
 
-`tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/cha-6a-lines.txt` (the M6, release builds of `helmholtz_accuracy`,
+`tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/cha-6a-lines.txt` (the M6, release builds of `helmholtz_accuracy`,
 `helmholtz_boxes` and `helmholtz_fmm3d` on both sides): every line of CHA.5d's list whose run takes the exponential
 M2L on some level (18 lines: the waves by name and under `auto-pw`, every split and raise, the scans, the diagonal form
 beside them, the near rules, Yukawa and complex k, 2 ranks with every node and exchange setting, `--settings defaults`),
@@ -52,10 +52,10 @@ ranks, first differing in one table's rule row from the same splice, the same al
 
 ## 4. D9 (constraint 1)
 
-`tools/helmholtz/cha-7c-d9.sh` unchanged (A `main` at 40e0de5a in a copy of its own, B the branch at 65d84e54), five runs
+`tools/helmholtz/tasks/cha-7c-d9.sh` unchanged (A `main` at 40e0de5a in a copy of its own, B the branch at 65d84e54), five runs
 a side in the order A B B A A B B A A B, tetraleaf-bench at N = 10⁶ on the cube, host only, every core, 10 timed
 evaluations after 2 warm-ups; the auto rows at p = 8 run `PlaneWave` (the changed path), the others are the control.
-`tools/helmholtz/cha-7c-d9.py` gives the tables, now with a column "ranges" (B31): "overlap", or "apart" with the side
+`tools/helmholtz/tasks/cha-7c-d9.py` gives the tables, now with a column "ranges" (B31): "overlap", or "apart" with the side
 that is slower when every run of one side is slower than every run of the other. Decision rule, fixed in the plan
 before the runs: D9 as signed off (one-sided against `main`'s five-run spread; a failing row may be repeated once and the
 repeat counts); a `PlaneWave` row beyond it after the repeat goes to the PR as a question, with both sides' M2L times.

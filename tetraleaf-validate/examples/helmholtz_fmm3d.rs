@@ -2,7 +2,7 @@
 //! docs/design/helmholtz-fmm-proposal.md §9.2, the H3 row). Prints Markdown on stdout.
 //!
 //! Three steps around `tools/fmm3d/driver.f90`'s `helmholtz` mode (`tools/fmm3d/run.sh
-//! helmholtz` runs the first two and the driver; `tools/helmholtz/ch6-2d-runs.sh` the
+//! helmholtz` runs the first two and the driver; `tools/helmholtz/tasks/ch6-2d-runs.sh` the
 //! first and the third):
 //!
 //! ```text
@@ -94,8 +94,9 @@
 //! kept in DIR for reuse (`helmholtz_accuracy::Oracle::cached`, a file named by the problem's
 //! fingerprint, k and the gradients; the same values bit for bit), a log line `oracle: computed in
 //! <s> s, written to <file>` or `oracle: read from <file>`, a cache file that disagrees with its name
-//! stopping every rank; and to `compare` `--phi-step product|rustfft` (`Case::phi_step`; `rustfft`
-//! only in a build with the feature `rustfft`, refused before MPI otherwise), the header's settings
+//! stopping every rank; and to `compare` `--phi-step product|rustfft|fftw` (`Case::phi_step`;
+//! `rustfft` and `fftw` only in a build with the feature of that name, refused before MPI
+//! otherwise; `fftw` Helmholtz CH4.6b), the header's settings
 //! line ending in `the φ step: <step>` and the log naming each ε's φ step as built
 //! (`tools/helmholtz/ch9-1-runs.sh`).
 //!
@@ -165,19 +166,8 @@ use tetraleaf_validate::helmholtz_fmm3d::{
     vectors_problem_bytes,
 };
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
+use tetraleaf_validate::log_line;
 use tetraleaf_validate::node_memory::{NODE_MEMORY_ALIGNMENT, NODE_MEMORY_COLUMNS};
-
-/// `eprintln!` in one write (Helmholtz CH5.3): `eprintln!` writes a line in several pieces, and
-/// Open MPI 5's output forwarding put some of those pieces into the launch's stdout, the table
-/// (in 3 of 6 launches on the M6, in every launch of the `worst` stage on locust); a line written
-/// whole stays on stderr.
-macro_rules! log_line {
-    ($($arg:tt)*) => {{
-        use std::io::Write as _;
-        let line = format!("{}\n", format_args!($($arg)*));
-        let _ = std::io::stderr().lock().write_all(line.as_bytes());
-    }};
-}
 
 /// The command line.
 struct Arguments {
@@ -246,7 +236,7 @@ fn arguments() -> Arguments {
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
-             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cpu|cuda] \
+             [--oracle-cache DIR] [--phi-step product|rustfft|fftw] [--backend host|cpu|cuda] \
              [the other settings of helmholtz_flags]; \
              got {args:?}"
         );
