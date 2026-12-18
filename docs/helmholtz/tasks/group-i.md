@@ -159,7 +159,14 @@ path check. I10 changes `.github/`: every CI job runs.
     `run-tests` and pass the required check.
 
 ## Pending runs
-none yet.
+- Kathleen job 693675 (`singlenode`, c11b-004 and c11b-013 excluded): `STAGES='anchor aligned'
+  tools/helmholtz/tasks/group-a-kathleen.sh` with A = `src/detached-311ebdae` (`main`, the merge base) and B =
+  `src/tbetcke_h-group-i` at 167bfc60; output `/scratch/scratch/ucahtbe/fmm/runs/group-i/d9`. Decides D9 on AVX-512.
+- locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`): queued in the ledger behind group D's
+  hold (to 20:00).
+- `/verify` on the M6: fmt, Clippy (default, examples, workspace, octree `strict`, validate `rustfft`, exec `rustfft`,
+  `cpu,metal`, x86 SIMD), the CUDA checks, docs, `cargo deny`: pass; the tests at opt-level 1 running.
+- I5's device part (the two `same_type` copies, `is_f64`) after group B's #413 merges (it moves them).
 
 ## Open questions
 none (standing rule).
