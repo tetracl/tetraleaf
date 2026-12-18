@@ -222,6 +222,7 @@ campaign)
         *) [ ${#choices[@]} -gt 2 ] && order="${choices[*]:1} ${choices[0]}" || order="${choices[*]}" ;;
         esac
         for c in "${cases[@]}"; do
+            read -r problem split eps dens <<< "$c"
             l=$(label "$problem $split $eps")${dens:+-$dens}
             extra=()
             [ -n "$dens" ] && [ "$dens" != random ] && extra=(--density "$dens")
