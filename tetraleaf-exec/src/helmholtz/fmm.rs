@@ -1419,6 +1419,13 @@ impl HelmholtzFmmBuilder {
             node: agreed.node_id,
             top_cap: self.tuning.top_bytes.cap(agreed.ranks_per_node),
             multipole_buffers: self.tuning.multipole_buffers,
+            // The pruned levels' multipoles and locals stay zero (`HelmholtzOperator::skips`), so
+            // no exchange moves them (Helmholtz CH2.3e).
+            zero_levels: if self.tuning.exchange_zeros {
+                0
+            } else {
+                pruned
+            },
         };
         let mut evaluator = Evaluator::with_options(
             after.plan,
@@ -1573,6 +1580,8 @@ pub struct HelmholtzTuning {
     reference_leaves: bool,
     m2l_tables_everywhere: bool,
     translations_everywhere: bool,
+    /// The pruned levels' zeros exchanged, as before Helmholtz CH2.3e.
+    exchange_zeros: bool,
     /// The far field's build steps on a tree without one (Helmholtz CH4.7b2d2).
     far_steps_everywhere: bool,
     /// The time rule's waves priced per source a rank computes (Helmholtz CH4.3f).
@@ -1650,6 +1659,7 @@ impl Default for HelmholtzTuning {
             reference_leaves: false,
             m2l_tables_everywhere: false,
             translations_everywhere: false,
+            exchange_zeros: false,
             far_steps_everywhere: false,
             rank_wave_sources: false,
             empty_boxes: true,
@@ -2132,6 +2142,18 @@ impl HelmholtzTuning {
     #[doc(hidden)]
     pub fn translations_everywhere(mut self, everywhere: bool) -> Self {
         self.translations_everywhere = everywhere;
+        self
+    }
+
+    /// The pruned levels' multipoles and locals exchanged, zeros as they are (default `false`:
+    /// since Helmholtz CH2.3e the pruned levels are the evaluator's zero levels,
+    /// `tetraleaf_plan::evaluator::ExchangeOptions::zero_levels`, and no exchange moves them;
+    /// `HelmholtzReport::exchange_values` counts what moves): the exchanges before CH2.3e, a
+    /// measurement and the oracle of its bits. No output changes. Every rank must pass the same
+    /// setting (the exchanges' `SizesDisagree` otherwise).
+    #[doc(hidden)]
+    pub fn exchange_zeros(mut self, zeros: bool) -> Self {
+        self.exchange_zeros = zeros;
         self
     }
 
