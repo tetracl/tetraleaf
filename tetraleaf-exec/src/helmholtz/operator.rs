@@ -4012,6 +4012,22 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         kernel.diagonal_level(level)
     }
 
+    /// With a device backend (Helmholtz CH7.8; the roadmap's CH7.4b Also): the rank's store of
+    /// source signatures sized again for the diagonal levels that `on_host` names alone (the levels
+    /// whose M2L the host operator still runs), the store sized at build dropped; the buffer's peak
+    /// its bytes from here. A level the device takes never fills it.
+    #[cfg(feature = "gpu")]
+    pub(in crate::helmholtz) fn size_host_signatures(&mut self, on_host: impl Fn(usize) -> bool) {
+        let kernel = &self.kernel;
+        self.diagonal_buffer.size_signatures(
+            &kernel.diagonal,
+            &kernel.diagonal_settings,
+            kernel.densities.vectors(),
+            on_host,
+        );
+        self.diagonal_buffer.peak = self.diagonal_buffer.bytes();
+    }
+
     /// The exponential M2L's tables of `level` and the merge's geometry where
     /// [`FmmOperator::m2l`]'s dispatch reaches merge and shift (not pruned, no override leaving it
     /// out, the level's waves), else `None`. The device operator's exponential M2L (Helmholtz

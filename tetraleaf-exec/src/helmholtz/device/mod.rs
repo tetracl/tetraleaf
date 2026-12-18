@@ -1236,6 +1236,14 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         let locals = Levels::alloc(&mut self.link, local_shape)?;
         let exchanges = Exchanges::new(&mut self.link, exchanges, multipole_shape, local_shape)?;
         let translations = self.upload_translations(views)?;
+        // The host's store of source signatures only for the diagonal levels it still runs (the
+        // roadmap's CH7.4b Also).
+        if self.placement(OperatorKind::M2l) == Placement::Device {
+            let device_levels: Vec<bool> =
+                translations.diagonal.iter().map(Option::is_some).collect();
+            self.host
+                .size_host_signatures(|level| !device_levels.get(level).copied().unwrap_or(false));
+        }
         // The expansions' mirror where some level call with work runs on the host operator.
         let expansions = self.host_level_calls(views, &translations).then(|| Mirror {
             multipoles: multipole_shape.buffers(),
@@ -1331,8 +1339,9 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             *values = vec![0.0; device.shape.values(level)];
             if !values.is_empty() {
                 let slice = device.slice(level);
-                self.link
-                    .run(DataKind::Output, |d| d.download(slice, values.as_mut_slice()));
+                self.link.run(DataKind::Output, |d| {
+                    d.download(slice, values.as_mut_slice())
+                });
             }
         }
         let [multipoles, locals] = out;

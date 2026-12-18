@@ -837,6 +837,15 @@ fn check_diagonal_launch(
             .expect("a device FMM")
             .diagonal_host_pairs;
         let host_pairs = global_sum(host_pairs as f64, comm) as u64;
+        // The host operator holds no store of source signatures for the levels the device takes
+        // (Helmholtz CH7.8, the roadmap's CH7.4b Also): with M2L on the device every diagonal level
+        // of these cases is the device's.
+        let signatures = fmm.report().operator().diagonal_buffer_peak_bytes();
+        assert!(
+            everywhere(signatures == 0, comm),
+            "{backend}: {}: a store of source signatures beside the device's diagonal levels",
+            scenario.name
+        );
         drop(fmm);
         assert!(
             !everywhere(with == 0, comm),

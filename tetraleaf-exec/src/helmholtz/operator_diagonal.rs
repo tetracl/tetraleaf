@@ -1159,9 +1159,28 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
             self.peak = self.peak.max(self.bytes());
             return;
         }
+        self.size_signatures(levels, settings, vectors, |_| true);
+        self.peak = self.peak.max(self.bytes());
+    }
+
+    /// Sizes the store of signatures for the levels `keep` names alone, as [`size`](Self::size)
+    /// does for all (Helmholtz CH7.8: with a device backend, the levels whose M2L the host
+    /// operator runs); the counts and the peak are left as they are.
+    pub(super) fn size_signatures(
+        &mut self,
+        levels: &[Option<DiagonalLevel<T>>],
+        settings: &DiagonalSettings,
+        vectors: usize,
+        keep: impl Fn(usize) -> bool,
+    ) {
+        self.signatures = None;
+        if settings.signatures_per_node {
+            return;
+        }
         if let Some(sources) = &settings.sources {
             let layouts = levels.iter().enumerate().filter_map(|(l, d)| {
                 d.as_ref()
+                    .filter(|_| keep(l))
                     .map(|d| (d.samples(), sources.get(l).copied().unwrap_or(0) * vectors))
             });
             let store = store_for(layouts);
@@ -1169,7 +1188,6 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
                 self.signatures = Some(store);
             }
         }
-        self.peak = self.peak.max(self.bytes());
     }
 
     /// Drops the store of signatures (the level calls read the node's, Helmholtz CH8.0c2a).
