@@ -214,7 +214,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The device's resident expansions and constants (Helmholtz group B: CH7.8, CH7.9, CH7.5g; `docs/helmholtz/tasks/group-b.md`):
   `Case::device_kind_sync` (off in both constructors), `--device-kind-sync`, `DeviceSummary::host_calls` and
   `diagonal_s2f_ns` (the "Device" table's last two columns); `ch9-1-runs.sh`'s `DEVICE_ARGS`, `DEVICE_MEMORY_MS`;
-  `tools/helmholtz/group-b-runs.sh`, `group-b-tables.py`.
+  `tools/helmholtz/group-b-runs.sh`, `group-b-tables.py`. `Case::machine_class_backend` (`None` in both constructors;
+  #417's oracle setting): a host case that is the reference of a CUDA case names `Some(Backend::Cuda)` (Helmholtz CHA.19;
+  `tests/device_fmm.rs`).
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.

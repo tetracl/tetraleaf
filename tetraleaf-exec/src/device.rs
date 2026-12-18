@@ -119,8 +119,8 @@
 //! transfers; L2P and M2P before it on the same level (on the device, or on the host
 //! fallback, which uploads its output region first) add to the target output before P2P
 //! does (the order of `evaluate_leaves`, all on one stream). The layout is fixed at
-//! build ([`DeviceReport::p2p_layout`]): by default the cube layout of 64 units on Metal and
-//! CUDA (device-path.md §6.2). The kernel follows CONVENTIONS §3.13, "Device kernels", and adds
+//! build ([`DeviceReport::p2p_layout`]): by default the cube layout of 64 units on Metal and of
+//! 32 on CUDA (device-path.md §6.2, §18.2). The kernel follows CONVENTIONS §3.13, "Device kernels", and adds
 //! each target's sources in the order of the host path, so its output agrees with the host
 //! P2P within the device P2P contract (docs/phase4/README.md, "Accuracy measures"), not bit
 //! for bit; `host_fallback` with [`OperatorKind::P2p`] restores the host P2P.

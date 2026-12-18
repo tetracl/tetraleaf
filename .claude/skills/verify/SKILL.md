@@ -60,14 +60,15 @@ executables (`helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`, `helmholtz_yuka
   cargo test -p tetraleaf-kernels --release --features cuda -- --include-ignored --show-output
   RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release
   RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release -- --ignored
-  MPI_TESTS_ONLY="helmholtz_device mpi_exec" MPI_TESTS_FEATURES=cuda .github/scripts/run-mpi-tests.sh build target/mpi-cuda.txt
-  .github/scripts/run-mpi-tests.sh run target/mpi-cuda.txt 2 4
+  export CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=target/opt1 RUN_TIMEOUT=900
+  MPI_TESTS_ONLY="helmholtz_device mpi_exec" MPI_TESTS_FEATURES=cuda .github/scripts/run-mpi-tests.sh build target/opt1/mpi-cuda.txt
+  .github/scripts/run-mpi-tests.sh run target/opt1/mpi-cuda.txt 2 4
   ```
 
   and Metal's on the development Mac outside the sandbox
   (`cargo test -p tetraleaf-kernels --release --features metal -- --ignored --show-output`,
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`).
-  The PR's checks name each command, the machine and the result; a device check not run is said
+  (`helmholtz_device` at one rank inside the second command.) The PR's checks name each command, the machine and the result; a device check not run is said
   to be not run, never passed. A change on Laplace's device path also compares its outputs with
   `main`'s (`tools/helmholtz/cha-6a-bits.sh`, `BACKEND=cuda` on dps31, `BACKEND=metal` on the Mac).
 - **tetraleaf-octree, tetraleaf-plan, tetraleaf-exec, or code they call**:

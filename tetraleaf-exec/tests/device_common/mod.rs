@@ -1676,6 +1676,7 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
     // the device times on itself and no sync.
     let first_bits = first_bits.expect("the first charges ran");
     let timestamps = fmm.device_report().is_some();
+    assert!(timestamps, "{backend}: a device backend");
     for (what, builder) in [
         ("a second build", builder.clone()),
         (

@@ -57,7 +57,8 @@ CUDA or Metal block that holds its coverage.
   `PlaneWaveLayout::Cpu` with their kernels' CPU branches; `cpu_units`, the CPU units cap where only the CPU runtime reads
   it (`Device::limit_units`, `CPU_MAX_UNITS`; `units_cap` kept where a GPU layout reads it); the `BackendKind::Cpu` arms of
   the Helmholtz kernels (`Cube { units: 1 }`, the diagonal side 1, the leaf's CPU staging); the tests' CPU registrations,
-  `fma_may_split`/`assert_same_or_split` (the identities exact again), the three CPU sweeps moved to CUDA (ignored).
+  `fma_may_split`/`assert_same_or_split` (the identities exact again), two CPU sweeps moved to CUDA (ignored; the third,
+  the GEMM of 1000 columns, already in CUDA's `gemm_on_the_gpu`).
 - `tetraleaf-exec`: the feature `cpu`, `Backend::Cpu`, every `BackendKind::Cpu` arm, the threads → units cap, the CPU
   test blocks (each moved to CUDA where CUDA had no block, else removed), `tests/device_common`'s `fma_may_split`.
 - `tetraleaf-validate`, `tetraleaf-bench`: the feature `cpu`, `--backend cpu`, `tests/device_fmm.rs` (to CUDA,

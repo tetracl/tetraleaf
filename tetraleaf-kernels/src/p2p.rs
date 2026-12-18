@@ -887,80 +887,76 @@ pub fn p2p<T: DeviceFloat>(
     };
     let (cubes_x, cubes_y) = cube_grid(&info, nrows.div_ceil(groups));
     if source_kind.has_dipoles() {
-        {
-            // SAFETY: as for the charge kernel below, with one vector (asserted above): every
-            // handle is a whole buffer with its element count; rows, entries, leaves and
-            // offsets are within the bounds checked above; each leaf's chunk of 6 or 7 values
-            // per point (its triples, its charges if any, its moments) lies within the source
-            // store, whose length was asserted against the total, and each target's outputs
-            // within the target output. Shared memory holds group · groups values per array,
-            // and a unit touches its group's region only. Rows at or past nrows do nothing.
-            unsafe {
-                p2p_dipole_tiled_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(cubes_x, cubes_y, 1),
-                    CubeDim::new_1d((group * groups) as u32),
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    bases.0,
-                    bases.1,
-                    bases.2,
-                    first_leaf as u32,
-                    nrows as u32,
-                    group,
-                    groups,
-                    plane_sync,
-                    gradients,
-                    charges,
-                );
-            }
+        // SAFETY: as for the charge kernel below, with one vector (asserted above): every
+        // handle is a whole buffer with its element count; rows, entries, leaves and
+        // offsets are within the bounds checked above; each leaf's chunk of 6 or 7 values
+        // per point (its triples, its charges if any, its moments) lies within the source
+        // store, whose length was asserted against the total, and each target's outputs
+        // within the target output. Shared memory holds group · groups values per array,
+        // and a unit touches its group's region only. Rows at or past nrows do nothing.
+        unsafe {
+            p2p_dipole_tiled_kernel::launch_unchecked::<T>(
+                &client,
+                CubeCount::Static(cubes_x, cubes_y, 1),
+                CubeDim::new_1d((group * groups) as u32),
+                BufferArg::from_raw_parts(ro, ro_len),
+                BufferArg::from_raw_parts(en, en_len),
+                BufferArg::from_raw_parts(lv, lv_len),
+                BufferArg::from_raw_parts(so, so_len),
+                BufferArg::from_raw_parts(to, to_len),
+                BufferArg::from_raw_parts(sh, sh_len),
+                BufferArg::from_raw_parts(ih, ih_len),
+                BufferArg::from_raw_parts(oh, oh_len),
+                bases.0,
+                bases.1,
+                bases.2,
+                first_leaf as u32,
+                nrows as u32,
+                group,
+                groups,
+                plane_sync,
+                gradients,
+                charges,
+            );
         }
     } else {
-        {
-            // SAFETY: every handle is a whole buffer with its element count, as
-            // `from_raw_parts` requires. The kernel reads row offsets r and r + 1 of rows
-            // r < nrows (the view has nrows + 1, validated CSR) and their entries, each
-            // below the bounds checked above: the leaf coordinates at 4 j + c, the source
-            // offsets at j and j + 1, and the target offsets at first_leaf + r + 1 ≤
-            // nleaves. Offsets are validated CSR (`PointOffsets`), so each leaf's chunk
-            // lies within the store, whose length was asserted against the totals:
-            // sources at base + (3 + m) P_j + i < base + (3 + m) total, target input and
-            // output likewise, the cube's vector v < m (the z extent) at its own offsets of
-            // the leaf's chunks (charge i m + v, outputs v n and m n + 3 v n). Shared memory
-            // holds group · groups values per array, and a unit touches its group's region
-            // only. Rows at or past nrows (the last cube of a plane layout or a 2-D grid)
-            // do nothing.
-            unsafe {
-                p2p_tiled_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(cubes_x, cubes_y, vectors),
-                    CubeDim::new_1d((group * groups) as u32),
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    bases.0,
-                    bases.1,
-                    bases.2,
-                    first_leaf as u32,
-                    nrows as u32,
-                    vectors,
-                    group,
-                    groups,
-                    plane_sync,
-                    gradients,
-                );
-            }
+        // SAFETY: every handle is a whole buffer with its element count, as
+        // `from_raw_parts` requires. The kernel reads row offsets r and r + 1 of rows
+        // r < nrows (the view has nrows + 1, validated CSR) and their entries, each
+        // below the bounds checked above: the leaf coordinates at 4 j + c, the source
+        // offsets at j and j + 1, and the target offsets at first_leaf + r + 1 ≤
+        // nleaves. Offsets are validated CSR (`PointOffsets`), so each leaf's chunk
+        // lies within the store, whose length was asserted against the totals:
+        // sources at base + (3 + m) P_j + i < base + (3 + m) total, target input and
+        // output likewise, the cube's vector v < m (the z extent) at its own offsets of
+        // the leaf's chunks (charge i m + v, outputs v n and m n + 3 v n). Shared memory
+        // holds group · groups values per array, and a unit touches its group's region
+        // only. Rows at or past nrows (the last cube of a plane layout or a 2-D grid)
+        // do nothing.
+        unsafe {
+            p2p_tiled_kernel::launch_unchecked::<T>(
+                &client,
+                CubeCount::Static(cubes_x, cubes_y, vectors),
+                CubeDim::new_1d((group * groups) as u32),
+                BufferArg::from_raw_parts(ro, ro_len),
+                BufferArg::from_raw_parts(en, en_len),
+                BufferArg::from_raw_parts(lv, lv_len),
+                BufferArg::from_raw_parts(so, so_len),
+                BufferArg::from_raw_parts(to, to_len),
+                BufferArg::from_raw_parts(sh, sh_len),
+                BufferArg::from_raw_parts(ih, ih_len),
+                BufferArg::from_raw_parts(oh, oh_len),
+                bases.0,
+                bases.1,
+                bases.2,
+                first_leaf as u32,
+                nrows as u32,
+                vectors,
+                group,
+                groups,
+                plane_sync,
+                gradients,
+            );
         }
     }
     device.count_launch();

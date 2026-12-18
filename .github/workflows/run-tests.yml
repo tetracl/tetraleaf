@@ -367,13 +367,16 @@ jobs:
           toolchain: ${{ steps.pin.outputs.channel }}
           components: clippy, rustfmt
 
-      - name: Cache the cargo registry and the target directory
+      # The tracel-llvm bundle stays in CUDA builds (CubeCL's CUDA compiler is LLVM NVPTX).
+      - name: Cache the cargo registry, the target directory and the tracel-llvm bundle
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
+            ~/.cache/tracel/
+            ~/.local/share/tracel/
             target/
           key: run-tests-kernels-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: run-tests-kernels-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-

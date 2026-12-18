@@ -167,7 +167,7 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form
   `SourceInputs::source_kind`; CONVENTIONS §3.7, "Dipole sources", and §3.13, "Source
   chunks" and "Device kernels", "Dipoles"): source stores of 3 + m (charges), 6 (dipoles)
   or 7 (both) values per point, dipoles with one vector (asserted). P2P with dipoles runs
-  its own kernels (`p2p_dipole_tiled_kernel`, `p2p_dipole_vector_kernel`, every layout; the
+  its own kernel (`p2p_dipole_tiled_kernel`, every layout; the
   charge kernels unchanged): per source leaf of a row its charges first (the charge
   formulation operation for operation) and then its moments, staged as ŷ and r̂ d̂ (exact),
   φ̂ += s ρ³ by an fma and ĝₖ += ρ³ (dₖ − (3 s) ρ² wₖ) by fmas, never r⁻⁵; the GPU tile holds 6
