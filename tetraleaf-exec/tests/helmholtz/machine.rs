@@ -405,8 +405,13 @@ fn model_pair(costs: &HelmholtzCosts, p: usize, m2l: LevelM2l) -> f64 {
 /// diagonal pair over an RCR pair at one degree, which decides the form against RCR in both. Each
 /// model's relative price lies in (0, 1); the cost model's over the time rule's lies in [1, 5] on
 /// every class at p = 10–130 (1.4–4.2 when CHA.13 set the band; the cost model's step from q = 90
-/// the largest part). A recalibration of one model that moves the relation out of the band fails
-/// here and names the other model to look at. Prints the table.
+/// the largest part). The two are different measures, kept apart (Helmholtz CHA.13a, group C's
+/// record and `tetraleaf-validate/results/helmholtz-group-c.md` §4): the diagonal pair measured
+/// apart has no step at q ≥ 90 while RCR's pair grows past q³ from p ≈ 50, so the cut's model,
+/// fitted per rank on whole levels where the form's levels run RCR on their other classes too,
+/// carries that growth in its diagonal step, and the time rule, fitted on the parts measured apart,
+/// does not; no choice of the time rule moves for it. A recalibration of one model that moves the
+/// relation out of the band fails here and names the other model to look at. Prints the table.
 #[test]
 fn the_two_models_price_the_pairs_alike() {
     let degrees = [10, 20, 30, 40, 60, 80, 88, 89, 90, 100, 115, 130];
