@@ -247,10 +247,12 @@ impl HelmholtzDevice {
     }
 
     /// The device's M2L on a diagonal level (module documentation, "The diagonal form on the
-    /// device") from `multipoles` (the level's, from box 0) into `locals` (the window's): both up,
-    /// S → F of the slots in batches, per chunk of targets the pairs and F → R, the RCR pairs on
-    /// `helmholtz_rcr`, the locals down, then the RCR pairs the device does not take, on the host.
-    /// False, and nothing done, where the level's M2L runs on the host.
+    /// device") from the level's multipoles into its window's locals, on the device's stores: S → F
+    /// of the slots in batches, per chunk of targets the pairs and F → R, the RCR pairs on
+    /// `helmholtz_rcr`, then the RCR pairs the device does not take, on the host. Under the
+    /// measurement setting `kind_sync` the S → F launches are timed between two syncs (Helmholtz
+    /// CH7.8; review 2026-12-16, A33: the φ step's share of the call). False, and nothing done,
+    /// where the level's M2L runs on the host.
     pub(super) fn diagonal_on_device(&mut self, level: usize) -> bool {
         let Stores {
             multipoles,
@@ -265,6 +267,10 @@ impl HelmholtzDevice {
         let (m, samples) = (call.vectors, call.samples);
         let stride = SampleColumns { stride: samples };
         let layout = call.layout;
+        let s2f = self.kind_sync.then(|| {
+            self.link.run(DataKind::Output, |d| d.sync());
+            std::time::Instant::now()
+        });
         // S → F of the slots, a batch at a time.
         for b0 in (0..call.nslots).step_by(call.batch) {
             let b1 = (b0 + call.batch).min(call.nslots);
@@ -291,6 +297,10 @@ impl HelmholtzDevice {
                     stride,
                 )
             });
+        }
+        if let Some(start) = s2f {
+            self.link.run(DataKind::Output, |d| d.sync());
+            self.diagonal_s2f += start.elapsed();
         }
         // The targets a chunk at a time: the accumulators zeroed, the pairs, F → R.
         for r0 in (0..call.ntargets).step_by(call.chunk) {

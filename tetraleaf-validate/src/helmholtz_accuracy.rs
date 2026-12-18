@@ -1836,6 +1836,10 @@ pub struct DeviceSummary {
     /// ran on the host operator, summed over the ranks (`HelmholtzDeviceCounters::host_calls`;
     /// Helmholtz CH7.8, review 2026-12-16, B44).
     pub host_calls: [u64; 8],
+    /// The last evaluation's S → F nanoseconds inside the diagonal levels' M2L calls under
+    /// `--device-kind-sync on` (`HelmholtzDeviceCounters::diagonal_s2f`; Helmholtz CH7.8, review
+    /// 2026-12-16, A33), the slowest rank's; zero without it.
+    pub diagonal_s2f_ns: u64,
 }
 
 impl DeviceSummary {
@@ -3199,12 +3203,22 @@ fn device_summary<C: CommunicatorCollectives>(
     let local = [0u64; 26];
     let mut summed = [0u64; 26];
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
+    // The S → F seconds, the slowest rank's (Helmholtz CH7.8).
+    #[cfg(feature = "gpu")]
+    let s2f = fmm
+        .device_counters()
+        .map_or(0, |c| c.diagonal_s2f.as_nanos() as u64);
+    #[cfg(not(feature = "gpu"))]
+    let s2f = 0u64;
+    let mut slowest = 0u64;
+    comm.all_reduce_into(&s2f, &mut slowest, SystemOperation::max());
     Some(DeviceSummary {
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
         placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
         host_calls: core::array::from_fn(|i| summed[18 + i]),
+        diagonal_s2f_ns: slowest,
     })
 }
 

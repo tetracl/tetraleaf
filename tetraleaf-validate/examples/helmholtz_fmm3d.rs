@@ -1188,17 +1188,18 @@ fn main() {
                 "The Helmholtz device path (`Row::device`, `HelmholtzDeviceCounters`): the kinds on \
                  the device (M2L on the levels whose M2L it takes), the build's and the last \
                  evaluation's counts summed over the ranks (bytes in MB), the last evaluation's \
-                 M2L launches by family, and its level calls on the host operator by kind."
+                 M2L launches by family, its level calls on the host operator by kind, and \
+                 (with --device-kind-sync on) the diagonal levels' S → F seconds."
             );
             println!();
             println!(
-                "| ε | on the device | build {} | evaluation {} | {} | host calls |",
+                "| ε | on the device | build {} | evaluation {} | {} | host calls | S → F s |",
                 DeviceSummary::COUNTS.join(" | build "),
                 DeviceSummary::COUNTS.join(" | evaluation "),
                 DeviceSummary::M2L.join(" | ")
             );
             println!(
-                "| --- | --- |{} --- |",
+                "| --- | --- |{} --- | ---: |",
                 " ---: |".repeat(2 * DeviceSummary::COUNTS.len() + DeviceSummary::M2L.len())
             );
             for line in &device_table {
@@ -1283,7 +1284,7 @@ fn device_row(device: &DeviceSummary, token: &str) -> String {
             .join(" | ")
     };
     format!(
-        "| {token} | {} | {} | {} | {} | {} |",
+        "| {token} | {} | {} | {} | {} | {} | {:.6} |",
         if on.is_empty() {
             "none".to_string()
         } else {
@@ -1292,7 +1293,8 @@ fn device_row(device: &DeviceSummary, token: &str) -> String {
         counts(&device.build),
         counts(&device.evaluation),
         device.m2l.map(|n| n.to_string()).join(" | "),
-        host_calls(device)
+        host_calls(device),
+        device.diagonal_s2f_ns as f64 * 1e-9
     )
 }
 

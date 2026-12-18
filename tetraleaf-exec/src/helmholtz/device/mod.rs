@@ -344,6 +344,10 @@ pub struct HelmholtzDeviceCounters {
     /// `host_fallback`, the levels above the kernels' degrees, the M2L families the device does
     /// not take (Classes).
     pub host_calls: [u64; OperatorKind::ALL.len()],
+    /// The last evaluation's S → F time inside the diagonal levels' M2L calls, between two syncs,
+    /// under `HelmholtzTuning::device_kind_sync` (Helmholtz CH7.8; review 2026-12-16, A33: D10's φ
+    /// step's share of a diagonal level call on the device); zero without it.
+    pub diagonal_s2f: std::time::Duration,
 }
 
 /// The Helmholtz device operator as the FMM drives it, for any `T` of the FMM; only f64 has
@@ -608,6 +612,8 @@ struct HelmholtzDevice {
     /// The launches of the exponential M2L's level calls since the evaluation's start (Helmholtz
     /// CH7.5d2).
     plane_wave_launches: u64,
+    /// The diagonal level calls' S → F time since the evaluation's start, under `kind_sync`.
+    diagonal_s2f: std::time::Duration,
     /// The transfers of the build by kind of data (Helmholtz CH7.8).
     build_traffic: TrafficByData,
     /// The transfers of the last evaluation by kind of data.
@@ -657,6 +663,7 @@ impl HelmholtzDevice {
             diagonal_host_pairs: 0,
             matrix_launches: 0,
             plane_wave_launches: 0,
+            diagonal_s2f: std::time::Duration::ZERO,
             build_traffic: TrafficByData::default(),
             evaluation_traffic: TrafficByData::default(),
             host_calls: [0; OperatorKind::ALL.len()],
@@ -1307,6 +1314,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         self.start = self.link.device.counters();
         self.link.traffic = TrafficByData::default();
         self.host_calls = [0; OperatorKind::ALL.len()];
+        self.diagonal_s2f = std::time::Duration::ZERO;
         self.diagonal_launches = 0;
         self.diagonal_host_pairs = 0;
         self.matrix_launches = 0;
@@ -1359,6 +1367,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             build_traffic: self.build_traffic,
             evaluation_traffic: self.evaluation_traffic,
             host_calls: self.host_calls,
+            diagonal_s2f: self.diagonal_s2f,
         }
     }
 
