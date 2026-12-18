@@ -240,8 +240,20 @@ pub fn dipole_sources(comm: &SimpleCommunicator, tally: &Tally) {
             );
             #[cfg(feature = "gpu")]
             for backend in device_backends() {
+                // The device's resolved strategy named on the host reference too (CUDA's static
+                // rule takes PlaneWave at f64 p = 6-20, CH7.5e; the CPU runtime's was the host's
+                // Dense until Helmholtz CHA.19): the check compares placements of one strategy.
+                let device_strategy = builder
+                    .clone()
+                    .backend(backend)
+                    .threads(1)
+                    .build(&local, &local, comm)
+                    .unwrap_or_else(|error| panic!("rank {rank}: {backend}: {error}"))
+                    .strategy();
+                let named = builder.clone().strategy(device_strategy);
+                let (_, reference) = dipole_fmm(&named, &local, &mine, comm);
                 let (potential, gradient) =
-                    device_common::check_dipoles(&builder, &local, &mine, &output, backend, comm);
+                    device_common::check_dipoles(&named, &local, &mine, &reference, backend, comm);
                 if rank == 0 {
                     eprintln!(
                         "rank 0: dipole sources, {name}, {kind}, p = 6, {backend}: every kind on \
