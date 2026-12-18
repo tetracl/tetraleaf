@@ -244,6 +244,13 @@ const ERROR_RATIO: f64 = 1e-3;
 /// Every kind on the host fallback: the host FMM's bits.
 const EVERY_KIND: [OperatorKind; 8] = OperatorKind::ALL;
 
+/// The host FMM that is the reference of `builder`'s FMM on `backend`: the same settings, its
+/// class-chosen constants read as `backend`'s with the builder's host fallback (the group B fix:
+/// CUDA's machine class differs from an x86 host's).
+fn host_reference(builder: &HelmholtzFmmBuilder, backend: Backend) -> HelmholtzFmmBuilder {
+    builder.clone().tune(|t| t.machine_class_backend(backend))
+}
+
 /// The kinds that read or write the expansions: the leaf operators (Helmholtz CH7.3d) and the
 /// translations (CH7.1b: M2M, L2L, and M2L on the levels whose M2L is Rotation's). P2P alone on
 /// the device names them in `host_fallback`.
@@ -673,7 +680,7 @@ fn check_device(
     let inputs = Inputs::new(scenario, m, comm);
     let kind = scenario.charges;
     let builder = builder.clone().vectors(m).host_fallback(fallback.to_vec());
-    let (_, host) = run(&builder, &inputs, kind, comm);
+    let (_, host) = run(&host_reference(&builder, backend), &inputs, kind, comm);
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     #[cfg(feature = "gpu")]
     check_transfers(&fmm, &what, &device_kinds, comm);
@@ -735,9 +742,9 @@ fn check_diagonal_device(
     let inputs = Inputs::new(scenario, m, comm);
     let kind = scenario.charges;
     let builder = builder.clone().vectors(m);
-    let (_, host) = run(&builder, &inputs, kind, comm);
+    let (_, host) = run(&host_reference(&builder, backend), &inputs, kind, comm);
     let without = builder.clone().diagonal(HelmholtzDiagonal::Off);
-    let (_, plain) = run(&without, &inputs, kind, comm);
+    let (_, plain) = run(&host_reference(&without, backend), &inputs, kind, comm);
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     #[cfg(feature = "gpu")]
     check_transfers(&fmm, &what, &on_device(&[]), comm);
@@ -827,7 +834,7 @@ fn check_device_dipoles(
     let inputs = DipoleInputs::new(scenario, comm);
     let how = (scenario.charges, sources);
     let builder = default_builder(scenario).host_fallback(fallback.to_vec());
-    let (_, host) = run_sources(&builder, &inputs, how, comm);
+    let (_, host) = run_sources(&host_reference(&builder, backend), &inputs, how, comm);
     let device_builder = builder.backend(backend);
     let (fmm, device) = run_sources(&device_builder, &inputs, how, comm);
     #[cfg(feature = "gpu")]
@@ -1136,7 +1143,12 @@ fn check_matrix_locals(
         .filter(|&kind| kind != OperatorKind::M2l)
         .collect();
     let builder = builder.clone().vectors(m).host_fallback(fallback);
-    let (mut host, _) = run(&builder, &inputs, scenario.charges, comm);
+    let (mut host, _) = run(
+        &host_reference(&builder, backend),
+        &inputs,
+        scenario.charges,
+        comm,
+    );
     let (mut device, _) = run(
         &builder.clone().backend(backend),
         &inputs,
@@ -1291,7 +1303,12 @@ fn check_plane_wave_locals(
         .filter(|&kind| kind != OperatorKind::M2l)
         .collect();
     let builder = builder.clone().vectors(m).host_fallback(fallback);
-    let (mut host, _) = run(&builder, &inputs, scenario.charges, comm);
+    let (mut host, _) = run(
+        &host_reference(&builder, backend),
+        &inputs,
+        scenario.charges,
+        comm,
+    );
     let (mut device, _) = run(
         &builder.clone().backend(backend),
         &inputs,

@@ -151,7 +151,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - Defaults that read the machine class (`Isa`; constraint 9; one table per class in `helmholtz/machine.rs`, read through
   `MachineClass::of`, CHA.13: a new class-chosen constant goes there, never in a `match isa` of its own; its partitions
   pinned by `tests/helmholtz/machine.rs`; since CH7.9 the rule functions take `impl Into<Machine>`, the ISA and the
-  backend, the builder passing `Agreed::machine`, and CUDA has a class of its own, NEON's table until measured): Batched's crossover and m*, the cost model per level and kind (the cut, the
+  backend, the builder passing `Agreed::machine`, and CUDA has a class of its own, NEON's table until measured; the
+  backend's class only where a kind runs on the device, `HelmholtzFmmBuilder::machine_backend`, so a full host fallback
+  takes the host's and gives the host FMM's bits; a device-against-host test names the device's class on its host
+  reference, `HelmholtzTuning::machine_class_backend`, the group B fix): Batched's crossover and m*, the cost model per level and kind (the cut, the
   assigned `Global` locals), the waves'
   smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, and under
   `DipolePricing::Measured` the dipoles' prices (`dipole_prices_for`, CH9.0c2b). The
@@ -222,6 +225,7 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   holds the round trip. A type of `tetraleaf-plan` or of Laplace's paths gets no impl here (the harness parses it).
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
+  `machine_class_backend`,
   `m2l_tables_everywhere`, `translations_everywhere`, `phi_fingerprint_salt`. `TransferBuild::Direct` is the interpolated build's oracle,
   `PlaneWaveRaise::Level` that of `Leaves` and `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair`
   that of `PerBox`; `DampingFactor::RADII` is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger,
