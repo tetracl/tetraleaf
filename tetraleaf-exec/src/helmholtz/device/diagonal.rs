@@ -482,7 +482,8 @@ mod tests {
     /// `take_slots` against the old builder (Helmholtz CHA.6e): the same slot per box and boxes per
     /// slot, on one map reused over levels of growing and shrinking size (no slot of the last level
     /// left), with repeated sources, entries outside the diagonal groups and an empty view; a level
-    /// call that stopped before clearing (an upload's error) leaves nothing behind.
+    /// call that stopped before clearing (an upload's error) leaves nothing behind; reserved once
+    /// for the largest level, as `upload_translations` does, the map never grows again.
     #[test]
     fn take_slots_is_the_old_slot_step() {
         let diagonal = |d: usize| d % 3 != 1;
@@ -505,17 +506,20 @@ mod tests {
                 .collect();
             levels.push((nboxes, view(&entries)));
         }
+        let largest = levels.iter().map(|l| l.0).max().expect("levels");
         let mut map = SlotMap::default();
-        map.reserve(16, 16);
-        for (nboxes, v) in &levels {
+        map.reserve(largest, largest);
+        let capacity = map.capacity_bytes();
+        for (call, (nboxes, v)) in levels.iter().enumerate() {
             let (slot_of, slots) = old_slots(v, *nboxes, diagonal);
             take_slots(&mut map, v, *nboxes, diagonal);
             assert_eq!(map.sources(), &slots[..]);
             assert_eq!(map.len(), slots.len());
             assert_eq!(&map.slots()[..*nboxes], &slot_of[..]);
             assert!(map.slots()[*nboxes..].iter().all(|&s| s == u32::MAX));
+            assert_eq!(map.capacity_bytes(), capacity, "grown once, at the reserve");
             // Every other level call clears; the rest leave their slots for the next to forget.
-            if nboxes % 2 == 0 {
+            if call % 2 == 0 {
                 map.clear();
             }
         }

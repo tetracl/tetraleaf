@@ -106,7 +106,7 @@ impl SlotMap {
     }
 
     /// Its bytes by capacity.
-    pub(super) fn capacity_bytes(&self) -> usize {
+    pub(in crate::helmholtz) fn capacity_bytes(&self) -> usize {
         4 * (self.slot.capacity() + self.sources.capacity())
     }
 }
