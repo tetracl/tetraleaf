@@ -175,6 +175,10 @@ and their tests; `repo-checks.py`; `cargo deny` unchanged (no manifest change pl
     `helmholtz_fmm3d`'s).
 
 ## Pending runs
+None. Done (dps31, CUDA): the kernels' suite with the ignored (133), exec with `cuda` and its ignored gates, validate's
+`device_fmm`, `helmholtz_device` at 1, 2 and 4 ranks (the f32 cases: every kind on the device, errors within 1.04× the host
+f32 FMM's). `mpi_exec` with `cuda` fails on a Laplace debug assertion that `main` (dae85a58) fails identically on dps31
+(pre-existing, reported to fmm-8a). The runs were:
 - dps31 (CUDA), PR #422 draft until it reports: the first pass (`/local/betcke/logs/ch7-7-dps31.log`, steps in
   `/local/betcke/logs/ch7-7/`; the tree before the self-review fixes) for exec's ignored gates; then a second pass on the
   final tree (kernels' CUDA suite, exec with `cuda`, `helmholtz_device` and `mpi_exec` at 1, 2, 4, validate's

@@ -27,7 +27,7 @@ probe|floor|forms|refusal <out>` (W1 at 3·10⁴ points, one rank, one thread, `
 - **The device in f32** (§4): every Helmholtz kernel generic and enabled in f32 (their f64 scalar arguments, which put
   `double` into Metal's MSL, now the working type rounded once on the host; the leaf kernels' τ and rescale f32's); the
   device operator generic over the scalar. Metal: every kind on the device, the device f32 FMM's errors within 1.02× the
-  host f32 FMM's, device − host ≤ 6.5·10⁻⁷, at 1, 2 and 4 ranks (P ranks bit for bit). CUDA: §4.2.
+  host f32 FMM's, device − host ≤ 6.5·10⁻⁷, at 1, 2 and 4 ranks (P ranks bit for bit); CUDA the same, within 1.04× (§4.2).
 - **D3 read again**: f32 at ε ≥ 10⁻⁴ on every measured regime, host and device, the high-frequency levels by the form's
   f32 bound or RCR; below 10⁻⁴ refused. Proposal §1.3, §3.6, §6.5, §8 (R7, R9), §12 (D3) amended; CONVENTIONS §3.15
   "Range (f32)", `CONVENTION_VERSION` 6.
@@ -137,9 +137,21 @@ At 2 and 4 ranks the same, each bit for bit the one-rank device f32 FMM (`run-mp
 host level calls at kD = 100 + 2i are a level above Metal's shared memory for a kernel (on the host operator, its regions
 moved).
 
-### 4.2 CUDA (dps31, RTX A4000)
+### 4.2 CUDA (dps31, RTX A4000, x86_64 host)
 
-PENDING
+The same cases on CUDA (one rank shown; dps31's MPI run at opt-level 1), the host reference with CUDA's machine class:
+
+| case | device φ | device ∇φ | host f32 φ | host f32 ∇φ | device − host φ, ∇φ | host level calls |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+
+Every kind on the device, no level call on the host operator. Also on dps31: the kernels' CUDA suite with the ignored tests
+(133 passed), each kernel family's f32 check against its f64 call within 0.7–3.3·10⁻⁷ of the largest value (bounds
+6·10⁻⁶–3·10⁻⁵); exec with `cuda` (every test executable passed) and its ignored gates (on the tree before the self-review
+fixes, which changed no Laplace code and only f32's device tile sizing); `helmholtz_device` at 1, 2 and 4 ranks (526, 432
+and 350 s at opt-level 1, the whole f64 suite with the f32 cases); validate's `device_fmm`. `mpi_exec` with `cuda` fails
+at every rank count on a Laplace debug assertion (`tetraleaf-exec/src/device/calls.rs:331`, M2M's children 64 against the
+view's 192) that `main` at dae85a58 fails identically on dps31: not this branch's (it changes no Laplace device code),
+reported to the coordinating session.
 
 ## 5. Precision module (C17)
 

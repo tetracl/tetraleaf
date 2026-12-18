@@ -10267,8 +10267,9 @@ request, using this template:
     Metal is within 1.02× the host f32 FMM's errors, at 1, 2 and 4 ranks.
 - **Checks:** see the PR (the M6: fmt, Clippy with every feature set, the crates' tests at opt-level 1, `helmholtz_fmm`
   and `helmholtz_device` at 2 and 4 ranks, Metal's `helmholtz_device` at 1, 2 and 4, the fixtures' generators and
-  checks, `check_3_15.py`, `crosscheck_scipy.py`, `repo-checks.py`; dps31: CUDA kernels, exec with `cuda`, the MPI
-  device list at 1, 2, 4).
+  checks, `check_3_15.py`, `crosscheck_scipy.py`, `repo-checks.py`; dps31: the CUDA kernels' suite, exec with `cuda` and
+  its ignored gates, `helmholtz_device` at 1, 2, 4, validate's `device_fmm`). `mpi_exec` with `cuda` fails on a Laplace
+  debug assertion (`device/calls.rs:331`) that `main` at dae85a58 fails identically: pre-existing, reported.
 - **Decisions:** the record's 1–15, taken as recommended (standing rule, 2026-12-17); among them the floor 10⁻⁴, the
   version bump, the kernels' f32 checks against f64, the precision module kept (C17).
 - **Laplace:** untouched: `DeviceFloat` gains `LaunchArg<RuntimeArg = Self>`, `round_from` and `widen`, which Laplace's
