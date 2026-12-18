@@ -233,6 +233,13 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    (`time-halve-large`); the cases without waves, where the setting changes nothing, give each stage's spread (693680: up to
    1.089× an evaluation at 10⁵, 0.05–0.15 s); a case with waves above 1.02× counts as within only if within that spread, and
    the geometric mean over the cases with waves must be below 1.
+9. CH2.3g's D-3 read on the clause's own misses (a reading after the data, recorded as such): the one tree that misses (W1 at
+   10⁵ with 2 points per leaf, κD = 1000, the constant density: ∇φ 1.26 ε at 10⁻⁸, worst box 597 ε at 10⁻⁶) gives the same bits
+   with the clause off and with pruning off (the M6, correctness only), so the miss is the defaults' on a tree sparser than the
+   calibration's, not the clause's; D-3's fallback (the spacing by the fewest points of a leaf) was written for a miss the
+   clause makes. The clause is the default; the tree becomes CH2.3i (recommended: a follow-up line off the list).
+10. The decisions D-1 to D-5 as the runs read them: D-1 the plateau (both kinds); D-2 the field-norm part alone; D-3 the clause
+   on (decision 9); D-4 the halving on (host); D-5 `Before` stays, `Predicted` an opt-in.
 
 ## Pending runs
 - **Discarded, 07:15** (outputs kept aside as `runs/group-d/k1-bad`, `k2-bad` on Kathleen, `neon-bad` on locust): job 693670

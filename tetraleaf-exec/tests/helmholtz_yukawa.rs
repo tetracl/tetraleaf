@@ -1390,7 +1390,9 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
         .iter()
         .position(|&c| c > 0)
         .expect("an occupied leaf");
-    let expected = match scenario.degrees {
+    // At least the first clause's levels (the spacing clause's, the default since Helmholtz group D,
+    // can only add; `check_pruning_spacing` checks its exact levels).
+    let first = match scenario.degrees {
         Degrees::Tolerance(epsilon) => pruned_levels(
             &k,
             fmm.domain(),
@@ -1402,24 +1404,29 @@ fn check_yukawa(scenario: &Scenario, comm: &SimpleCommunicator) {
     };
     if rank == 0 {
         println!(
-            "{}: the library's defaults prune {} levels",
+            "{}: the library's defaults prune {} levels (the first clause {first})",
             scenario.name,
             fmm.report().pruned_levels()
         );
     }
-    assert_eq!(
-        fmm.report().pruned_levels(),
-        expected,
-        "{}: the default's levels",
-        scenario.name
+    assert!(
+        fmm.report().pruned_levels() >= first && fmm.report().pruned_levels() <= fmm.nlevels(),
+        "{}: the default's levels {} against the first clause's {first}",
+        scenario.name,
+        fmm.report().pruned_levels()
     );
-    // The default's degrees carry the Yukawa term (CH2.3d1's, its damping lowered and made the
-    // default in Helmholtz CH2.3d2): the default rule's degrees on the FMM's domain, never below
-    // the plateau.
+    // The default's degrees carry the Yukawa term with gradients (CH2.3d1's, its damping lowered and
+    // made the default in Helmholtz CH2.3d2) and the plateau without (Helmholtz CH2.3h): the default
+    // rule's degrees for the outputs asked on the FMM's domain, never below the plateau.
     if let Degrees::Tolerance(epsilon) = scenario.degrees {
         let expected = scenario
             .degrees
-            .resolve_with(&DegreeRule::CALIBRATED, &k, fmm.domain(), fmm.nlevels())
+            .resolve_with(
+                &DegreeRule::CALIBRATED.for_outputs(scenario.gradients),
+                &k,
+                fmm.domain(),
+                fmm.nlevels(),
+            )
             .unwrap();
         assert_eq!(fmm.degrees(), &expected[..], "{}", scenario.name);
         let plateau = DegreeRule::CH4_8B.plateau(epsilon);

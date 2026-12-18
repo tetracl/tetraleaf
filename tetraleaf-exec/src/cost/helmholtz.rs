@@ -142,11 +142,14 @@ pub fn v_costs(isa: Isa) -> VCosts {
 /// its M2L per V pair on one plane in and out (Rotation, Batched and the waves on Yukawa's tables),
 /// fitted as [`V_COSTS_X86`] was, from the time saved per V pair removed and added per P2P interaction
 /// on 1,416 levels (tetraleaf-validate/results/helmholtz-ch2-1d3c1.md). With complex charges every term counts two
-/// columns, so the crossovers are the real charges'.
+/// columns, so the crossovers are the real charges'. Rotation's pair refitted at Helmholtz group D (CH2.1d3c3's Also, review
+/// 2026-12-03, B23; `helmholtz-group-d.md` §8): a + b q³ on the Rotation levels of CHA.7d4's fit runs (q = 17–24, scaled to
+/// these units by the old constants' own total there, 1.130), the intercept bounded by the complex path's 800: 800 + 4.29 q³
+/// in place of 1700 + 4.2 q³ (the same within 1 % at q = 17–24; held out 1.13 % against 1.23 %).
 pub const YUKAWA_V_COSTS_X86: VCosts = VCosts {
     p2p: 4.4,
     p2p_potential_share: 0.79,
-    rotation: [1700.0, 4.2],
+    rotation: [800.0, 4.29],
     batched: 0.16,
     plane_wave: 50.0,
 };
@@ -694,6 +697,52 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
     dense: 2.01483,
     dense_step: [0.508521, 18.0],
 };
+
+/// Yukawa's [`HelmholtzCosts`] on x86's AVX-512 (Helmholtz CHA.7d4, group D; `tetraleaf-validate/results/helmholtz-group-d.md`
+/// §8): fitted by CHA.7d3's fit (`tools/helmholtz/group-d-fit.py`) on Yukawa's W1 at 10⁶ points, κD = 3, 30, 300, ε = 10⁻⁶,
+/// under the defaults and named Batched, Dense and Rotation, 40 ranks × 1 thread on one Kathleen node (job 693735); held out
+/// at κD = 10 and 100 its measure is 0.068 against the complex path's constants' 0.746. P2L and M2P are
+/// [`YUKAWA_WX_COSTS_X86`]'s (no run converted a W or X pair; as [`HELMHOLTZ_COSTS_X86`] takes [`WX_COSTS_X86`]'s); the
+/// translations' top and zero terms, their knees, the waves (no fit run kept them) and the diagonal form (none on Yukawa) are
+/// [`HELMHOLTZ_COSTS_X86`]'s.
+pub const YUKAWA_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
+    p2m: [258.589, 2.02134],
+    l2p: [484.717, 3.44093],
+    p2l: YUKAWA_WX_COSTS_X86.p2l,
+    m2p: YUKAWA_WX_COSTS_X86.m2p,
+    m2m: [
+        2371.35,
+        2.49224,
+        0.950176,
+        HELMHOLTZ_COSTS_X86.m2m[3],
+        HELMHOLTZ_COSTS_X86.m2m[4],
+    ],
+    l2l: [
+        2555.73,
+        1.45789,
+        2.16456,
+        HELMHOLTZ_COSTS_X86.l2l[3],
+        HELMHOLTZ_COSTS_X86.l2l[4],
+    ],
+    p2p: 3.33375,
+    rotation: 3.87719,
+    batched: 0.494578,
+    batched_step: [0.317465, 21.0],
+    batched_call: 0.0,
+    dense: 2.84565,
+    dense_step: [0.293427, 21.0],
+    ..HELMHOLTZ_COSTS_X86
+};
+
+/// Yukawa's [`HelmholtzCosts`] on x86's AVX2 (Helmholtz CHA.7d4): [`YUKAWA_COSTS_X86`] but P2P, fitted on the same Kathleen runs
+/// with the AVX2 kernels (`--p2p avx2`; x86's P2M and L2P within 10 % there).
+pub const YUKAWA_COSTS_AVX2: HelmholtzCosts = HelmholtzCosts {
+    p2p: 7.382,
+    ..YUKAWA_COSTS_X86
+};
+
+/// Yukawa's [`HelmholtzCosts`] on NEON (Helmholtz CHA.7d4): [`HELMHOLTZ_COSTS_NEON`] until the NEON fit (locust).
+pub const YUKAWA_COSTS_NEON: HelmholtzCosts = HELMHOLTZ_COSTS_NEON;
 
 /// The [`HelmholtzCosts`] of the machine class of `isa`: NEON's for NEON, AVX2's for AVX2 (Helmholtz
 /// CHA.7d3), x86's (AVX-512's) for AVX-512 and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).

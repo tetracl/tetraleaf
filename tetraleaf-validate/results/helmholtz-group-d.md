@@ -1,0 +1,152 @@
+# Helmholtz group D: Yukawa on the host (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4)
+
+Record: `docs/helmholtz/tasks/group-d.md` (the plan, the decision rules D-1 to D-6 fixed before the runs, the decisions taken
+as recommended). Runs: `tools/helmholtz/group-d-runs.sh` (stages), `tools/helmholtz/group-d-campaign.sh` (one stream per
+node), tables `tools/helmholtz/group-d-tables.py` (`errors`, `halve`, `time`). Raw outputs under
+`~/projects/fmm-archive/{kathleen,locust}/group-d/`.
+
+## 1. Summary
+
+| Member | Decision rule | Result | Default |
+| --- | --- | --- | --- |
+| CH2.3h, Yukawa and complex k without gradients | D-1: φ within ε, worst box within 100 ε, every case, three classes | φ ≤ 0.191 ε, worst box ≤ 16.4 ε (NEON); x86 ≤ 0.182 ε, 15.8 ε | **the plateau** (`PotentialDegrees::Plateau`): no term without gradients; the evaluation 0.867× (W1, W3 at 10⁶) |
+| CH2.3h's A23, complex k with gradients | D-2: φ and ∇φ within ε, worst box within 100 ε, three classes | ∇φ ≤ 0.751 ε, worst box ≤ 62 ε | **the field-norm part alone** (`CH2_3H_COMPLEX`) |
+| CH2.3g, pruning by the spacing | D-3: within ε on CH2.3c's 1,128 cases and sparse trees, boxes within 100 ε | one tree misses (W1 at 2 points per leaf, κD = 1000, constant density), the same bits with the clause off and with pruning off | **on**; the evaluation 0.797× (W1, W3 at 10⁶, κD 300 and 1000) |
+| CH2.1d3d, the waves halved | D-4: errors within 1.01× of the full waves', no time above 1.02× beyond the spread | errors the full waves' to three digits; build plus one evaluation 0.955× and 0.985× (Kathleen, 10⁵ and 10⁶), 0.984× and 0.988× (NEON) on the cases with waves | **on** (host; priced at the full count, decision 8) |
+| CH2.1d3c3, the V rule predicted | D-5: build plus one evaluation ≤ 0.98× `Before`'s | 1.002× and 1.009× (Kathleen), 0.997× and 0.995× (NEON); `Chosen` 1.09× and 1.20× | **`Before` stays**; `Predicted` an opt-in, `Chosen`'s plan in one build |
+| CHA.7d4, Yukawa's cost model | D-6 | (§7) | (§7) |
+
+## 2. Machines and runs
+
+Kathleen (Xeon Gold 6248, 2 × 20 cores, AVX-512; AVX2 as `--p2p avx2`): job 693680 (4 nodes, `small`, 5 h 26 min: the
+accuracy stages and the first time stages), 693689 (4 nodes: the time stages and `halve` on the final pricing, decision 8),
+693735 (2 nodes: the fits). locust (Neoverse-V2, 72 cores, NEON): the accuracy stages, then `time-halve`, `time-pred` and
+`time-halve-large` with the quiet gate. Every launch one rank with every core (1 × 40, 1 × 72), `--settings defaults` with the
+setting under test named and the other candidates on (`--pruning-spacing on --wave-halving on`), release builds, BLAS at one
+thread. A time stage runs each case's settings in the order A B B A A B, one setting per launch, and reads the median of
+three launches per setting (build, one evaluation, build plus one evaluation).
+
+Discarded runs (the record, "Pending runs"): jobs 693670, 693673, 693674 and the first NEON stream ran a harness that parsed
+and dropped `--pruning-spacing` and `--wave-halving` (fixed in 4d27b913). 693680's time stages and `halve` ran the halved
+pricing that decision 8 replaced; their reruns are 693689's.
+
+## 3. CH2.3h: the degrees a build without gradients needs
+
+Stages `deg-y` and `deg-c` (Kathleen 693680 on AVX-512 and AVX2, locust on NEON): `helmholtz_accuracy --no-gradients --rule
+ch2-3h-plateau` (a build without gradients, every setting the library's) and `helmholtz_boxes --rule
+potentials:ch2-3h-plateau` (the box measure, which always builds with gradients, at the degrees of a build without them; φ's
+columns read). Yukawa on CH2.3d2's worst trees (W1 at 10⁵ with 16 points per leaf, W2 at n = 10⁵ with the cap at 10× and
+100×, W3 at 10⁵; κD 3–1000; both densities; the six ε) and CH2.1b's 114 cases; complex k on CH5.4b2's `ends` (W1 and W1@16
+at Re kD 100–500 × Im kD 1, 2.5 and Re kD 30–500 × Im kD 500, 1000) and CH5.1b's grid (W1@16, W2, W2×100 at Re kD 30–500 ×
+Im kD 1–300), the constant density. Measures: relative ℓ2 of φ at §9.1's samples against the sampled direct sum; the worst
+box of φ over ε (the box measure).
+
+| class | Yukawa: runs | worst φ / ε | worst box φ / ε | complex k: runs | worst φ / ε | worst box φ / ε |
+| --- | ---: | --- | --- | ---: | --- | --- |
+| AVX-512 | 402 + 288 | 0.182 (CH2.1b's W4 Plummer sphere, κD = 100, 10⁻⁶) | 15.8 (W2×100, κD = 300, random, 10⁻⁸) | 558 + 558 | 0.103 (W1, 100 + 1i, 10⁻⁶) | 9.97 (W2×100, 500 + 1i, 10⁻⁷) |
+| AVX2 | 402 + 288 | 0.182 | 15.8 | 558 + 558 | 0.103 | 9.97 |
+| NEON | 402 + 288 | 0.191 | 16.4 (W3 at 10⁵, κD = 100, random, 10⁻⁷) | 558 + 558 | 0.116 | 9.09 (W1@16, 200 + 2.5i, 10⁻⁶) |
+
+Every run within ε and §9.1's 100 ε: **D-1 passes with the first candidate, the plateau** (`PotentialDegrees::Plateau`), on
+both kinds; the field-norm candidate was not run (`DEG_C_RULES`). The default: `DegreeRule::CALIBRATED` drops both terms
+without gradients (`DegreeRule::for_outputs`; with them the rule is unchanged).
+
+Time (stage `time-deg`, Kathleen 693689, AVX-512, 1 × 40, W1 and W3 at 10⁶, random charges, κD 10, 100, 1000, ε 10⁻³,
+10⁻⁶, 10⁻⁸, the terms against the plateau without gradients, A B B A A B, medians of three launches): the evaluation
+**0.867×** (geometric mean of 18 cases; 0.810× on the 9 with waves), build plus one evaluation 0.944×, the largest 1.000×;
+the most at W1, κD = 100, 10⁻⁶ (0.58× the evaluation).
+
+## 4. CH2.3h's A23: complex k's term without the ramp
+
+Stage `norm` (with gradients, `helmholtz_boxes --rule ch2-3h-norm`: complex k at `CH2_3H_COMPLEX`, CH5.4b2's term without
+CH5.1b's ramp, the diagonal form's classes at its ε_l) on the same `ends` and grid, the constant density, the six ε:
+
+| class | runs | worst φ / ε | worst ∇φ / ε | worst box φ / ε | worst box ∇φ / ε |
+| --- | ---: | --- | --- | --- | --- |
+| AVX-512 | 558 | 0.0355 | 0.667 (W2×100, 500 + 1i, 10⁻⁴) | 4.25 | 62 (W1@16, 500 + 1000i, 10⁻⁸) |
+| AVX2 | 558 | 0.0355 | 0.667 | 4.25 | 62 |
+| NEON | 558 | 0.0355 | 0.751 (W2×100, 500 + 1i, 10⁻⁴) | 2.7 | 62 |
+
+**D-2 passes**: complex k's default term is the field-norm part alone (`CH2_3H_COMPLEX`), the ramp dropped. Below Im kD ≈ 3.65,
+where the ramp was the larger part, the tolerances loosen by up to 10.4× (the record's A23: the need there 1–2.7×); above it the
+term is CH5.4b2's.
+
+## 5. CH2.3g: pruning by the points' spacing
+
+Stages `prune` (`helmholtz_accuracy --pruning default --pruning-spacing on`: CH2.3c's 1,128 cases, its `theta`, `large`,
+`deep` and `transition` trees, and trees of sparse leaves, W3 and W4's clusters at 10⁵ with 2 and 4 points per leaf and W1 at
+10⁵ with 2, at κD 1–1000; both densities; the six ε: 1,548 runs) and `prune-boxes` (the box measure with the clause on, on W1,
+W3 at 10⁵ and the sparse trees, κD 30–1000, 336 runs), AVX-512 (the rule reads no machine input).
+
+Every run of CH2.3c's 1,128 cases is within ε. One tree misses: W1 at 10⁵ with 2 points per leaf, κD = 1000, the constant
+density: ∇φ 1.26 ε at 10⁻⁸ (samples), the worst box of ∇φ 597 ε at 10⁻⁶ (six runs above 100 ε, all on it). The same
+launches on the M6 (correctness only) give the same bits with the clause off and with pruning off (5 levels pruned by the
+first clause alone; Rotation without pruning 2,203 ε): the miss is the defaults' on a tree four times sparser than the
+calibration's 16 points per leaf (CH2.3d2), not the clause's. D-3's fallback was written for a miss the clause makes; **the
+clause is the default** (a reading after the data, recorded as such: the record's decision 9), and the tree goes to CH2.3i.
+
+Time (stage `time-prune`, Kathleen 693689): the evaluation **0.797×** (geometric mean of 12 cases, W1 and W3 at 10⁶, κD 300
+and 1000, three ε), build plus one evaluation 0.902×, the largest 0.997×; W3 at κD = 1000 0.528× (10⁻⁶) and 0.339× (10⁻⁸),
+where the far field below the spacing's kernel was computed for nothing (A15).
+
+## 6. CH2.1d3d: the waves halved
+
+Errors (stage `halve`, `--wave-halving off` and `on`, CH2.1b's 114 cases and the sweep's trees, Kathleen 693689 and locust):
+on every class the halved waves' errors are the full waves' to the printed three digits (186 runs each; the worst ratio
+1.0000). Within 1.01×.
+
+Pricing (decision 8): first priced at the halved count, Auto on Yukawa moved W3 at κD = 3, 10⁻⁸ and W4's clusters at κD = 1,
+10⁻⁶ to one more waves level, which ran slower (1.037× and 1.031× build plus one evaluation, 693680). The rules now price the
+full count, so the choices are the full waves' (`check_wave_halving` holds Auto's choice) and only the waves' work halves.
+
+Time (stages `time-halve` at 10⁵, CH2.1d3b's sweep, and `time-halve-large` at 10⁶, W1, W3, W4's cube and clusters at κD 1,
+10, 100, 300; three ε; A B B A A B), build plus one evaluation, halved over full, on the cases where some level runs the waves
+(D-4's reading, fixed before these runs, the record's decision 8):
+
+| machine | stage | cases with waves | geometric mean (build, evaluation, sum) | largest sum | spread (cases without waves, largest sum) |
+| --- | --- | ---: | --- | --- | --- |
+| Kathleen (AVX-512) | 10⁵ | 23 | 0.995, 0.920, 0.955 | 1.035 | 1.075 |
+| Kathleen (AVX-512) | 10⁶ | 24 | 1.002, 0.970, 0.985 | 1.022 | 1.029 |
+| locust (NEON) | 10⁵ | 33 | 0.996, 0.966, 0.984 | 0.995 | 1.022 |
+| locust (NEON) | 10⁶ | 32 | 0.999, 0.967, 0.988 | 1.010 | 1.022 |
+
+Every case above 1.02× lies within its stage's spread, and every geometric mean is below 1: **D-4 passes**; the halving is the
+host's default (a device backend keeps the full waves, which its kernels read). The gain is CH2.1d3b's estimate's lower end
+(7–16 % of an evaluation where the waves run): 3–8 %.
+
+## 7. CH2.1d3c3: the V rule predicted before one plan
+
+`YukawaVPrice::Predicted` counts every computed box's V rows at `Before`'s rule from the keys (`predicted_v_shapes`), lets a probe
+operator choose per level, and builds the one plan priced by that choice. On the M6's checks it gives `Chosen`'s choice and
+output bit for bit on all 12 cases (`check_yukawa_v_predicted`). The choice the plan's own shapes give differs from the
+prediction on 0 of 186 cases on AVX-512 and 2 of 186 on NEON (W4's sphere at κD = 1000, 10⁻⁶, level 5; at κD = 10, 10⁻⁸,
+level 4), where the operator runs the predicted choice (as `Chosen` runs its first plan's).
+
+Time (stage `time-pred`, CH2.1b's 114 cases and CH2.1d3b's sweep, `before`, `chosen`, `predicted`; ratios over `Before`):
+
+| machine | cases | `Chosen` (build, evaluation, sum) | `Predicted` (build, evaluation, sum) |
+| --- | --- | --- | --- |
+| Kathleen | 114 | 1.175, 0.979, 1.091 | 1.020, 0.980, 1.002 |
+| Kathleen | sweep, 72 | 1.161, 0.979, 1.087 | 1.022, 0.978, 1.003 |
+| locust | 114 | 1.302, 0.960, 1.205 | 1.015, 0.959, 0.997 |
+| locust | sweep, 72 | 1.307, 0.968, 1.216 | 1.009, 0.968, 0.995 |
+
+`Predicted` keeps `Chosen`'s evaluation (0.96–0.98×) at a build 1.5–2.2 % above `Before`'s (the probe operator and the counting),
+against `Chosen`'s 16–30 %; build plus one evaluation 0.995–1.003×, short of D-5's 0.98: **`Before` stays the default**,
+`Predicted` an opt-in that replaces `Chosen` wherever a measurement wants the priced choice.
+
+## 8. CHA.7d4: Yukawa's cost model, and Yukawa's Rotation per pair
+
+## 9. The calibrations made under the old defaults
+
+- **CH2.3h's degrees without gradients** (Yukawa, complex k): CH2.1d3a (Yukawa's Batched crossover), CH2.1d3b (Auto's waves on
+  Yukawa) and CH2.1d3c1 (Yukawa's near-rule constants) priced per pair or per box at a level's degree, measured with gradients;
+  a lower degree is priced by the same per-degree constants, and CH2.1d3c1 measured the P2P without gradients apart (0.79 of
+  it). They still bind; no refit.
+- **CH2.3h's complex-k term** (the ramp dropped): the waves' precision and the diagonal form's classes read ε_l
+  (`DiagonalTolerance::Level`, CH5.4b1, CH5.4b2); D-2's runs ran the defaults, the form at the new ε_l, within target. CH5.1b's
+  and CH5.4b2's fits are the term's own and are superseded by D-2's verification on their cases.
+- **CH2.3g's clause**: the time rule and the cost model price no pruned level; CH2.3c's θ_D stays (the clause's runs at it).
+- **CH2.1d3d's halving**: no rule reads the halved count (decision 8); Yukawa's cost model is refitted on the halved runs (§8).
+
+## 10. Checks
