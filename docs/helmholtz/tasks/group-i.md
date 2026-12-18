@@ -166,10 +166,15 @@ path check. I10 changes `.github/`: every CI job runs.
 - Kathleen job 693675: **done** (1,707 s, node-c11a-023; A `main` 311ebdae, B 167bfc60): D9 passes on every row of the
   normal set, errors equal; aligned set f64 p = 8 B +4.10 ms against A's spread 3.59 (ranges overlap), recorded as group
   H's; the report §1; raw outputs `~/projects/fmm-archive/kathleen/group-i/d9/`; the ledger hold removed.
-- locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`): queued in the ledger behind group D's
-  hold (to 20:00).
-- `/verify` on the M6: fmt, Clippy (default, examples, workspace, octree `strict`, validate `rustfft`, exec `rustfft`,
-  `cpu,metal`, x86 SIMD), the CUDA checks, docs, `cargo deny`: pass; the tests at opt-level 1 running.
+- locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`, A `main` at the merge base, B the branch
+  with every member): first in the ledger's locust queue, behind group D's hold (to about 15:00). The only pending run.
+- `/verify` on the M6: **done**, every step passed: fmt, Clippy (default, examples, workspace, octree `strict`, validate
+  and exec `rustfft`, exec and kernels `cpu,metal`, x86 SIMD), the CUDA checks, docs (also exec with `cpu`), `cargo deny`
+  (no fftw-sys or rustfft by default), `repo-checks.py`, `common.py selftest`; at opt-level 1 CI's `cargo test`, the
+  doctests, `cargo test --workspace` (the one-rank Helmholtz FMM runs included) and the MPI list at 2 and 4 ranks (every
+  launch passed); kernels on the CPU runtime (181) and Metal by hand (67, ignored set); after the merge of group B:
+  Clippy (workspace, `cpu,metal`, `rustfft`), the CUDA check, docs, `helmholtz_device` and the device operator tests on the
+  CPU runtime, exec's unit tests. By hand on the branch: `run-dependency-checks` and `run-examples` (both green).
 - I5's device part: **done** after merging `origin/main` with group B (e9025d1a).
 
 ## Open questions
