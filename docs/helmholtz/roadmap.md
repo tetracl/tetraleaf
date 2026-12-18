@@ -1397,7 +1397,15 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   from the remaining eps, named in the report; the `memory` rows beside FMM3D's launch peak, two measures (CH9.1c).
   Also (CH9.1a2b2): `ch9-1c-tables.py`'s `expected_outputs` taught the `laplace` run (`laplace-<id>/`,
   `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
-  On the priority list from 2026-12-17, item 7 (the H9 gate, question 4).
+  On the priority list from 2026-12-17, item 7 (the H9 gate, question 4). Split on 2026-12-18 at its plan
+  (`tasks/CH9.1d.md`, decision 1, taken as recommended; standing rule, 2026-12-17) into CH9.1d1 and CH9.1d2.
+- [ ] **CH9.1d1 Real k and Laplace.** *Done when:* CH9.1d's rows and Alsos at real k and Laplace's run or closed with a
+  reason (tier 1's `node` rows at D1 whole, `lv-*` at 10⁻⁷ too, the `t1`, `memory`, real-k tier 2, tiers 3–5 at real k,
+  tier 6 but three one-thread rows closed; the multi-node rows rerun; SCTL stated scalar), in
+  `helmholtz-ch9-1d.md`. *Needs:* CH9.1a2, CH9.1b, CH7.6, groups B and C. *Machines:* Kathleen, locust.
+- [ ] **CH9.1d2 Yukawa, complex k and CH6.1i.** *Done when:* the `ck-*`, `ckc-*`, `yk-*`, `m26-yk-*` and `m33-*` rows
+  run under group D's defaults, and CH6.1i's runs (its *Done when* and A22's Also), in the same report. *Needs:* CH9.1d1,
+  group D, CH6.1e. *Machines:* Kathleen, locust.
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
   the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,
