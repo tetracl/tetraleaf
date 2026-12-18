@@ -159,6 +159,12 @@ pub(super) fn chunks<T: DeviceScalar>(
     vectors: usize,
     capacity: usize,
 ) -> Vec<Lists> {
+    // The device kernels read full waves; the builder halves none under a device backend
+    // (Helmholtz CH2.1d3d).
+    assert!(
+        !merge.tables().is_halved(),
+        "level {level}: halved waves on the device"
+    );
     let window = Window::new(v, boxes, window, level);
     let parents = window.parents();
     let mut position = vec![NONE; boxes.len()];

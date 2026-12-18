@@ -123,8 +123,8 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   (`tools/helmholtz/cha-7d3-runs.sh`, `cha-7d3-fit.py`).
 - The builder's defaults differ from the operator's own: the builder takes `HelmholtzM2l::Auto` with
   D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
-  (`DiagonalTolerance::Level`), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
-  (`CH5_4B_COMPLEX`; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule,
+  (`DiagonalTolerance::Level`), `DegreeRule::CALIBRATED` (terms with gradients only; complex k's
+  `CH2_3H_COMPLEX`, the waves at its ε_l), pruning (both clauses), Yukawa's halved waves, the empty-box rule,
   `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`, `DEFAULT_C_LEAF` (4),
   `default_max_points_per_leaf(tolerance, isa)`, `FormChoice::Machine` (`default_form_choice`),
   `GlobalAssignment::Assigned`, `NodeTables::Auto` (per node where a node holds more than one rank,
@@ -241,13 +241,13 @@ unless named, or `helmholtz_common/`). Laplace: records `docs/phaseN/`, reports 
 - Threads (Phase 3 T10): `operator`, "Threads"; `threading`.
 - Several ranks, owned top and forwarding tree (Phase 5 T6, 5S T6, T8s): `fmm`, "Several ranks"; `tests/mpi_exec/`.
 - Host-data hook (Phase 5 T7): `tetraleaf_plan::operator::HostData`; `tests/shadow/`.
-- Overlap (Phase 5 T9): `fmm`, "Overlap"; `examples/overlap_timing.rs` (by hand).
+- Overlap (Phase 5 T9): `fmm`; `examples/overlap_timing.rs` (by hand).
 - The node (Phase 5N T4; node-m2l.md §5, §11): `tables`; `tests/operator/strategy.rs`.
 - Rank-count invariance (Phase 5S T2): `tests/invariance.rs`. Work-weighted cut (5S T7): `cost`, `fmm`.
 - Batched M2L, several vectors (Phase 6 T2, T5): `operator`; `check_batched`, `check_vectors`.
 - Dipoles (Phase 6 T8, T8d): "Dipoles"; `tests/operator/dipoles.rs`, the ignored `tests/dipoles.rs`.
 - Near rule, plane-wave M2L (Phase 6 T12, T13): `fmm`, `operator`; `check_near_rule`, `check_plane_wave`.
-- Shared drivers (CH2.0), point pipeline (CH3.1b): `operator`, "The shared drivers".
+- Shared drivers (CH2.0), point pipeline (CH3.1b): `operator`.
 
 Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::operator` unless named):
 - Wavenumber, leaf rule (CH3.0b, CH4.0d3, CH4.3e): `helmholtz::rules`; `tests/helmholtz/leaf_rule.rs`.
@@ -263,14 +263,14 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - No far field (CH4.7b2d2): `check_one_leaf`. Waves per rank's sources (CH4.3f, opt-in): `the_model_by_hand`.
 - Build costs, form choice (CH4.7b1b, CH4.7b2a–b): `TableBuildCosts`; `check_form_choice`.
 - First far level (CH8.3): `check_translations`. ε_l once (CHA.7f): `the_level_tolerance_is_the_degrees`.
-- Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d, CH5.1b, CH5.4b2): `helmholtz::degree`; `tests/helmholtz/degree.rs`.
+- Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d, CH5.1b, CH5.4b2, CH2.3h): `helmholtz::degree`; `tests/helmholtz/degree.rs`.
 - P2P kernel (CH3.4c): "P2P kernel"; `check_kernels`. Leaf kernels (CH4.9a2b, b2, CH2.1c, e): `check_leaf_kernel`.
 - Empty boxes, near rules (CH4.0d1–d3): `helmholtz::fmm`; `check_empty_boxes`, `check_near_v`, `check_near_wx`.
 - RCR by pairs (CH4.0i): "Execution"; `check_rcr_split`. Overrides (CH4.4b, CH2.3f1): `check_m2l_override`.
 - Diagonal form (CH4.2b–c, CH4.3b, CH5.1c2, CH5.4b1–b2): "M2L"; `tests/helmholtz/diagonal.rs`, `check_diagonal`.
 - V rule after the plan (CH4.3b2b, b2d): `check_v_after_plan`. φ step (CH4.6a1–a2; FFTW CH4.6b):
   `check_phi_step` per back end (CI's `run-tests-fft`).
-- Yukawa (CH2.1b–d3c2): "Yukawa"; `check_yukawa`. Pruning (CH2.3a, c, CH5.1a): "Pruning"; `check_pruning`.
+- Yukawa (CH2.1b–d3d, CHA.7d4): "Yukawa"; `check_yukawa`. Pruning (CH2.3a, c, g, CH5.1a): `check_pruning`.
 - Table store (CH2.2a–c, CH8.4): "The table store"; `check_table_store`. Per node (CH8.0b–c3): `helmholtz_node`.
 - Dipoles (CH9.0b1, c2a, c2b, c3): "Dipoles"; `helmholtz_common/dipoles.rs`, `check_dipole_prices`.
 - Device path (CH7.2a–c, CH7.3d, CH7.1b–c, CH7.4b, CH7.5d2, CH7.8, CH7.9): `helmholtz::device`; `tests/helmholtz_device.rs`.

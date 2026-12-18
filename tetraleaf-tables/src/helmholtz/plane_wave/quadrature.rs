@@ -412,6 +412,16 @@ impl Quadrature {
         self.alpha.iter().sum()
     }
 
+    /// The wave values per direction of a halved Yukawa level (Helmholtz CH2.1d3d; `pair`'s
+    /// module documentation, "Yukawa"): Σₖ Nₖ/2 over the nodes with Nₖ even, plus Σₖ Nₖ over the
+    /// others.
+    pub fn halved_wave_count(&self) -> usize {
+        self.alpha
+            .iter()
+            .map(|&n| if n.is_multiple_of(2) { n / 2 } else { n })
+            .sum()
+    }
+
     /// The Fourier coefficients per direction, Σₖ (2Fₖ + 1) (FMM3D's `nexptot`).
     pub fn mode_count(&self) -> usize {
         self.fourier.iter().map(|&f| 2 * f + 1).sum()

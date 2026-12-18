@@ -2312,7 +2312,10 @@ fn check_diagonal_range(scenario: &Scenario, comm: &SimpleCommunicator) -> usize
         .charges(scenario.charges)
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
-        .max_points_per_leaf(32);
+        .max_points_per_leaf(32)
+        // The first clause alone: the spacing clause (the default since Helmholtz group D) prunes
+        // level 2 here, whose range this check reaches.
+        .tune(|t| t.pruning_spacing(false));
     // The time rule at free form costs: W1 at §9.1's N (7,162 points) took level 2 to the form under
     // the defaults (CH5.4b2); on this smaller tree the time rule keeps it on RCR at the default costs.
     let free = defaults.clone().tune(|t| {

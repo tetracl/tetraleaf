@@ -275,10 +275,11 @@ pub use crate::cost::helmholtz::{
     DipolePrices, HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, TABLE_BUILD_COSTS_NEON,
     TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE,
-    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
-    YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for,
-    helmholtz_costs, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
+    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_COSTS_AVX2, YUKAWA_COSTS_NEON,
+    YUKAWA_COSTS_X86, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
+    YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for, helmholtz_costs,
+    helmholtz_costs_for, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
     v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 
@@ -574,8 +575,18 @@ pub enum YukawaVPrice {
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
     /// (its time in [`HelmholtzBuildTimings::replan`]).
-    /// A measurement setting, not adopted (Helmholtz CH2.1d3c3 decides it).
+    /// A measurement setting, the oracle of [`Predicted`](Self::Predicted) (Helmholtz CH2.1d3c3).
     Chosen,
+    /// [`Chosen`](Self::Chosen)'s pricing in one plan (Helmholtz CH2.1d3c3): before the plan, every
+    /// computed box's V rows at [`Before`](Self::Before)'s rule counted from the octree's keys and the
+    /// point counts (the first plan's shapes, summed over the ranks), the operator's choice per level
+    /// predicted on them ([`HelmholtzOperator::planned_m2l`] of an operator holding those shapes),
+    /// and the plan built once, priced by that choice as `Chosen` prices its second plan. The
+    /// operator keeps the predicted shapes, so it runs the choice priced; its buffers take the
+    /// plan's counts. Where the counts are the first plan's, the plan and the output are `Chosen`'s
+    /// bit for bit; the choice the plan's own shapes would give is compared with the prediction
+    /// (`HelmholtzReport::yukawa_predicted_differs`).
+    Predicted,
 }
 
 impl std::fmt::Display for YukawaVPrice {
@@ -583,6 +594,7 @@ impl std::fmt::Display for YukawaVPrice {
         match self {
             Self::Before => write!(f, "before"),
             Self::Chosen => write!(f, "chosen"),
+            Self::Predicted => write!(f, "predicted"),
         }
     }
 }
@@ -909,7 +921,8 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The cost model's constants this builder applies on `isa`'s class (Helmholtz CH9.0c2b): the
-    /// named `HelmholtzTuning::cost_model` or the class's ([`helmholtz_costs`]), scaled for the
+    /// named `HelmholtzTuning::cost_model` or the class's for k's kind ([`helmholtz_costs_for`], Yukawa's
+    /// own since Helmholtz CHA.7d4), scaled for the
     /// sources by the dipoles' prices; the weights of the work-weighted cut and of the assigned
     /// `Global` locals.
     pub fn priced_cost_model(&self, machine: impl Into<Machine>) -> HelmholtzCosts {
@@ -917,7 +930,7 @@ impl HelmholtzFmmBuilder {
         let costs = self
             .tuning
             .cost_model
-            .unwrap_or_else(|| helmholtz_costs(isa));
+            .unwrap_or_else(|| helmholtz_costs_for(isa, self.k.kind()));
         match self.resolved_dipole_prices(isa) {
             Some(prices) => prices.helmholtz_costs(costs, self.sources, self.gradients),
             None => costs,
@@ -1229,6 +1242,7 @@ impl HelmholtzFmmBuilder {
             rules: None,
             counts_time: Duration::ZERO,
             plan_time: Duration::ZERO,
+            prediction: None,
             precision: PhantomData,
         };
         let Tree { leaf_level, octree } = tree;
@@ -1276,8 +1290,25 @@ impl HelmholtzFmmBuilder {
             &domain,
         )?;
         timings.routes = lap(&mut clock);
-        let shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
+        let mut shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
         let pruned = shapes.pruned;
+        // `YukawaVPrice::Predicted` (Helmholtz CH2.1d3c3): the operator keeps the predicted shapes, so
+        // that it runs the choice the plan was priced by; the choice the plan's own shapes give is
+        // compared with it (the levels that differ, for the report).
+        let predicted = match planner.prediction.take() {
+            Some(prediction) => {
+                let own = self
+                    .operator::<T>(densities, &domain, &levels, &agreed, shapes.clone())?
+                    .planned_m2l();
+                let differs = (0..own.len())
+                    .filter(|&l| own[l] != prediction.planned_m2l[l])
+                    .collect();
+                shapes.shapes = prediction.shapes.clone();
+                shapes.diagonal_shapes = prediction.diagonal_shapes.clone();
+                Some((prediction, differs))
+            }
+            None => None,
+        };
         timings.shapes = lap(&mut clock);
 
         // The operator's settings, `YukawaVPrice::Chosen`'s second plan, then the tables.
@@ -1322,8 +1353,7 @@ impl HelmholtzFmmBuilder {
             operator,
             plan,
             (&tree, &leaf_points, pruned, pool, agreed.node_sources()),
-            &levels,
-            &near,
+            (&levels, &near, predicted),
             comm,
         )?;
         timings.replan = lap(&mut clock);
@@ -1478,6 +1508,7 @@ impl HelmholtzFmmBuilder {
             yukawa_v_price: self.tuning.yukawa_v_price,
             yukawa_planned_m2l: chosen.planned_m2l,
             yukawa_replanned: chosen.replanned,
+            yukawa_predicted_differs: chosen.predicted_differs,
             pruning: self.tuning.pruning,
             work_cut,
             recut,
@@ -1524,6 +1555,7 @@ pub struct HelmholtzTuning {
     plane_wave_precision: PlaneWavePrecision,
     plane_wave_budget: usize,
     plane_wave_split: PlaneWaveSplit,
+    wave_halving: bool,
     plane_wave_raise: PlaneWaveRaise,
     rcr_split: RcrSplit,
     rcr_budget: usize,
@@ -1554,6 +1586,7 @@ pub struct HelmholtzTuning {
     dipole_pricing: DipolePricing,
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
+    pruning_spacing: bool,
     pair_calls: bool,
     /// With a device backend, a diagonal level's other pairs on the host after its download, for
     /// the tests (Helmholtz CH7.4b).
@@ -1599,6 +1632,7 @@ impl Default for HelmholtzTuning {
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
             plane_wave_split: PlaneWaveSplit::Auto,
+            wave_halving: true,
             plane_wave_raise: PlaneWaveRaise::Rule,
             rcr_split: RcrSplit::Auto,
             rcr_budget: DEFAULT_RCR_NODE_BUDGET,
@@ -1627,6 +1661,7 @@ impl Default for HelmholtzTuning {
             dipole_pricing: DipolePricing::Charges,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
+            pruning_spacing: true,
             pair_calls: false,
             diagonal_rcr_on_host: false,
             device_kind_sync: false,
@@ -1920,6 +1955,16 @@ impl HelmholtzTuning {
     /// measurements (Helmholtz CH6.2f). Every setting gives the same output bit for bit.
     pub fn plane_wave_split(mut self, split: PlaneWaveSplit) -> Self {
         self.plane_wave_split = split;
+        self
+    }
+
+    /// Halves Yukawa's waves by their conjugate symmetry on the host (Helmholtz CH2.1d3d;
+    /// `HelmholtzOperator::with_wave_halving`; default on since group D's D-4, off the full waves, its
+    /// trusted path). A
+    /// device backend keeps the full waves, which its kernels read. The output differs from the
+    /// full waves' by rounding alone; real and complex k are unchanged.
+    pub fn wave_halving(mut self, on: bool) -> Self {
+        self.wave_halving = on;
         self
     }
 
@@ -2219,6 +2264,17 @@ impl HelmholtzTuning {
     /// ([`HelmholtzFmmError::Pruning`]).
     pub fn pruning(mut self, pruning: Pruning) -> Self {
         self.pruning = pruning;
+        self
+    }
+
+    /// The pruning's second clause, by the points' spacing (Helmholtz CH2.3g; default on since group D's
+    /// D-3; off, the first clause alone, is the FMM before CH2.3g and the clause's trusted path): with
+    /// [`Pruning::Threshold`]
+    /// the levels [`pruned_levels_by_spacing`](super::rules::pruned_levels_by_spacing) gives, from the
+    /// mean source points per occupied leaf (summed over the ranks), may include levels that hold
+    /// leaves (module documentation of [`pruning`](super::pruning)).
+    pub fn pruning_spacing(mut self, on: bool) -> Self {
+        self.pruning_spacing = on;
         self
     }
 
@@ -2959,6 +3015,9 @@ where
     yukawa_planned_m2l: Option<Vec<HelmholtzM2l>>,
     /// Whether [`YukawaVPrice::Chosen`] built the plan again.
     yukawa_replanned: bool,
+    /// Under `YukawaVPrice::Predicted` the levels whose M2L the plan's own shapes would choose
+    /// otherwise than the prediction (Helmholtz CH2.1d3c3).
+    yukawa_predicted_differs: Option<Vec<usize>>,
     /// The pruning as built (Helmholtz CH2.3a).
     pruning: Pruning,
     /// Whether the build ran the work-weighted cut (Helmholtz CHA.7e2).

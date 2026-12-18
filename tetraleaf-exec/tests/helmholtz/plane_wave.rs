@@ -651,6 +651,7 @@ fn the_waves_buffer_is_bounded() {
         &precisions,
         RHO_MAX,
         &[],
+        false,
         &Serial,
         None,
     );

@@ -65,8 +65,8 @@ use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsErro
 use tetraleaf_exec::helmholtz::rules::{
     DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, F32_MIN_TOLERANCE, HELMHOLTZ_COSTS_AVX2,
     HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86,
-    WX_COSTS_X86, capped_threads, default_max_points_per_leaf, helmholtz_costs, pruned_levels,
-    table_build_costs, work_capped_threads,
+    WX_COSTS_X86, capped_threads, default_max_points_per_leaf, helmholtz_costs,
+    pruned_levels_by_spacing, table_build_costs, work_capped_threads,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DensityError, DiagonalCosts, DiagonalTolerance,
@@ -765,9 +765,13 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         resolve(&DegreeRule::CH2_3D2),
     );
     assert_eq!(fmm.degrees(), &scaled[..], "{name}: the default's degrees");
+    // CH5.4b2's rule (the ramp beside the field-norm part) never below CH5.1b's, and the default since
+    // CH2.3h (the field-norm part alone) never above CH5.4b2's.
+    let ch5_4b = resolve(&DegreeRule::CH5_4B);
     assert!(
-        scaled.iter().zip(&before).all(|(s, b)| s >= b),
-        "{name}: the default's degrees {scaled:?}, CH5.1b's {before:?}"
+        ch5_4b.iter().zip(&before).all(|(s, b)| s >= b)
+            && scaled.iter().zip(&ch5_4b).all(|(s, o)| s <= o),
+        "{name}: the default's degrees {scaled:?}, CH5.4b2's {ch5_4b:?}, CH5.1b's {before:?}"
     );
     assert_eq!(
         fmm.report().operator().diagonal_tolerance(),
@@ -810,12 +814,18 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         .iter()
         .position(|&c| c > 0)
         .expect("a leaf holds a point");
-    let rule = pruned_levels(
+    // Both clauses (the spacing's the default since Helmholtz group D): the sources are the targets, so
+    // the mean points per occupied leaf is the points over the occupied leaves.
+    let points = global_sum(inputs.sources.len() as f64, comm);
+    let leaves: u64 = occupied.iter().sum();
+    let rule = pruned_levels_by_spacing(
         &k,
         fmm.domain(),
         epsilon,
         DEFAULT_PRUNING_THRESHOLD,
         leaf_level,
+        fmm.nlevels(),
+        points / leaves as f64,
     );
     let regimes = fmm.report().regimes();
     let op = fmm.report().operator();
@@ -846,20 +856,25 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         comm.rank()
     );
     // The cost model per level (Helmholtz CHA.7d2): a pruned level's calls do no work, so its
-    // constants are 0 but P2P's (and L2L's into the first level below the pruned ones).
+    // constants are 0 but P2P's (and L2L's into the first level below the pruned ones), and but the
+    // last pruned level's M2P, whose W sources lie on the first unpruned level (Helmholtz CH2.3g: M2P
+    // skips by its sources' level; the first clause leaves no leaf there, so no W row).
     let costs = fmm.report().level_costs(&HELMHOLTZ_COSTS_X86);
-    let free = costs.iter().take(n).all(|c| {
+    let free = costs.iter().take(n).enumerate().all(|(l, c)| {
         c.m2l_box == 0.0
             && c.m2l_call == 0.0
             && OperatorKind::ALL
                 .into_iter()
                 .filter(|&kind| kind != OperatorKind::P2p)
+                .filter(|&kind| kind != OperatorKind::M2p || l + 1 < n)
                 .all(|kind| c.alpha[kind as usize] == 0.0)
-    }) && costs[n].alpha[OperatorKind::L2l as usize] == 0.0;
+    }) && costs
+        .get(n)
+        .is_none_or(|c| c.alpha[OperatorKind::L2l as usize] == 0.0);
     assert!(
         everywhere(free, comm),
         "{name}: the pruned levels' constants {:?}",
-        &costs[..=n]
+        &costs[..(n + 1).min(costs.len())]
     );
     drop(fmm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);

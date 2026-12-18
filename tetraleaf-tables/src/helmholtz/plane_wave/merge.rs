@@ -282,6 +282,7 @@ impl<T: RealScalar> MergeLevel<T> {
         build_levels(
             &[Some((k_hat, p, precision))],
             &[],
+            false,
             geometry,
             reach,
             &Serial,
@@ -389,18 +390,28 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     /// of κ_l, the precision and the reach). A level the store holds, or without a precision,
     /// ignores its entry.
     ///
+    /// `halved` halves Yukawa's waves by their conjugate symmetry (`PlaneWaveLevel`'s module
+    /// documentation, "Yukawa"; Helmholtz CH2.1d3d): every Yukawa level's nodes with an even α
+    /// count keep half their values, and with them the shift tables; real and complex k's levels
+    /// are the same either way. The store keys the setting.
+    ///
     /// # Panics
     ///
     /// If the slices differ in length (`counted` may be empty), a precision is named on level 0
     /// or 1, a level with a precision and a domain has Re k̂ = 0, the reach is not finite or not
     /// above the source's reach, or a counted quadrature of a level built is not that level's
     /// (its κ, precision or reach differ).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the family's one build (CHA.5e) takes every input of its parts and the parts' map and store"
+    )]
     pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],
         precisions: &[Option<Precision>],
         reach: f64,
         counted: &[Option<Quadrature>],
+        halved: bool,
         parts: &impl Parts,
         store: Option<&TableStore<T>>,
     ) -> Self {
@@ -436,6 +447,8 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
                     degree,
                     precision,
                     reach: reach.to_bits(),
+                    // The setting changes only Yukawa's levels (Helmholtz CH2.1d3d).
+                    halved: halved && k_hat.re == 0.0,
                 })
             })
             .collect();
@@ -463,7 +476,7 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
             .enumerate()
             .map(|(l, spec)| spec.is_some() && counted.get(l).is_some_and(Option::is_some))
             .collect();
-        let built = build_levels(&missing, counted, &geometry, reach, parts);
+        let built = build_levels(&missing, counted, halved, &geometry, reach, parts);
         let mut report = vec![LevelBuild::default(); degrees.len()];
         let mut new = Vec::new();
         let levels = found
@@ -615,6 +628,7 @@ impl ShiftOffsets {
 fn build_levels<T: RealScalar>(
     specs: &[Option<(Complex<f64>, usize, Precision)>],
     counted: &[Option<Quadrature>],
+    halved: bool,
     geometry: &MergeGeometry,
     reach: f64,
     parts: &impl Parts,
@@ -693,7 +707,7 @@ fn build_levels<T: RealScalar>(
         .map(|(quadrature, spec)| {
             quadrature.as_ref().map(|quadrature| {
                 let (k_hat, p, _) = spec.expect("a level with a quadrature has a spec");
-                LevelLayout::of_quadrature(k_hat, p, quadrature)
+                LevelLayout::of_quadrature(k_hat, p, quadrature, halved)
             })
         })
         .collect();
