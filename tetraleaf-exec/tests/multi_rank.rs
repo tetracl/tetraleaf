@@ -84,6 +84,7 @@ use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_math::RealScalar;
 use tetraleaf_ref::p2p::direct_sum;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::SplitMix64;
 
 /// The number of points of each problem.
 const N: usize = 100_000;
@@ -172,29 +173,13 @@ fn distribution_tolerance<T>() -> f64 {
         }
 }
 
-/// SplitMix64, as `tetraleaf_validate::SplitMix64`.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Below {
     /// Uniform in 0..n (n ≤ 2³², with a negligible bias).
+    fn below(&mut self, n: usize) -> usize;
+}
+
+impl Below for SplitMix64 {
     fn below(&mut self, n: usize) -> usize {
         (((self.next_u64() >> 32) * n as u64) >> 32) as usize
     }
@@ -202,7 +187,7 @@ impl SplitMix64 {
 
 /// The rank that point `i` is passed on: a seeded hash of i, modulo `size`.
 fn share(i: usize, size: usize) -> usize {
-    (SplitMix64(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
+    (SplitMix64::new(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
         % size as u64) as usize
 }
 
@@ -239,7 +224,7 @@ impl Workload {
             "plummer" => (0xc33, 16, 64),
             _ => unreachable!("{name}"),
         };
-        let mut rng = SplitMix64(seed);
+        let mut rng = SplitMix64::new(seed);
         let points: Vec<[f64; 3]> = match name {
             "cube" => (0..N)
                 .map(|_| core::array::from_fn(|_| rng.range(-1.0, 1.0)))
@@ -267,7 +252,7 @@ impl Workload {
         order.truncate(SAMPLED);
         let charges = (0..CHARGE_VECTORS)
             .map(|k| {
-                let mut rng = SplitMix64(seed + 1 + k);
+                let mut rng = SplitMix64::new(seed + 1 + k);
                 (0..N).map(|_| rng.range(-1.0, 1.0)).collect()
             })
             .collect();

@@ -79,6 +79,7 @@ use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::SplitMix64;
 
 /// The number of points of each workload.
 const N: usize = 10_000;
@@ -86,24 +87,13 @@ const N: usize = 10_000;
 /// The table cache of every build: a directory of the test's own.
 const TABLE_CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/invariance_tables");
 
-/// SplitMix64, as `tetraleaf_validate::SplitMix64` (this crate cannot depend on it).
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64))
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Direction {
     /// A direction uniform on the unit sphere, by rejection in the unit ball.
+    fn direction(&mut self) -> [f64; 3];
+}
+
+impl Direction for SplitMix64 {
     fn direction(&mut self) -> [f64; 3] {
         loop {
             let v: [f64; 3] = core::array::from_fn(|_| self.range(-1.0, 1.0));
@@ -170,7 +160,7 @@ const SHARE_SALT: u64 = 0x5_4a7e;
 impl Workload {
     /// Point `i`, from its own generator.
     fn point(&self, i: usize) -> [f64; 3] {
-        let mut rng = SplitMix64(hash(self.seed, i));
+        let mut rng = SplitMix64::new(hash(self.seed, i));
         match self.distribution {
             Distribution::Cube => core::array::from_fn(|_| rng.range(0.0, 1.0)),
             Distribution::Plummer => {
@@ -197,7 +187,7 @@ impl Workload {
 
     /// The charge of point `i`, uniform in [−1, 1).
     fn charge(&self, i: usize) -> f64 {
-        SplitMix64(hash(self.seed.wrapping_add(1), i)).range(-1.0, 1.0)
+        SplitMix64::new(hash(self.seed.wrapping_add(1), i)).range(-1.0, 1.0)
     }
 
     /// The world rank of `size` that passes point `i`.

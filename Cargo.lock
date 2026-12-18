@@ -4307,6 +4307,7 @@ dependencies = [
  "tetraleaf-ref",
  "tetraleaf-simd",
  "tetraleaf-tables",
+ "tetraleaf-test-support",
  "thiserror 2.0.21",
 ]
 

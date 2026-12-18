@@ -84,6 +84,8 @@ use tetraleaf_plan::evaluator::Evaluator;
 use tetraleaf_plan::operator::{FmmOperator, FmmSizes, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p};
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_ref::p2p::direct_sum;
+use tetraleaf_test_support::SplitMix64;
+use tetraleaf_test_support::points::{self, in_unit_ball};
 
 /// The number of points.
 const N: usize = 100_000;
@@ -120,43 +122,15 @@ const KERNEL_ERROR_RATIO: f64 = 0.01;
 /// The largest relative L2 difference of the `Auto` output from the `Reference` output.
 const KERNEL_DIFFERENCE: f64 = 1e-13;
 
-/// SplitMix64, as `tetraleaf_validate::SplitMix64`.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Below {
     /// Uniform in 0..n (n ≤ 2³², with a negligible bias).
-    fn below(&mut self, n: usize) -> usize {
-        (((self.next_u64() >> 32) * n as u64) >> 32) as usize
-    }
+    fn below(&mut self, n: usize) -> usize;
 }
 
-/// A point uniform in the unit ball with norm at least `min_norm`
-/// (`tetraleaf_validate::points`).
-fn in_unit_ball(rng: &mut SplitMix64, min_norm: f64) -> [f64; 3] {
-    loop {
-        let v: [f64; 3] = core::array::from_fn(|_| rng.range(-1.0, 1.0));
-        let norm_sq = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-        if norm_sq <= 1.0 && norm_sq >= min_norm * min_norm {
-            return v;
-        }
+impl Below for SplitMix64 {
+    fn below(&mut self, n: usize) -> usize {
+        (((self.next_u64() >> 32) * n as u64) >> 32) as usize
     }
 }
 
@@ -178,20 +152,7 @@ fn normal(rng: &mut SplitMix64) -> f64 {
 fn distribution(name: &str, rng: &mut SplitMix64, n: usize) -> Vec<[f64; 3]> {
     match name {
         "sphere" => (0..n).map(|_| at_radius(rng, [0.0; 3], 1.0)).collect(),
-        "plummer" => {
-            let mass = 1000.0 / 101.0f64.powf(1.5);
-            (0..n)
-                .map(|_| {
-                    let u = mass * rng.uniform();
-                    let r = if u > 0.0 {
-                        0.1 / (u.powf(-2.0 / 3.0) - 1.0).sqrt()
-                    } else {
-                        0.0
-                    };
-                    at_radius(rng, [0.0; 3], r)
-                })
-                .collect()
-        }
+        "plummer" => points::plummer(rng, n, [0.0; 3], 0.1),
         "clusters" => {
             let centres = [
                 [-0.5, -0.5, -0.5],
@@ -222,7 +183,7 @@ fn distribution(name: &str, rng: &mut SplitMix64, n: usize) -> Vec<[f64; 3]> {
 /// The points, the sampled targets (a partial Fisher–Yates shuffle from the same
 /// generator) and the first charge vector, as `fmm_accuracy::Problem::new`.
 fn problem(name: &str) -> (Vec<[f64; 3]>, Vec<usize>, Vec<f64>) {
-    let mut rng = SplitMix64(SEED);
+    let mut rng = SplitMix64::new(SEED);
     let points = distribution(name, &mut rng, N);
     let mut order: Vec<usize> = (0..N).collect();
     for i in 0..SAMPLED {
@@ -230,7 +191,7 @@ fn problem(name: &str) -> (Vec<[f64; 3]>, Vec<usize>, Vec<f64>) {
         order.swap(i, j);
     }
     order.truncate(SAMPLED);
-    let mut rng = SplitMix64(SEED + 1);
+    let mut rng = SplitMix64::new(SEED + 1);
     let charges = (0..N).map(|_| rng.range(-1.0, 1.0)).collect();
     (points, order, charges)
 }

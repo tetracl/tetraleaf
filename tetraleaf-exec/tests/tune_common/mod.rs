@@ -63,6 +63,7 @@ use tetraleaf_kernels::translate::GemmLayout;
 use tetraleaf_kernels::{DeviceInfo, Precision};
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::SplitMix64;
 
 /// The float types of the scenarios.
 pub trait Real: Stored + SimdScalar + Equivalence + Default + RealScalar {}
@@ -70,23 +71,6 @@ pub trait Real: Stored + SimdScalar + Equivalence + Default + RealScalar {}
 impl Real for f32 {}
 
 impl Real for f64 {}
-
-/// SplitMix64, as in the other tests.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64))
-    }
-}
 
 /// The problem of the module documentation, and its charges in T.
 struct Problem<T> {
@@ -96,7 +80,7 @@ struct Problem<T> {
 
 impl<T: Real> Problem<T> {
     fn new(n: usize) -> Self {
-        let mut rng = SplitMix64(0x7e12_0001);
+        let mut rng = SplitMix64::new(0x7e12_0001);
         let points = (0..n)
             .map(|_| core::array::from_fn(|_| rng.range(0.0, 1.0)))
             .collect();

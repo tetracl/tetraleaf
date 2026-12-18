@@ -17,7 +17,7 @@ use tetraleaf_plan::operator::{FmmSizes, PairOperator};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 
-use super::common::Rng;
+use super::common::{Signed, SplitMix64};
 
 fn domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap()
@@ -157,12 +157,14 @@ fn pair(level: usize, d: usize) -> (MortonKey, MortonKey) {
 /// Every M2L pair body on `level` (every fifth offset), then the M2M from a child on `level`
 /// and the L2L to it, each added to random outputs.
 fn pair_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
-    let mut rng = Rng(23);
+    let mut rng = SplitMix64::new(23);
     let mut out = Vec::new();
-    let multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+    let multipole: Vec<f64> = (0..op.multipole_size(level))
+        .map(|_| rng.signed())
+        .collect();
     for d in (0..M2L_OFFSET_COUNT).step_by(5) {
         let (source, target) = pair(level, d);
-        let mut local: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+        let mut local: Vec<f64> = (0..op.local_size(level)).map(|_| rng.signed()).collect();
         op.m2l(source, target, d, &multipole, &mut local);
         out.extend(local);
     }
@@ -170,12 +172,14 @@ fn pair_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
     let parent = morton::parent(child).expect("level ≥ 1");
     let octant = morton::child_index(child);
     let mut up: Vec<f64> = (0..op.multipole_size(level - 1))
-        .map(|_| rng.next())
+        .map(|_| rng.signed())
         .collect();
     op.m2m(child, parent, octant, &multipole, &mut up);
     out.extend(up);
-    let local: Vec<f64> = (0..op.local_size(level - 1)).map(|_| rng.next()).collect();
-    let mut down: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+    let local: Vec<f64> = (0..op.local_size(level - 1))
+        .map(|_| rng.signed())
+        .collect();
+    let mut down: Vec<f64> = (0..op.local_size(level)).map(|_| rng.signed()).collect();
     op.l2l(parent, child, octant, &local, &mut down);
     out.extend(down);
     out
@@ -183,15 +187,19 @@ fn pair_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
 
 /// The outputs `pair_outputs` starts from: the same random values, nothing added.
 fn untouched(op: &HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
-    let mut rng = Rng(23);
+    let mut rng = SplitMix64::new(23);
     let mut out = Vec::new();
-    let _multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+    let _multipole: Vec<f64> = (0..op.multipole_size(level))
+        .map(|_| rng.signed())
+        .collect();
     for _ in (0..M2L_OFFSET_COUNT).step_by(5) {
-        out.extend((0..op.local_size(level)).map(|_| rng.next()));
+        out.extend((0..op.local_size(level)).map(|_| rng.signed()));
     }
-    out.extend((0..op.multipole_size(level - 1)).map(|_| rng.next()));
-    let _local: Vec<f64> = (0..op.local_size(level - 1)).map(|_| rng.next()).collect();
-    out.extend((0..op.local_size(level)).map(|_| rng.next()));
+    out.extend((0..op.multipole_size(level - 1)).map(|_| rng.signed()));
+    let _local: Vec<f64> = (0..op.local_size(level - 1))
+        .map(|_| rng.signed())
+        .collect();
+    out.extend((0..op.local_size(level)).map(|_| rng.signed()));
     out
 }
 
@@ -255,8 +263,8 @@ fn the_operator_skips_the_pruned_levels() {
 /// M2P from a box on the level below) with their target on `level`, each added to random
 /// outputs, on random points (leaf units) and charges: four sources and three targets.
 fn leaf_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
-    let mut rng = Rng(31);
-    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.next()).collect() };
+    let mut rng = SplitMix64::new(31);
+    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.signed()).collect() };
     let sources = values(4 * op.source_point_size());
     let inputs = values(3 * op.target_input_point_size());
     let below: Vec<f64> = values(op.multipole_size(level + 1));
@@ -282,8 +290,8 @@ fn leaf_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
 
 /// The outputs `leaf_outputs` starts from: the same random values, nothing added.
 fn leaf_untouched(op: &HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
-    let mut rng = Rng(31);
-    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.next()).collect() };
+    let mut rng = SplitMix64::new(31);
+    let mut values = |n: usize| -> Vec<f64> { (0..n).map(|_| rng.signed()).collect() };
     let _sources = values(4 * op.source_point_size());
     let _inputs = values(3 * op.target_input_point_size());
     let _below = values(op.multipole_size(level + 1));

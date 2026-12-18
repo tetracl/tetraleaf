@@ -28,10 +28,10 @@ use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_ref::{Frame, Workspace, leaf, p2p};
 
 use crate::common::{
-    Basis, Kind, LEAF_TOL, LEVELS, SplitMix64, Worst, absolute_frame, degree_error, dyadic_domain,
-    evaluation_terms, grid_points, key_radius, len, neighbours, norm, operator, p2p_choices,
-    p2p_terms, point_terms, random_coefficients, source_chunk, split_output, sub, tables,
-    target_chunk, touches,
+    Basis, Draws, Kind, LEAF_TOL, LEVELS, SplitMix64, Worst, absolute_frame, degree_error,
+    dyadic_domain, evaluation_terms, grid_points, key_radius, len, neighbours, norm, operator,
+    p2p_choices, p2p_terms, point_terms, random_coefficients, source_chunk, split_output, sub,
+    tables, target_chunk, touches,
 };
 use tetraleaf_exec::geometry::relative_frame;
 use tetraleaf_exec::operator::LaplaceOperator;

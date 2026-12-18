@@ -595,7 +595,8 @@ tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-plan, tetraleaf-simd,
 tetraleaf-node (the tables per node, CH8.0b: the user at its plan, 2026-12-09), mpi, rlst, thiserror,
 rayon (no other crate gets it), tetraleaf-kernels (optional, feature `gpu`), and rustfft
 (optional, feature `rustfft`, pinned `=6.4.1`), all through [workspace.dependencies]; dev-dependencies:
-proptest. Not allowed:
+proptest, tetraleaf-test-support (the tests' generator, point sets and relative L2 difference, Helmholtz
+CHA.4). Not allowed:
 - CubeCL directly (only through tetraleaf-kernels);
 - tetraleaf-validate, not even as a dev-dependency (it depends on this crate).
 

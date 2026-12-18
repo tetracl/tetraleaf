@@ -11,7 +11,7 @@ use tetraleaf_ref::{Workspace, direct, leaf, p2p};
 use tetraleaf_tables::geometry::m2l_offsets;
 
 use crate::common::{
-    Basis, Kind, LEAF_TOL, SplitMix64, absolute_frame, degree_error, dense, dyadic_domain,
+    Basis, Draws, Kind, LEAF_TOL, SplitMix64, absolute_frame, degree_error, dense, dyadic_domain,
     grid_points, key_radius, len, norm, operator, p2p_terms, point_terms, random_coefficients,
     source_chunk, split_output, sub, target_chunk, touches, translation_tolerance,
 };

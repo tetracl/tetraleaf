@@ -81,6 +81,7 @@ use tetraleaf_exec::fmm::{Backend, Fmm, FmmBuilder, OperatorKind, Output};
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::{SplitMix64, relative_l2};
 
 mod device_common;
 mod kind_common;
@@ -103,29 +104,6 @@ const TABLE_KINDS: [DataKind; 8] = [
     DataKind::Output,
 ];
 
-/// SplitMix64, as `tetraleaf_validate::SplitMix64`.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-}
-
 /// A point at distance `r` from the origin in a uniform direction (`points::sphere`).
 fn at_radius(rng: &mut SplitMix64, r: f64) -> [f64; 3] {
     let v = loop {
@@ -141,7 +119,7 @@ fn at_radius(rng: &mut SplitMix64, r: f64) -> [f64; 3] {
 
 /// The `n` points of the distribution `name`, as `tests/device_fmm.rs` draws them.
 fn points(name: &str, n: usize) -> Vec<[f64; 3]> {
-    let mut rng = SplitMix64(SEED);
+    let mut rng = SplitMix64::new(SEED);
     match name {
         "cube" => (0..n)
             .map(|_| core::array::from_fn(|_| rng.range(-1.0, 1.0)))
@@ -166,7 +144,7 @@ fn points(name: &str, n: usize) -> Vec<[f64; 3]> {
 
 /// The rank that point `i` is passed on: a seeded hash of i, modulo `size`.
 fn share(i: usize, size: usize) -> usize {
-    (SplitMix64(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
+    (SplitMix64::new(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
         % size as u64) as usize
 }
 
@@ -189,20 +167,6 @@ fn union<V: Equivalence + Copy + Default>(local: &[V], comm: &SimpleCommunicator
     let mut partition = PartitionMut::new(&mut all[..], &counts[..], &displacements[..]);
     comm.all_gather_varcount_into(local, &mut partition);
     all
-}
-
-/// The relative L2 difference of `a` from `b`.
-fn relative_l2(a: &[f64], b: &[f64]) -> f64 {
-    let (mut d2, mut b2) = (0.0f64, 0.0f64);
-    for (&x, &y) in a.iter().zip(b) {
-        d2 += (x - y).powi(2);
-        b2 += y * y;
-    }
-    if b2 > 0.0 {
-        (d2 / b2).sqrt()
-    } else {
-        d2.sqrt()
-    }
 }
 
 /// An output as f64: φ, and ∇φ flattened.
@@ -258,7 +222,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
     let precision = if size_of::<T>() == 4 { "f32" } else { "f64" };
     let what = format!("{backend}, {name}, N = {n}, {precision}, p = {p}, {size} ranks");
     let all_points = points(name, n);
-    let mut rng = SplitMix64(SEED + 1);
+    let mut rng = SplitMix64::new(SEED + 1);
     let all_charges: Vec<T> = (0..n).map(|_| T::from_f64(rng.range(-1.0, 1.0))).collect();
     let mine: Vec<usize> = (0..n)
         .filter(|&i| share(i, size) == rank as usize)

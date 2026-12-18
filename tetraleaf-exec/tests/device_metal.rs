@@ -64,6 +64,7 @@ use tetraleaf_exec::fmm::{
     Backend, DeviceGemm, FmmBuilder, FmmError, OperatorKind, OutputPass, Placement, SettingsError,
 };
 use tetraleaf_exec::tables::M2lStrategy;
+use tetraleaf_test_support::{SplitMix64, points};
 
 mod device_common;
 mod kind_common;
@@ -73,29 +74,10 @@ mod tune_common;
 
 use device_common::{check_backend, output_bits};
 
-/// SplitMix64, as in the other tests.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64))
-    }
-}
-
-/// `n` points uniform in the unit cube.
+/// `n` points uniform in the unit cube: the shared cube of centre ½ and half-width ½, whose
+/// coordinates ½ + ½ (2u − 1) are u bit for bit, the values of `rng.range(0.0, 1.0)`.
 fn cube(rng: &mut SplitMix64, n: usize) -> Vec<[f64; 3]> {
-    (0..n)
-        .map(|_| core::array::from_fn(|_| rng.range(0.0, 1.0)))
-        .collect()
+    points::cube(rng, n, [0.5; 3], 0.5)
 }
 
 /// `n` charges uniform in [−1, 1), in f32.
@@ -185,7 +167,7 @@ fn metal_device_path() {
         .unwrap_or_else(|reason| panic!("Metal: {reason} (run outside the macOS sandbox)"));
     eprintln!("rank {}: on {info}", comm.rank());
 
-    let mut rng = SplitMix64(0x3e7a1);
+    let mut rng = SplitMix64::new(0x3e7a1);
     // Dipole sources (Phase 6 T8, C6.4): P2M, P2L and P2P on the host fallback.
     device_common::dipole_scenario::<f32>(2000, 4, Backend::Metal, &comm);
     let points = cube(&mut rng, 2000);

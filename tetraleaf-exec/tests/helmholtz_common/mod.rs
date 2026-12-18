@@ -32,6 +32,7 @@ use tetraleaf_exec::helmholtz::{
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::p2p;
+use tetraleaf_test_support::SplitMix64;
 
 pub type C = Complex<f64>;
 
@@ -83,20 +84,6 @@ pub const PLANE_WAVE_RATIO: f64 = 1.1;
 /// (docs/helmholtz/roadmap.md).
 pub const DIAGONAL_RATIO: f64 = 1.1;
 
-/// SplitMix64, uniform in [0, 1).
-pub struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        (z >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
-
 /// How the points lie in the unit cube (the domain [0, 1]³ is supplied).
 #[derive(Clone, Copy, Debug)]
 pub enum Layout {
@@ -115,7 +102,7 @@ pub enum Layout {
 
 /// `n` points of `layout` strictly inside the unit cube, from `seed`.
 pub fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     let centres = [
         [0.2, 0.3, 0.25],
         [0.7, 0.75, 0.3],
@@ -124,21 +111,23 @@ pub fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
     ];
     (0..n)
         .map(|i| match layout {
-            Layout::Cube => core::array::from_fn(|_| 0.001 + 0.998 * rng.next()),
+            Layout::Cube => core::array::from_fn(|_| 0.001 + 0.998 * rng.uniform()),
             Layout::Clusters => {
                 let c = centres[i % 4];
                 core::array::from_fn(|a| {
                     // Box–Muller, clamped inside the cube.
-                    let (u, v) = (rng.next().max(1e-12), rng.next());
+                    let (u, v) = (rng.uniform().max(1e-12), rng.uniform());
                     let g = (-2.0 * u.ln()).sqrt() * (2.0 * PI * v).cos();
                     (c[a] + 0.05 * g).clamp(0.001, 0.999)
                 })
             }
-            Layout::CubeAndBlob if i % 2 == 1 => core::array::from_fn(|_| 0.02 + 0.08 * rng.next()),
-            Layout::CubeAndBlob => core::array::from_fn(|_| 0.001 + 0.998 * rng.next()),
+            Layout::CubeAndBlob if i % 2 == 1 => {
+                core::array::from_fn(|_| 0.02 + 0.08 * rng.uniform())
+            }
+            Layout::CubeAndBlob => core::array::from_fn(|_| 0.001 + 0.998 * rng.uniform()),
             Layout::Sphere => {
-                let z = 2.0 * rng.next() - 1.0;
-                let phi = 2.0 * PI * rng.next();
+                let z = 2.0 * rng.uniform() - 1.0;
+                let phi = 2.0 * PI * rng.uniform();
                 let r = (1.0 - z * z).sqrt();
                 [
                     0.5 + 0.4 * r * phi.cos(),
@@ -152,8 +141,8 @@ pub fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
 
 /// `n` values uniform in [−1, 1), from `seed`.
 pub fn values(n: usize, seed: u64) -> Vec<f64> {
-    let mut rng = Rng(seed);
-    (0..n).map(|_| 2.0 * rng.next() - 1.0).collect()
+    let mut rng = SplitMix64::new(seed);
+    (0..n).map(|_| 2.0 * rng.uniform() - 1.0).collect()
 }
 
 /// This rank's share of `items`: every `size`-th item from `rank`.
