@@ -209,7 +209,8 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
   m21-1000 not run (does not fit 24 GB), m16-700 and m21-750 at 10⁻³ and 10⁻⁶ only; `m26-yk-*` with CH9.1d2.
 
 ## Pending runs
-- Kathleen: **done** (`e` 693813 done 17:15–18:20, 38 launches exit 0; the plane wave at kD = 1000 ours ÷ FMM3D 0.05–0.06).
+- Kathleen: **done** (`e` 693813 done 17:15–18:20, 38 launches exit 0; the plane wave at kD = 1000 ours ÷ FMM3D 0.05–0.06;
+  `t1-cross` 693820 done 18:58–19:26, 200 launches exit 0).
   Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
 - Do not sync Kathleen's tree before its queued jobs end: they call the script's old path `tools/helmholtz/ch9-1d-runs.sh`
