@@ -14,13 +14,13 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH4.7b2c The counted quadrature handed to the build | Kathleen done; locust's 4 × 18 parts in the locust session | 681e3aa0 |
-| 2 | CH4.7b2d2 The build without a far field | code done (depth ≤ 1: the box counts and near prices skipped; no waves geometry where no level has waves); bit for bit at 1, 2, 4 ranks; first A/B (depth 0 only) 0.94–0.97; depth-1 A/B job 693632 | 9f2f7168, c1227692 |
-| 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (693614); waves explained (693617); the waves' source pass per source (σ = 0.36) committed; verification job 693631 (Kathleen), locust's in the campaign | 08cec142 |
-| 4 | CHA.13a The two cost models' diagonal pair | **done** (decision 8; report §4); NEON isolate in the locust session | – |
-| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | both candidates reproduced from CHA.7d3's archive (`group-c-tables.py cache`); held-out W1 at kD = 250, 350, 400 in the locust session; reading: time weights, the lower held-out measure over the five W1 files | 36f6aeb4 (stage) |
-| 6 | CH4.7b2b The rule as the default | x86 done: `Matrices { 1 }` the AVX-512 and AVX2 default (`FormChoice::Machine`); NEON in the locust session (its default `Rules` until then) | aada3eb4, 211ebba6, ddfbff68, 79fe7948 |
-| 7 | CH4.7c The leaf rules | A9 considered (decision 10); A11's `leaves` stage in the locust session | |
+| 1 | CH4.7b2c The counted quadrature handed to the build | **done** (Kathleen 693616, locust `ab`) | 681e3aa0 |
+| 2 | CH4.7b2d2 The build without a far field | **done** (depth ≤ 1; Kathleen 693628, 693632, locust `ab`) | 9f2f7168, c1227692, 7d861b70 |
+| 3 | CH4.3f The time rule's costs at many ranks per node | **done** (drift 693614; `ranks` 693617, 693631, locust; the price an opt-in, decision 11) | 08cec142, a6fb0a25 |
+| 4 | CHA.13a The two cost models' diagonal pair | **done** (decision 8; Kathleen 693618, locust `isolate`) | 440d1397 |
+| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | **done** (the cache term; locust `cache`) | 36f6aeb4, f558f57b |
+| 6 | CH4.7b2b The rule as the default | **done** (`Matrices { 1 }` on AVX-512, AVX2, NEON; final campaigns 693648 and locust `final`) | aada3eb4, 211ebba6, ddfbff68, 79fe7948, 0f8e9ee0, NEON's default |
+| 7 | CH4.7c The leaf rules | **done** (A9 and A11 considered, decisions 10 and 12) | – |
 
 ### Results so far
 - **CH4.3f's drift (job 693614, node-c11a-037, `main`'s binary, W3 at kD = 200, three rounds;
@@ -208,17 +208,14 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
    rests on. A departure from CH4.3f's "or read from the rank's share" for the defaults, stated with the opt-in's measured
    gain (W3 at kD = 500, 10⁻⁸, 40 × 1: 23.76 → 6.59 s) and the existing advice (a few ranks per node with threads). The x86
    campaign (693633, 693641, 693643) ran with the price on; `rules` against `matrices` reruns on the final binary.
+12. CH4.7c's A11: recorded as considered, no default change (recommended): on NEON 128 points per leaf evaluates 5–18 %
+   faster and builds 1.3–1.8× slower, so 256 wins one solve on W1 and W2 at kD = 250–1000, while CH4.0d3 chose 128 from
+   build plus one evaluation on another set; a leaf size by kD over both sets is CH4.7e.
 
 ## Pending runs
-PR #411 (draft).
-
-| machine | job | what | output | waits on it |
-| --- | --- | --- | --- | --- |
-| Kathleen | 693644, then the MPI job | `check.sbatch root strict`, then `mpi.sbatch 1 2 4 8` (79fe7948) | `/scratch/scratch/ucahtbe/fmm/logs/` | `/verify` |
-| locust | queued (slot ledger, after 03:30) | rebuild the branch binary, then `tools/helmholtz/group-c-locust.sh /data/ucahtbe/fmm/runs/group-c/bin/main-helmholtz_accuracy /data/ucahtbe/fmm/runs/group-c/bin/branch-helmholtz_accuracy /data/ucahtbe/fmm/runs/group-c` detached | `/data/ucahtbe/fmm/runs/group-c` | NEON's members |
-
-Finished and read: 693614 drift, 693616 and 693628/693632 `ab`, 693617 `ranks`, 693618 `isolate`, 693631 CH4.3f's verification, 693633 and 693641 the campaigns, 693643 AVX2's large cases again.
-Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
+PR #411. Kathleen: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` on the final commit (job ids in the PR). Every
+measurement is finished and read (Kathleen 693614, 693616–693618, 693628, 693631–693633, 693641, 693643, 693646, 693648;
+locust `cache`, `isolate`, `ab`, `ranks`, `campaign`, `leaves`, `final`; outputs under `~/projects/fmm-archive/{kathleen,locust}/group-c/`).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).
