@@ -787,7 +787,8 @@ fn check_potentials_degrees(scenario: &Scenario, comm: &SimpleCommunicator) -> b
 /// wave count per direction the halved one (`plane_wave_waves`); the errors against the direct sum
 /// within the bound and within 1.01× of the full waves' (φ and ∇φ); 2 threads and on P ranks the
 /// one-rank FMM bit for bit. On real k (the cube at kD = 1 of `scenarios()`, Auto's waves) the setting
-/// changes no bit. Returns whether a level was halved.
+/// changes no bit. Under Auto every level's M2L is the full waves' (the rules price the full count).
+/// Returns whether a level was halved.
 fn check_wave_halving(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let name = format!("{}: the waves halved", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
@@ -835,6 +836,26 @@ fn check_wave_halving(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let (_, threaded) = run(&halved.clone().threads(2), &inputs, kind, comm);
     assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
     check_one_rank(&name, &halved, &inputs, kind, &output, comm);
+    // Under Auto (free waves, so that some level keeps them) the rules price the waves at their full
+    // count, so every level's choice is the full waves' (group D's decision 8).
+    let auto = default_builder(scenario).tune(|t| {
+        t.degree_rule(DegreeRule::CALIBRATED)
+            .auto_plane_wave(true)
+            .yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES))
+    });
+    let (fmm, _) = run(&auto, &inputs, kind, comm);
+    let full_m2l: Vec<HelmholtzM2l> = (0..fmm.nlevels())
+        .map(|l| fmm.report().operator().m2l_on(l))
+        .collect();
+    drop(fmm);
+    let (fmm, _) = run(&auto.tune(|t| t.wave_halving(true)), &inputs, kind, comm);
+    let halved_m2l: Vec<HelmholtzM2l> = (0..fmm.nlevels())
+        .map(|l| fmm.report().operator().m2l_on(l))
+        .collect();
+    assert_eq!(
+        halved_m2l, full_m2l,
+        "{name}: Auto's choice under the halving"
+    );
     any
 }
 

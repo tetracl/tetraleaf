@@ -201,9 +201,6 @@ pub(super) struct Levels {
     /// The quadratures [`wave_counts`](Self::wave_counts) counted, handed to the operator so that
     /// its build counts none of them again (Helmholtz CH4.7b2c).
     pub(super) counted: Mutex<Vec<Arc<Quadrature>>>,
-    /// Whether the operator halves Yukawa's waves (Helmholtz CH2.1d3d): the counts are then the
-    /// halved ones.
-    pub(super) wave_halving: bool,
 }
 
 /// The near rules' prices before the plan.
@@ -534,18 +531,11 @@ impl Levels {
             Some(pool) => pool.install(|| (0..mask.len()).into_par_iter().map(count).collect()),
             None => (0..mask.len()).map(count).collect(),
         };
-        // The values a halved level runs (Helmholtz CH2.1d3d), as the operator counts them.
+        // The full count also where the operator halves Yukawa's waves (Helmholtz CH2.1d3d), as the
+        // operator's rules price them.
         let waves = counted
             .iter()
-            .map(|q| {
-                q.as_ref().map_or(0, |q| {
-                    if self.wave_halving {
-                        q.halved_wave_count()
-                    } else {
-                        q.wave_count()
-                    }
-                })
-            })
+            .map(|q| q.as_ref().map_or(0, |q| q.wave_count()))
             .collect();
         self.counted
             .lock()
@@ -1079,7 +1069,6 @@ impl HelmholtzFmmBuilder {
             waves,
             wave_degrees,
             counted: Mutex::new(Vec::new()),
-            wave_halving: yukawa && self.tuning.wave_halving && self.backend == Backend::Host,
         })
     }
 

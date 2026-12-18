@@ -2242,9 +2242,11 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// path; Helmholtz CH2.1d3d; `tetraleaf_tables::helmholtz::plane_wave::pair`'s module
     /// documentation, "Yukawa"): each level's nodes with an even α count keep half their values, so
     /// the outgoing waves, merge and shift and the sums run on about half, the local the full waves'
-    /// up to rounding. Real and complex k are unchanged. The wave counts every rule reads on Yukawa
-    /// ([`plane_wave_waves`](Self::plane_wave_waves), Auto's choice, the V rule's price) are the
-    /// halved ones. Under PlaneWave and Auto the levels' tables are built again.
+    /// up to rounding. Real and complex k are unchanged. The rules (Auto's choice on Yukawa, the V rule's
+    /// price, the cost model) price the waves at their full count, so every choice is the full waves'
+    /// and only the waves' work halves (group D's decision 8: priced at the halved count, Auto moved
+    /// levels to waves that ran slower); [`plane_wave_waves`](Self::plane_wave_waves) reports the values
+    /// run. Under PlaneWave and Auto the levels' tables are built again.
     pub fn with_wave_halving(mut self, on: bool) -> Self {
         self.kernel.wave_halving = on;
         if matches!(
@@ -2359,7 +2361,15 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                 let mut levels = vec![None; level + 1];
                 levels[level] = Some(precision);
                 let parts = PoolParts(self.execution.pool.as_deref());
-                kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level]
+                let full = kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level];
+                // The values a halved Yukawa level would run (Helmholtz CH2.1d3d).
+                if kernel.wave_halving && kernel.yukawa() {
+                    let kappa = level_kappa(kernel.tables.k_hat(0), level);
+                    let cache = kernel.wave_counts.lock().expect("the wave counts' lock");
+                    cache[&(kappa.re.to_bits(), kappa.im.to_bits(), precision)].halved_wave_count()
+                } else {
+                    full
+                }
             }),
         }
     }
@@ -4642,8 +4652,9 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// The wave count per direction of each level's quadrature at its precision (0 where it has
-    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b);
-    /// on Yukawa with the waves halved the halved count (Helmholtz CH2.1d3d).
+    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b); the
+    /// full count also where Yukawa's waves are halved, so that every rule prices them as the full
+    /// waves and chooses as they do (Helmholtz CH2.1d3d, group D's decision 8).
     fn wave_counts(
         &self,
         k_root: Complex<f64>,
@@ -4672,17 +4683,7 @@ impl<T: SimdScalar> Kernel<T> {
         precisions
             .iter()
             .enumerate()
-            .map(|(l, q)| {
-                q.map_or(0, |q| {
-                    let quadrature = &cache[&key(l, q).1];
-                    // The values a halved Yukawa level runs (Helmholtz CH2.1d3d).
-                    if self.wave_halving && self.yukawa() {
-                        quadrature.halved_wave_count()
-                    } else {
-                        quadrature.wave_count()
-                    }
-                })
-            })
+            .map(|(l, q)| q.map_or(0, |q| cache[&key(l, q).1].wave_count()))
             .collect()
     }
 

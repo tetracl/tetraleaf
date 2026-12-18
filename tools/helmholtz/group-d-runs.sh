@@ -57,6 +57,8 @@
 #              against `spaceon`
 #   time-halve CH2.1d3d's time: SWEEP_TREES at SWEEP_KAPPAS and SWEEP_EPS (CH2.1d3b's sweep), `full`
 #              against `halved`
+#   time-halve-large  the same at 10⁶ (LARGE_TREES, default W1, W3 and W4's cube and clusters at 10⁶, at κD 1, 10,
+#              100, 300 and SWEEP_EPS), where an evaluation takes about a second, above the 10⁵ runs' spread
 #   time-pred  CH2.1d3c3's time: CH2.1b's cases at 10⁻³, 10⁻⁶, 10⁻⁸ (W3 at 10⁶ at 10⁻⁶) and the sweep,
 #              `before`, `chosen`, `predicted`
 #   fit, ver   CHA.7d4's fit and held-out verification (and CH2.1d3c3's Rotation refit), as CHA.7d3's: one launch
@@ -101,6 +103,8 @@ SPARSE_TREES=${SPARSE_TREES:-w3:$N@2 w3:$N@4 w4-clusters:$N@2 w4-clusters:$N@4 w
 SWEEP_TREES=${SWEEP_TREES:-w1:$N w3:$N w4-cube:$N w4-clusters:$N}
 SWEEP_KAPPAS=${SWEEP_KAPPAS:-1 3 10 30 100 300}
 SWEEP_EPS=${SWEEP_EPS:-1e-3 1e-6 1e-8}
+LARGE_TREES=${LARGE_TREES:-w1:1000000 w3:1000000 w4-cube:1000000 w4-clusters:1000000}
+LARGE_KAPPAS=${LARGE_KAPPAS:-1 10 100 300}
 CANDIDATES=${CANDIDATES:---pruning-spacing on --wave-halving on}
 RANKS=${RANKS:-$cores}
 FIT_N=${FIT_N:-1000000}
@@ -433,6 +437,9 @@ for stage in "$@"; do
         ;;
     time-halve)
         per_setting "thalve-$P2P" "$SWEEP_TREES" "$SWEEP_KAPPAS" "$SWEEP_EPS" "full halved"
+        ;;
+    time-halve-large)
+        per_setting "thalvel-$P2P" "$LARGE_TREES" "$LARGE_KAPPAS" "$SWEEP_EPS" "full halved"
         ;;
     time-pred)
         per_setting "tpred-$P2P" "$TREES" "$KAPPAS" "1e-3 1e-6 1e-8" "before chosen predicted"
