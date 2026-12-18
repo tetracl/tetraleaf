@@ -17,10 +17,10 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 1 | CH4.7b2c The counted quadrature handed to the build | **done** (Kathleen measured; locust's 4 × 18 parts in the locust campaign) | 681e3aa0 |
 | 2 | CH4.7b2d2 The build without a far field | code done (depth ≤ 1: the box counts and near prices skipped; no waves geometry where no level has waves); bit for bit at 1, 2, 4 ranks; first A/B (depth 0 only) 0.94–0.97; depth-1 A/B job 693632 | 9f2f7168, c1227692 |
 | 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (693614); waves explained (693617); the waves' source pass per source (σ = 0.36) committed; verification job 693631 (Kathleen), locust's in the campaign | 08cec142 |
-| 4 | CHA.13a The two cost models' diagonal pair | isolate done (693618): no step in the isolated pair; RCR grows past q³ (6 → 13 ns q³ from p 45 to 241); the form beats RCR 1.15–11× on every level a class passes; recommended: keep two measures, state the cause; NEON isolate in the locust campaign | |
-| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | locust, after the Mac lane's hold | |
-| 6 | CH4.7b2b The rule as the default | the campaign after 1–5 | |
-| 7 | CH4.7c The leaf rules | on 6's cases | |
+| 4 | CHA.13a The two cost models' diagonal pair | **done** (decision 8; report §4); NEON isolate in the locust session | – |
+| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | both candidates reproduced from CHA.7d3's archive (`group-c-tables.py cache`); held-out W1 at kD = 250, 350, 400 in the locust session; reading: time weights, the lower held-out measure over the five W1 files | 50a2ce6c (stage) |
+| 6 | CH4.7b2b The rule as the default | the fold (aada3eb4), `BuildDecided` (211ebba6), `Matrices` (ddfbff68); Kathleen campaigns 693633 (rules/build/decided) and 693641 (rules/matrices); locust's in the session | aada3eb4, 211ebba6, ddfbff68 |
+| 7 | CH4.7c The leaf rules | A9 considered (decision 10); A11's `leaves` stage in the locust session | |
 
 ### Results so far
 - **CH4.3f's drift (job 693614, node-c11a-037, `main`'s binary, W3 at kD = 200, three rounds;
@@ -189,14 +189,30 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
    over a second evaluator, which every getter of `HelmholtzFmm` would have to serve, for at most ~1 ms more).
 7. CH4.7b2b's fold: the form choice's waves priced without their quadrature (counted by the pricing, handed to the build
    since CH4.7b2c), the diagonal form with its RCR tables, at its planned degree (recommended; an opt-in rule's pricing).
+8. CHA.13a: the difference kept and stated as two measures, no refit (recommended): the isolated pair has no step at
+   q ≥ 90, RCR grows past q³ from p ≈ 50, and pricing that growth in the time rule moves no choice (the form beats RCR
+   1.15–11× wherever a class passes, and the rule gives it those levels); the test's band [1, 5] stays, its docs naming
+   the record.
+9. CH4.7b2b's candidates and reading (fixed 2026-12-18 02:10, before the `matrices` runs; the AVX-512 rounds of `build`
+   and `decided` read before it, the record says so): the campaign weighs `build` (CH4.7b2a's rule), `decided` (moves
+   only where the build decides, the Also) and `matrices` (Batched's levels alone, added after `build`'s first AVX-512
+   rounds showed its losses all moves of the diagonal form). Per class the default becomes the candidate that passes the
+   adoption rule (geometric mean of build plus one evaluation over the flagged runs and the six rows ≤ 0.95 of
+   `rules`', no large case above 1.03×, every case whose choice moves within ε) with the lowest geometric mean; where none
+   passes, the class keeps `rules`.
+10. CH4.7c's A9 (the density-aware leaf rule): recorded as considered, not built (recommended): CH4.3e's c_leaf 4 gain
+   is the under-resolved W3's alone, and the P2P phase contract already caps the work per leaf; a width cap only above a
+   point count changes only trees the time rule and the near rules already price.
 
 ## Pending runs
 | machine | job | what | output | waits on it |
 | --- | --- | --- | --- | --- |
-| Kathleen | 693617 | `group-c-runs.sh <R> ranks main-helmholtz_accuracy` (36 launches) | `/scratch/scratch/ucahtbe/fmm/runs/group-c/ranks/` | CH4.3f's explanation and fit |
-| Kathleen | 693618 | `group-c-runs.sh <R> isolate main-helmholtz_accuracy` (60 launches) | `…/runs/group-c/isolate/` | CHA.13a |
+| Kathleen | 693633 | `campaign` rules/build/decided, AVX-512 (done) then AVX2 (`P2P=avx2`) | `/scratch/scratch/ucahtbe/fmm/runs/group-c/camp512`, `camp2` | CH4.7b2b |
+| Kathleen | 693641 | `CHOICES='rules matrices' campaign`, AVX-512 then AVX2 | `…/group-c/camp512m`, `camp2m` | CH4.7b2b |
+| locust | queued (slot ledger) | `tools/helmholtz/group-c-locust.sh <main> <branch> /data/ucahtbe/fmm/runs/group-c` (rebuild the branch binary with `Matrices` first) | `/data/ucahtbe/fmm/runs/group-c` | NEON's members: CH4.7b2c, CH4.7b2d2, CH4.3f, CHA.13a, CHA.7d5, CH4.7b2b, CH4.7c |
 
-(693614 drift and 693616 `ab` finished, read above.) Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
+Finished and read: 693614 drift, 693616 and 693628/693632 `ab`, 693617 `ranks`, 693618 `isolate`, 693631 CH4.3f's verification.
+Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).
