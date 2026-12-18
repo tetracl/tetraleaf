@@ -16,8 +16,8 @@ use thiserror::Error;
 
 use super::{
     DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep,
-    NodeTables, PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear, VRaisedPrice, WxNear,
-    YukawaVPrice,
+    NodeTables, PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear, VRaisedPrice, WorkPerThread,
+    WxNear, YukawaVPrice,
 };
 
 /// The error of parsing a Helmholtz setting from text it does not name.
@@ -404,6 +404,45 @@ impl FromStr for FormChoice {
                 Some(evaluations) if evaluations >= 1 => Ok(Self::Build { evaluations }),
                 _ => unknown("form choice", s, expected),
             },
+        }
+    }
+}
+
+/// Prints `machine`, `off` or the modelled seconds per thread.
+impl fmt::Display for WorkPerThread {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Machine => f.write_str("machine"),
+            Self::Off => f.write_str("off"),
+            Self::Seconds(seconds) => write!(f, "{seconds}"),
+        }
+    }
+}
+
+/// Parses the [`Display`](fmt::Display) form: `machine`, `off`, or positive and finite modelled
+/// seconds per thread (Helmholtz CH4.7b2d1).
+impl FromStr for WorkPerThread {
+    type Err = UnknownSetting;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "machine" => Ok(Self::Machine),
+            "off" => Ok(Self::Off),
+            t => t
+                .parse::<f64>()
+                .ok()
+                .filter(|w| *w > 0.0 && w.is_finite())
+                .map(Self::Seconds)
+                .map_or_else(
+                    || {
+                        unknown(
+                            "work per thread",
+                            s,
+                            "`machine`, `off` or positive seconds per thread",
+                        )
+                    },
+                    Ok,
+                ),
         }
     }
 }
