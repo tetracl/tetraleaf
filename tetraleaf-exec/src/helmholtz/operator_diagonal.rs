@@ -1296,7 +1296,7 @@ impl<T: SimdScalar> Kernel<T> {
             diagonal.s2f_strides(expansion, signature, stride, conversion, phi);
             let accumulator = &mut accumulator[..samples];
             accumulator.fill(Complex::new(T::zero(), T::zero()));
-            m2l.pair_with(&conversion.kernel(), d, &signature[..samples], accumulator);
+            m2l.pair(d, &signature[..samples], accumulator);
             diagonal.f2r_from(accumulators, 1, local, conversion, phi);
         }
     }
@@ -1420,7 +1420,6 @@ fn targets_pass<'s, T: SimdScalar + 's>(
         let conversion = scratches[level]
             .as_mut()
             .expect("the scratch has the level's conversions");
-        let pairs_kernel = conversion.kernel();
         let (t0, n) = (first + j * chunk, block.len() / size);
         let busy = Instant::now();
         accumulators.relayout(samples, n * m);
@@ -1435,12 +1434,7 @@ fn targets_pass<'s, T: SimdScalar + 's>(
                 diagonal_pairs = true;
                 let s = sources[g] as usize;
                 for v in 0..m {
-                    m2l.pair_with(
-                        &pairs_kernel,
-                        d,
-                        signature(s, v),
-                        accumulators.signature_mut(i * m + v),
-                    );
+                    m2l.pair(d, signature(s, v), accumulators.signature_mut(i * m + v));
                 }
             }
         }

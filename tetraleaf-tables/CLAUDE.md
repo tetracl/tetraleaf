@@ -104,8 +104,8 @@ was added and what was measured, in the task record that added it (Laplace: `doc
 - The diagonal form's products are one column kernel (`tetraleaf_simd::DiagonalKernel::product`, Helmholtz
   CH4.2d; the tests' `gemm_acc` restates its chain: each element its chain over the inner index ascending),
   so a box's bits never depend on its batch, position, `BLOCK_BOXES`, `RING_BLOCK` or the ISA: no `mul_add`,
-  no reassociation, no sum across boxes. The pair runs through `DiagonalKernel::pair` in `pair_with`;
-  `pair` stays the scalar loop, its oracle (`tests/helmholtz/diagonal_isa.rs`). Its level driver (`m2l_level`) fixes the order of
+  no reassociation, no sum across boxes. `pair_with` runs the pair through `DiagonalKernel::pair`;
+  `pair`, the scalar loop, is its oracle (`tests/helmholtz/diagonal_isa.rs`) and tetraleaf-exec's level call (faster on short runs, group F). Its level driver (`m2l_level`) fixes the order of
   each target's pairs, and tetraleaf-exec's threaded level call keeps it. The leaf operators: `LeafP2m`
   sums the lanes pairwise in a fixed order, so a leaf's multipole depends on its points and charges in
   their order alone; in `LeafL2p` no lane reads another, so a target's outputs depend on its offset and
