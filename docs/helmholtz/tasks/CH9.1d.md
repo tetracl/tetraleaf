@@ -168,15 +168,16 @@ about 15 h (tier 6's closed rows out).
   `levels`, `memory`, `laplace`, potentials only in `compare`, the `notrun` outputs (and `main`'s stale `vec8` fixture of the
   selftest fixed). Kathleen: build 693679 done (07:24); grid 693682 done 07:24–09:56 (9,142 s; every launch exit 0
   but `v8-w1-500-grid-fastker-1e-3`, killed out of memory, exit 137: like CH9.1a2a's 3·10⁻³, its matches from the
-  remaining eps; W1 at kD = 1000 and the plane wave at 1000 imported from CH4.5's grid).
+  remaining eps; W1 at kD = 1000 and the plane wave at 1000 imported from CH4.5's grid). Step `a` 693700 done 09:57–10:58
+  (314 launches, every one exit 0; archived `fmm-archive/kathleen/runs/ch9-1d/a`).
 - CH9.1d2: next, after group D merges. Note (fmm-8a, 2026-12-18): on `main` `helmholtz_accuracy` ignores the shared flags
   its loop does not copy (`--wave-sources`, group D's new ones) until group D's 4d27b913 merges; d2's CH6.1i runs through
   `helmholtz_accuracy` after that merge.
 
 ## Pending runs
 - Kathleen 693683 (`singlenode`, after 693682): `ch9-1d-runs.sh <R>/runs/ch9-1d t1a`, R = /scratch/scratch/ucahtbe/fmm,
-  tree `src/tbetcke_h-ch9-1d` (binaries built at d0cf1ae0); `GRID_DIR` `<R>/runs/ch9-1d/grid`. Then `t1b` + `a`, `b`, `c`,
-  `d`, `e`, one job at a time.
+  tree `src/tbetcke_h-ch9-1d` (binaries built at d0cf1ae0); `GRID_DIR` `<R>/runs/ch9-1d/grid`. Beside it (the second
+  slot, the Kathleen lane's OK): `b` and `c` in one job (submitted 10:59). Then `t1b`, `d`, `e`.
 - Kathleen, 4 nodes `small`, afterany:693680 (group D's): `nodes2 nodes4`.
 - locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
 
