@@ -2,7 +2,7 @@
 
 use tetraleaf_simd::{Isa, rsqrt::rsqrt_slice};
 
-use crate::common::{DOMAIN_MAX, DOMAIN_MIN, Precision, Rng, bits, isas, rsqrt};
+use crate::common::{DOMAIN_MAX, DOMAIN_MIN, Draws, Precision, SplitMix64, bits, isas, rsqrt};
 
 /// Sampled x in [1, 4) per test and precision.
 const SCALE_SAMPLES: usize = 2000;
@@ -11,7 +11,7 @@ const SCALE_SAMPLES: usize = 2000;
 /// 4ᵏ x in the kernel domain. This is what lets the exhaustive f32 check cover one
 /// period only (design §4.3).
 fn scale_invariance<T: Precision>(test: &str) {
-    let mut rng = Rng(0x5ca1_e000);
+    let mut rng = SplitMix64::new(0x5ca1_e000);
     let mut x: Vec<T> = (0..SCALE_SAMPLES).map(|_| rng.period()).collect();
     x.extend([T::one(), T::from_f64(2.0), T::from_f64(4.0 - 4.0 * T::U)]);
     for isa in isas::<T>(test) {
@@ -56,7 +56,7 @@ fn scale_invariance_f64() {
 /// A value's result depends neither on its lane nor on the slice length: every value
 /// of slices of every length 0..=3W, with zeros among them, equals its result alone.
 fn lane_independence<T: Precision>(test: &str) {
-    let mut rng = Rng(0x1a7e_0000);
+    let mut rng = SplitMix64::new(0x1a7e_0000);
     for isa in isas::<T>(test) {
         let w = isa.lanes::<T>();
         for len in 0..=3 * w {

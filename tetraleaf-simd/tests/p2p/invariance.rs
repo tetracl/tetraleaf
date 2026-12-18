@@ -5,7 +5,9 @@
 use proptest::prelude::*;
 use tetraleaf_simd::{P2pKernel, SimdScalar};
 
-use crate::common::{BLOCK, Problem, Rng, bits, kernels, problem, run, runner, uniform};
+use crate::common::{
+    BLOCK, Draws, Problem, SplitMix64, bits, kernels, problem, run, runner, uniform,
+};
 
 /// Evaluating sources `[..k]` and then `[k..]`, for every k, equals evaluating all of
 /// them at once.
@@ -63,7 +65,7 @@ fn split<T: SimdScalar>(
 /// Large seeded sets, split at random k: 1,000 and 4,096 sources, 3 · BLOCK + 1
 /// targets.
 fn chunk_invariance_large<T: SimdScalar>(test: &str) {
-    let mut rng = Rng(0xc4a2_0001);
+    let mut rng = SplitMix64::new(0xc4a2_0001);
     for kernel in kernels::<T>(test) {
         for n_sources in [1000, 4096] {
             let problem: Problem<T> = uniform(n_sources, 3 * BLOCK + 1, n_sources as u64);

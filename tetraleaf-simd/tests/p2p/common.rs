@@ -224,14 +224,9 @@ pub fn bits<T: SimdScalar>(outputs: &Outputs<T>) -> Vec<u64> {
 /// A seeded problem with `n_sources` distinct random sources and `n_targets` random
 /// targets, without coincident pairs unless the random points collide.
 pub fn seeded(n_sources: usize, n_targets: usize, seed: u64) -> RawProblem {
-    let mut state = seed;
+    let mut rng = SplitMix64::new(seed);
     let mut next = |lo: i32, hi: i32| -> i32 {
-        // SplitMix64.
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
+        let z = rng.next_u64();
         let span = u64::try_from(hi - lo + 1).expect("hi >= lo");
         lo + i32::try_from(z % span).expect("within the span")
     };
@@ -286,48 +281,35 @@ pub const DOMAIN_MIN: f64 = 3.0814879110195774e-33;
 /// The largest r² of the kernel domain, 2⁷ (CONVENTIONS §3.13).
 pub const DOMAIN_MAX: f64 = 128.0;
 
-/// SplitMix64, seeded.
-pub struct Rng(pub u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl Rng {
-    /// The next 64 random bits.
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    pub fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * 2f64.powi(-53)
-    }
-
-    /// Uniform in [lo, hi).
-    pub fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.unit()
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Draws {
     /// Uniform in [0, n).
-    pub fn below(&mut self, n: usize) -> usize {
+    fn below(&mut self, n: usize) -> usize;
+
+    /// A point uniform in [−1, 1)³, rounded to `T`.
+    fn point<T: SimdScalar>(&mut self) -> [T; 3];
+}
+
+impl Draws for SplitMix64 {
+    fn below(&mut self, n: usize) -> usize {
         (self.next_u64() % n as u64) as usize
     }
 
-    /// A point uniform in [−1, 1)³, rounded to `T`.
-    pub fn point<T: SimdScalar>(&mut self) -> [T; 3] {
-        [0; 3].map(|_| T::from_f64(self.uniform(-1.0, 1.0)))
+    fn point<T: SimdScalar>(&mut self) -> [T; 3] {
+        [0; 3].map(|_| T::from_f64(self.range(-1.0, 1.0)))
     }
 }
 
 /// A problem with `n_sources` sources and `n_targets` targets uniform in [−1, 1)³,
 /// charges uniform in [−1, 1), rounded to `T`, and zero initial outputs.
 pub fn uniform<T: SimdScalar>(n_sources: usize, n_targets: usize, seed: u64) -> Problem<T> {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     Problem {
         sources: (0..n_sources).map(|_| rng.point()).collect(),
         charges: (0..n_sources)
-            .map(|_| T::from_f64(rng.uniform(-1.0, 1.0)))
+            .map(|_| T::from_f64(rng.range(-1.0, 1.0)))
             .collect(),
         targets: (0..n_targets).map(|_| rng.point()).collect(),
         potential: vec![T::zero(); n_targets],
@@ -542,14 +524,12 @@ pub type Leaves<T> = Vec<(Vec<[T; 3]>, Vec<T>)>;
 /// Returns the 27 source leaves (points, charges) in the order of the target's near
 /// list, and the targets.
 pub fn fmm_shaped<T: SimdScalar>(n: usize, mixed: bool, seed: u64) -> (Leaves<T>, Vec<[T; 3]>) {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     let targets: Vec<[T; 3]> = (0..n).map(|_| rng.point()).collect();
     let mut leaves = Vec::with_capacity(27);
     for offset in 0..27 {
         let side = [offset % 3, offset / 3 % 3, offset / 9].map(|o| o - 1);
-        let charges: Vec<T> = (0..n)
-            .map(|_| T::from_f64(rng.uniform(-1.0, 1.0)))
-            .collect();
+        let charges: Vec<T> = (0..n).map(|_| T::from_f64(rng.range(-1.0, 1.0))).collect();
         if side == [0, 0, 0] {
             leaves.push((targets.clone(), charges));
             continue;

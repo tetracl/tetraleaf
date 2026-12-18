@@ -4383,6 +4383,7 @@ dependencies = [
  "proptest",
  "tetraleaf-math",
  "tetraleaf-ref",
+ "tetraleaf-test-support",
  "thiserror 2.0.21",
 ]
 

@@ -32,8 +32,8 @@ use tetraleaf_ref::helmholtz::p2p::{direct_sum, p2p};
 use tetraleaf_simd::{HelmholtzCharges, Isa, P2pKernel};
 
 use crate::common::{
-    DOMAIN_MAX, DOMAIN_MIN, Precision, Problem, Rng, Worst, fmm_shaped, gathered, kernels, run,
-    seeded, uniform, widen,
+    DOMAIN_MAX, DOMAIN_MIN, Draws, Precision, Problem, SplitMix64, Worst, fmm_shaped, gathered,
+    kernels, run, seeded, uniform, widen,
 };
 
 /// Each part of the potential term's tolerance at k = 0, in u_T relative to
@@ -86,21 +86,21 @@ impl<T: Precision> HProblem<T> {
     /// uniform in [−1, 1); the real output plane `p`'s, the imaginary one uniform in [−1, 1)
     /// if `p`'s outputs are not all zero, else zero.
     fn from(p: &Problem<T>, complex: bool, seed: u64) -> Self {
-        let mut rng = Rng(seed);
+        let mut rng = SplitMix64::new(seed);
         let charges = if complex {
             p.charges
                 .iter()
-                .flat_map(|&q| [q, T::from_f64(rng.uniform(-1.0, 1.0))])
+                .flat_map(|&q| [q, T::from_f64(rng.range(-1.0, 1.0))])
                 .collect()
         } else {
             p.charges.clone()
         };
         let zero = p.potential.iter().all(|v| *v == T::zero());
-        let im = |rng: &mut Rng| {
+        let im = |rng: &mut SplitMix64| {
             if zero {
                 T::zero()
             } else {
-                T::from_f64(rng.uniform(-1.0, 1.0))
+                T::from_f64(rng.range(-1.0, 1.0))
             }
         };
         let potential = p
@@ -217,21 +217,21 @@ fn values<T: Precision>((phi, grad): &Outputs<T>) -> Vec<f64> {
 /// range ([`Contract::GRADIENT_FACTOR_MAX`]). Returns the problem, k, |q| and, in f64
 /// from the rounded k and the exact distance, r², Re(k) r and Im(k) r.
 fn pair<T: Contract>(
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
     r2_min: f64,
     i: usize,
     complex: bool,
     gradient: bool,
 ) -> (HProblem<T>, Complex<T>, f64, [f64; 3]) {
     loop {
-        let r = rng.uniform(r2_min.log2(), DOMAIN_MAX.log2()).exp2().sqrt();
-        let direction = [0; 3].map(|_| rng.uniform(-1.0, 1.0));
+        let r = rng.range(r2_min.log2(), DOMAIN_MAX.log2()).exp2().sqrt();
+        let direction = [0; 3].map(|_| rng.range(-1.0, 1.0));
         let n = direction.iter().map(|c| c * c).sum::<f64>().sqrt();
         if n < 0.1 {
             continue;
         }
         let side = (16.0 * r).min(1.0);
-        let y: [T; 3] = [0; 3].map(|_| T::from_f64(side * rng.uniform(-1.0, 1.0)));
+        let y: [T; 3] = [0; 3].map(|_| T::from_f64(side * rng.range(-1.0, 1.0)));
         let x: [T; 3] = [0, 1, 2].map(|k| T::from_f64(y[k].to_f64() + r * direction[k] / n));
         let r2: f64 = (0..3)
             .map(|k| (x[k].to_f64() - y[k].to_f64()).powi(2))
@@ -243,12 +243,12 @@ fn pair<T: Contract>(
         let re_k = if (i / 4).is_multiple_of(16) {
             T::zero()
         } else {
-            T::from_f64(rng.uniform(1e-6f64.ln(), RE_KR_MAX.ln()).exp() / r)
+            T::from_f64(rng.range(1e-6f64.ln(), RE_KR_MAX.ln()).exp() / r)
         };
         let im_k = if i.is_multiple_of(3) {
             T::zero()
         } else {
-            T::from_f64(rng.uniform(1e-6f64.ln(), T::IM_KR_MAX.ln()).exp() / r)
+            T::from_f64(rng.range(1e-6f64.ln(), T::IM_KR_MAX.ln()).exp() / r)
         };
         let (re_kr, im_kr) = (re_k.to_f64() * r, im_k.to_f64() * r);
         if re_kr > RE_KR_MAX
@@ -259,9 +259,9 @@ fn pair<T: Contract>(
         {
             continue;
         }
-        let magnitude = rng.uniform(-20.0, 0.0).exp2();
+        let magnitude = rng.range(-20.0, 0.0).exp2();
         let charges = if complex {
-            let angle = rng.uniform(-std::f64::consts::PI, std::f64::consts::PI);
+            let angle = rng.range(-std::f64::consts::PI, std::f64::consts::PI);
             vec![
                 T::from_f64(magnitude * angle.cos()),
                 T::from_f64(magnitude * angle.sin()),
@@ -341,7 +341,7 @@ fn terms<T: Contract>(test: &str, n: usize) {
         T::IM_KR_MAX
     ));
     for kernel in kernels::<T>(test) {
-        let mut rng = Rng(0x7e4a_3a01);
+        let mut rng = SplitMix64::new(0x7e4a_3a01);
         let mut decades = [Decades::default(), Decades::default()];
         for i in 0..n {
             // The potential over the whole domain, the gradient from its f32 range.
@@ -537,11 +537,11 @@ impl Oracle {
 
 /// `p` with initial outputs uniform in [−1, 1), seeded.
 fn with_initial<T: Precision>(mut p: Problem<T>, seed: u64) -> Problem<T> {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     p.potential = p
         .potential
         .iter()
-        .map(|_| T::from_f64(rng.uniform(-1.0, 1.0)))
+        .map(|_| T::from_f64(rng.range(-1.0, 1.0)))
         .collect();
     p.gradient = p.gradient.iter().map(|_| rng.point()).collect();
     p

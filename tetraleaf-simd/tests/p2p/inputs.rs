@@ -3,7 +3,7 @@
 use tetraleaf_simd::SimdScalar;
 
 use crate::common::{
-    Oracle, Precision, Problem, Rng, Worst, assert_within, bits, initial, kernels, run,
+    Oracle, Precision, Problem, SplitMix64, Worst, assert_within, bits, initial, kernels, run,
     run_reference, scalar_kernel, seeded, uniform,
 };
 
@@ -43,10 +43,10 @@ fn empty_inputs_f64() {
 /// - on the scalar path, both as the reference, bit for bit.
 fn accumulates<T: Precision>(test: &str) {
     let mut problem: Problem<T> = uniform(57, 19, 5);
-    let mut rng = Rng(0xacc0);
+    let mut rng = SplitMix64::new(0xacc0);
     for (v, g) in problem.potential.iter_mut().zip(&mut problem.gradient) {
-        *v = T::from_f64(rng.uniform(-50.0, 50.0));
-        *g = [0; 3].map(|_| T::from_f64(rng.uniform(-50.0, 50.0)));
+        *v = T::from_f64(rng.range(-50.0, 50.0));
+        *g = [0; 3].map(|_| T::from_f64(rng.range(-50.0, 50.0)));
     }
     let oracle = Oracle::new(&problem);
     let twice = Problem {
