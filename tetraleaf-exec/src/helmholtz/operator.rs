@@ -1264,6 +1264,29 @@ impl TableTimings {
     }
 }
 
+/// One level's modelled tables' build before the tables, in seconds at one thread
+/// ([`HelmholtzOperator::planned_builds`]; Helmholtz CH4.7b2b, the one planned build model of the
+/// form choice and the pool's work cap).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct PlannedBuild {
+    /// The waves' quadrature (0 on the other levels).
+    pub(crate) quadrature: f64,
+    /// The planned form's tables: the waves' without their quadrature, Batched's matrices (Dense's
+    /// and Classes' priced as Batched's), the diagonal form's at its classes; 0 on an RCR level.
+    pub(crate) form: f64,
+    /// RCR's M2L tables, on the levels from 2 that run RCR or the diagonal form.
+    pub(crate) rcr_m2l: f64,
+    /// Whether the form choice weighs the level: the waves, Batched, or the diagonal form.
+    pub(crate) weighed: bool,
+}
+
+impl PlannedBuild {
+    /// Every table the level builds.
+    pub(crate) fn total(&self) -> f64 {
+        self.quadrature + self.form + self.rcr_m2l
+    }
+}
+
 /// One level the form choice on the build weighed (Helmholtz CH4.7b2a;
 /// [`HelmholtzOperator::form_choices`]): the planned form, its cost and RCR's in seconds (λ × the build
 /// plus n × the evaluation), and whether the level moved to RCR. A measurement report.
@@ -3714,7 +3737,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .map(|l| shapes.get(l).is_none_or(|s| s.pairs == 0))
             .collect();
         let work = self.planned_level_work_counting(pairs, &uncounted);
-        let builds = self.planned_form_builds(build);
+        let builds = self.planned_builds(build);
         let rotation: Vec<LevelWork> = work
             .iter()
             .map(|w| LevelWork {
@@ -3731,7 +3754,14 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             let Some(shape) = shapes.get(l).copied() else {
                 continue;
             };
-            let Some(form_build) = builds.get(l).copied().flatten() else {
+            // The form's tables, and RCR's M2L tables where the form builds them too (the diagonal
+            // form's other classes); not the waves' quadrature, which this choice's pricing has
+            // counted and the build takes (Helmholtz CH4.7b2c): a level moved to RCR saves no count.
+            let Some(form_build) = builds
+                .get(l)
+                .filter(|b| b.weighed)
+                .map(|b| b.form + b.rcr_m2l)
+            else {
                 continue;
             };
             if shape.pairs == 0 || self.kernel.pruned(l) {
@@ -3768,55 +3798,16 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         &self.kernel.form_choices
     }
 
-    /// The modelled build of the form each level would run under the settings, before the tables
-    /// (Helmholtz CH4.7b2a): Batched's matrices, the waves with their quadrature, or the diagonal form
-    /// on the choice's classes, in seconds of `build`; `None` on a level that runs RCR or a form not
-    /// modelled (Dense, Classes).
-    pub(crate) fn planned_form_builds(&self, build: &TableBuildCosts) -> Vec<Option<f64>> {
-        let kernel = &self.kernel;
-        let parts = PoolParts(self.execution.pool.as_deref());
-        let (
-            LevelDegrees {
-                forced_rcr,
-                mut classes_off,
-                precisions,
-                degrees,
-                ..
-            },
-            m2l,
-        ) = self.planned(&parts);
-        let rcr: Vec<bool> = (0..degrees.len())
-            .map(|l| l >= 2 && m2l[l] == HelmholtzM2l::Rotation)
-            .collect();
-        let chosen = kernel.choose_diagonal(&degrees, &rcr, &forced_rcr, &mut classes_off);
-        let k_root = kernel.tables.k_hat(0);
-        (0..degrees.len())
-            .map(|l| match m2l[l] {
-                HelmholtzM2l::PlaneWave => {
-                    let precision = precisions.as_ref().and_then(|p| p[l])?;
-                    let kappa = level_kappa(k_root, l).norm();
-                    Some(
-                        build.quadrature(kappa, precision)
-                            + build.plane_wave(degrees[l], kappa, precision),
-                    )
-                }
-                HelmholtzM2l::Batched => Some(build.batched(degrees[l])),
-                HelmholtzM2l::Rotation => chosen[l]
-                    .as_ref()
-                    .map(|c| build.diagonal(degrees[l], c.classes.len())),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The modelled seconds of each level's M2L tables at one thread from `costs`, from the settings
-    /// alone, before the tables (Helmholtz CH4.7b2d1, the pool's cap by the planned work): on a
-    /// level whose planned M2L ([`planned_m2l`](Self::planned_m2l)) is the waves their quadrature and
-    /// tables at the level's degree and precision; Batched's matrices on a matrix level (Dense and
-    /// Classes priced as Batched); the diagonal form's tables at its planned classes; RCR's M2L
-    /// tables on the levels from 2 that run RCR or the diagonal form. Whether a level holds a V pair
-    /// is the caller's: the tables are built only there (CH8.5, CH4.7a).
-    pub(crate) fn planned_table_builds(&self, costs: &TableBuildCosts) -> Vec<f64> {
+    /// The modelled build of each level's M2L tables at one thread from `costs`, from the settings
+    /// alone, before the tables: the one planned build model of the form choice (Helmholtz CH4.7b2a)
+    /// and the pool's cap by the planned work (Helmholtz CH4.7b2d1), folded at CH4.7b2b. On a level
+    /// whose planned M2L ([`planned_m2l`](Self::planned_m2l)) is the waves, their quadrature and
+    /// tables at the level's degree and precision; on a matrix level Batched's matrices (Dense and
+    /// Classes priced as Batched, and not weighed by the form choice); on a level from 2 that runs RCR
+    /// or the diagonal form, the form's tables at its planned classes and degree, and RCR's M2L
+    /// tables. Whether a level holds a V pair is the caller's: the tables are built only there
+    /// (CH8.5, CH4.7a).
+    pub(crate) fn planned_builds(&self, costs: &TableBuildCosts) -> Vec<PlannedBuild> {
         let kernel = &self.kernel;
         let parts = PoolParts(self.execution.pool.as_deref());
         let (
@@ -3838,25 +3829,37 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .map(|l| {
                 let p = degrees[l];
                 match m2l[l] {
-                    HelmholtzM2l::PlaneWave => {
-                        match precisions.as_ref().and_then(|levels| levels[l]) {
-                            Some(precision) => {
-                                let kappa = level_kappa(k_root, l).norm();
-                                costs.quadrature(kappa, precision)
-                                    + costs.plane_wave(p, kappa, precision)
+                    HelmholtzM2l::PlaneWave => precisions
+                        .as_ref()
+                        .and_then(|levels| levels[l])
+                        .map_or_else(PlannedBuild::default, |precision| {
+                            let kappa = level_kappa(k_root, l).norm();
+                            PlannedBuild {
+                                quadrature: costs.quadrature(kappa, precision),
+                                form: costs.plane_wave(p, kappa, precision),
+                                rcr_m2l: 0.0,
+                                weighed: true,
                             }
-                            None => 0.0,
+                        }),
+                    form
+                    @ (HelmholtzM2l::Batched | HelmholtzM2l::Dense | HelmholtzM2l::Classes) => {
+                        PlannedBuild {
+                            form: costs.batched(p),
+                            weighed: form == HelmholtzM2l::Batched,
+                            ..PlannedBuild::default()
                         }
                     }
-                    HelmholtzM2l::Batched | HelmholtzM2l::Dense | HelmholtzM2l::Classes => {
-                        costs.batched(p)
-                    }
-                    _ if l < 2 => 0.0,
+                    _ if l < 2 => PlannedBuild::default(),
                     _ => {
                         let diagonal = chosen[l]
                             .as_ref()
-                            .map_or(0.0, |c| costs.diagonal(c.p, c.classes.len()));
-                        diagonal + costs.rcr_m2l(p)
+                            .map(|c| costs.diagonal(c.p, c.classes.len()));
+                        PlannedBuild {
+                            quadrature: 0.0,
+                            form: diagonal.unwrap_or(0.0),
+                            rcr_m2l: costs.rcr_m2l(p),
+                            weighed: diagonal.is_some(),
+                        }
                     }
                 }
             })

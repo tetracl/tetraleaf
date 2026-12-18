@@ -321,7 +321,7 @@ module docs `helmholtz::operator` unless named):
   `rules::work_capped_threads`, `default_work_per_thread` per machine class, `None` on a class whose reading failed; the
   points cap's pool built after step 2 as before, replaced after the operator's settings where the count by the agreed W
   of `planned_pool_work` differs (`HelmholtzCosts` over the plan's counts, the waves per box by the time rule's model,
-  `planned_table_builds`); never build the pool after the plan where its count stays: a late pool starts its threads on
+  `planned_builds`, the one planned build model with the form choice since CH4.7b2b); never build the pool after the plan where its count stays: a late pool starts its threads on
   the build's NUMA node (Kathleen 1 × 40: 1.2–1.3× slower evaluations); `report().pool_work()`; only the thread count
   changes, never a bit): `check_work_cap` (`helmholtz_fmm`), `check_early_pool` (`helmholtz_near`).
 - The tables' build cost per family and level (CH4.7b1b; `TableBuildCosts` in `cost/helmholtz.rs`, `table_build_costs`

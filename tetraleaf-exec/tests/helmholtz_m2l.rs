@@ -1011,13 +1011,16 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     for (one, two) in choices.iter().zip(&twice) {
         assert_eq!(one.level, two.level, "{what}: the levels weighed");
         let l = one.level;
+        let rcr_build = table_build_costs(isa).rcr_m2l(degrees_run[l]);
+        // The form's tables as the build makes them (Helmholtz CH4.7b2b's one planned build model):
+        // the waves' without the quadrature the choice's pricing counted (CH4.7b2c), the diagonal
+        // form's with RCR's M2L tables, which it builds for its other classes.
         let form_build = match one.form {
-            LevelM2l::PlaneWave { .. } => modelled.plane_waves[l],
+            LevelM2l::PlaneWave { .. } => modelled.plane_waves[l] - modelled.quadrature[l],
             LevelM2l::Batched => modelled.matrices[l],
-            LevelM2l::Diagonal { .. } => modelled.diagonal[l],
+            LevelM2l::Diagonal { .. } => modelled.diagonal[l] + rcr_build,
             other => panic!("{what}: level {l} weighed with {other:?}"),
         };
-        let rcr_build = table_build_costs(isa).rcr_m2l(degrees_run[l]);
         assert!(
             close(2.0 * one.form_cost - two.form_cost, load * form_build)
                 && close(2.0 * one.rcr_cost - two.rcr_cost, load * rcr_build),

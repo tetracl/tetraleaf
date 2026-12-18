@@ -92,7 +92,7 @@ use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{
-    TableState, Unbuilt, WaveSettings, level_quadrature, wave_levels,
+    PlannedBuild, TableState, Unbuilt, WaveSettings, level_quadrature, wave_levels,
 };
 use crate::operator::{Isa, P2pChoice, SimdScalar};
 use crate::pipeline::{
@@ -780,7 +780,7 @@ impl HelmholtzFmmBuilder {
     /// with the evaluator's exchange); a level with waves priced instead per box with a V row by the
     /// time rule's model ([`DiagonalCosts::plane_wave`], `levels`' agreed costs) at its degree; and
     /// on each level with a V pair on this rank, its M2L tables' modelled build
-    /// ([`HelmholtzOperator::planned_table_builds`] by the class's `TableBuildCosts`), counted once
+    /// ([`HelmholtzOperator::planned_builds`]' totals by the class's `TableBuildCosts`), counted once
     /// per rank: an overestimate where a node's ranks share the tables (`NodeTables::PerNode`) or a
     /// table store holds them, and a level whose M2L is left out or pruned prices no waves. Without
     /// communication.
@@ -801,7 +801,11 @@ impl HelmholtzFmmBuilder {
         let costs = self
             .priced_cost_model(isa)
             .level_costs(&work, self.gradients);
-        let tables = operator.planned_table_builds(&table_build_costs(isa));
+        let tables: Vec<f64> = operator
+            .planned_builds(&table_build_costs(isa))
+            .iter()
+            .map(PlannedBuild::total)
+            .collect();
         let leaves = plan.index().leaves().len();
         let mean = match sources.len() {
             0 => 0,
