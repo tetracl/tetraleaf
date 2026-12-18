@@ -5,8 +5,6 @@ use cubecl::prelude::*;
 /// A CubeCL backend compiled into the spike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backend {
-    /// The CubeCL CPU runtime (LLVM JIT).
-    Cpu,
     /// wgpu with the MSL compiler (the `metal` feature of `tetraleaf-kernels`).
     Metal,
     /// CUDA through CubeCL's default LLVM NVPTX path (run on locust's H100, Phase 4S T3).
@@ -17,7 +15,6 @@ impl Backend {
     /// The name on the command line and in the tables.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Cpu => "cpu",
             Self::Metal => "metal",
             Self::Cuda => "cuda",
         }
@@ -25,7 +22,7 @@ impl Backend {
 
     /// The backend of a command-line name.
     pub fn parse(name: &str) -> Option<Self> {
-        [Self::Cpu, Self::Metal, Self::Cuda]
+        [Self::Metal, Self::Cuda]
             .into_iter()
             .find(|b| b.name() == name)
     }
@@ -33,7 +30,6 @@ impl Backend {
     /// Whether the backend is compiled in.
     pub fn compiled(self) -> bool {
         match self {
-            Self::Cpu => cfg!(feature = "cpu"),
             Self::Metal => cfg!(feature = "metal"),
             Self::Cuda => cfg!(feature = "cuda"),
         }
@@ -41,7 +37,7 @@ impl Backend {
 
     /// Every backend compiled in.
     pub fn runnable() -> Vec<Self> {
-        [Self::Metal, Self::Cuda, Self::Cpu]
+        [Self::Metal, Self::Cuda]
             .into_iter()
             .filter(|b| b.compiled())
             .collect()
@@ -51,17 +47,10 @@ impl Backend {
     /// whichever path compiled the kernels (device-path.md F25).
     pub fn compiler(self) -> &'static str {
         match self {
-            Self::Cpu => "LLVM JIT",
             Self::Metal => "MSL",
             Self::Cuda if cfg!(feature = "cuda-cpp") => "NVRTC (cuda-cpp)",
             Self::Cuda => "LLVM NVPTX",
         }
-    }
-
-    /// Whether the backend is a GPU (timings are taken only there, and on the CPU runtime
-    /// for the CPU-shaped P2P).
-    pub fn is_gpu(self) -> bool {
-        !matches!(self, Self::Cpu)
     }
 
     /// A client of the backend's default device.
@@ -72,8 +61,6 @@ impl Backend {
     /// inside the macOS sandbox; for CUDA, without a GPU or driver).
     pub fn client(self) -> Client {
         match self {
-            #[cfg(feature = "cpu")]
-            Self::Cpu => cubecl::Device::cpu().expect("CPU runtime").client(),
             #[cfg(feature = "metal")]
             Self::Metal => cubecl::Device::metal_msl(cubecl::device::WgpuDeviceKind::DefaultDevice)
                 .expect("Metal device (wgpu, MSL)")

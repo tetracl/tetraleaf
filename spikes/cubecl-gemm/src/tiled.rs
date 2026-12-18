@@ -5,8 +5,8 @@
 //!
 //! - `smem`: GPU-shaped, shared-memory tiles and cube-wide barriers.
 //! - `reg`: one unit per register tile of C, columns vectorised, operands read straight
-//!   from global memory (relying on caches). No shared memory or barriers, so it also
-//!   suits the CubeCL CPU runtime, where `smem` is very slow.
+//!   from global memory (relying on caches). No shared memory or barriers (written for the
+//!   CubeCL CPU runtime, where `smem` was very slow, before Helmholtz CHA.19 removed it).
 //!
 //! `smem`: a cube of 16 x 16 units computes a block of `16 * tm` rows and `BN` columns of C;
 //! each unit accumulates `tm x TN` outputs in registers, at rows `ty + 16 i` and columns
@@ -289,61 +289,6 @@ pub fn launch_reg<F: Real>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Runs `launch` on the CubeCL CPU runtime and returns the error against the reference.
-    #[cfg(feature = "cpu")]
-    fn cpu_error<F: Real>(
-        p: usize,
-        b: usize,
-        launch: impl Fn(
-            &Client,
-            &cubecl::server::Handle,
-            &cubecl::server::Handle,
-            &cubecl::server::Handle,
-        ),
-    ) -> f64 {
-        use crate::reference::{gemm_f64, rel_max_error, uniform};
-        use cubecl::{Device, device::CpuDevice};
-        let client = Device::Cpu(CpuDevice).client();
-        let nc = (p + 1) * (p + 1);
-        let a_host = uniform::<F>(nc * nc, 7);
-        let x_host = uniform::<F>(nc * b, 8);
-        let a = client.create_from_slice(F::as_bytes(&a_host));
-        let x = client.create_from_slice(F::as_bytes(&x_host));
-        let c = client.empty(nc * b * size_of::<F>());
-        launch(&client, &a, &x, &c);
-        let bytes = client.read_one(c).expect("read back C");
-        rel_max_error(F::from_bytes(&bytes), &gemm_f64(&a_host, &x_host, nc, b))
-    }
-
-    /// Both hand-written kernels match the f64 reference on the CPU runtime, for shapes
-    /// that exercise the row, column and k guards (B is not a multiple of any tile).
-    #[cfg(feature = "cpu")]
-    #[test]
-    fn kernels_match_reference_on_cpu_runtime() {
-        for (p, b) in [(1, 12), (4, 68), (8, 100)] {
-            let e = cpu_error::<f64>(p, b, |cl, a, x, c| launch_smem::<f64>(cl, p, b, a, x, c));
-            assert!(e < 1e-12, "smem f64 p = {p}, B = {b}: {e:e}");
-            let e = cpu_error::<f32>(p, b, |cl, a, x, c| launch_smem::<f32>(cl, p, b, a, x, c));
-            assert!(e < 1e-5, "smem f32 p = {p}, B = {b}: {e:e}");
-            for rows_fast in [false, true] {
-                let e = cpu_error::<f64>(p, b, |cl, a, x, c| {
-                    launch_reg::<f64>(cl, p, b, rows_fast, a, x, c)
-                });
-                assert!(
-                    e < 1e-12,
-                    "reg f64 p = {p}, B = {b}, rows_fast = {rows_fast}: {e:e}"
-                );
-                let e = cpu_error::<f32>(p, b, |cl, a, x, c| {
-                    launch_reg::<f32>(cl, p, b, rows_fast, a, x, c)
-                });
-                assert!(
-                    e < 1e-5,
-                    "reg f32 p = {p}, B = {b}, rows_fast = {rows_fast}: {e:e}"
-                );
-            }
-        }
-    }
 
     /// Row blocks cover nc for the spike's degrees, and stay within the register bound.
     #[test]

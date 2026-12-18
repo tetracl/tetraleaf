@@ -6,7 +6,7 @@
 //! OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 \
 //!     VECLIB_MAXIMUM_THREADS=1 \
 //!     cargo run --release -p tetraleaf-spike-download-path --features metal -- \
-//!     [--backends metal,cuda,cpu] [--precisions f32,f64] \
+//!     [--backends metal,cuda] [--precisions f32,f64] \
 //!     [--sections download,pool,upload,zero,device] [--sizes 16,160,320] \
 //!     [--upload-sizes 4,8,40,80,160] [--repeats 10] [--warmup 2] \
 //!     [--pool-sequences steady,mixed,evaluation,persistent] [--pool-iterations 10]
@@ -28,7 +28,7 @@
 //!   without `to_vec` (an owned buffer handed over);
 //! - `zero`: the three zero kernels of `DeviceOperator::begin_evaluation` (multipoles,
 //!   locals, target output) at the benchmark's sizes, by timing windows (CUDA events,
-//!   Metal timestamps; the host clock on the CPU runtime);
+//!   Metal timestamps);
 //! - `device`: `tetraleaf_kernels::Device::write` and `Device::download` end to end, with
 //!   their counters, the production path the other sections take apart.
 //!
@@ -41,8 +41,8 @@ use cubecl::bytes::Bytes;
 use cubecl::client::Client;
 use cubecl::prelude::*;
 use cubecl::server::Handle;
-use tetraleaf_kernels::{BackendKind, Device, DeviceFloat, movement};
 use rayon::prelude::*;
+use tetraleaf_kernels::{BackendKind, Device, DeviceFloat, movement};
 
 /// x[i] = i + seed (as E) for i < len, grid-stride.
 #[cube(launch_unchecked)]
@@ -79,7 +79,6 @@ impl Elem for f64 {
 /// A CubeCL backend compiled into the spike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Backend {
-    Cpu,
     Metal,
     Cuda,
 }
@@ -87,14 +86,13 @@ enum Backend {
 impl Backend {
     fn name(self) -> &'static str {
         match self {
-            Self::Cpu => "cpu",
             Self::Metal => "metal",
             Self::Cuda => "cuda",
         }
     }
 
     fn parse(name: &str) -> Self {
-        [Self::Cpu, Self::Metal, Self::Cuda]
+        [Self::Metal, Self::Cuda]
             .into_iter()
             .find(|b| b.name() == name)
             .unwrap_or_else(|| panic!("unknown backend {name}"))
@@ -102,7 +100,6 @@ impl Backend {
 
     fn kind(self) -> BackendKind {
         match self {
-            Self::Cpu => BackendKind::Cpu,
             Self::Metal => BackendKind::Metal,
             Self::Cuda => BackendKind::Cuda,
         }
@@ -111,8 +108,6 @@ impl Backend {
     /// A CubeCL client of the backend's default device, as `Device::open` makes it.
     fn client(self) -> Client {
         match self {
-            #[cfg(feature = "cpu")]
-            Self::Cpu => cubecl::Device::cpu().expect("CPU runtime").client(),
             #[cfg(feature = "metal")]
             Self::Metal => cubecl::Device::metal_msl(cubecl::device::WgpuDeviceKind::DefaultDevice)
                 .expect("Metal device (wgpu, MSL)")
@@ -122,10 +117,6 @@ impl Backend {
             #[allow(unreachable_patterns)]
             other => panic!("backend {} is not compiled in", other.name()),
         }
-    }
-
-    fn is_gpu(self) -> bool {
-        self != Self::Cpu
     }
 }
 
@@ -183,7 +174,7 @@ fn parse() -> Options {
         }
     }
     if o.backends.is_empty() {
-        o.backends = [Backend::Metal, Backend::Cuda, Backend::Cpu]
+        o.backends = [Backend::Metal, Backend::Cuda]
             .into_iter()
             .filter(|b| b.kind().is_compiled())
             .collect();
@@ -245,12 +236,8 @@ fn elements<E: Elem>(mb: f64) -> usize {
 }
 
 /// Queues the fill kernel over `len` elements of `handle`.
-fn fill<E: Elem>(backend: Backend, client: &Client, handle: &Handle, len: usize, seed: u32) {
-    let (units, cubes) = if backend.is_gpu() {
-        (256u32, len.div_ceil(256).min(65_535) as u32)
-    } else {
-        (16, 1)
-    };
+fn fill<E: Elem>(client: &Client, handle: &Handle, len: usize, seed: u32) {
+    let (units, cubes) = (256u32, len.div_ceil(256).min(65_535) as u32);
     // SAFETY: `handle` holds `len` elements of E (allocated with that many bytes), and the
     // kernel writes x[i] for i < len only.
     unsafe {
@@ -324,7 +311,7 @@ fn download_section<E: Elem>(backend: Backend, o: &Options) {
         );
         for i in 0..o.warmup + o.repeats {
             let seed = i as u32;
-            fill::<E>(backend, &client, &handle, len, seed);
+            fill::<E>(&client, &handle, len, seed);
             let t = Instant::now();
             sync(&client);
             let t_sync = ms(t);
@@ -350,7 +337,7 @@ fn download_section<E: Elem>(backend: Backend, o: &Options) {
             let t_drop = ms(t);
 
             // As `Device::download`: read_one at once, then the serial copy.
-            fill::<E>(backend, &client, &handle, len, seed + 1);
+            fill::<E>(&client, &handle, len, seed + 1);
             let t = Instant::now();
             let data = client.read_one(handle.clone()).expect("read_one");
             warm.copy_from_slice(E::from_bytes(&data));
@@ -421,7 +408,7 @@ fn pool_section<E: Elem>(backend: Backend, o: &Options) {
             if sequence == "evaluation" {
                 client.write(&upload, Bytes::from_elems(charges.clone()));
             }
-            fill::<E>(backend, &client, &handle, len, i as u32);
+            fill::<E>(&client, &handle, len, i as u32);
             sync(&client);
             let t = Instant::now();
             let data = if sequence == "persistent" {
