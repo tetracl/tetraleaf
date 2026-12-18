@@ -3,6 +3,8 @@
 
 use super::*;
 
+use tetraleaf_plan::index::LeafNumbering;
+
 impl<T: DeviceScalar> DeviceOperator<T> {
     /// Creates the operator on `device` for `plan` with `source_counts` points per leaf of
     /// the numbering (the local leaves, then the ghost leaves with their owners' counts:
@@ -46,6 +48,89 @@ impl<T: DeviceScalar> DeviceOperator<T> {
         options: &DeviceOptions,
         tuner: Tuner,
     ) -> Result<Self, FmmError> {
+        // The host phase sizes everything before anything touches the device; the device
+        // phase allocates and uploads. The host phase's views borrow `host` (its tables) and
+        // `tuner` until the uploads, so `new` keeps both and wraps the device phase's state.
+        let mut held = HostTables::default();
+        let phase = Self::host_phase(
+            &host,
+            &device,
+            plan,
+            (source_counts, target_counts),
+            exchanges,
+            options,
+            &tuner,
+            &mut held,
+        )?;
+        let DevicePhase {
+            link,
+            placement,
+            p2p_layout,
+            leaf_layout,
+            stores,
+            level_offsets,
+            views,
+            tables,
+            translations,
+            mirrors,
+            output_offsets,
+            o,
+            pass,
+            exchanges_on_device,
+            report,
+            stage_timing,
+            p2p_levels,
+            mean_points,
+            columns,
+        } = Self::device_phase(phase, device, caller)?;
+        let mut operator = Self {
+            host,
+            link,
+            placement,
+            p2p_layout,
+            leaf_layout,
+            stores,
+            level_offsets,
+            views,
+            tables,
+            translations,
+            mirrors,
+            output_offsets,
+            output_point_size: o,
+            pass,
+            exchanges: exchanges_on_device,
+            report,
+            build_counters: Counters::default(),
+            build_traffic: TrafficByData::default(),
+            evaluation_counters: Counters::default(),
+            stage_windows: stage_timing == StageTiming::DeviceTimestamps,
+            window: None,
+            pending: Vec::with_capacity(DeviceStage::ALL.len()),
+            stage_timings: None,
+            options: options.clone(),
+            tuner: Some(tuner),
+            p2p_levels,
+            mean_points,
+        };
+        operator.tune_translations(&columns)?;
+        Ok(operator)
+    }
+
+    /// The host phase of [`new`](Self::new) (review 2026-12-06, C2): the plan's columns, the
+    /// tables (the host's, or built or loaded into `held`), the placement, the GEMM choices,
+    /// the plans' sizes, the exchanges' columns and the memory check, before anything is
+    /// allocated on `device` (only its info, precisions and memory are read).
+    #[allow(clippy::too_many_arguments)]
+    fn host_phase<'a>(
+        host: &'a LaplaceOperator<T>,
+        device: &Device,
+        plan: &'a Plan,
+        (source_counts, target_counts): (&'a [usize], &'a [usize]),
+        exchanges: &'a ExchangeLists,
+        options: &'a DeviceOptions,
+        tuner: &'a Tuner,
+        held: &'a mut HostTables<T>,
+    ) -> Result<HostPhase<'a, T>, FmmError> {
         let index = plan.index();
         let nlevels = plan.nlevels();
         let leaves = index.leaves();
@@ -90,6 +175,8 @@ impl<T: DeviceScalar> DeviceOperator<T> {
                 None => (M2mTables::build(p), L2lTables::build(p)),
             }),
         };
+        held.octants = octants;
+        let octants = &held.octants;
         let (m2m, l2l) = match (&octants, host.tables().octant_families()) {
             (Some((m2m, l2l)), _) => (m2m.matrices(), l2l.matrices()),
             (None, Some((m2m, l2l))) => (m2m.matrices(), l2l.matrices()),
@@ -110,6 +197,9 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             }
             None => M2lTables::build(p),
         });
+        held.expanded = expanded;
+        held.plane_dense = plane_dense;
+        let (expanded, plane_dense) = (&held.expanded, &held.plane_dense);
         let m2l: Option<&MatrixSet<T>> = host
             .tables()
             .dense_m2l()
@@ -478,6 +568,155 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             return Err(SettingsError::DeviceMemory { needed, limit }.into());
         }
 
+        // What the device phase's uploads and plans take from the closures above (`library`,
+        // `choice_of`), evaluated here: both read only values fixed above (the tuner, the
+        // settings, the device's info, the plan's calls), so the values are those the device
+        // phase computed itself before.
+        let library_m2m = library(OperatorKind::M2m);
+        let library_l2l = library(OperatorKind::L2l);
+        let library_m2l = library(OperatorKind::M2l);
+        let choices: Vec<(CallId, GemmChoice)> = calls
+            .iter()
+            .map(|&(call, pairs, _)| (call, choice_of(call.0, pairs)))
+            .collect();
+        Ok(HostPhase {
+            plan,
+            source_counts,
+            target_counts,
+            exchanges,
+            options,
+            tuner,
+            index,
+            nlevels,
+            leaves,
+            p,
+            n,
+            m,
+            o,
+            sps,
+            kind,
+            strategy,
+            columns,
+            cache_outcomes,
+            m2m,
+            l2l,
+            m2l,
+            rotation,
+            placement,
+            dense_m2l,
+            plane_wave,
+            info,
+            backend,
+            gemm_layout,
+            tables_report,
+            scratch_columns,
+            named,
+            scratch_bytes,
+            plane_chunks,
+            plane_scratch_bytes,
+            nboxes,
+            nlocal,
+            nsources,
+            nstored,
+            nstrengths,
+            ntargets,
+            nleaves,
+            sent,
+            send_columns,
+            top_columns,
+            receive_columns,
+            receive_offsets,
+            receive_width,
+            reduction_send_columns,
+            reduction_send_offsets,
+            reduction_send_width,
+            reduction_receive_columns,
+            reduction_receive_offsets,
+            reduction_receive_width,
+            exchange_bytes,
+            ghost_bytes,
+            device_pass,
+            needed,
+            available,
+            choices,
+            library_m2m,
+            library_l2l,
+            library_m2l,
+        })
+    }
+
+    /// The device phase of [`new`](Self::new): the stores, views, exchanges' buffers, tables,
+    /// plans and scratch allocated and uploaded on `device` in the order of the host phase's
+    /// sizes, the layouts checked, the host mirrors and the report.
+    fn device_phase(
+        phase: HostPhase<'_, T>,
+        device: Device,
+        caller: CallerOrder<'_>,
+    ) -> Result<DevicePhase<T>, FmmError> {
+        let HostPhase {
+            plan,
+            source_counts,
+            target_counts,
+            exchanges,
+            options,
+            tuner,
+            index,
+            nlevels,
+            leaves,
+            p,
+            n,
+            m,
+            o,
+            sps,
+            kind,
+            strategy,
+            columns,
+            cache_outcomes,
+            m2m,
+            l2l,
+            m2l,
+            rotation,
+            placement,
+            dense_m2l,
+            plane_wave,
+            info,
+            backend,
+            gemm_layout,
+            tables_report,
+            scratch_columns,
+            named,
+            scratch_bytes,
+            plane_chunks,
+            plane_scratch_bytes,
+            nboxes,
+            nlocal,
+            nsources,
+            nstored,
+            nstrengths,
+            ntargets,
+            nleaves,
+            sent,
+            send_columns,
+            top_columns,
+            receive_columns,
+            receive_offsets,
+            receive_width,
+            reduction_send_columns,
+            reduction_send_offsets,
+            reduction_send_width,
+            reduction_receive_columns,
+            reduction_receive_offsets,
+            reduction_receive_width,
+            exchange_bytes,
+            ghost_bytes,
+            device_pass,
+            needed,
+            available,
+            choices,
+            library_m2m,
+            library_l2l,
+            library_m2l,
+        } = phase;
         let mut link = Link {
             device,
             traffic: TrafficByData::default(),
@@ -618,10 +857,10 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             })
         };
         let tables = DeviceTables {
-            m2m: upload(&mut link, m2m, library(OperatorKind::M2m))?,
-            l2l: upload(&mut link, l2l, library(OperatorKind::L2l))?,
+            m2m: upload(&mut link, m2m, library_m2m)?,
+            l2l: upload(&mut link, l2l, library_l2l)?,
             m2l: match m2l.filter(|_| dense_m2l) {
-                Some(m2l) => Some(upload(&mut link, m2l, library(OperatorKind::M2l))?),
+                Some(m2l) => Some(upload(&mut link, m2l, library_m2l)?),
                 None => None,
             },
             rotation: match &rotation {
@@ -647,8 +886,7 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             .check(link.device.info())
             .map_err(device_error)?;
         let mut level_calls: [Vec<LevelCall>; 4] = Default::default();
-        for &((kind, pass, level), pairs, _) in &calls {
-            let choice = choice_of(kind, pairs);
+        for &((kind, pass, level), choice) in &choices {
             let grouped_plan = plan_level_call(
                 &mut link,
                 &columns,
@@ -864,8 +1102,7 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             ghost_bytes,
             vectors: m,
         };
-        let mut operator = Self {
-            host,
+        Ok(DevicePhase {
             link,
             placement,
             p2p_layout,
@@ -877,24 +1114,15 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             translations,
             mirrors,
             output_offsets,
-            output_point_size: o,
+            o,
             pass,
-            exchanges: exchanges_on_device,
+            exchanges_on_device,
             report,
-            build_counters: Counters::default(),
-            build_traffic: TrafficByData::default(),
-            evaluation_counters: Counters::default(),
-            stage_windows: stage_timing == StageTiming::DeviceTimestamps,
-            window: None,
-            pending: Vec::with_capacity(DeviceStage::ALL.len()),
-            stage_timings: None,
-            options: options.clone(),
-            tuner: Some(tuner),
+            stage_timing,
             p2p_levels,
             mean_points,
-        };
-        operator.tune_translations(&columns)?;
-        Ok(operator)
+            columns,
+        })
     }
 
     /// Uploads the leaf-scaled source store (coordinates, with any charges) and target
@@ -936,4 +1164,106 @@ impl<T: DeviceScalar> DeviceOperator<T> {
         self.build_counters = self.link.device.counters();
         self.build_traffic = self.link.traffic;
     }
+}
+
+/// The tables [`DeviceOperator::new`]'s host phase builds or loads where the host operator holds
+/// none (the dense octant tables under `Rotation`, the classes' tables expanded, the dense M2L
+/// tables under `PlaneWave` with `DevicePlaneWave::Dense`): owned by `new` for both phases, as
+/// they were its locals.
+#[derive(Default)]
+struct HostTables<T: DeviceScalar> {
+    octants: Option<(M2mTables<T>, L2lTables<T>)>,
+    expanded: Option<M2lTables<T>>,
+    plane_dense: Option<M2lTables<T>>,
+}
+
+/// What [`DeviceOperator::new`]'s host phase hands its device phase: the values it computed,
+/// under the names they had in `new`.
+struct HostPhase<'a, T: DeviceScalar> {
+    plan: &'a Plan,
+    source_counts: &'a [usize],
+    target_counts: &'a [usize],
+    exchanges: &'a ExchangeLists,
+    options: &'a DeviceOptions,
+    tuner: &'a Tuner,
+    index: &'a BoxIndex,
+    nlevels: usize,
+    leaves: &'a LeafNumbering,
+    p: usize,
+    n: usize,
+    m: usize,
+    o: usize,
+    sps: usize,
+    kind: SourceKind,
+    strategy: M2lStrategy,
+    columns: ColumnViews,
+    cache_outcomes: Vec<(TableKind, CacheOutcome)>,
+    m2m: &'a MatrixSet<T>,
+    l2l: &'a MatrixSet<T>,
+    m2l: Option<&'a MatrixSet<T>>,
+    rotation: Option<RotationHostArrays<T>>,
+    placement: [Placement; 8],
+    dense_m2l: bool,
+    plane_wave: Option<PlaneWaveHostArrays<'a, T>>,
+    info: DeviceInfo,
+    backend: BackendKind,
+    gemm_layout: GemmLayout,
+    tables_report: Vec<DeviceTable>,
+    scratch_columns: ScratchColumns,
+    named: Option<u64>,
+    scratch_bytes: u64,
+    plane_chunks: Vec<Vec<PlaneWaveChunk>>,
+    plane_scratch_bytes: u64,
+    nboxes: usize,
+    nlocal: usize,
+    nsources: usize,
+    nstored: usize,
+    nstrengths: usize,
+    ntargets: usize,
+    nleaves: usize,
+    sent: Vec<(usize, u32)>,
+    send_columns: Vec<u32>,
+    top_columns: Vec<u32>,
+    receive_columns: Vec<u32>,
+    receive_offsets: Vec<usize>,
+    receive_width: usize,
+    reduction_send_columns: Vec<u32>,
+    reduction_send_offsets: Vec<usize>,
+    reduction_send_width: usize,
+    reduction_receive_columns: Vec<u32>,
+    reduction_receive_offsets: Vec<usize>,
+    reduction_receive_width: usize,
+    exchange_bytes: u64,
+    ghost_bytes: u64,
+    device_pass: bool,
+    needed: u64,
+    available: Option<u64>,
+    choices: Vec<(CallId, GemmChoice)>,
+    library_m2m: bool,
+    library_l2l: bool,
+    library_m2l: bool,
+}
+
+/// What [`DeviceOperator::new`]'s device phase hands back to `new`, which wraps it with the host
+/// operator, the settings and the tuner.
+struct DevicePhase<T: DeviceScalar> {
+    link: Link,
+    placement: [Placement; 8],
+    p2p_layout: P2pLayout,
+    leaf_layout: LeafLayout,
+    stores: DeviceStores<T>,
+    level_offsets: Vec<usize>,
+    views: DeviceViews,
+    tables: DeviceTables<T>,
+    translations: Translations<T>,
+    mirrors: Option<Mirrors<T>>,
+    output_offsets: Vec<usize>,
+    o: usize,
+    pass: Option<DevicePass<T>>,
+    exchanges_on_device: Exchanges<T>,
+    report: DeviceReport,
+    stage_timing: StageTiming,
+    p2p_levels: Vec<(Range<usize>, usize)>,
+    mean_points: usize,
+    columns: ColumnViews,
 }
