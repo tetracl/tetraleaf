@@ -206,6 +206,19 @@ lane's machine).
   device A/B (8 lines, 1 and 2 ranks) the same fingerprints and errors, only the device table's transfer counts differ;
   Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass; `helmholtz_device` on CUDA at
   2 and 4 ranks pass; the ignored CUDA tests pass (02:38).
+- **Campaign results so far** (tables by `group-b-tables.py` from `/data/ucahtbe/runs/group-b/`):
+  - residency (03:41–03:54): evaluation 0.560× main (geomean over 27 cases, 0.326–0.916), transfers from GBs to MBs (1
+    upload, 1 download on most), checksums the same everywhere, GPU memory up to +2.4 GB (W2 kD = 500, 10⁻⁸); the large
+    W1/W2 rows' M2M and L2L at level 2 (p 129–135 > 84) on the host (`host calls` M2M 1, L2L 1). Build: the tables
+    0.03–0.28 s; routes up to 2.0 s, plan up to 1.9 s, octree up to 0.5 s (B39: the pipeline, not the tables).
+  - kinds (03:54–04:07): device P2P 2.8–3.1 thread-ns per interaction (host 11–12, NEON's table 14.0); M2P and P2L per
+    point about the host's; the W/X crossovers on the device 2–20× the host's (about 5× at the median); the host's own
+    refit reproduces NEON's table (M2P at p = 10: 188 against 175). The diagonal levels' S → F share 0.10–0.36 (A33).
+  - lalpha (04:07–04:08): Laplace's device crossovers N_W 14–85, N_X 12–31 (below the host model's: 107/35 at f64 p = 3
+    Dense, 421/184 at p = 8 Rotation).
+- **Queued on locust** (`/data/ucahtbe/fmm/runs-group-b-next.sh`, PID 1727208, after the chain's leaf stage):
+  `cand-build` (the candidate tree `/data/ucahtbe/fmm/group-b-cand`: CUDA's W/X costs NEON's × 5, `../fmm-b-cand` on
+  the M6), `wx` (A B B A), `lnear` (`/data/ucahtbe/runs/group-b/lnear.txt`).
 - **Done (locust, 03:27–03:41, af5dc47b against main 3e4cce46):** Laplace's device A/B on CUDA 18 files bit for bit;
   the Helmholtz device lines (8, at 1 and 2 ranks) `main`'s fingerprints and errors (only the transfer counts differ);
   Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass (25 executables);
