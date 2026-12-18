@@ -25,6 +25,7 @@
 use tetraleaf_plan::operator::M2l;
 use tetraleaf_tables::helmholtz::add_m2l_contribution;
 
+use super::buffers::ChunkBudget;
 use super::{HelmholtzOperator, SimdScalar};
 use crate::driver;
 
@@ -102,14 +103,13 @@ pub(super) struct RcrBuffer<T> {
     /// A chunk's pairs (from its first) in the order of their slots, and each pair's slot.
     order: Vec<u32>,
     slot_of: Vec<u32>,
-    /// The byte bound of `values`, or `None` for every pair of a level.
-    pub(super) bound: Option<usize>,
+    /// The byte bound of `values` (`None`: every pair of a level) and the most bytes the buffer
+    /// held (Helmholtz CHA.6c's [`ChunkBudget`]).
+    pub(super) budget: ChunkBudget,
     /// Each level's V pairs and targets with a V row on this rank, if the plan named them.
     pub(super) levels: Vec<(usize, usize)>,
     pub(super) split: RcrSplit,
     pub(super) counts: RcrCounts,
-    /// The most bytes `values` held.
-    pub(super) peak: usize,
 }
 
 impl<T> Default for RcrBuffer<T> {
@@ -118,11 +118,10 @@ impl<T> Default for RcrBuffer<T> {
             values: Vec::new(),
             order: Vec::new(),
             slot_of: Vec::new(),
-            bound: Some(DEFAULT_RCR_BUFFER),
+            budget: ChunkBudget::new(Some(DEFAULT_RCR_BUFFER)),
             levels: Vec::new(),
             split: RcrSplit::Auto,
             counts: RcrCounts::default(),
-            peak: 0,
         }
     }
 }
@@ -132,10 +131,8 @@ impl<T: SimdScalar> RcrBuffer<T> {
     /// holds: every pair without a bound, else as many as the bound allows, at least
     /// `threads` (one per thread), at most `pairs`.
     fn capacity(&self, pairs: usize, size: usize, threads: usize) -> usize {
-        let bounded = self.bound.map_or(pairs, |bytes| {
-            (bytes / (size * size_of::<T>()).max(1)).max(threads.max(1))
-        });
-        bounded.min(pairs)
+        self.budget
+            .capacity(pairs, size * size_of::<T>(), threads.max(1))
     }
 
     /// Sizes the buffer for the plan's levels on which a level call on `threads` threads
@@ -165,7 +162,7 @@ impl<T: SimdScalar> RcrBuffer<T> {
         self.slot_of = vec![0; slots];
         let nlevels = self.levels.len().max(self.counts.level_calls.len());
         self.counts.level_calls.resize(nlevels, 0);
-        self.peak = self.peak.max(self.bytes());
+        self.budget.record(self.bytes());
     }
 
     /// Its bytes.
@@ -210,7 +207,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 .resize(buffer.values.len().max(capacity * size), T::zero());
             buffer.order.resize(buffer.order.len().max(capacity), 0);
             buffer.slot_of.resize(buffer.slot_of.len().max(capacity), 0);
-            buffer.peak = buffer.peak.max(buffer.bytes());
+            buffer.budget.record(buffer.bytes());
         }
         if buffer.counts.level_calls.len() <= level {
             buffer.counts.level_calls.resize(level + 1, 0);

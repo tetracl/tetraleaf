@@ -9908,3 +9908,36 @@ request, using this template:
 - **Follow-ups:** CH4.7b2d2 (group C), and folding `planned_table_builds` with CH4.7b2a's `planned_form_builds` (an Also
   on CH4.7b2b, below). A NEON work model that tracks its small trees is not pursued (the points cap holds there); CH4.7b2b's
   campaign re-reads the caps with the refitted models.
+
+## 2026-12-18: Group A (CHA.6c, CHA.6d) One slot map and one chunk budget; B42's anchor
+- **Done** (`/next-task group-a`, the Mac lane's first merged group; CHA.6 done with it, CHA.6a–d): CHA.6c's
+  `helmholtz/operator_buffers.rs` (`SlotMap`, `ChunkBudget`) under `PlaneBuffer`, `RcrBuffer` (the budget alone) and
+  `DiagonalBuffer` (no bound); CHA.6d's anchor (`tools/helmholtz/group-a-anchor.sh`, `group-a-kathleen.sh`,
+  `group-a-tables.py`) and `device-path.md` §18's line. Report `tetraleaf-validate/results/helmholtz-group-a.md`, record
+  `docs/helmholtz/tasks/group-a.md`.
+- **Findings:**
+  - CHA.6c every output bit for bit `main`'s: the harness A/B 15/15 lines on NEON (the M6) and AVX-512 (Kathleen job
+    693610); the capacity formula the old two's over a grid.
+  - The anchor (today against CHR.2's baseline `f4a2c71`, five runs a side): every row of one strategy within the anchor's
+    range on locust (host, CUDA) and Kathleen (normal and aligned), errors equal, no row slower beyond the spread; CUDA's
+    PlaneWave default (CH7.5e) −18 to −21 % at p = 8.
+  - B42: CUDA f64 p = 8 (Dense) 53.4–60.4 ms today, 54.9–58.3 ms at the anchor; the doubling against §18's 25.79 ms is
+    Phase 5 T6 (#83): 22.8 ms at its parent, 55.0–58.9 ms at it, "other" 0.03 → 34.7 ms (the charges' forward and the
+    output's backward through `Redistribution`, on one rank too). The host pays it as well (29–53 ms of "other").
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace, `rustfft`, `cpu,metal`), the CUDA check, docs, `cargo test`
+  and `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with `rustfft` at 1 and 2,
+  `helmholtz_device` on the CPU runtime; Kathleen: the A/B; the scripts' `shellcheck` and selftest.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–10: RCR on the budget alone; the diagonal
+  form's budget unbounded; Laplace's slot steps out; the anchor's parts (CHR.2's command plus CUDA Dense); Kathleen normal
+  and aligned; the bisect as the two-point check of #83; the locust gate by runnable threads; the env guard's first chain kept;
+  the byte reports by the code; CHA.6e for the device's slot step.
+- **Self-review** (a subagent): no blocking finding; fixed: the anchor script's environment guard (`TETRALEAF_GH200_ENV`,
+  the repo root, exit on failure), the gate's and RUSTFLAGS' notes, a debug assertion that the diagonal map starts empty,
+  the plan's names; CHA.6e added.
+- **Deviations:** the first locust chain ran side A's `run.sh` under its own `env.sh` (same toolchain and environment;
+  decision 8); the CHA.6c byte reports equal by the code, no harness column (decision 9).
+- **Laplace:** no library code touched (CHA.6c is `helmholtz/` only); the anchor is Laplace's record against `f4a2c71`.
+- **Coordination:** locust held 00:42–01:13 (slot ledger; the locust lane had nothing queued), Kathleen one `singlenode`
+  job beside the Kathleen lane's.
+- **Follow-ups:** CHA.22 (the redistribution's cost on one rank, the evaluation's "other"); CHA.6e (the Helmholtz device's
+  slot step on the `SlotMap`); both off the lanes.

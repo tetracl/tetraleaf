@@ -624,6 +624,8 @@ use crate::fmm::OperatorKind;
 use crate::geometry::{Domain, radius, relative_frame};
 use crate::operator::{M2L_BLOCK_TARGETS, P2pChoice};
 
+#[path = "operator_buffers.rs"]
+mod buffers;
 #[path = "operator_diagonal.rs"]
 pub(super) mod diagonal;
 #[path = "operator_phi.rs"]
@@ -2340,7 +2342,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// `HelmholtzFmmBuilder` sets it from its node budget
     /// (`HelmholtzTuning::plane_wave_budget`).
     pub fn with_plane_wave_buffer(mut self, bytes: Option<usize>) -> Self {
-        self.plane_buffer.bound = bytes;
+        self.plane_buffer.budget.bound = bytes;
         self.plane_buffer.size(self.kernel.plane_waves.as_ref());
         self
     }
@@ -2361,7 +2363,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// The waves buffer's byte bound ([`with_plane_wave_buffer`](Self::with_plane_wave_buffer)).
     pub fn plane_wave_buffer(&self) -> Option<usize> {
-        self.plane_buffer.bound
+        self.plane_buffer.budget.bound
     }
 
     /// The bytes of the waves buffer as sized (part of
@@ -2375,7 +2377,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// [`plane_wave_buffer_bytes`](Self::plane_wave_buffer_bytes), more if it was sized for
     /// the plan's boxes before its bound was set (Helmholtz CH4.0c).
     pub fn plane_wave_buffer_peak_bytes(&self) -> usize {
-        self.plane_buffer.peak
+        self.plane_buffer.budget.peak
     }
 
     /// The counts of the exponential M2L's level calls since its tables were last chosen:
@@ -2742,14 +2744,14 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// ([`with_rcr_levels`](Self::with_rcr_levels)); without the plan's levels the first level
     /// call by pairs of a level grows it, up to the bound.
     pub fn with_rcr_buffer(mut self, bytes: Option<usize>) -> Self {
-        self.rcr_buffer.bound = bytes;
+        self.rcr_buffer.budget.bound = bytes;
         self.size_rcr_buffer();
         self
     }
 
     /// The byte bound of the Rotation M2L's buffer ([`with_rcr_buffer`](Self::with_rcr_buffer)).
     pub fn rcr_buffer(&self) -> Option<usize> {
-        self.rcr_buffer.bound
+        self.rcr_buffer.budget.bound
     }
 
     /// Sizes the Rotation M2L's buffer for levels of `levels[l]` = (V pairs, targets with a
@@ -2768,7 +2770,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// The most bytes the Rotation M2L's buffer held since the operator was built.
     pub fn rcr_buffer_peak_bytes(&self) -> usize {
-        self.rcr_buffer.peak
+        self.rcr_buffer.budget.peak
     }
 
     /// The counts of the Rotation M2L's level calls by pairs since its M2L was last chosen
@@ -3215,7 +3217,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The most bytes the diagonal form's buffer of source signatures held since the operator
     /// was built.
     pub fn diagonal_buffer_peak_bytes(&self) -> usize {
-        self.diagonal_buffer.peak
+        self.diagonal_buffer.budget.peak
     }
 
     /// The counts of the diagonal level calls since the operator's M2L was last chosen

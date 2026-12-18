@@ -154,7 +154,7 @@ that stay (no timed run on the M6, Kathleen's job sizes, one campaign per machin
 **Alone.** CH9.1d (with CH6.1i's runs) last, by the first lane free once B and C are merged, so that it
 measures the final defaults; CHA.19 in the locust lane after B (CH7.8 keeps the CPU runtime's CI while it
 is built), then CH7.7; CH4.6b and CH4.0l off the lanes (CH4.0l a candidate to close: H4's diagonal form
-takes its levels).
+takes its levels). CHA.6e and CHA.22 (group A's follow-ups) off the lanes.
 
 **Order and lanes.** Mac lane: CHA.6b, A, H, I, F. locust lane: CH4.7b2a, B, CHA.19, CH7.7. Kathleen
 lane: CH4.7b2d1, C, D, G, E. Each lane keeps the rules of `.claude/skills/next-task/SKILL.md`,
@@ -1552,7 +1552,7 @@ item is removed only where the task names it.
   `kind_timings` and `max_points_per_leaf` back on `HelmholtzFmm`, as Laplace's `Fmm` gives them (20 public methods, the
   report 55; `operator` stays on the report); `LevelMemory`, `GlobalLocalsReport`, `LeafVShape` doc-hidden with their one
   source; public docs name no report getter; the A/B's 27 harness lines the same as `main`'s.
-- [ ] **CHA.6 One plane-wave M2L traversal.** Review L2. The slot table, the parent runs
+- [x] **CHA.6 One plane-wave M2L traversal.** Done as CHA.6a–d (#399, #408, group A); CHA.6e, a follow-up, open off the lanes. Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait
   (outgoing, merge for the parent, convert for the child), as `HostKernel` is. *Done when:*
@@ -1583,18 +1583,20 @@ item is removed only where the task names it.
   device output bit for bit `main`'s (CPU runtime, CUDA x86 and GH200); D9 within noise on CUDA and on the host (Kathleen
   aligned; placement in normal builds taken as recommended). Report `tetraleaf-validate/results/helmholtz-cha-6b.md`, record
   `docs/helmholtz/tasks/CHA.6b.md`. Signed off at the plan: "Go: CUDA + host D9 (Recommended)".
-- [ ] **CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers.** *Done when:* `PlaneBuffer`,
-  `RcrBuffer` and `DiagonalBuffer` on one `SlotMap` (a level's distinct sources to slots) and one `ChunkBudget` (bound,
-  peak); every output bit for bit at every bound; Helmholtz only. *Needs:* CHA.6a. Also (the H4 gate's triage, review
-  2026-11-24, L2).
-- [ ] **CHA.6d B42's anchor.** *Done when:* one D9 set on locust (host and CUDA) and Kathleen against CHR.2's baseline
-  commit, and one line in `device-path.md` §18 giving today's numbers and the cause of "other" (CUDA f64 p = 8 at
-  N = 10⁶ 25.79 ms in §18, 54.6–58 ms in every Helmholtz-era D9), bisected between Phase 4S's commit and CHR.2's baseline
-  where no record explains it. *Needs:* none (after CHA.6a's D9, one timing campaign per machine at a time).
-  *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42). Also (CHA.6a §4): D9's quiet gate
-  on locust by the load average and a check at each run's end (another project's tests, as the same user, evaded the
-  `ps` gate and disturbed both of CHA.6a's locust launches).
-  Also (CHA.6b §4): CUDA f64 p = 8 at N = 10⁶ read 44.5–48.8 ms on locust on 2026-12-17 (`main` and the branch alike).
+- [x] **CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers.** `helmholtz/operator_buffers.rs`:
+  `SlotMap` (the waves' and the diagonal form's sources to slots) and `ChunkBudget` (the waves' and RCR's bounds, every
+  buffer's peak; RCR's pair slots by class kept); every output bit for bit `main`'s (the harness A/B 15/15 lines on NEON and
+  AVX-512). Group A (report `tetraleaf-validate/results/helmholtz-group-a.md`, record `docs/helmholtz/tasks/group-a.md`);
+  decisions taken as recommended (standing rule, 2026-12-17).
+- [x] **CHA.6d B42's anchor.** Laplace's benchmark against CHR.2's baseline `f4a2c71`, five runs a side: every row of the
+  same strategy within the anchor's range on locust (host, CUDA) and Kathleen (normal and aligned), errors equal; CUDA's
+  PlaneWave (CH7.5e) 18–21 % faster at p = 8. "Other": Phase 5 T6's charge forward and output backward (#83: CUDA f64 p = 8
+  22.8 → 55–59 ms, "other" 0.03 → 34.7 ms), `device-path.md` §18's line. Group A (report
+  `tetraleaf-validate/results/helmholtz-group-a.md`); the follow-up CHA.22.
+- [ ] **CHA.6e The Helmholtz device's slot step on the `SlotMap`.** *Done when:* the diagonal call's source slots in
+  `helmholtz/device.rs` (ascending boxes, two vectors allocated per call) on CHA.6c's `SlotMap`, held by the device operator
+  and grown once; every device output bit for bit (the CPU runtime, CUDA). *Needs:* CHA.6c. Off the lanes (added at group
+  A, its self-review; the same "distinct sources → slot" step as review 2026-11-24, L2).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a
@@ -1850,3 +1852,11 @@ item is removed only where the task names it.
   `cfg(tetraleaf_unoptimized)`, so CI's opt-level 1 runs them; `tests/operator/panics.rs`' two kept (a `debug_assert!`'s
   panic). CI estimate from the M6: `helmholtz_yukawa` +25–45 %, the rest within the noise. Record
   `docs/helmholtz/tasks/CHA.21.md`.
+- [ ] **CHA.22 The redistribution on one rank and the evaluation's "other".** Added at group A (CHA.6d, B42). Phase 5 T6's
+  `Redistribution::forward_into` and `backward_into` (the charges into leaf order, the output back) run `to_vec`, pack, the
+  routes' exchange and unpack on one rank too: 34.7 ms of CUDA f64 p = 8's 58 ms at N = 10⁶ on locust, 30–45 ms of the host's
+  "other" there and 34–53 ms on Kathleen (`results/helmholtz-group-a.md` §3–4). *Done when:* the forward and backward
+  measured by part (copy, pack, exchange, unpack) at 1, 2 and 40 ranks; where a part is not needed (one rank, items already
+  in place) a path without it, every output bit for bit; Laplace within D9 on locust and Kathleen (constraint 1:
+  `tetraleaf-plan`'s `redistribute.rs` and `tetraleaf-exec`'s `fmm`). *Needs:* none. *Machines:* locust, Kathleen. Off the
+  lanes.
