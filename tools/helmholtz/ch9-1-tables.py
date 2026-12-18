@@ -4,7 +4,7 @@ the matches the `time`, `t1` and `levels` stages of tools/helmholtz/ch9-1-runs.s
 seconds, and the matrix with each row's time per machine and the 12-hour cut.
 
     python3 tools/helmholtz/ch9-1-tables.py eps <out-dir> [--matrix M] [--tier "1 2"] [--rows R] [--machine K]
-        [--grid-dir D]
+        [--grid-dir D] [--eps D1|T3|e,…]
     python3 tools/helmholtz/ch9-1-tables.py dry <dry-dir>
     python3 tools/helmholtz/ch9-1-tables.py seconds K=<dir[,dir]> L=<dir>
     python3 tools/helmholtz/ch9-1-tables.py matrix K=<kathleen dry-dir> L=<locust dry-dir> [--budget h] [--margin m]
@@ -250,10 +250,14 @@ def cmd_eps(args):
                 grid = grid_cells(path)
                 break
         ours = our_errors(out_dir, set(group))
+        # `--eps` (D1, T3 or a list; ch9-1-runs.sh's EPS, Helmholtz CH9.1d) in place of every row's ε, as the other
+        # stages take it; without it the matrix's.
+        eps = opts.get("--eps")
+        row_eps = (D1 if eps == "D1" else T3 if eps == "T3" else eps.split(",")) if eps else row.eps
         for build in row.machines[machine]:
             cells = grid.get(build, {})
             chosen = set()
-            for e in row.eps:
+            for e in row_eps:
                 if e not in ours:
                     continue
                 for m in (closest(cells, *ours[e]), fastest_within(cells, *ours[e])):

@@ -790,7 +790,8 @@ stage() {
     eps)
         [ -n "${DRY_RUN:-}" ] && { echo "eps: python3 $root/tools/helmholtz/ch9-1-tables.py eps $out"; return; }
         python3 "$root/tools/helmholtz/ch9-1-tables.py" eps "$out" --matrix "$MATRIX" --tier "$TIER" \
-            --rows "${ROWS:-.}" --machine "$MACHINE" --grid-dir "${GRID_DIR:-$out}" > "$out/time-eps.txt" \
+            --rows "${ROWS:-.}" --machine "$MACHINE" --grid-dir "${GRID_DIR:-$out}" ${EPS:+--eps "$EPS"} \
+            > "$out/time-eps.txt" \
             2>> "$out/eps.err" ||
             note "eps: exit $?"
         ;;

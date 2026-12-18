@@ -12,6 +12,7 @@
 #   t1a    tier 1 at D1: W1 at kD = 100, 500, W2 at 500, W3 at 100, W3 at 10⁶ and kD = 500, and the `levels` rows (G9;
 #          their problems' ours in the same directory)
 #   t1b    tier 1 at D1: the other `node` rows
+#   t1a-levels  the `lv-*` rows' matches and timed builds again at D1 (Kathleen's first t1a matched them at T3)
 #   a      T3: the `t1` rows (B6), `memory`, real charges, the dipoles, the rustfft φ step (A20)
 #   b      T3: potentials only, B11, the accuracy rows M16, M22, M26 (real k), M18
 #   c      T3: 8 vectors, M21 (with B24)
@@ -66,6 +67,14 @@ for s in "$@"; do
         ;;
     t1a) step t1a D1 "$T1A" problems ours eps time levels ;;
     t1b) step t1b D1 "$T1B" problems ours eps time ;;
+    t1a-levels)
+        # Kathleen's first `t1a` ran before the stage `eps` honoured EPS (the `lv-*` rows matched at the matrix's T3,
+        # 10⁻⁷'s match missing): their matches and timed builds again at D1, the node rows' lines of time-eps.txt kept.
+        keep=$root/t1a/time-eps.txt
+        cp "$keep" "$keep.t1a"
+        step t1a D1 'lv-w1-100|lv-w1-500|lv-w3-100' eps levels
+        { grep -v '^lv-' "$keep.t1a"; cat "$keep"; } > "$keep.new" && mv "$keep.new" "$keep"
+        ;;
     a) step a T3 "$A" problems ours eps time t1 ;;
     b) step b T3 "$B" problems ours eps time cross ;;
     c) step c T3 "$C" problems ours eps time cross ;;
@@ -81,7 +90,7 @@ for s in "$@"; do
     nodes2) NODES=2 SPLITS='80x1 8x10' step nodes2 T3 "$MULTI" problems ours ;;
     nodes4) NODES=4 SPLITS='160x1 16x10' step nodes4 T3 "$MULTI" problems ours ;;
     *)
-        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1b a b c d e nodes2 nodes4)" >&2
+        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b a b c d e nodes2 nodes4)" >&2
         exit 2
         ;;
     esac
