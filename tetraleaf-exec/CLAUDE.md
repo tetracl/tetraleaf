@@ -32,10 +32,12 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   leaf kernels also through tetraleaf-simd and `tetraleaf_tables::helmholtz::leaf`. Do not re-derive
   one here.
 - The host FMM's leaf operators are tetraleaf-ref's, called per leaf (a decision, review 2026-11-19, C4):
-  Laplace's four (`leaf::*_many`, `leaf::*_dipoles` in `operator.rs`) and Helmholtz's charge P2L and M2P
-  (`helmholtz/operator.rs`). There is no second trusted path below them, and a change to the oracle's leaf
+  Laplace's P2L and M2P (`leaf::*_many`, `leaf::p2l_dipoles` in `operator.rs`) and Helmholtz's charge P2L and
+  M2P (`helmholtz/operator.rs`). There is no second trusted path below them, and a change to the oracle's leaf
   arithmetic moves the FMM's times. Batched leaf kernels only where a profile showed it: the Helmholtz P2M
-  and L2P and the dipoles' P2M and P2L, in `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3).
+  and L2P and the dipoles' P2M and P2L, in `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3);
+  Laplace's P2M (charges, dipoles) and L2P by `tetraleaf_simd::LeafKernel` on the P2P choice's ISA (CH4.9c;
+  L2P the reference's bits, P2M within its contract), `P2pChoice::Reference` the per-point reference.
 - Geometry comes from integer keys: tables by `morton::child_index` and V-list offset, frames between
   boxes from `geometry::relative_frame`. Never form a shift as a difference of floating-point centres
   in library code.
