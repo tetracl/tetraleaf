@@ -211,6 +211,10 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `Row::device` (`DeviceSummary`: transfers, launches, placement; feature `gpu`), `helmholtz_fmm3d compare --backend
   host|cpu|cuda` and its tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`'s `DEVICE_SPLITS`,
   `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cpu`, any rank count).
+- The device's resident expansions and constants (Helmholtz group B: CH7.8, CH7.9, CH7.5g; `docs/helmholtz/tasks/group-b.md`):
+  `Case::device_kind_sync` (off in both constructors), `--device-kind-sync`, `DeviceSummary::host_calls` and
+  `diagonal_s2f_ns` (the "Device" table's last two columns); `ch9-1-runs.sh`'s `DEVICE_ARGS`, `DEVICE_MEMORY_MS`;
+  `tools/helmholtz/group-b-runs.sh`, `group-b-tables.py`.
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.

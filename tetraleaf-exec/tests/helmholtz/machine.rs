@@ -4,7 +4,7 @@
 //! pairs related per class (review 2026-12-14, L13). The functions take the ISA as an argument, so
 //! every class, x86's included, is checked on every machine.
 
-use tetraleaf_exec::fmm::OperatorKind;
+use tetraleaf_exec::fmm::{Backend, OperatorKind};
 use tetraleaf_exec::helmholtz::rules::{
     BUILD_LOAD_NEON, BUILD_LOAD_X86, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, HELMHOLTZ_COSTS_AVX2,
     HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86,
@@ -18,7 +18,8 @@ use tetraleaf_exec::helmholtz::rules::{
     wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
-    DiagonalCosts, FormChoice, HelmholtzCosts, LevelM2l, LevelWork, TableBuildCosts, WavenumberKind,
+    DiagonalCosts, FormChoice, HelmholtzCosts, LevelM2l, LevelWork, Machine, TableBuildCosts,
+    WavenumberKind,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
@@ -26,6 +27,101 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use Isa::{Avx2, Avx512, Neon, Scalar};
 
 const ISAS: [Isa; 4] = [Scalar, Neon, Avx2, Avx512];
+
+/// The device's class (Helmholtz CH7.9): with CUDA every function gives NEON's constant (locust's
+/// host class, CUDA's table until the H100's are measured), whatever the ISA; the host and the CPU
+/// runtime give the ISA's class, as the ISA alone does.
+#[test]
+fn the_device_class() {
+    let kinds = [
+        WavenumberKind::Real,
+        WavenumberKind::Complex,
+        WavenumberKind::Yukawa,
+    ];
+    for isa in ISAS {
+        let cuda = Machine::new(isa, Backend::Cuda);
+        for (machine, of) in [
+            (cuda, Neon),
+            (Machine::new(isa, Backend::Host), isa),
+            (Machine::new(isa, Backend::Cpu), isa),
+        ] {
+            let what = format!("{isa:?} on {:?}", machine.backend);
+            assert_eq!(v_costs(machine), v_costs(of), "{what}");
+            assert_eq!(wx_costs(machine), wx_costs(of), "{what}");
+            assert_eq!(diagonal_costs(machine), diagonal_costs(of), "{what}");
+            assert_eq!(helmholtz_costs(machine), helmholtz_costs(of), "{what}");
+            assert_eq!(yukawa_m2l_costs(machine), yukawa_m2l_costs(of), "{what}");
+            assert_eq!(table_build_costs(machine), table_build_costs(of), "{what}");
+            assert_eq!(build_load_factor(machine), build_load_factor(of), "{what}");
+            assert_eq!(
+                default_points_per_thread(machine),
+                default_points_per_thread(of),
+                "{what}"
+            );
+            assert_eq!(
+                default_work_per_thread(machine),
+                default_work_per_thread(of),
+                "{what}"
+            );
+            assert_eq!(
+                default_form_choice(machine),
+                default_form_choice(of),
+                "{what}"
+            );
+            for kind in kinds {
+                assert_eq!(v_costs_for(kind, machine), v_costs_for(kind, of), "{what}");
+                assert_eq!(
+                    wx_costs_for(kind, machine),
+                    wx_costs_for(kind, of),
+                    "{what}"
+                );
+                assert_eq!(
+                    dipole_prices_for(kind, machine),
+                    dipole_prices_for(kind, of),
+                    "{what}"
+                );
+            }
+            for tolerance in [None, Some(1e-3), Some(1e-8)] {
+                assert_eq!(
+                    default_max_points_per_leaf(tolerance, machine),
+                    default_max_points_per_leaf(tolerance, of),
+                    "{what}"
+                );
+            }
+            for planes in [1, 2] {
+                assert_eq!(
+                    auto_batched_max_degree(machine, planes),
+                    auto_batched_max_degree(of, planes),
+                    "{what}"
+                );
+                assert_eq!(
+                    auto_plane_wave_min_degree(machine, planes),
+                    auto_plane_wave_min_degree(of, planes),
+                    "{what}"
+                );
+                for p in 0..20 {
+                    assert_eq!(
+                        auto_batched_min_columns(machine, planes, p),
+                        auto_batched_min_columns(of, planes, p),
+                        "{what}"
+                    );
+                }
+            }
+            assert_eq!(
+                auto_yukawa_batched_max_degree(machine),
+                auto_yukawa_batched_max_degree(of),
+                "{what}"
+            );
+            for p in 0..20 {
+                assert_eq!(
+                    auto_yukawa_batched_min_columns(machine, p),
+                    auto_yukawa_batched_min_columns(of, p),
+                    "{what}"
+                );
+            }
+        }
+    }
+}
 
 /// The cost tables by class as they stood before CHA.13: NEON's for NEON, x86's for the others
 /// (the scalar kernel included) for the near rules and the time rule; AVX2's own in the cost model;
