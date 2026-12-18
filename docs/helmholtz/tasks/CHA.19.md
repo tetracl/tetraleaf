@@ -168,8 +168,10 @@ licenses`; the spikes' `cargo check` with `metal` (M6) and `cuda` (dps31); `carg
 
 ## Pending runs
 - dps31: done (the CUDA gates all passed; `--features metal` builds on Linux, so CI lints it, abe3cd02).
-- locust: D9, host and CUDA, `main` against the branch (`tools/helmholtz/tasks/group-a-anchor.sh`, GATE=1), queued in the slot
-  ledger behind group D (about 15:00), group I and CHA.22. The PR stays a draft until it is done.
+- locust: D9, host and CUDA, `main` f3d9ad0e (A, `/data/ucahtbe/fmm/detached-f3d9ad0e`) against the branch cfff2381 (B),
+  `GATE=1 tools/helmholtz/tasks/group-a-anchor.sh` (chr2 + dense, ten runs A B B A …), started 14:10 detached, driver PID
+  2930787, out `/data/ucahtbe/fmm/runs/cha-19-d9/` (`runs.log`, `driver.log`). Decides constraint 1's timing; the PR stays
+  a draft until it is read.
 
 ## Open questions
 - None (every question takes the recommended option; decisions above).
