@@ -14,13 +14,24 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH4.7b2c The counted quadrature handed to the build | next (code) | |
-| 2 | CH4.7b2d2 The one-leaf path | after 1 (code) | |
-| 3 | CH4.3f The time rule's costs at many ranks per node | drift stage first (Kathleen, no code) | |
+| 1 | CH4.7b2c The counted quadrature handed to the build | code done; tables' hashes `main`'s; exec plane-wave tests and `helmholtz_m2l` (1 rank) pass; Kathleen A/B job 693617 | 681e3aa0 |
+| 2 | CH4.7b2d2 The one-leaf path | design read on the A/B's one-leaf build parts (693617's `main` side) | |
+| 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (job 693614, below); `ranks` job 693616 | 014b290c, 1430ef93 (scripts) |
 | 4 | CHA.13a The two cost models' diagonal pair | isolating stage with 3's runs | |
 | 5 | CHA.7d5 NEON's small diagonal levels in the cost model | locust, after the Mac lane's hold | |
 | 6 | CH4.7b2b The rule as the default | the campaign after 1–5 | |
 | 7 | CH4.7c The leaf rules | on 6's cases | |
+
+### Results so far
+- **CH4.3f's drift (job 693614, node-c11a-037, `main`'s binary, W3 at kD = 200, three rounds;
+  `group-c-tables.py drift`).** At 1 × 40 the same setting's evaluation runs 1.20× (10⁻⁶) and 1.23× (10⁻⁸) slower by the
+  fourth build of a launch (medians: 1.79 → 2.20 → 2.37 → 2.14 s; 2.24 → 2.68 → 2.74 → 2.77 s), its pages 85–94 % on NUMA
+  node 0 against 70–73 % in a launch of one build; at 2 × 20 (a rank per socket) the four builds run alike (1.004–1.006×,
+  pages 50/50) and as fast as the first 1 × 40 build; under `numactl --interleave=all` the drift goes (1.02–1.03×) but every
+  build runs 1.04–1.06× slower than the first 1 × 40 one. Within one build four evaluations run alike (1 × 40, `eval4`:
+  1.78 s, the first build's). The drift is the placement of a later build's memory: pages the process freed and reuses stay
+  on node 0, where the build's thread first touched them. The reading fixed in the plan holds (≥ 1.05× in 1 × 40, ≤ 1.03×
+  at 2 × 20 and interleaved, numastat on one node).
 
 ## Goal
 One PR that settles the Helmholtz host's choices for small and large trees on refitted cost models: the counted quadrature
@@ -156,9 +167,18 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
 3. CH4.7b2d2's one-leaf test: the tree's depth after the leaf rule is 0 on the agreed tree (recommended), not a point
    count threshold, so the path is exactly the case with no far field.
 4. CH4.3f's drift reading as fixed under "Machine runs" before the runs.
+5. CH4.3f's drift: no library change in this group (the first build of a process is unaffected and a rank per socket
+   removes it); Kathleen's timed launches keep one setting per launch (or a rank per socket), as the skill's rule says,
+   now with its cause. A first touch of the build's stores on the pool's threads is a follow-up line (recommended), not
+   this group's.
 
 ## Pending runs
-None yet.
+| machine | job | what | output | waits on it |
+| --- | --- | --- | --- | --- |
+| Kathleen | 693616 | `group-c-runs.sh <R> ranks main-helmholtz_accuracy` (36 launches) | `/scratch/scratch/ucahtbe/fmm/runs/group-c/ranks/` | CH4.3f's explanation and fit |
+| Kathleen | 693617 | build of 1430ef93, then `ab main b2c` (84 launches) | `…/runs/group-c/ab/` | CH4.7b2c's parts; CH4.7b2d2's design |
+
+Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).
