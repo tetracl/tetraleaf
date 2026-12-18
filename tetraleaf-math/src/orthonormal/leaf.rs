@@ -49,8 +49,8 @@
 //! P̄ₙᵐ / P̄ₘᵐ → √C(n + m, 2m), at most about 2⁴¹ for n ≤ 64, so with the normalisation a
 //! zeroed column held values below about τ 2⁴³: 2⁻⁸⁵⁷ in f64 and 2⁻⁵⁷ in f32, far below the unit
 //! roundoff of either. In f32 the ratio, and with it the bound, grows to about 2⁶⁸ at n = 100
-//! (2⁻³² left), so f32 is held to its contract to p = 64 only (CONVENTIONS §3.15 reserves f32 for
-//! low degrees); f64's margin covers every degree the leaves take. (A tiny cos θ can still make a
+//! (2⁻³² left), so f32 is held to its contract to p = 64 only (f32's FMM degrees stay far below it,
+//! CONVENTIONS §3.15, "Range (f32)"); f64's margin covers every degree the leaves take. (A tiny cos θ can still make a
 //! single product subnormal; points that close to the equator are rare and cost time only.)
 //!
 //! # Derivatives

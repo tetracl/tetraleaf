@@ -15,19 +15,20 @@
 mod allocation;
 mod chains;
 mod common;
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 mod device_leaf;
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 mod device_m2l;
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 mod device_p2p;
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 mod device_rotation;
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 mod device_translate;
 mod dipoles;
 mod generic;
 mod leaf;
+mod leaf_kernel;
 mod p2p_choice;
 mod panics;
 mod precision;

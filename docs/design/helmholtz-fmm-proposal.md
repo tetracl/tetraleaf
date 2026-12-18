@@ -108,7 +108,9 @@ the radius of the circumsphere of a box (a_l = (√3/2) w_l for box width w_l):
   Metal: the M3 Max runs the Helmholtz host path and low-frequency device configurations
   only (decision D3). Amended at CH0.6: S6 found every class stable in f32 for real k at
   ε ≥ 10⁻⁴ from k a ≈ 45 (10⁻³ from k a ≈ 8); D3 (signed off 2026-11-06) allows them per
-  class by the bound of Section 3.6.
+  class by the bound of Section 3.6. Amended at CH7.7: the Helmholtz device path runs in f32 on
+  CUDA and Metal at ε ≥ 10⁻⁴, high-frequency levels included, so Metal runs the Helmholtz FMM at
+  those tolerances.
 - A dependency on FFTW in any default build, or on the critical path of any phase.
 
 ### 1.4 Guiding principle
@@ -328,8 +330,8 @@ explanation stated at CH2.3d1 and qualified at H2.G):
 
 The term stays the default under the M2L Auto runs: with it every worst tree of CH2.3d2 is within ε and the
 bound on AVX-512, AVX2 and NEON (at most 37.5 ε), where Auto on the plateau misses by up to 2,648 ε (amended
-at CH2.3f1). It is needed for ∇φ; φ alone meets ε and the bound on the plateau there (CH2.3h, off the
-priority list, measures that case). a₀ is
+at CH2.3f1). It is needed for ∇φ; φ alone meets ε and the bound on the plateau there, so a build without gradients
+takes the plateau (amended at CH2.3h: group D's D-1, `tetraleaf-validate/results/helmholtz-group-d.md` §3). a₀ is
 the circumradius of the FMM's domain, not of the points, so a larger named domain tightens the degrees
 (CH2.3d2 §7). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
@@ -387,7 +389,13 @@ history in Appendix A) On complex k every level takes the rule at x = Re(k) a an
 
 with D the side of the domain's cube and a₀ = D√3/2 its circumradius. The first part of S is CH5.1b's ramp
 (10.4 Im kD, capped at 100), the second the field's norm: S is the ramp up to Im kD ≈ 3.65 and the larger of the
-two beyond it (the ramp's cap stays the larger wherever |k|D < 200), up to |k|D/2 = 250 at kD = 500. The
+two beyond it (the ramp's cap stays the larger wherever |k|D < 200), up to |k|D/2 = 250 at kD = 500. Since
+Helmholtz CH2.3h (group D; amended at CH2.3h) the ramp is dropped: S = max(1, min(e^{Im kD}, |k|D/2)), the field-norm
+part alone (`CH2_3H_COMPLEX`), within target on CH5.4b2's ends and CH5.1b's grid on AVX-512, AVX2 and NEON (∇φ at most
+0.751 ε, worst box 62 ε; `tetraleaf-validate/results/helmholtz-group-d.md` §4). The terms serve ∇φ: a build without
+gradients takes no term (Yukawa on the plateau at ε, complex k at Re(k) a and ε; amended at CH2.3h), φ then within
+0.19 ε and its worst box within 16.4 ε on CH2.3d2's worst trees, CH2.1b's cases, the ends and the grid on every class
+(§3 there). The
 exponential M2L's quadrature reads the same ε_l, clamped at min(ε, 10⁻⁸) as on Yukawa since CH2.1d2b; that floor,
 up to 250× above ε_l at ε = 10⁻⁸, does not bind: the degree, not the quadrature, sets the 10⁻⁸ box
 (`tetraleaf-validate/results/helmholtz-ch5-4a.md` §4: 113 → 2.09 ε with the degree raised and the waves at their
@@ -627,7 +635,11 @@ k a = 8, and 10⁻⁴ from k a = 45 (33 or 34 of 34 from 16); with η = 0.1 most
 η = 1 none below the pruning cut. So high-frequency levels may run the diagonal form in f32
 at ε ≥ 10⁻⁴ for real k and weak damping, each class by the bound in u = 2⁻²⁴ (C_T = 0.18,
 θ = 1/2), the failing classes on RCR; f64 below 10⁻⁴ and for η ≈ 1. The f32 RCR fallback
-and the low-frequency levels are CH7.1's.
+and the low-frequency levels are CH7.1's. (Amended at CH7.7.) The f32 FMM, host and device, takes
+ε ≥ 10⁻⁴ (refused below): measured within ε at 10⁻³ and 10⁻⁴ on real k (kD 10–500), complex k and
+Yukawa, both densities of record (f32's own floor about 6·10⁻⁷ in φ, 1.5·10⁻⁵ in ∇φ under complex k); RCR's f32 range refused before the build
+(q ≤ 17 at s < 1); the form's classes by this bound at ε_l ≥ 10⁻⁴, so complex k's levels, whose ε_l lies
+below, stay on RCR (`tetraleaf-validate/results/helmholtz-ch7-7.md`).
 
 **Complex k.** For Im k > 0 the plane waves and the transfer function grow with Im k times
 the box size (Section 5.6). S6 (amended at CH0.6): the per-pair relative error grows like
@@ -928,7 +940,11 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
   and X lists are all dropped (empty M2L, M2P and P2L calls), the M2M and L2L calls above
   them are skipped, and the multipole and local buffers of those levels are zeroed, never
   read uninitialised. The test uses only κ, the widths and ε (constraint 9), so every rank
-  prunes the same levels. For large κ the coarse levels' calls, translations and tables
+  prunes the same levels. A second clause (amended at CH2.3g, group D; review 2026-12-03, A15) prunes any level, the
+  leaves' included, where e^{−κ (w_l − s)} · s / w_l ≤ θ_D ε at the points' spacing s = w_leaf / n̄^{1/3} (n̄ the mean
+  source points per occupied leaf, all-reduced): a target's field is at least about the kernel at s, so a far field
+  below it carries nothing (W3 at 10⁶, κD = 1000: the evaluation 0.34× at 10⁻⁸); a pruned leaf's M2P runs unless its W
+  sources' level is pruned too (`tetraleaf-validate/results/helmholtz-group-d.md` §5). For large κ the coarse levels' calls, translations and tables
   disappear; the plan and the exchanges still move their multipoles as zeros (8–33 % of the
   remote multipoles on W3 at 10⁶ points and 40 ranks, `tetraleaf-validate/results/helmholtz-ch2-3c.md`
   §5), so the replicated top's all-gather, the one term of the Phase 5S model that grows with P,
@@ -1236,7 +1252,10 @@ ranks per node are CH4.3f's.
   classes in f32 at ε ≥ 10⁻⁴ for real k and weak damping by the bound of Section 3.6 (D3,
   signed off 2026-11-06 from S6), the others on RCR or in f64. At H7's close the Helmholtz
   device path is f64 only, on CUDA and the CPU runtime: f32 and Metal are refused at build, and
-  the f32 contracts are the roadmap's CH7.7 (amended at the plan of 2026-12-12).
+  the f32 contracts are the roadmap's CH7.7 (amended at the plan of 2026-12-12). Amended at CH7.7:
+  f64 and f32 on CUDA, f32 on Metal, every kernel generic over the precision; f32 at ε ≥ 10⁻⁴ under
+  the host's contract (CONVENTIONS §3.15, "Range (f32)"); the device f32 FMM's errors within 1.02× the
+  host f32 FMM's on the cases of `helmholtz_device`.
 
 ### 6.6 Distributed path
 
@@ -1701,9 +1720,9 @@ octave's warm build saves 6–12 % of their time; the same k again saves them wh
 | R4 | Radial functions for complex arguments, and Yukawa at κ r > 1 | loss of accuracy or overflow in recursions | recursion direction by argument, the scaling of Section 3.4 with exponential scaling for Yukawa; spike S3 against arbitrary precision |
 | R5 | Rounding in the diagonal form | transfer-function terms up to 10¹⁵ at the nearest classes on levels thought high frequency (Section 3.6); a per-level switch would return wrong results at tight tolerances | the per-(level, class) rule with the rounding bound; RCR for failing classes; S6 in full 3D with realistic placements; joint calibration with p (S7); the T7 test on every class (Section 9) |
 | R6 | Conservative error bounds | p too large, time and memory wasted | empirical calibration per (k a_l, ε) and operator: S7, then CH2.3, CH3.3, CH4.3 |
-| R7 | Exponential M2L quadratures per level | precomputation complexity, accuracy per k w_l; the waves buffer and the raised stores in memory | spike S4 before CH6.1; opt-in until measured. Amended at H6.G: mitigated by FMM3D's tables with this library's counts (CH6.1a), the precision and the resolving degree by the FMM's errors (CH6.1e–h) and the default by D8 (CH6.2h); the build under 1 s on 10⁵ points; the waves buffer under a node budget (CH6.2a, Section 7). Remaining: f32 untested (D3, CH7.1); levels outside the tables or at Im k w_l ≥ 5π on Rotation |
+| R7 | Exponential M2L quadratures per level | precomputation complexity, accuracy per k w_l; the waves buffer and the raised stores in memory | spike S4 before CH6.1; opt-in until measured. Amended at H6.G: mitigated by FMM3D's tables with this library's counts (CH6.1a), the precision and the resolving degree by the FMM's errors (CH6.1e–h) and the default by D8 (CH6.2h); the build under 1 s on 10⁵ points; the waves buffer under a node budget (CH6.2a, Section 7). Remaining: f32 measured at CH7.7 (a named `PlaneWave` within 1.06× Rotation's; Auto takes no waves in f32); levels outside the tables or at Im k w_l ≥ 5π on Rotation |
 | R8 | Damped high-frequency levels (complex k) | growth of plane waves and transfer functions | as built (amended at the H5 gate): the degree rule's complex-k term (Section 3.5, CH5.1b), S6's damping factor in the bound (Section 3.6, CH5.1c2), pruning by Im k by default (Section 5.5, CH5.1a); Grasso et al.'s (2012) truncation not used |
-| R9 | f32 | phases and high degrees out of f32's range; the bound of Section 3.6 5·10⁸ times larger | f64 first; f32 only by measurement (S6, D3) |
+| R9 | f32 | phases and high degrees out of f32's range; the bound of Section 3.6 5·10⁸ times larger | f64 first; f32 only by measurement (S6, D3). Amended at CH7.7: mitigated by f32's floor ε ≥ 10⁻⁴ and RCR's f32 range check, measured on the host and the device (CUDA, Metal) |
 | R10 | Table build time in frequency sweeps | build dominates short solves | build cost reported per k; per-level cache keys so octave sweeps rebuild one level; interpolated transfer functions if S6 allows |
 | R11 | Laplace code made generic for sharing | a lost bit or a slower Laplace path; re-verification on three machines | constraint 1 of Section 2, shown in the pull request; extraction only with a second user (Section 6.2); copies as the fallback |
 | R12 | FMM3D for purely imaginary zk | an unreliable reference for Yukawa | checked in CH1.4 against our direct sum: reliable for κD ≤ 30 at every eps and for eps ≥ 10⁻⁶ at larger κD (to 1.7×); misses by up to 12,000× at κD 50–300 with eps 10⁻⁹ and 10⁻¹² (N = 10⁶); CH2.5 and CH5.3 compare only where it met its eps (amended at H1.G); measured on random charges: on W1's constant density, whose ∇φ is small at the targets, its ∇φ misses inside that region (up to 33× at κD = 100 and 10⁻⁶, φ within eps), and at κD = 1000 and 10⁻⁸, where CH1.4 found every eps met, it misses by 1.56× (CH2.5; amended at CH2.5); for complex k the region is read by Im k, where FMM3D meets 2× its eps on random charges (130 of 130 on W1's grid, Re kD 10–500, Im kD 1–300) and misses outside it (up to 4.32× at 10⁻⁸), and on W1's constant density its ∇φ misses inside it by up to 62.6×, mostly at Re kD ≥ 100 and at every Im kD, its φ within 2.03× (CH5.3; amended at CH5.3) |
@@ -2048,7 +2067,7 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
 | --- | --- | --- |
 | D1 | Target kD range and tolerances | sets the memory budget and, with D6, the order of H4 and H6; for example kD ≤ 500 at 10⁻³ to 10⁻⁸, knowing from Section 3.6 that the diagonal form is expected to pay mainly at 10⁻³ to 10⁻⁶ and on the top levels only at tighter tolerances (S6 confirms) |
 | D2 | Placement: modules in the layer crates (A) or separate crates (B) | A (Section 6.1) |
-| D3 | f32 scope | f64 only until H7; then f32 on low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds classes stable in f32. No high-frequency Helmholtz on Metal otherwise (Section 1.3). At H7's close the Helmholtz device path is f64 only; f32 and Metal are refused at build, the f32 contracts the roadmap's CH7.7 (amended at the plan of 2026-12-12) |
+| D3 | f32 scope | f64 only until H7; then f32 on low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds classes stable in f32. No high-frequency Helmholtz on Metal otherwise (Section 1.3). At H7's close the Helmholtz device path is f64 only; f32 and Metal are refused at build, the f32 contracts the roadmap's CH7.7 (amended at the plan of 2026-12-12). Read again at CH7.7: f32 at ε ≥ 10⁻⁴ on every regime measured, host and device (CUDA, Metal), the high-frequency levels by the form's f32 bound or RCR; below 10⁻⁴ refused |
 | D4 | Yukawa: own operator type, or the wavenumber kind as a type parameter of one operator | one operator, `HelmholtzOperator<T, K>`, with K resolved at build (Section 6.3), if CH2.1 shows no cost to the complex path. Signed off at CH2.1b (2026-11-28, amended at CH2.1b): one operator, `HelmholtzOperator<T>`, the kind a field resolved at build and read per level call or leaf body; no cost to the complex path measured (Section 6.3) |
 | D5 | Source types in the first release | charges, real and complex, with potentials and gradients; dipoles when C6.4 exists for Laplace. Decided at CH1.1 (charges now, dipoles a later task); done at CH9.0 (CONVENTIONS version 5, §3.15; amended at H9.G) |
 | D6 | Order of H4 and H6 | H6 first by default (Sections 7 and 10); H4 first only if D1 puts most of the work at kD of several hundred or more and loose tolerances |
@@ -2584,6 +2603,16 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   and 2026-12-06 M31), the standing rule of 2026-12-17 (every question takes the recommended option, recorded in the
   PR): Section 3.6's table, its column "p_l, calibrated" set to Section 3.5's 129, 71, 41 and 26 (CH4.8b's rule; it
   held 131, 72, 41 and 25, CH3.3's on levels 2 and 3).
+- **Amended at CH7.7, 2026-12-18** (`docs/helmholtz/tasks/CH7.7.md`, `tetraleaf-validate/results/helmholtz-ch7-7.md`),
+  the standing rule of 2026-12-17 (every question takes the recommended option, recorded in the PR): Sections 1.3,
+  3.6 ("f32"), 6.5 ("Precision"), 8 (R7, R9) and 12 (D3 read again): f32 at ε ≥ 10⁻⁴ on the host and the device (CUDA,
+  Metal), refused below; RCR's f32 range checked before the build; CONVENTIONS §3.15 "Range (f32)", version 6.
+
+- **Amended at CH2.3h and CH2.3g (group D), 2026-12-18** (`tetraleaf-validate/results/helmholtz-group-d.md`, record
+  `docs/helmholtz/tasks/group-d.md`; taken as recommended under the standing rule, the user, 2026-12-17: "whenever the agents
+  have questions about the implementation the recommended option should be chosen"): Section 3.5, "Calibrated" (complex k's
+  term without CH5.1b's ramp; no term without gradients) and the Yukawa term's paragraph (the plateau without gradients);
+  Section 5.5, "Pruning" (the second clause by the points' spacing).
 
 ## Appendix B. The stability check behind Section 3.6
 

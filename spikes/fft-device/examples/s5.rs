@@ -3,8 +3,8 @@
 //! ```text
 //! s5 cases                                   the cases from the census
 //! s5 memory                                  the padding's bytes per census row
-//! s5 accuracy --backend cpu|cuda [--base 64] [--paths a,b]
-//! s5 times --backend cpu|cuda [--batches largest,smallest] [--cap-rings N] [--paths a,b]
+//! s5 accuracy --backend cuda [--base 64] [--paths a,b]
+//! s5 times --backend cuda [--batches largest,smallest] [--cap-rings N] [--paths a,b]
 //!          [--gemm-pow2] [--directions synthesis,analysis] [--n-max N]
 //! ```
 
@@ -29,7 +29,7 @@ struct Options {
 
 fn options(args: &[String]) -> Options {
     let mut o = Options {
-        backend: "cpu".into(),
+        backend: "cuda".into(),
         base: 64,
         paths: Path::ALL.to_vec(),
         batches: vec!["largest".into(), "smallest".into()],
@@ -76,11 +76,6 @@ fn options(args: &[String]) -> Options {
 
 fn client(backend: &str) -> Client {
     match backend {
-        #[cfg(feature = "cpu")]
-        "cpu" => {
-            use cubecl::{Device, device::CpuDevice};
-            Device::Cpu(CpuDevice).client()
-        }
         #[cfg(feature = "cuda")]
         "cuda" => {
             use cubecl::{Device, device::CudaDevice};
@@ -102,11 +97,6 @@ fn device_line(client: &Client, backend: &str) {
 }
 
 fn main() {
-    // The CPU runtime's default worker stack (as spikes/cubecl-gemm).
-    if std::env::var_os("CUBECL_CPU_STACK_MB").is_none() {
-        // SAFETY: no other thread exists yet, so nothing reads the environment concurrently.
-        unsafe { std::env::set_var("CUBECL_CPU_STACK_MB", "1024") };
-    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str).unwrap_or("cases");
     let o = options(&args[args.len().min(1)..]);

@@ -58,8 +58,7 @@
 //!
 //! The GEMM: one cube per tile of 4 s rows by 4 s columns of an entry, s × s units each owning a
 //! 4 × 4 block, the A and B tiles of 16 k in shared memory, the cubes along z the entries;
-//! s = 16 on a GPU (the tile of CH0.5's spike) and 1 on the CPU runtime (a multi-unit cube's
-//! `sync_cube` spins there; correctness only, as the other Helmholtz kernels). The elementwise
+//! s = 16 (the tile of CH0.5's spike), fewer where the device allows fewer units. The elementwise
 //! launches take the device's elementwise grid (`Device::elementwise_grid`).
 //!
 //! # Order and determinism
@@ -86,8 +85,8 @@ use cubecl::prelude::*;
 use crate::buffer::{
     DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer, IndexSlice,
 };
-use crate::common::{require_f64, times_i_pow};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::common::times_i_pow;
+use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 
 /// The number of V offsets (`tetraleaf_tables::geometry::m2l_offsets`).
@@ -688,19 +687,12 @@ pub enum DiagonalLayout {
 }
 
 impl DiagonalLayout {
-    /// The default layout: one unit on the CPU runtime, 16 × 16 on a GPU (at most the device's
-    /// units per cube).
+    /// The default layout: 16 × 16 (at most the device's units per cube).
     pub fn default_for(info: &DeviceInfo) -> Self {
-        let side = match info.backend {
-            BackendKind::Cpu => 1,
-            BackendKind::Metal | BackendKind::Cuda => {
-                let mut side = 16u32;
-                while side > 1 && side * side > info.max_units_per_cube {
-                    side /= 2;
-                }
-                side
-            }
-        };
+        let mut side = 16u32;
+        while side > 1 && side * side > info.max_units_per_cube {
+            side /= 2;
+        }
         Self::Cube { side }
     }
 
@@ -824,7 +816,8 @@ pub struct SampleColumns {
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32 (f64 only at H7's close);
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal; f32 since
+/// Helmholtz CH7.7);
 /// [`KernelError::UnsupportedLayout`] as [`DiagonalLayout::check`].
 ///
 /// # Panics
@@ -859,7 +852,7 @@ pub fn diagonal_s2f<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     layout.check(device.info(), T::FLOAT)?;
     let what = "diagonal_s2f";
     let p = conversions.p;
@@ -1028,7 +1021,7 @@ pub fn diagonal_f2r<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     layout.check(device.info(), T::FLOAT)?;
     let what = "diagonal_f2r";
     let p = conversions.p;
@@ -1176,7 +1169,7 @@ pub fn diagonal_f2r<T: DeviceFloat>(
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32.
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal).
 ///
 /// # Panics
 ///
@@ -1211,7 +1204,7 @@ pub fn diagonal_pairs<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     let what = "diagonal_pairs";
     assert!(
         (0..OFFSET_COUNT).all(|d| !pairs.used[d] || transfers.has_offset(d)),
@@ -2088,15 +2081,15 @@ mod tests {
         }
     }
 
-    /// The GEMM on the CPU runtime against a host `mul_add` loop with k ascending, bit for bit
-    /// (within 64 u_T of the largest value where the AArch64 CPU runtime splits the fma, CH7.5f),
-    /// at sides 1, 2 and 4 (8 and 16 in the kernel tests on a GPU), over shapes around the tiles' edges, with offsets and leading dimensions larger
-    /// than the shapes, several entries in one launch, and C's other values untouched.
-    #[cfg(feature = "cpu")]
+    /// The GEMM on CUDA against a host `mul_add` loop with k ascending, bit for bit, at sides
+    /// 1, 2 and 4 (8 and 16 in the kernel tests), over shapes around the tiles' edges, with
+    /// offsets and leading dimensions larger than the shapes, several entries in one launch,
+    /// and C's other values untouched. On the CPU runtime until Helmholtz CHA.19 removed it.
+    #[cfg(feature = "cuda")]
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     fn the_gemm_is_the_host_loop() {
-        let mut device = Device::open(BackendKind::Cpu).unwrap();
-        let split = cfg!(target_arch = "aarch64");
+        let mut device = Device::open(crate::device::BackendKind::Cuda).unwrap();
         let mut state = 0x9E37_79B9_7F4A_7C15u64;
         let mut value = || {
             state ^= state << 13;
@@ -2156,11 +2149,10 @@ mod tests {
                 );
                 let mut got = vec![0.0; c_len];
                 device.download(c_buf.as_slice(), &mut got).unwrap();
-                let scale = want.iter().fold(0.0f64, |s, x| s.max(x.abs()));
                 for (x, (g, h)) in got.iter().zip(&want).enumerate() {
-                    let same = g.to_bits() == h.to_bits();
-                    assert!(
-                        same || (split && (g - h).abs() <= 64.0 * f64::EPSILON / 2.0 * scale),
+                    assert_eq!(
+                        g.to_bits(),
+                        h.to_bits(),
                         "m {m}, n {n}, k {k}, side {side}: value {x} is {g}, the loop's {h}"
                     );
                 }

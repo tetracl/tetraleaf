@@ -219,8 +219,7 @@ impl Config {
 /// How the FMM of a [`run`] executes: its threads, its P2P kernel and its backend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Execution {
-    /// The number of rayon threads (`FmmBuilder::threads`), at least 1. With
-    /// `Backend::Cpu` they cap the CPU runtime's units per cube instead.
+    /// The number of rayon threads (`FmmBuilder::threads`), at least 1.
     pub threads: usize,
     /// The P2P kernel of the host path and of host-fallback calls
     /// (`FmmBuilder::p2p_kernel`).

@@ -92,15 +92,14 @@
 //! # The device path
 //!
 //! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
-//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
-//! CUDA: each kind on the device where its kernel exists, every other kind by the host
+//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on CUDA: each
+//! kind on the device where its kernel exists, every other kind by the host
 //! operator on the same data (the fallback per level and kind). By default P2P, the leaf
 //! operators P2M, L2P, M2P and P2L, M2M, L2L, and the M2L of RCR's, the matrix levels' (Batched
 //! and Dense; Classes' stays on the host), the diagonal form's and the exponential M2L's levels
 //! run on the device (each within its kernels' degree limit, the host operator above it),
 //! within the bounds of the `helmholtz::device` module documentation
-//! against the host path's output; the expansions stay in the host stores, each call uploading
-//! the regions it reads and downloading what it adds. With every kind on the host
+//! against the host path's output; the expansions stay resident on the device (CH7.8). With every kind on the host
 //! ([`HelmholtzFmmBuilder::host_fallback`]) the output is the host path's bit for bit, on every
 //! rank count. The evaluation then adds the
 //! local source store's upload before the stages and the target output's download after them,
@@ -250,11 +249,11 @@ use super::machine::Machine;
 use super::operator::FormsWeighed;
 use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
-    ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError,
-    DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
-    TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
+    BatchedRows, ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities,
+    DensityError, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError,
+    Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
+    PruningError, RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
 use super::{HelmholtzSources, SourceType};
 use crate::cost::{self, LevelCounts};
@@ -276,10 +275,11 @@ pub use crate::cost::helmholtz::{
     DipolePrices, HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
     HELMHOLTZ_COSTS_X86, HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, TABLE_BUILD_COSTS_NEON,
     TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE,
-    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
-    YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for,
-    helmholtz_costs, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
+    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_COSTS_AVX2, YUKAWA_COSTS_NEON,
+    YUKAWA_COSTS_X86, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
+    YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
+    YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for, helmholtz_costs,
+    helmholtz_costs_for, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
     v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 
@@ -303,6 +303,19 @@ const DEEPEST: usize = DEEPEST_LEVEL as usize;
 /// reaches Re(k) r ≤ 22 c_leaf, 44 c_leaf with converted V pairs (176 at 4, within the sine and
 /// cosine's tested 2¹⁰), and the leaves' x = Re(k) a ≤ 5.4 c_leaf (21.8).
 pub const DEFAULT_C_LEAF: f64 = 4.0;
+
+/// The smallest tolerance of an f32 FMM (Helmholtz CH7.7; decision D3's floor, proposal §6.5):
+/// [`HelmholtzFmmBuilder::build`] refuses a smaller one in f32
+/// ([`HelmholtzFmmError::F32Tolerance`]). Measured on W1 at 3·10⁴ points (real k at kD 10, 100 and
+/// 500, complex k at 100 + i and 100 + 10i, Yukawa at κD 1 and 30, the constant density at the
+/// high-frequency and complex corners): every case within ε at 10⁻³ and 10⁻⁴, φ and ∇φ at the
+/// samples (f32's errors 0.99–1.05× f64's on real k and Yukawa at κD = 1, up to 12× under complex k,
+/// where f32's own floor, about 6·10⁻⁷ in φ and 1.5·10⁻⁵ in ∇φ at the constant density, lies above
+/// f64's error); at 10⁻⁵ the constant density under complex k misses (∇φ 1.4·10⁻⁵), at 10⁻⁶ Yukawa's
+/// degrees leave f32's range
+/// (tetraleaf-validate/results/helmholtz-ch7-7.md). Degrees named per level have no tolerance
+/// and are checked by the range alone.
+pub const F32_MIN_TOLERANCE: f64 = 1e-4;
 
 /// The points per leaf of [`HelmholtzFmmBuilder`] when it names none: 256 on x86 (`isa`
 /// AVX-512, AVX2 or scalar); on NEON 128 at a tolerance of at least 10⁻⁷ or named degrees, 256
@@ -395,13 +408,6 @@ pub enum HelmholtzFmmError {
          every rank"
     )]
     NodeTables,
-    /// A device backend for an FMM that is not f64, or Metal, which has no f64 (Helmholtz CH7.2a):
-    /// the Helmholtz device path is f64 only, on the CPU runtime and CUDA (proposal §6.5; the f32
-    /// contracts are the roadmap's CH7.7). Agreed in step 1.
-    #[error(
-        "the Helmholtz device path is f64 only, on the CPU runtime and CUDA; got {0} at this precision"
-    )]
-    DevicePrecision(Backend),
     /// The ranks differ in whether [`HelmholtzFmmBuilder::backend`] is a device (Helmholtz
     /// CH7.2a), which adds collectives to the build and to every evaluation: returned on every
     /// rank, in step 2.
@@ -417,6 +423,10 @@ pub enum HelmholtzFmmError {
         "the global assignment differs over the ranks: set global_assignment alike on every rank"
     )]
     GlobalAssignment,
+    /// A tolerance below [`F32_MIN_TOLERANCE`] for an f32 FMM (Helmholtz CH7.7): f32 meets it on
+    /// no measured regime alike. Agreed in step 1.
+    #[error("an f32 FMM takes a tolerance of at least {F32_MIN_TOLERANCE:e}, got {0:e}")]
+    F32Tolerance(f64),
 }
 
 /// Which V pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d2;
@@ -565,8 +575,18 @@ pub enum YukawaVPrice {
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
     /// (its time in [`HelmholtzBuildTimings::replan`]).
-    /// A measurement setting, not adopted (Helmholtz CH2.1d3c3 decides it).
+    /// A measurement setting, the oracle of [`Predicted`](Self::Predicted) (Helmholtz CH2.1d3c3).
     Chosen,
+    /// [`Chosen`](Self::Chosen)'s pricing in one plan (Helmholtz CH2.1d3c3): before the plan, every
+    /// computed box's V rows at [`Before`](Self::Before)'s rule counted from the octree's keys and the
+    /// point counts (the first plan's shapes, summed over the ranks), the operator's choice per level
+    /// predicted on them ([`HelmholtzOperator::planned_m2l`] of an operator holding those shapes),
+    /// and the plan built once, priced by that choice as `Chosen` prices its second plan. The
+    /// operator keeps the predicted shapes, so it runs the choice priced; its buffers take the
+    /// plan's counts. Where the counts are the first plan's, the plan and the output are `Chosen`'s
+    /// bit for bit; the choice the plan's own shapes would give is compared with the prediction
+    /// (`HelmholtzReport::yukawa_predicted_differs`).
+    Predicted,
 }
 
 impl std::fmt::Display for YukawaVPrice {
@@ -574,6 +594,7 @@ impl std::fmt::Display for YukawaVPrice {
         match self {
             Self::Before => write!(f, "before"),
             Self::Chosen => write!(f, "chosen"),
+            Self::Predicted => write!(f, "predicted"),
         }
     }
 }
@@ -900,7 +921,8 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The cost model's constants this builder applies on `isa`'s class (Helmholtz CH9.0c2b): the
-    /// named `HelmholtzTuning::cost_model` or the class's ([`helmholtz_costs`]), scaled for the
+    /// named `HelmholtzTuning::cost_model` or the class's for k's kind ([`helmholtz_costs_for`], Yukawa's
+    /// own since Helmholtz CHA.7d4), scaled for the
     /// sources by the dipoles' prices; the weights of the work-weighted cut and of the assigned
     /// `Global` locals.
     pub fn priced_cost_model(&self, machine: impl Into<Machine>) -> HelmholtzCosts {
@@ -908,7 +930,7 @@ impl HelmholtzFmmBuilder {
         let costs = self
             .tuning
             .cost_model
-            .unwrap_or_else(|| helmholtz_costs(isa));
+            .unwrap_or_else(|| helmholtz_costs_for(isa, self.k.kind()));
         match self.resolved_dipole_prices(isa) {
             Some(prices) => prices.helmholtz_costs(costs, self.sources, self.gradients),
             None => costs,
@@ -1039,10 +1061,11 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Where the operators run (Helmholtz CH7.2a; default [`Backend::Host`]): the host path,
-    /// or the device path of `helmholtz::device` on the CPU runtime ([`Backend::Cpu`]) or
-    /// CUDA ([`Backend::Cuda`]), each behind its feature. The device path is f64 only:
-    /// [`build`](Self::build) refuses f32 with a device backend and refuses [`Backend::Metal`]
-    /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device
+    /// or the device path of `helmholtz::device` on CUDA ([`Backend::Cuda`]) and Metal
+    /// ([`Backend::Metal`]), behind their features: f64 and f32 on CUDA, f32 on Metal (Helmholtz
+    /// CH7.7; f64 only on CUDA before it), f32 within [`F32_MIN_TOLERANCE`] as on the host.
+    /// [`build`](Self::build) refuses f64 on Metal (`SettingsError::PrecisionUnsupported`, as
+    /// Laplace's), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
     /// `HelmholtzTuning::pair_calls` with a device ([`HelmholtzFmmError::DevicePairCalls`]),
     /// agreed on every rank in step 1. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P,
@@ -1111,6 +1134,20 @@ impl HelmholtzFmmBuilder {
             self.degrees.resolve(&self.k, &unit_domain(), 0)?;
         }
         Ok(())
+    }
+
+    /// In f32, a tolerance of at least [`F32_MIN_TOLERANCE`] (Helmholtz CH7.7); f64 and degrees
+    /// named per level pass.
+    fn check_precision<T: 'static>(&self) -> Result<(), HelmholtzFmmError> {
+        match self.degrees {
+            Degrees::Tolerance(epsilon)
+                if crate::precision::of::<T>() == crate::precision::Width::F32
+                    && epsilon < F32_MIN_TOLERANCE =>
+            {
+                Err(HelmholtzFmmError::F32Tolerance(epsilon))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// With more than one thread asked for: checks that MPI provides `provided` ≥
@@ -1205,6 +1242,7 @@ impl HelmholtzFmmBuilder {
             rules: None,
             counts_time: Duration::ZERO,
             plan_time: Duration::ZERO,
+            prediction: None,
             precision: PhantomData,
         };
         let Tree { leaf_level, octree } = tree;
@@ -1252,8 +1290,25 @@ impl HelmholtzFmmBuilder {
             &domain,
         )?;
         timings.routes = lap(&mut clock);
-        let shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
+        let mut shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
         let pruned = shapes.pruned;
+        // `YukawaVPrice::Predicted` (Helmholtz CH2.1d3c3): the operator keeps the predicted shapes, so
+        // that it runs the choice the plan was priced by; the choice the plan's own shapes give is
+        // compared with it (the levels that differ, for the report).
+        let predicted = match planner.prediction.take() {
+            Some(prediction) => {
+                let own = self
+                    .operator::<T>(densities, &domain, &levels, &agreed, shapes.clone())?
+                    .planned_m2l();
+                let differs = (0..own.len())
+                    .filter(|&l| own[l] != prediction.planned_m2l[l])
+                    .collect();
+                shapes.shapes = prediction.shapes.clone();
+                shapes.diagonal_shapes = prediction.diagonal_shapes.clone();
+                Some((prediction, differs))
+            }
+            None => None,
+        };
         timings.shapes = lap(&mut clock);
 
         // The operator's settings, `YukawaVPrice::Chosen`'s second plan, then the tables.
@@ -1298,8 +1353,7 @@ impl HelmholtzFmmBuilder {
             operator,
             plan,
             (&tree, &leaf_points, pruned, pool, agreed.node_sources()),
-            &levels,
-            &near,
+            (&levels, &near, predicted),
             comm,
         )?;
         timings.replan = lap(&mut clock);
@@ -1454,6 +1508,7 @@ impl HelmholtzFmmBuilder {
             yukawa_v_price: self.tuning.yukawa_v_price,
             yukawa_planned_m2l: chosen.planned_m2l,
             yukawa_replanned: chosen.replanned,
+            yukawa_predicted_differs: chosen.predicted_differs,
             pruning: self.tuning.pruning,
             work_cut,
             recut,
@@ -1494,11 +1549,13 @@ pub struct HelmholtzTuning {
     m2l_max_degree: Option<usize>,
     batched_term: bool,
     m2l_block_targets: Option<usize>,
+    batched_rows: BatchedRows,
     auto_plane_wave: bool,
     m2l_plane_wave_min_degree: Option<usize>,
     plane_wave_precision: PlaneWavePrecision,
     plane_wave_budget: usize,
     plane_wave_split: PlaneWaveSplit,
+    wave_halving: bool,
     plane_wave_raise: PlaneWaveRaise,
     rcr_split: RcrSplit,
     rcr_budget: usize,
@@ -1529,6 +1586,7 @@ pub struct HelmholtzTuning {
     dipole_pricing: DipolePricing,
     m2l_overrides: Vec<M2lOverride>,
     pruning: Pruning,
+    pruning_spacing: bool,
     pair_calls: bool,
     /// With a device backend, a diagonal level's other pairs on the host after its download, for
     /// the tests (Helmholtz CH7.4b).
@@ -1568,11 +1626,13 @@ impl Default for HelmholtzTuning {
             m2l_max_degree: None,
             batched_term: true,
             m2l_block_targets: None,
+            batched_rows: BatchedRows::Off,
             auto_plane_wave: true,
             m2l_plane_wave_min_degree: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
             plane_wave_split: PlaneWaveSplit::Auto,
+            wave_halving: true,
             plane_wave_raise: PlaneWaveRaise::Rule,
             rcr_split: RcrSplit::Auto,
             rcr_budget: DEFAULT_RCR_NODE_BUDGET,
@@ -1601,6 +1661,7 @@ impl Default for HelmholtzTuning {
             dipole_pricing: DipolePricing::Charges,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
+            pruning_spacing: true,
             pair_calls: false,
             diagonal_rcr_on_host: false,
             device_kind_sync: false,
@@ -1825,6 +1886,16 @@ impl HelmholtzTuning {
         self
     }
 
+    /// How Batched's level call splits a level of fewer blocks than threads (default
+    /// [`BatchedRows::Off`], CH4.0's narrower blocks; `Auto`, full blocks cut by rows,
+    /// `batched_row_slices`, measured neutral;
+    /// `HelmholtzOperator::with_batched_rows`; Helmholtz CH4.0f). Every setting gives the same
+    /// output bit for bit.
+    pub fn batched_rows(mut self, rows: BatchedRows) -> Self {
+        self.batched_rows = rows;
+        self
+    }
+
     /// Lets [`HelmholtzM2l::Auto`] take the exponential M2L (Helmholtz CH6.2h, decision D8;
     /// default on; `false` gives CH3.2d's rule): on the levels
     /// of degree at least
@@ -1884,6 +1955,16 @@ impl HelmholtzTuning {
     /// measurements (Helmholtz CH6.2f). Every setting gives the same output bit for bit.
     pub fn plane_wave_split(mut self, split: PlaneWaveSplit) -> Self {
         self.plane_wave_split = split;
+        self
+    }
+
+    /// Halves Yukawa's waves by their conjugate symmetry on the host (Helmholtz CH2.1d3d;
+    /// `HelmholtzOperator::with_wave_halving`; default on since group D's D-4, off the full waves, its
+    /// trusted path). A
+    /// device backend keeps the full waves, which its kernels read. The output differs from the
+    /// full waves' by rounding alone; real and complex k are unchanged.
+    pub fn wave_halving(mut self, on: bool) -> Self {
+        self.wave_halving = on;
         self
     }
 
@@ -2183,6 +2264,17 @@ impl HelmholtzTuning {
     /// ([`HelmholtzFmmError::Pruning`]).
     pub fn pruning(mut self, pruning: Pruning) -> Self {
         self.pruning = pruning;
+        self
+    }
+
+    /// The pruning's second clause, by the points' spacing (Helmholtz CH2.3g; default on since group D's
+    /// D-3; off, the first clause alone, is the FMM before CH2.3g and the clause's trusted path): with
+    /// [`Pruning::Threshold`]
+    /// the levels [`pruned_levels_by_spacing`](super::rules::pruned_levels_by_spacing) gives, from the
+    /// mean source points per occupied leaf (summed over the ranks), may include levels that hold
+    /// leaves (module documentation of [`pruning`](super::pruning)).
+    pub fn pruning_spacing(mut self, on: bool) -> Self {
+        self.pruning_spacing = on;
         self
     }
 
@@ -2720,11 +2812,18 @@ type OpenedDevice = tetraleaf_kernels::Device;
 type OpenedDevice = std::convert::Infallible;
 
 /// Opens the device of `backend` for an FMM of `T` at step 1 of the build (Helmholtz CH7.2a);
-/// `None` for the host. Refuses a backend not compiled in, f32 and Metal (the device path is
-/// f64 only), `pair_calls` with a device, and a device that does not come up.
+/// `None` for the host. Refuses a backend not compiled in, `pair_calls` with a device, f64 on a
+/// device without f64 (Metal; Helmholtz CH7.7, before it f32 and Metal), and a device that does
+/// not come up.
+#[cfg_attr(
+    not(feature = "gpu"),
+    expect(
+        clippy::extra_unused_type_parameters,
+        reason = "the precision opens a device only with the gpu feature"
+    )
+)]
 fn open_device<T: 'static>(
     backend: Backend,
-    threads: usize,
     pair_calls: bool,
 ) -> Result<Option<OpenedDevice>, HelmholtzFmmError> {
     if !backend.is_device() {
@@ -2735,20 +2834,21 @@ fn open_device<T: 'static>(
             FmmError::InvalidSettings(SettingsError::BackendNotCompiled { backend }).into(),
         );
     }
-    if backend == Backend::Metal || crate::precision::of::<T>() != crate::precision::Width::F64 {
-        return Err(HelmholtzFmmError::DevicePrecision(backend));
-    }
     if pair_calls {
         return Err(HelmholtzFmmError::DevicePairCalls);
     }
     #[cfg(feature = "gpu")]
     {
-        crate::device::open_device::<f64>(backend, threads)
-            .map_err(|error| FmmError::InvalidSettings(error).into())
+        // f64 refused where the device has no f64 (Metal), as Laplace's (`PrecisionUnsupported`);
+        // f32 within `F32_MIN_TOLERANCE` (Helmholtz CH7.7).
+        let opened = match crate::precision::of::<T>() {
+            crate::precision::Width::F64 => crate::device::open_device::<f64>(backend),
+            crate::precision::Width::F32 => crate::device::open_device::<f32>(backend),
+        };
+        opened.map_err(|error| FmmError::InvalidSettings(error).into())
     }
     #[cfg(not(feature = "gpu"))]
     {
-        let _ = threads;
         unreachable!("a device backend is compiled in only with the gpu feature")
     }
 }
@@ -2915,6 +3015,9 @@ where
     yukawa_planned_m2l: Option<Vec<HelmholtzM2l>>,
     /// Whether [`YukawaVPrice::Chosen`] built the plan again.
     yukawa_replanned: bool,
+    /// Under `YukawaVPrice::Predicted` the levels whose M2L the plan's own shapes would choose
+    /// otherwise than the prediction (Helmholtz CH2.1d3c3).
+    yukawa_predicted_differs: Option<Vec<usize>>,
     /// The pruning as built (Helmholtz CH2.3a).
     pruning: Pruning,
     /// Whether the build ran the work-weighted cut (Helmholtz CHA.7e2).
@@ -3393,7 +3496,7 @@ mod tests {
         let builder = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6));
         assert!(builder.signatures_per_node(NodeTables::PerNode));
         assert!(!builder.signatures_per_node(NodeTables::PerRank));
-        for backend in [Backend::Cpu, Backend::Cuda, Backend::Metal] {
+        for backend in [Backend::Cuda, Backend::Metal] {
             assert!(
                 !builder
                     .clone()

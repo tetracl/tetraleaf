@@ -193,7 +193,10 @@
 //! fewer blocks than threads ([`batched_block_targets`]; or a width named by
 //! [`with_m2l_block_targets`](HelmholtzOperator::with_m2l_block_targets)), so that every thread
 //! has a block: a split of the execution only, since the call is the pair chain bit for bit
-//! at every width. The term cannot read the thread count (Batched's bits are not Rotation's).
+//! at every width. Under [`BatchedRows::Auto`] (Helmholtz CH4.0f; opt-in, measured neutral) such a
+//! level keeps full blocks of [`M2L_BLOCK_TARGETS`] and cuts each into row slices instead
+//! ([`batched_row_slices`]; `MatrixKernel::accumulate_rows`): each (block, slice) a task, every
+//! element the same chain, so again no bit moves. The term cannot read the thread count (Batched's bits are not Rotation's).
 //!
 //! By default (Helmholtz CH6.2h, decision D8, signed off 2026-11-08;
 //! [`with_auto_plane_wave`](HelmholtzOperator::with_auto_plane_wave) turns it off) Auto takes
@@ -551,9 +554,11 @@
 //! (Helmholtz CH5.1a: no transfer functions, signatures or buffer there). A pruned level is the
 //! regime D of proposal §3.6 ([`regimes`](HelmholtzOperator::regimes)). The plan and its
 //! exchanges are unchanged; [`m2l_on`](HelmholtzOperator::m2l_on) reports the M2L a pruned level
-//! would run. The rule leaves no occupied leaf on a pruned level, so the leaves' own calls there
-//! hold no point; with a level named by hand that holds one, that leaf's targets lose their far
-//! field and its sources drop out of every other box's (its P2M is skipped too).
+//! would run. The first clause leaves no occupied leaf on a pruned level, so the leaves' own calls
+//! there hold no point; under the second, by the points' spacing (Helmholtz CH2.3g), or with a level
+//! named by hand, a pruned level may hold leaves: their targets lose their far field from that
+//! level's lists and their sources drop out of every other box's (their P2M is skipped too), but a
+//! leaf's M2P, whose W sources lie on the next level, runs unless that level is pruned too.
 //!
 //! The levels above the first far level
 //! ([`with_first_far_level`](HelmholtzOperator::with_first_far_level); Helmholtz CH8.3) are left
@@ -603,7 +608,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
 };
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{Quadrature, RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::range;
-pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit};
+pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit, Width};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use tetraleaf_tables::helmholtz::{
     DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables, TableChoice,
@@ -1241,6 +1246,62 @@ pub fn batched_block_targets(rows: usize, threads: usize) -> usize {
         .clamp(M2L_MIN_BLOCK_TARGETS, M2L_BLOCK_TARGETS)
 }
 
+/// How Batched's level call splits a level of few blocks over the pool (Helmholtz CH4.0f;
+/// module documentation, "M2L"). The output is the same bit for bit under every setting. `Off`
+/// is the default: group F's campaign measured the row slices neutral (Kathleen 1 × 40, locust
+/// 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md), so the others are measurement
+/// settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BatchedRows {
+    /// Blocks of [`M2L_BLOCK_TARGETS`] cut into [`batched_row_slices`] row slices where a
+    /// level has fewer such blocks than the pool has threads; elsewhere CH4.0's blocks
+    /// ([`batched_block_targets`]).
+    Auto,
+    /// CH4.0's blocks on every level: narrower blocks, no row slices.
+    #[default]
+    Off,
+    /// Every Batched level call cut into this many row slices (at most one per row, at least
+    /// one), also serially, with the blocks' width as under `Off`: for the tests.
+    Slices(usize),
+}
+
+/// The rows of a group of Batched's row slices (Helmholtz CH4.0f): a slice holds whole groups
+/// but the last, which takes the rest. 32, the rows of the widest row block of the column
+/// kernel (AVX-512 in f64, 4 vectors of 8; 64 in f32), so that a slice keeps whole blocks.
+pub const M2L_ROW_GROUP: usize = 32;
+
+/// The row slices of a Batched level call of `boxes` targets on `threads` threads with
+/// matrices of order n under [`BatchedRows::Auto`] (Helmholtz CH4.0f): with B = ⌈boxes /
+/// [`M2L_BLOCK_TARGETS`]⌉ blocks, 1 (no split) on one thread or where B ≥ threads, else
+/// ⌈threads / B⌉ within 1 to ⌊n / [`M2L_ROW_GROUP`]⌋, so that each thread gets a task and each
+/// slice whole groups. An execution split: no bit depends on it (constraint 9).
+pub fn batched_row_slices(boxes: usize, threads: usize, n: usize) -> usize {
+    let blocks = boxes.div_ceil(M2L_BLOCK_TARGETS).max(1);
+    if threads <= 1 || blocks >= threads {
+        return 1;
+    }
+    threads.div_ceil(blocks).min(n / M2L_ROW_GROUP).max(1)
+}
+
+/// The cuts of `slices` row slices of n rows (Helmholtz CH4.0f): from 0 to n, ascending, at
+/// multiples of [`M2L_ROW_GROUP`] where n holds a group per slice (the groups shared as
+/// evenly as their count allows), else at every ⌈n / slices⌉ rows.
+pub fn batched_row_cuts(n: usize, slices: usize) -> Vec<usize> {
+    let slices = slices.clamp(1, n.max(1));
+    let groups = n / M2L_ROW_GROUP;
+    let mut cuts: Vec<usize> = if groups >= slices {
+        (0..slices)
+            .map(|s| s * groups / slices * M2L_ROW_GROUP)
+            .collect()
+    } else {
+        let step = n.div_ceil(slices);
+        (0..slices).map(|s| (s * step).min(n)).collect()
+    };
+    cuts.push(n);
+    cuts.dedup();
+    cuts
+}
+
 /// The default byte budget of the dense or class M2L tables of one rank, 1 GiB.
 pub const DEFAULT_DENSE_BUDGET: usize = 1 << 30;
 
@@ -1572,6 +1633,8 @@ struct Kernel<T: SimdScalar> {
     min_columns: Option<Vec<f64>>,
     /// The width of Batched's blocks if named, else `None` for [`batched_block_targets`].
     block_targets: Option<usize>,
+    /// How Batched's level call splits a level of few blocks (Helmholtz CH4.0f).
+    batched_rows: BatchedRows,
     /// The batched M2L's multiply–add mode if named, else `None` (the setting's default).
     mul_add: Option<MulAdd>,
     /// The dense M2L tables of the levels that have them, under [`HelmholtzM2l::Dense`].
@@ -1582,6 +1645,8 @@ struct Kernel<T: SimdScalar> {
     batched: Option<BatchedM2l<T>>,
     /// The quadratures' precisions under [`HelmholtzM2l::PlaneWave`].
     plane_wave_precision: PlaneWavePrecision,
+    /// Whether Yukawa's waves are halved by their conjugate symmetry (Helmholtz CH2.1d3d).
+    wave_halving: bool,
     /// The FMM's tolerance, which [`PlaneWavePrecision::Rule`] reads, and its levels' ε_l, which
     /// the waves' tolerance ([`wave_tolerance`]; Helmholtz CH2.1d2b, CH5.1b) and the diagonal
     /// form's under `DiagonalTolerance::Level` read, if it has one (Helmholtz CHA.7f).
@@ -1657,6 +1722,9 @@ struct Scratch<T: SimdScalar> {
     widened: Vec<T>,
     /// The batched M2L's packing buffer and column lists (sized for the batched levels).
     columns: Columns<T>,
+    /// The batched M2L's column indices of the imaginary planes, in its level call by rows
+    /// (Helmholtz CH4.0f; sized as the column lists).
+    imaginary_columns: Vec<usize>,
     /// The exponential M2L's buffers, under [`HelmholtzM2l::PlaneWave`].
     plane: Option<PlaneScratch<T>>,
     /// The diagonal M2L's buffers, where a level takes it (Helmholtz CH4.2b1).
@@ -1794,11 +1862,13 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             shapes: None,
             min_columns: None,
             block_targets: None,
+            batched_rows: BatchedRows::Off,
             mul_add: None,
             dense: None,
             classes: None,
             batched: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
+            wave_halving: false,
             tolerances: None,
             plane_wave_raise: PlaneWaveRaise::Rule,
             plane_waves: None,
@@ -2181,6 +2251,19 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self.kernel.block_targets
     }
 
+    /// Splits Batched's level calls by rows on the levels of few blocks under `rows` (default
+    /// [`BatchedRows::Off`]; Helmholtz CH4.0f; module documentation, "M2L"). The output is
+    /// the same bit for bit under every setting.
+    pub fn with_batched_rows(mut self, rows: BatchedRows) -> Self {
+        self.kernel.batched_rows = rows;
+        self
+    }
+
+    /// How Batched's level calls split by rows ([`with_batched_rows`](Self::with_batched_rows)).
+    pub fn batched_rows(&self) -> BatchedRows {
+        self.kernel.batched_rows
+    }
+
     /// Lets [`HelmholtzM2l::Auto`] take the exponential M2L (Helmholtz CH6.2h, D8; module
     /// documentation, "M2L"; on by default): on each level
     /// of degree at least
@@ -2235,6 +2318,31 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             self.select_tables();
         }
         self
+    }
+
+    /// Halves Yukawa's waves by their conjugate symmetry (default off, the full waves: the trusted
+    /// path; Helmholtz CH2.1d3d; `tetraleaf_tables::helmholtz::plane_wave::pair`'s module
+    /// documentation, "Yukawa"): each level's nodes with an even α count keep half their values, so
+    /// the outgoing waves, merge and shift and the sums run on about half, the local the full waves'
+    /// up to rounding. Real and complex k are unchanged. The rules (Auto's choice on Yukawa, the V rule's
+    /// price, the cost model) price the waves at their full count, so every choice is the full waves'
+    /// and only the waves' work halves (group D's decision 8: priced at the halved count, Auto moved
+    /// levels to waves that ran slower); [`plane_wave_waves`](Self::plane_wave_waves) reports the values
+    /// run. Under PlaneWave and Auto the levels' tables are built again.
+    pub fn with_wave_halving(mut self, on: bool) -> Self {
+        self.kernel.wave_halving = on;
+        if matches!(
+            self.kernel.m2l,
+            HelmholtzM2l::PlaneWave | HelmholtzM2l::Auto
+        ) {
+            self.select_tables();
+        }
+        self
+    }
+
+    /// Whether Yukawa's waves are halved ([`with_wave_halving`](Self::with_wave_halving)).
+    pub fn wave_halving(&self) -> bool {
+        self.kernel.wave_halving
     }
 
     /// Gives the operator the FMM's tolerance ε and each level's ε_l (`None`, the default, for named
@@ -2321,9 +2429,24 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self.kernel.plane_wave_raise
     }
 
+    /// The waves per direction every rule prices on `level`: [`plane_wave_waves`](Self::plane_wave_waves)'s,
+    /// but the full count on a halved Yukawa level (Helmholtz CH2.1d3d, group D's decision 8).
+    fn priced_waves(&self, level: usize) -> usize {
+        let kernel = &self.kernel;
+        match kernel.plane_wave_level(level) {
+            Some(l) => l.tables().blocks().iter().map(|b| b.full).sum(),
+            None => kernel.wave_left_out(level).map_or(0, |precision| {
+                let mut levels = vec![None; level + 1];
+                levels[level] = Some(precision);
+                let parts = PoolParts(self.execution.pool.as_deref());
+                kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level]
+            }),
+        }
+    }
+
     /// The waves per direction of `level`, Σₖ Nₖ of its quadrature, under
     /// [`HelmholtzM2l::PlaneWave`] (or [`HelmholtzM2l::Auto`] with waves); 0 where the level
-    /// runs another M2L.
+    /// runs another M2L; on a halved Yukawa level the values run (Helmholtz CH2.1d3d).
     ///
     /// On a level left without its tables (no V pair on any rank, Helmholtz CH8.5) the count is
     /// its quadrature's, built on the first call and kept (Helmholtz CH4.7b1a: never in the build).
@@ -2335,7 +2458,15 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                 let mut levels = vec![None; level + 1];
                 levels[level] = Some(precision);
                 let parts = PoolParts(self.execution.pool.as_deref());
-                kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level]
+                let full = kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level];
+                // The values a halved Yukawa level would run (Helmholtz CH2.1d3d).
+                if kernel.wave_halving && kernel.yukawa() {
+                    let kappa = level_kappa(kernel.tables.k_hat(0), level);
+                    let cache = kernel.wave_counts.lock().expect("the wave counts' lock");
+                    cache[&(kappa.re.to_bits(), kappa.im.to_bits(), precision)].halved_wave_count()
+                } else {
+                    full
+                }
             }),
         }
     }
@@ -2460,9 +2591,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             // The parents' level; above the first far level too (Helmholtz CH8.3).
             OperatorKind::M2m => !self.kernel.translates(level),
             OperatorKind::L2l => !self.kernel.translates(level - 1),
-            OperatorKind::P2m | OperatorKind::P2l | OperatorKind::L2p | OperatorKind::M2p => {
-                self.kernel.pruned(level)
-            }
+            OperatorKind::P2m | OperatorKind::P2l | OperatorKind::L2p => self.kernel.pruned(level),
+            // The W sources' level, the next (Helmholtz CH2.3g: a pruned level may hold leaves,
+            // whose W sources lie at least w_{l+1} away).
+            OperatorKind::M2p => self.kernel.pruned(level + 1),
         }
     }
 
@@ -2554,7 +2686,14 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         kernel.plane_waves = built.as_ref().map(|precisions| {
             let counted = kernel.counted_quadratures(k_root, precisions);
             PlaneWaveM2l::build(
-                k_root, &degrees, precisions, RHO_MAX, &counted, &parts, store,
+                k_root,
+                &degrees,
+                precisions,
+                RHO_MAX,
+                &counted,
+                kernel.wave_halving,
+                &parts,
+                store,
             )
         });
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
@@ -3411,6 +3550,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// bodies). [`planned_level_work`](Self::planned_level_work) gives the same before the tables
     /// (Helmholtz CHA.7e2).
     pub fn level_work(&self, pairs: bool) -> Vec<LevelWork> {
+        // `priced_waves`: the full count where Yukawa's waves are halved, as the rules price them and as
+        // `planned_level_work` counts them (group D's decision 8).
         (0..self.nlevels())
             .map(|l| LevelWork {
                 degree: self.degree(l),
@@ -3418,7 +3559,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                 m2l: self.level_m2l(
                     l,
                     self.m2l_on(l),
-                    self.plane_wave_waves(l),
+                    self.priced_waves(l),
                     self.diagonal_classes(l).as_deref(),
                 ),
                 skipped: self.skipped(l, pairs),
@@ -3718,6 +3859,19 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// tables; this rank's.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         &self.kernel.plane_wave_report
+    }
+
+    /// The quadratures the operator has counted so far (its wave-count cache; Helmholtz CH2.1d3c3:
+    /// a probe operator's, handed to the build's next operators through
+    /// [`with_counted_quadratures`](Self::with_counted_quadratures), so that none counts them again).
+    pub(crate) fn counted_quadratures_so_far(&self) -> Vec<Arc<Quadrature>> {
+        self.kernel
+            .wave_counts
+            .lock()
+            .expect("the wave counts' lock")
+            .values()
+            .cloned()
+            .collect()
     }
 
     /// Quadratures counted before the operator existed (the builder's count of Yukawa's raised
@@ -4302,11 +4456,13 @@ impl<T: SimdScalar> Scratch<T> {
                 sources: Vec::with_capacity(pairs),
                 targets: Vec::with_capacity(pairs),
             },
+            imaginary_columns: Vec::with_capacity(pairs),
             plane: kernel.plane_waves.as_ref().map(PlaneScratch::new),
             diagonal: DiagonalScratch::new(
                 &kernel.diagonal,
                 &kernel.diagonal_settings,
                 kernel.densities.vectors(),
+                kernel.matrix.isa(),
             ),
         }
     }
@@ -4620,7 +4776,9 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// The wave count per direction of each level's quadrature at its precision (0 where it has
-    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b).
+    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b); the
+    /// full count also where Yukawa's waves are halved, so that every rule prices them as the full
+    /// waves and chooses as they do (Helmholtz CH2.1d3d, group D's decision 8).
     fn wave_counts(
         &self,
         k_root: Complex<f64>,
@@ -4695,7 +4853,12 @@ impl<T: SimdScalar> Kernel<T> {
                         .is_none_or(|levels| levels.get(l).is_none_or(Option::is_none))
             })
             .collect();
-        range::check(self.tables.k_hat(0), degrees, &m2l_levels)
+        range::check_for(
+            range::Width::of::<T>(),
+            self.tables.k_hat(0),
+            degrees,
+            &m2l_levels,
+        )
     }
 
     /// Whether `level` is pruned (module documentation, "Pruning").
@@ -5918,11 +6081,31 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
                         (Some(pool), false) => pool.current_num_threads(),
                         _ => 1,
                     };
+                    let boxes = batch.locals.len();
                     let width = self
                         .kernel
                         .block_targets
-                        .unwrap_or_else(|| batched_block_targets(batch.locals.len(), threads));
-                    batched.m2l(&mut self.execution, batch, width, |s| &mut s.columns)
+                        .unwrap_or_else(|| batched_block_targets(boxes, threads));
+                    let n = batched.n(level);
+                    // The row slices (Helmholtz CH4.0f): full blocks cut by rows on a level of
+                    // fewer blocks than threads, which changes no bit either.
+                    let (slices, width) = match self.kernel.batched_rows {
+                        BatchedRows::Off => (1, width),
+                        BatchedRows::Slices(slices) => (slices.clamp(1, n.max(1)), width),
+                        BatchedRows::Auto if self.kernel.block_targets.is_some() => (1, width),
+                        BatchedRows::Auto => match batched_row_slices(boxes, threads, n) {
+                            1 => (1, width),
+                            slices => (slices, M2L_BLOCK_TARGETS),
+                        },
+                    };
+                    if slices > 1 {
+                        let cuts = batched_row_cuts(n, slices);
+                        batched.m2l_rows(&mut self.execution, batch, width, &cuts, |s| {
+                            (&mut s.columns, &mut s.imaginary_columns)
+                        });
+                    } else {
+                        batched.m2l(&mut self.execution, batch, width, |s| &mut s.columns)
+                    }
                 }
                 None if self.m2l_on(level) == HelmholtzM2l::Rotation => {
                     // A level with no V pair on any rank took no M2L tables (Helmholtz CH4.7a).
@@ -5966,7 +6149,8 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
     }
 
     fn m2p(&mut self, batch: M2p<'_, T>) {
-        if self.kernel.pruned(batch.level) {
+        // The W sources' level (Helmholtz CH2.3g; `skips`).
+        if self.kernel.pruned(batch.level + 1) {
             return;
         }
         // The W pairs read the multipoles of the next finer level.
@@ -6094,7 +6278,8 @@ impl<T: SimdScalar + Equivalence + Default> PairOperator for HelmholtzOperator<T
         target_output: &mut [T],
     ) {
         let level = morton::level(target) as usize;
-        if self.kernel.pruned(level) {
+        // The W source's level (Helmholtz CH2.3g; `skips`).
+        if self.kernel.pruned(morton::level(source) as usize) {
             return;
         }
         self.kernel

@@ -245,7 +245,7 @@ fn strong_damping_is_finite() {
 }
 
 /// f32 at p = 8 and s = 1 (|k| a = 5): RCR against f64, relative ℓ2 over the
-/// coefficients within 1e-5 (CONVENTIONS §3.15 reserves f32; checked at low degree only).
+/// coefficients within 1e-5 (f32's ranges: CONVENTIONS §3.15, "Range (f32)"; checked at low degree only).
 #[test]
 fn f32_against_f64() {
     let p = 8;

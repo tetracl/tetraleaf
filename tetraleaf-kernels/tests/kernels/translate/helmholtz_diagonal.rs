@@ -21,14 +21,15 @@
 //!   (`tetraleaf_ref::helmholtz::rcr::m2l`) within 2E (CH4.2's acceptance) and within 1.1 times
 //!   the host chain's error. Then one target with every diagonal offset a source of its own, one
 //!   accumulator and one F → R: the same three against Σ E ‖RCR's local‖ in absolute ℓ2.
-//! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833):
+//! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833,
+//!   until Helmholtz CHA.19 removed it):
 //!   every call against a host replica of its steps with `mul_add` in the kernels' order; two
 //!   launches; a batch against its columns launched apart; the pairs split by rows; vector v of
 //!   three against the one-vector launch; F → R into initial locals against F → R into zeros
 //!   plus the initial values; GEMM cubes of 1, 2 and 4 units a side (on a GPU also 8 and 16)
 //!   against each other. The GEMM alone against a host loop: the unit test of the module.
 //! - **A box below the first box**: S → F reads zeros for it, F → R writes nothing.
-//! - **Refusals and panics**: f32, a layout the device cannot run, a scratch of another degree
+//! - **Refusals and panics**: a layout the device cannot run, a scratch of another degree
 //!   or too few columns, a box past the expansions, a short or misstrided slice (signatures,
 //!   accumulators, locals), an offset not diagonal, a slot past its bound, a pairs view against
 //!   transfers that lack one of its classes, rows past the view, a repeated F → R box (debug
@@ -55,7 +56,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
     CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, class_bounds,
 };
 
-use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same, tests_on};
 
 type C = Complex<f64>;
 
@@ -496,7 +497,6 @@ fn check_conversions(
         boxes,
         raise,
     } = case;
-    let split = fma_may_split(device.backend());
     let level = level(below_one);
     let conversions = Conversions::<f64>::new(p, level.scale());
     let mut host_scratch = ConversionScratch::new(&conversions);
@@ -557,12 +557,7 @@ fn check_conversions(
             ref_diagonal::s2f(&grid, &level, &m, &mut ws, &mut reference);
             let d = &got[2 * col * stride.stride..][..2 * samples];
             let want = replica::s2f(&conversions, &m);
-            assert_same_or_split(
-                split,
-                &format!("S → F replica {case:?} col {col}"),
-                d,
-                &want,
-            );
+            assert_same(&format!("S → F replica {case:?} col {col}"), d, &want);
             for (name, h) in [("host", &host), ("reference", &reference)] {
                 let scale = largest(h.iter().map(|z| z.norm()));
                 let error = largest(
@@ -624,12 +619,7 @@ fn check_conversions(
             let mut want = vec![0.0; len];
             replica::f2r(&conversions, g, &mut want);
             let d = widened(batch.expansion(&got, local_len, i, v, 2 * qs), p, q, 2);
-            assert_same_or_split(
-                split,
-                &format!("F → R replica {case:?} col {col}"),
-                &d,
-                &want,
-            );
+            assert_same(&format!("F → R replica {case:?} col {col}"), &d, &want);
             for (name, h) in [("host", &host), ("reference", &reference)] {
                 let scale = largest(h.iter().map(|x| x.abs()));
                 let error = largest(d.iter().zip(h).map(|(a, b)| (a - b).abs()));
@@ -674,8 +664,7 @@ fn check_conversions(
     .unwrap();
     let added = download(device, &locals);
     let want: Vec<f64> = got.iter().zip(&initial).map(|(a, b)| a + b).collect();
-    assert_same_or_split(
-        false,
+    assert_same(
         &format!("F → R into initial locals {case:?}"),
         &added,
         &want,
@@ -803,7 +792,6 @@ fn launch_pairs(
 }
 
 fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut SplitMix64) -> f64 {
-    let split = fma_may_split(device.backend());
     let all: Vec<usize> = (0..CLASS_COUNT).collect();
     let m2l = DiagonalM2l::<f64>::build(p, k, &all, TransferBuild::Direct, &Serial, None);
     let transfers = upload_transfers(device, &m2l);
@@ -871,12 +859,7 @@ fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut SplitMix64) -> f64
                     replica::pair(&wf, f, &mut want);
                 }
                 let d = &got[at..at + 2 * samples];
-                assert_same_or_split(
-                    split,
-                    &format!("pair replica p {p} k {k} row {t} v {v}"),
-                    d,
-                    &want,
-                );
+                assert_same(&format!("pair replica p {p} k {k} row {t} v {v}"), d, &want);
                 for ((d, h), a) in d.as_chunks::<2>().0.iter().zip(&host).zip(&magnitude) {
                     let error = (C::new(d[0], d[1]) - h).norm();
                     let ratio = error / ((n + 1.0) * U * a);
@@ -911,7 +894,7 @@ fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut SplitMix64) -> f64
             &initial[2 * cut * vectors * stride.stride..],
         );
         let joined: Vec<f64> = first.into_iter().chain(second).collect();
-        assert_same_or_split(false, &format!("pairs split by rows, p {p}"), &joined, &got);
+        assert_same(&format!("pairs split by rows, p {p}"), &joined, &got);
         // Vector v of three against the one-vector launch.
         if vectors == 3 {
             for v in 0..3 {
@@ -932,8 +915,7 @@ fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut SplitMix64) -> f64
                     stride,
                     &column(&initial, nrows),
                 );
-                assert_same_or_split(
-                    false,
+                assert_same(
                     &format!("pairs vector {v} of 3, p {p}"),
                     &one,
                     &column(&got, nrows),
@@ -1348,7 +1330,6 @@ fn the_chain_against_rcr(device: &mut Device) {
 /// Two launches, a batch against its columns launched apart, and GEMM cubes of 1, 2 and 4 units
 /// a side, bit for bit.
 fn identities(device: &mut Device) {
-    let split = fma_may_split(device.backend());
     let p = 9;
     let level = level(false);
     let conversions = Conversions::<f64>::new(p, level.scale());
@@ -1407,37 +1388,31 @@ fn identities(device: &mut Device) {
     let default = DiagonalLayout::default_for(device.info());
     let (s_all, l_all) = run(device, default, &all, &mut scratch);
     let (s_again, l_again) = run(device, default, &all, &mut scratch);
-    assert_same_or_split(false, "S → F twice", &s_again, &s_all);
-    assert_same_or_split(false, "F → R twice", &l_again, &l_all);
+    assert_same("S → F twice", &s_again, &s_all);
+    assert_same("F → R twice", &l_again, &l_all);
     for b in 0..boxes {
         let (s_one, l_one) = run(device, default, &[b as u32], &mut scratch);
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("S → F column {b} alone"),
             &s_one,
             &s_all[2 * b * samples..2 * (b + 1) * samples],
         );
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("F → R column {b} alone"),
             &l_one[b * len..(b + 1) * len],
             &l_all[b * len..(b + 1) * len],
         );
     }
     let most = device.info().max_units_per_cube;
-    let sides: &[u32] = if device.info().backend.is_gpu() {
-        &[1, 2, 4, 8, 16]
-    } else {
-        &[1, 2, 4]
-    };
+    let sides: &[u32] = &[1, 2, 4, 8, 16];
     for &side in sides {
         if side * side > most {
             continue;
         }
         let layout = DiagonalLayout::Cube { side };
         let (s, l) = run(device, layout, &all, &mut scratch);
-        assert_same_or_split(split, &format!("S → F at {layout}"), &s, &s_all);
-        assert_same_or_split(split, &format!("F → R at {layout}"), &l, &l_all);
+        assert_same(&format!("S → F at {layout}"), &s, &s_all);
+        assert_same(&format!("F → R at {layout}"), &l, &l_all);
     }
 }
 
@@ -1451,7 +1426,8 @@ fn refusals(device: &mut Device) {
     let layout = DiagonalLayout::default_for(device.info());
     let len = 2 * (p + 1) * (p + 1);
 
-    // f32.
+    // f32 (Helmholtz CH7.7, refused before it): S → F of one fixed expansion in f32 runs and agrees
+    // with f64's within 10 (p + 1)² u of f32, relative to the largest sample.
     let map: Vec<_> = conversions.azimuth_map().collect();
     let legendre32: Vec<f32> = conversions
         .legendre_values()
@@ -1482,21 +1458,59 @@ fn refusals(device: &mut Device) {
         stride_degree: p,
         first_box: 0,
     };
-    let input32 = device.upload(&vec![0.0f32; len]).unwrap();
+    let fixed: Vec<f64> = (0..len)
+        .map(|i| (1.0 + (i % 7) as f64) / (1.0 + (i % (len / 2)) as f64))
+        .collect();
+    let narrow: Vec<f32> = fixed.iter().map(|&x| x as f32).collect();
+    let input32 = device.upload(&narrow).unwrap();
     let mut signatures32 = device.alloc::<f32>(2 * samples).unwrap();
-    assert!(matches!(
-        diagonal_s2f(
-            device,
-            layout,
-            &conversions32,
-            &columns,
-            input32.as_slice(),
-            &mut scratch32,
-            signatures32.as_slice_mut(),
-            stride
-        ),
-        Err(KernelError::UnsupportedPrecision { .. })
-    ));
+    diagonal_s2f(
+        device,
+        layout,
+        &conversions32,
+        &columns,
+        input32.as_slice(),
+        &mut scratch32,
+        signatures32.as_slice_mut(),
+        stride,
+    )
+    .unwrap();
+    let mut got32 = vec![0.0f32; 2 * samples];
+    device
+        .download(signatures32.as_slice(), &mut got32)
+        .unwrap();
+    let input64 = device.upload(&fixed).unwrap();
+    let mut scratch64 = DiagonalScratch::new(device, &device_conversions, 1).unwrap();
+    let mut signatures64 = device.alloc::<f64>(2 * samples).unwrap();
+    diagonal_s2f(
+        device,
+        layout,
+        &device_conversions,
+        &columns,
+        input64.as_slice(),
+        &mut scratch64,
+        signatures64.as_slice_mut(),
+        stride,
+    )
+    .unwrap();
+    let mut got64 = vec![0.0f64; 2 * samples];
+    device
+        .download(signatures64.as_slice(), &mut got64)
+        .unwrap();
+    let scale = got64.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    let worst = got32
+        .iter()
+        .zip(&got64)
+        .fold(0.0f64, |m, (a, b)| m.max((f64::from(*a) - b).abs()));
+    let bound = 10.0 * ((p + 1) * (p + 1)) as f64 * f64::from(f32::EPSILON);
+    assert!(
+        scale > 0.0 && worst <= bound * scale,
+        "S → F in f32: {worst:e} from f64 of {scale:e}"
+    );
+    println!(
+        "  S → F in f32: {:.2e} of the largest sample from f64's (bound {bound:.1e})",
+        worst / scale
+    );
 
     // A layout the device cannot run.
     let input = device.upload(&vec![0.0; len]).unwrap();
@@ -1801,12 +1815,7 @@ fn boxes_below_the_first_box(device: &mut Device) {
         "the column below the first box"
     );
     let (alone, _) = launch(device, &[5], &mut scratch);
-    assert_same_or_split(
-        fma_may_split(device.backend()),
-        "the column of box 5",
-        &signatures[2 * samples..],
-        &alone,
-    );
+    assert_same("the column of box 5", &signatures[2 * samples..], &alone);
     assert!(
         locals[..len].iter().all(|&x| x == 0.5),
         "F → R wrote box 4, which no column names"
@@ -1817,15 +1826,6 @@ fn boxes_below_the_first_box(device: &mut Device) {
     );
 }
 
-tests_on!(
-    cpu: conversions_within_the_contract,
-    conversions_at_p_66,
-    pairs_within_the_contract,
-    the_chain_against_rcr,
-    identities,
-    boxes_below_the_first_box,
-    refusals,
-);
 tests_on!(
     cuda: conversions_within_the_contract,
     conversions_at_p_66,

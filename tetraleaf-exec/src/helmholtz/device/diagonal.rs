@@ -15,7 +15,7 @@ use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::HelmholtzScratch;
 use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::fmm::{FmmError, OperatorKind, Placement};
 
 use super::{
@@ -31,9 +31,9 @@ pub(super) const DIAGONAL_DEVICE_BUDGET: usize = 256 << 20;
 
 /// One diagonal level's M2L on the device (Helmholtz CH7.4b; module documentation, "The diagonal
 /// form on the device").
-pub(super) struct DiagonalCall {
-    pub(super) conversions: DiagonalConversions<f64>,
-    pub(super) transfers: DiagonalTransfers<f64>,
+pub(super) struct DiagonalCall<T: DeviceScalar> {
+    pub(super) conversions: DiagonalConversions<T>,
+    pub(super) transfers: DiagonalTransfers<T>,
     /// The slots: the level's sources with a diagonal pair, ascending box index.
     pub(super) slots: IndexBuffer,
     pub(super) nslots: usize,
@@ -43,17 +43,17 @@ pub(super) struct DiagonalCall {
     /// Per target with a diagonal pair its diagonal entries (slot, offset) in row order.
     pub(super) pairs: DiagonalPairs,
     /// The level's other pairs on `helmholtz_rcr`, where its degree is within the kernels'.
-    pub(super) rcr: Option<RcrCall>,
+    pub(super) rcr: Option<RcrCall<T>>,
     /// The level's other pairs on the host after the download, per window row (source, offset)
     /// in row order, where `rcr` is `None` and there are some.
     pub(super) host_rcr: Option<GroupedHost>,
     /// The host's RCR scratch for `host_rcr`.
-    pub(super) host_scratch: Option<HelmholtzScratch<f64>>,
+    pub(super) host_scratch: Option<HelmholtzScratch<T>>,
     /// Every slot's signatures, slot · m + v at a stride of the level's samples.
-    pub(super) signatures: DeviceBuffer<f64>,
+    pub(super) signatures: DeviceBuffer<T>,
     /// The accumulators of a chunk of targets.
-    pub(super) accumulators: DeviceBuffer<f64>,
-    pub(super) scratch: DiagonalScratch<f64>,
+    pub(super) accumulators: DeviceBuffer<T>,
+    pub(super) scratch: DiagonalScratch<T>,
     pub(super) layout: DiagonalLayout,
     /// The slots per S → F batch and the targets per chunk.
     pub(super) batch: usize,
@@ -85,7 +85,7 @@ pub(super) fn take_slots(
     map.sort();
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// One diagonal level's M2L on the device, or `None` where it runs on the host (module
     /// documentation, "The diagonal form on the device"): M2L on the host, a level whose M2L
     /// level call is not the diagonal form's, one without a V pair, or one whose slots' signatures
@@ -97,7 +97,7 @@ impl HelmholtzDevice {
         v: &GroupedHost,
         window: &Range<usize>,
         nboxes: usize,
-    ) -> Result<Option<DiagonalCall>, FmmError> {
+    ) -> Result<Option<DiagonalCall<T>>, FmmError> {
         if self.placement(OperatorKind::M2l) != Placement::Device || v.is_empty() {
             return Ok(None);
         }
@@ -205,8 +205,8 @@ impl HelmholtzDevice {
             )
         })?;
         // The batches and chunks under the budget, at least one box's vectors each.
-        let per_column = DiagonalScratch::<f64>::bytes(p, conversions.azimuths(), 1) as usize;
-        let per_target = 2 * vectors * samples * size_of::<f64>();
+        let per_column = DiagonalScratch::<T>::bytes(p, conversions.azimuths(), 1) as usize;
+        let per_target = 2 * vectors * samples * size_of::<T>();
         let batch = (DIAGONAL_DEVICE_BUDGET / (per_column * vectors)).clamp(1, nslots.max(1));
         let chunk = (DIAGONAL_DEVICE_BUDGET / (per_column * vectors))
             .min(DIAGONAL_DEVICE_BUDGET / per_target)
@@ -215,10 +215,10 @@ impl HelmholtzDevice {
             DiagonalScratch::new(d, &device_conversions, batch.max(chunk) * vectors)
         })?;
         let signatures = link.build(DataKind::Output, |d| {
-            d.alloc::<f64>((2 * nslots * vectors * samples).max(1))
+            d.alloc::<T>((2 * nslots * vectors * samples).max(1))
         })?;
         let accumulators = link.build(DataKind::Output, |d| {
-            d.alloc::<f64>((2 * chunk * vectors * samples).max(1))
+            d.alloc::<T>((2 * chunk * vectors * samples).max(1))
         })?;
         let slots_buffer =
             link.build(DataKind::Indices, |d| d.upload_indices(slot_map.sources()))?;

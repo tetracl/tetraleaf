@@ -1,16 +1,16 @@
 //! Shared devices, the backend report of every test, and host data.
 
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 use tetraleaf_kernels::Device;
 use tetraleaf_kernels::{BackendKind, DeviceFloat};
 
 /// One device per backend and process: CubeCL caches compiled kernels per process
 /// only (device-path.md §13.3, F23), and a test holds the device for its whole body.
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
-static DEVICES: [OnceLock<Mutex<Device>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+#[cfg(any(feature = "metal", feature = "cuda"))]
+static DEVICES: [OnceLock<Mutex<Device>>; 2] = [OnceLock::new(), OnceLock::new()];
 
 /// The shared device of `kind`, opened on first use.
 ///
@@ -18,7 +18,7 @@ static DEVICES: [OnceLock<Mutex<Device>>; 3] = [OnceLock::new(), OnceLock::new()
 ///
 /// If the device cannot be opened: a test asked for a backend, so a backend that does
 /// not come up fails the test rather than passing it.
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 pub fn device(kind: BackendKind) -> MutexGuard<'static, Device> {
     let slot = &DEVICES[BackendKind::ALL.iter().position(|&k| k == kind).unwrap()];
     slot.get_or_init(|| {
@@ -30,7 +30,7 @@ pub fn device(kind: BackendKind) -> MutexGuard<'static, Device> {
 
 /// Runs `body` on the shared device of `kind`, printing the device before and the
 /// backends run and not run after.
-#[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+#[cfg(any(feature = "metal", feature = "cuda"))]
 pub fn run(kind: BackendKind, test: &str, body: fn(&mut Device)) {
     let mut device = device(kind);
     println!("{test}: on {}", device.info());
@@ -48,7 +48,6 @@ pub fn backends_line(run: &[BackendKind]) -> String {
             let why = match (k, k.is_compiled()) {
                 (_, false) => "not compiled",
                 (BackendKind::Metal | BackendKind::Cuda, true) => "in its own ignored test",
-                (BackendKind::Cpu, true) => "in its own test",
             };
             format!("{k} ({why})")
         })
@@ -64,27 +63,10 @@ pub fn backends_line(run: &[BackendKind]) -> String {
     )
 }
 
-/// Test functions on the CPU runtime (`cpu: …`, plain tests), on Metal (`metal: …`,
-/// ignored, run by hand outside the sandbox) or on CUDA (`cuda: …`, ignored, run by hand
+/// Test functions on Metal (`metal: …`, ignored, run by hand outside the sandbox) or on CUDA (`cuda: …`, ignored, run by hand
 /// on locust). Each names a `fn(&mut Device)` of the enclosing module, which is
 /// referenced even when its backend is not compiled in.
 macro_rules! tests_on {
-    (cpu: $($name:ident),* $(,)?) => {
-        const _: &[fn(&mut tetraleaf_kernels::Device)] = &[$($name),*];
-        #[cfg(feature = "cpu")]
-        mod cpu {
-            $(
-                #[test]
-                fn $name() {
-                    crate::common::run(
-                        tetraleaf_kernels::BackendKind::Cpu,
-                        concat!(module_path!(), "::", stringify!($name)),
-                        super::$name,
-                    );
-                }
-            )*
-        }
-    };
     (metal: $($name:ident),* $(,)?) => {
         const _: &[fn(&mut tetraleaf_kernels::Device)] = &[$($name),*];
         #[cfg(feature = "metal")]
@@ -154,74 +136,24 @@ impl Draws for SplitMix64 {
     }
 }
 
-/// Whether a kernel on `kind` may leave some of CubeCL's `fma`s unfused, so that its bits
-/// differ in the last places from a host replica of `mul_add`s in its order, and two
-/// launches of different shapes (layouts, vectors) from each other: the CPU runtime on
-/// AArch64 since CubeCL 0.11.1. cubecl #1833 optimizes the CPU runtime's kernels with the
-/// host's target machine; CubeCL lowers `fma` to `llvm.fmuladd`, which LLVM may split, and
-/// LLVM's AArch64 loop vectorizer turns `fmuladd` dot-product loops into a vector product
-/// and an in-order sum, every product rounded (x86 keeps them fused). The same launch
-/// repeated stays bit for bit everywhere. Helmholtz CH7.5f; docs/design/cubecl-upstream.md,
-/// entry 6.
-pub fn fma_may_split(kind: BackendKind) -> bool {
-    kind == BackendKind::Cpu && cfg!(target_arch = "aarch64")
-}
-
-/// The bound of a comparison under [`fma_may_split`], in u_T of the largest |want| of the
-/// values compared: an unfused product moves its sum by at most u_T of the product, and the
-/// checks here sum tens of terms of at most the size of their result.
-pub const SPLIT_ULPS: f64 = 64.0;
-
-/// `got` against `want` bit for bit, or, where `split` ([`fma_may_split`]), every value
-/// within [`SPLIT_ULPS`] u_T max |want| (printing how many differ and the largest
-/// difference). Returns the number of values that differ.
-pub fn assert_same_or_split<T: TestFloat>(split: bool, what: &str, got: &[T], want: &[T]) -> usize {
+/// `got` against `want` bit for bit, naming the first value that differs. (Until Helmholtz
+/// CHA.19 this allowed `SPLIT_ULPS` where the AArch64 CPU runtime split CubeCL's fmas,
+/// CH7.5f; the GPUs keep every identity.)
+pub fn assert_same<T: TestFloat>(what: &str, got: &[T], want: &[T]) {
     assert_eq!(got.len(), want.len(), "{what}: lengths");
     let differ = got
         .iter()
         .zip(want)
         .filter(|(g, w)| g.bits() != w.bits())
         .count();
-    if differ == 0 {
-        return 0;
+    if let Some(first) = got.iter().zip(want).position(|(g, w)| g.bits() != w.bits()) {
+        panic!(
+            "{what}: {differ} of {} values differ, the first at {first}: {:?} against {:?}",
+            got.len(),
+            got[first],
+            want[first]
+        );
     }
-    let first = got
-        .iter()
-        .zip(want)
-        .position(|(g, w)| g.bits() != w.bits())
-        .unwrap();
-    assert!(
-        split,
-        "{what}: {differ} of {} values differ, the first at {first}: {:?} against {:?}",
-        got.len(),
-        got[first],
-        want[first]
-    );
-    let unit = if T::FLOAT == tetraleaf_kernels::Precision::F64 {
-        2f64.powi(-53)
-    } else {
-        2f64.powi(-24)
-    };
-    let scale = want
-        .iter()
-        .fold(0.0f64, |m, v| m.max(TestFloat::to_f64(*v).abs()));
-    let largest = got.iter().zip(want).fold(0.0f64, |m, (g, w)| {
-        m.max((TestFloat::to_f64(*g) - TestFloat::to_f64(*w)).abs())
-    });
-    assert!(
-        largest <= SPLIT_ULPS * unit * scale,
-        "{what}: {differ} of {} values differ, the largest by {largest:e} > {SPLIT_ULPS} u_T \
-         max |want| = {:e} (fma split on the CPU runtime on AArch64)",
-        got.len(),
-        SPLIT_ULPS * unit * scale
-    );
-    println!(
-        "  {what}: {differ} of {} values differ (fma split on the CPU runtime on AArch64), the \
-         largest by {:.2} u_T max |want|",
-        got.len(),
-        largest / (unit * scale)
-    );
-    differ
 }
 
 /// The float types of the tests, with their bit patterns and test values.

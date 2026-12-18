@@ -7,14 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-18, group C): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
+Status (2026-12-18, group D): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
 the gates' reports in `docs/helmholtz/gates/`). From 2026-12-18 the open tasks run as **the merged groups** (below; the user,
-2026-12-17) in three lanes, every question taken as recommended. Done: CHA.6b (#408), CH4.7b2a (#409), CH4.7b2d1 (#406), group
-A (#410) and group C (CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c; CH4.7 and CH4.7b2 closed): the form
-choice weighs Batched's build at one evaluation by default on every measured class (`FormChoice::Matrices`), six of CH9.1c's
-nine flagged runs now below FMM3D's call; Kathleen's drift is NUMA placement; the waves' price per source a rank computes an
-opt-in (constraints 2 and 9); follow-ups CH4.3g, CH4.7d, CH4.7e, CH8.10 off the list (report `helmholtz-group-c.md`). Next per
-lane: Mac H, I, F; locust B, CHA.19, CH7.7; Kathleen D, G, E; CH9.1d last. No timed run on the M6. The project was renamed
+2026-12-17) in three lanes, every question taken as recommended. Done: CHA.6b, CH4.7b2a, CH4.7b2d1, groups A, B, C, H, I, CH4.6b,
+CHA.6e, and group D (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4; Yukawa on the host): no degree term without gradients (Yukawa's
+and complex k's, the evaluation 0.87×), complex k's term without CH5.1b's ramp, pruning by the points' spacing (0.80×, W3 at
+κD = 1000 0.34×), Yukawa's waves halved (0.96–0.99× where they run), `YukawaVPrice::Predicted` an opt-in (`Before` stays), Yukawa's
+own cost model; follow-up CH2.3i off the list (report `helmholtz-group-d.md`). Next per lane: Mac F; locust CHA.19, CH7.7;
+Kathleen G, E; CH9.1d last. No timed run on the M6. The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -27,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b2 in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2a in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2d1 in `git show 4667812d:docs/helmholtz/roadmap.md`; until group C in `git show 3e4cce46:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b2 in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2a in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2d1 in `git show 4667812d:docs/helmholtz/roadmap.md`; until group C in `git show 3e4cce46:docs/helmholtz/roadmap.md`; until group D in `git show b258393d:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -96,7 +96,8 @@ Twelve decisions:
    merged by its session once every CI job is green; a PR with questions waits for the answer.
 5. **HR**: CHR.3 leaves HR.G under D7 and is CH4.6b's.
 6. **D10**: the device transform as a GEMM; CH0.5 a bounded measurement.
-7. **D3 on the device**: f64 only at H7's close; f32 and Metal refused at build; CH7.7 the follow-up.
+7. **D3 on the device**: f64 only at H7's close; f32 and Metal refused at build; CH7.7 the follow-up (done 2026-12-18:
+   f32 on CUDA and Metal at ε ≥ 10⁻⁴).
 8. **H7.G's *Needs***: CH7.5e, then CH7.5d, leave them if not merged by the night of Wednesday
    2026-12-16.
 9. **CH9.1**: split into CH9.1a–c, the matrix in tiers within about 12 hours per machine; CH7.6 is its
@@ -312,7 +313,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D0 | Draft 0.8 of the proposal as the plan of record | as written; later changes by sign-off | review of draft 0.7 | every task | signed off 2026-10-26: as written |
 | D1 | Target kD range and tolerances | for example kD ≤ 500 at 10⁻³ to 10⁻⁸ (proposal §12) | – | CH0.8b, CH3.0 | signed off 2026-10-31: kD ≤ 500 at 10⁻³ to 10⁻⁸, as recommended |
 | D2 | Placement: modules in the layer crates (A) or separate crates (B) | A (§6.1) | – | CH1.2 | signed off 2026-10-29: A, modules in the layer crates, as recommended |
-| D3 | f32 scope | f64 only until H7; then f32 for low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds stable classes | CH0.6 | CH7.1 | signed off 2026-11-06 (CH0.6, question 1; the user: "i agree with the recommendations"): as recommended, high-frequency levels may run the diagonal form in f32 at ε ≥ 10⁻⁴ for real k and weak damping, each class by the bound in u = 2⁻²⁴ with C_T = 0.18 and θ = 1/2, failing classes on RCR; f64 below 10⁻⁴ and for η ≈ 1; CH7.1 settles the f32 RCR and the low-frequency levels. Amended 2026-12-12 (the plan to H9.G, decision 7; the user: "The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6"): at H7's close the Helmholtz device path is f64 only, on CUDA and the CPU runtime; f32 and Metal are refused at build; the f32 contracts are CH7.7, off the list; proposal §6.5 and §12 amended. H7 closed so on 2026-12-16 (`gates/H7.md`, the user: "Close, all off (Recommended)"): the device path f64 only on CUDA and the CPU runtime; D3's f32 half open in CH7.7, off the list |
+| D3 | f32 scope | f64 only until H7; then f32 for low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds stable classes | CH0.6 | CH7.1 | signed off 2026-11-06 (CH0.6, question 1; the user: "i agree with the recommendations"): as recommended, high-frequency levels may run the diagonal form in f32 at ε ≥ 10⁻⁴ for real k and weak damping, each class by the bound in u = 2⁻²⁴ with C_T = 0.18 and θ = 1/2, failing classes on RCR; f64 below 10⁻⁴ and for η ≈ 1; CH7.1 settles the f32 RCR and the low-frequency levels. Amended 2026-12-12 (the plan to H9.G, decision 7; the user: "The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6"): at H7's close the Helmholtz device path is f64 only, on CUDA and the CPU runtime; f32 and Metal are refused at build; the f32 contracts are CH7.7, off the list; proposal §6.5 and §12 amended. H7 closed so on 2026-12-16 (`gates/H7.md`, the user: "Close, all off (Recommended)"): the device path f64 only on CUDA and the CPU runtime; D3's f32 half open in CH7.7, off the list. Read again at CH7.7 (2026-12-18; the standing rule of 2026-12-17, as recommended): f32 at ε ≥ 10⁻⁴ on the host and the device (CUDA, Metal), every regime measured, the high-frequency levels by the form's f32 bound or RCR; below 10⁻⁴ refused (`helmholtz-ch7-7.md`) |
 | D4 | Yukawa: its own operator type, or the wavenumber kind as a type parameter | one `HelmholtzOperator<T, K>` if CH2.1 shows no cost to the complex path | CH2.1b | CH2.2 | signed off 2026-11-28 (CH2.1b, question 1; the user on #274: "Q1 and Q2 as recommended"): one operator, the kind a field resolved at build (`HelmholtzOperator<T>`), read per level call or leaf body; the complex path's time unchanged within spread (`tetraleaf-validate/results/helmholtz-ch2-1b.md` §5); proposal §5.5, §6.3 and §12 amended |
 | D5 | Source types of the first release | real and complex charges, potentials and gradients; dipoles once C6.4 exists for Laplace (note: Laplace dipoles were merged in Phase 6 T8 and T8d, so the condition is met) | – | CH1.1 | signed off 2026-10-29: charges now, dipoles later; §3.15 fixes real and complex charges with potentials and gradients, and dipoles get a later, separate task; that task is CH9.0, added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0 (Recommended)"). Done at CH9.0 (CONVENTIONS version 5, §3.15); proposal §10 and §12 amended at the H9 gate (the user, 2026-12-17: "1-4 as recommended") |
 | D6 | Order of H4 and H6 | H6 first | H3.G | CH6.1, CH4.1 | signed off 2026-11-02 (H3 gate, question 2): "i agree with the recommendations", H6 first, as recommended; on the gate report's reason (§3.3): the calibrated degrees cut the low-frequency share of the far field at kD = 500 to about half (an estimate), and the FMM is slowest against FMM3D on low-frequency trees at tight ε, which H6 targets |
@@ -326,7 +327,9 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D14 | Ownership and schedule of Phase HR | – | – | – | closed (RLST 0.11.0 and 0.12.0) |
 | CH4.7b2d1 | The pool's work cap per machine class, and where the pool is built | the plan's readings (`docs/helmholtz/tasks/CH4.7b2d1.md`) | CH4.7b2d1 | CH4.7b2b | taken as recommended 2026-12-18 (lane rules, #405; no question to the user): CH4.7b2d split into d1 and d2; x86 8 ms per thread the default (adopted, 0.893), AVX2 and NEON keep the points cap (their 4 ms failed, 1.26 and 1.34), no re-reading after the data; the points cap's pool from step 2 kept unless the work cap's count differs by more than an eighth (a late pool crowds one NUMA node; report §4) |
 | Group C | CH4.7b2c–d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c's choices | the plan's readings (`docs/helmholtz/tasks/group-c.md`, decisions 1–12) | group C | CH4.3g, CH4.7d, CH4.7e, CH8.10 | taken as recommended 2026-12-18 (the standing rule; no question to the user): the `counted` slice; the builder's count seeds the operator; no far field at depth ≤ 1; the drift's reading and no library change; one build path; the form choice priced without its counted quadrature; CHA.13a's two measures; CH4.7b2b's three candidates (`Matrices` the default on AVX-512, AVX2, NEON); A9 and A11 considered; the price per source a rank computes an opt-in, not the default (constraints 2 and 9; a departure from CH4.3f's "or read from the rank's share") |
+| Group F | CHA.12, CH4.0f, CH4.2d, CH4.9c's choices | the plan's readings (`docs/helmholtz/tasks/group-f.md`, decisions 1–12) | group F | CH4.0m, CH4.9d | taken as recommended 2026-12-18 (the standing rule; no question to the user): the entry points in `arch/entries.rs`; tetraleaf-tables on tetraleaf-simd; the diagonal module's `SimdScalar`; P2M's 16 fixed partials (new Laplace bits, constraint 1's checks run); the row split's allocation (moot under `Off`); then by the measurements: `BatchedRows::Off` the default, the pairs by the scalar loop, CH4.0f's two AVX-512 misses to CH4.0m, the one CUDA D9 row beyond `main`'s spread left without its repeat (equal kinds-timed evaluation; no changed code on that path) |
 | Group I | CHA.9, CHA.10's choices | the plan's readings (`docs/helmholtz/tasks/group-i.md`, decisions 1–19) | group I | CHA.9b, CH7.7 | taken as recommended 2026-12-18 (the standing rule; no question to the user): rustdoc of public items only; CLAUDE.md 40 kB and 400 characters a line; the precision module, not a sealed trait (CH7.7's Also); `workspace-structure.md` as built at its head; one-offs in `tools/helmholtz/tasks/`, finished sweeps in `records.sh`; octree on the workspace with itertools 0.16; `strict` kept; `from_key_types` removed; `run-mpi-tests.sh` refuses lists inside the tree unless under `target/` or ignored (not "outside `target/`", which refuses CI's); the device graph's licences stated, not checked; `ComplexDegrees::default()` the builder's; `D11_C_LEAF`; D9 on locust and Kathleen for the Laplace code touched; the repository checks a job of their own |
+| Group D | CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4's choices | the plan's decision rules D-1 to D-6 (`docs/helmholtz/tasks/group-d.md`) | group D | CH2.3i | taken as recommended 2026-12-18 (the standing rule; no question to the user): D-1 the plateau without gradients (Yukawa and complex k); D-2 complex k's term without the ramp; D-3 the spacing clause on (decision 9: the one miss is the defaults', not the clause's); D-4 the halving on the host, priced at the full count (decision 8); D-5 `Before` stays, `Predicted` an opt-in; D-6 Yukawa's cost model per class and Rotation's pair 800 + 4.29 q³ (x86); the user's split of the time stages over Kathleen jobs (relayed by fmm-8a) superseded by the rerun, the NEON ε cut not needed (decisions 6, 7) |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -471,12 +474,9 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.1d3b Auto's waves on Yukawa.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`. The
   waves by a cost model per class; 0.945× (AVX-512) Auto without waves, worst box 70.51 → 36.05 ε. Signed
   off 2026-12-03 ("Q1-4 as recommended"); §5.5 amended; CH2.1d3d off the list.
-- [ ] **CH2.1d3d The waves' halving on Yukawa.** *Done when:* the exponential M2L on Yukawa's real path uses
-  the waves' conjugate symmetry (half the outgoing waves, merge and shift and conversions), bit-identity of
-  the level call kept across threads and ranks, the FMM's errors within 1.01× and times against CH2.1d3b's
-  where Auto keeps waves (their share of the evaluation a median 0.15–0.33, at most 0.48: CH2.1d3b §6).
-  *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. Off the priority list (CH2.1d3b's question 3, signed
-  off 2026-12-03: "Q1-4 as recommended").
+- [x] **CH2.1d3d The waves' halving on Yukawa.** Group D (#420): halved by the conjugate symmetry on the host (`wave_halving`, the
+  default; priced at the full count, decision 8), errors the full waves' to three digits on every class, build plus one evaluation
+  0.955× and 0.985× (Kathleen, 10⁵ and 10⁶), 0.984× and 0.988× (NEON) where the waves run. Report `helmholtz-group-d.md` §6 (D-4).
 - CH2.1d3c The near rules' costs on Yukawa. Split on 2026-12-03 into CH2.1d3c1–c2.
 - [x] **CH2.1d3c1 Yukawa's near-rule constants.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3c1.md`.
   Yukawa's own `VCosts` and `WxCosts` per class; 0.99× the complex path's constants, within ε. Signed off
@@ -485,14 +485,10 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`. `YukawaVPrice::Chosen` opt-in (evaluation
   0.97–0.98×, build 1.20–1.42×). Signed off 2026-12-03 ("Q1–3 as recommended"): `Before` stays, CH2.1d3c3
   off the list.
-- [ ] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** *Done when:* the operator's
-  choice per level on Yukawa under Auto predicted before the plan (its level and diagonal shapes counted
-  from the octree's keys and the point counts, as CH4.3b2d's `leaf_v_shapes` counts a raised level's V
-  lists, at `Before`'s rule), the plan built once priced by it; the choice after the plan against the
-  prediction (levels that differ, named), the FMM's errors within ε and `NEAR_ERROR_BOUND` at a fixed M2L
-  per level, the evaluation against `YukawaVPrice::Chosen` and the build against `Before` on CH2.1b's cases
-  and CH2.1d3b's sweep. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B23): Yukawa's Rotation per pair refitted with its intercept bounded by the complex path's (x86: 1700 + 4.2 q³ ns against 800 + 6.0 q³; at p = 7 the intercept is 44 % of the price). *Needs:* CH2.1d3c2. *Machines:* Kathleen, locust. Added at CH2.1d3c2 (its
-  question 1, signed off 2026-12-03 as recommended: off the priority list).
+- [x] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** Group D (#420): `YukawaVPrice::Predicted`, `Chosen`'s choice
+  from the keys before one plan (bit for bit `Chosen`'s on the checks; the plan's own shapes differ on 0 of 186 cases on AVX-512, 2
+  on NEON): build plus one evaluation 0.995–1.003× `Before`'s, short of D-5's 0.98, so `Before` stays and `Predicted` is an opt-in.
+  B23: Yukawa's Rotation pair 800 + 4.29 q³ (x86). Report `helmholtz-group-d.md` §7–§8.
 - [x] **CH2.2 Per-level tables with per-level cache keys.** Done with CH2.2a, CH2.2b (b1–b3, b3a–b) and
   CH2.2c. Split on 2026-11-28.
 - [x] **CH2.2a The RCR tables per level in a store.** Report: `tetraleaf-validate/results/helmholtz-ch2-2a.md`.
@@ -556,24 +552,19 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   (the user on #302, 2026-12-04: "Q1-4 as recommended"): the term kept, so no default changes and the calibrations made under its degrees (CH2.1d3a,
   CH2.1d3b, CH2.1d3c1) still bind; proposal §3.5 and §5.5 as measured, named Rotation with the near rules
   off stated as outside the term's cover.
-- [ ] **CH2.3g Pruning by the points' spacing.** Review 2026-12-03, A15. The rule's
-  e^{−κ (w_l − w_leaf)} w_leaf / w_l is 1 at the coarsest occupied leaf level for every κ, so at large
-  κ w_leaf a far field that carries nothing is computed (W3 at 10⁶, κD = 1000: errors at P2P's floor at
-  every ε, the evaluation 0.52–1.91 s). *Done when:* a second clause prunes a level, the leaf level
-  included, where e^{−κ w_l} lies below θ_D ε of the kernel at an agreed spacing (from the mean points per
-  occupied leaf, all-reduced; constraint 9), the same levels on every rank; within ε on CH2.3c's 1,128
-  cases and trees of sparse leaves; the evaluation against today's. *Needs:* CH2.3c. *Machines:* Kathleen.
-  Added at H2.G (the user, 2026-12-04: "Accept all (Recommended)"), off the priority list.
-- [ ] **CH2.3h Yukawa's plateau when no gradients are asked.** CH2.3f1 (review 2026-12-03, A17): on the
-  plateau φ is within ε and §9.1's bound on CH2.3d2's worst trees on every class (ℓ2 at most 0.05 ε, worst
-  box at most 10.6 ε); the term serves ∇φ. *Done when:* Yukawa's degree rule takes the plateau where the
-  build asks for no gradients, the same on every rank (constraint 9); within ε and the bound in φ on
-  CH2.3d2's worst trees and CH2.1b's cases on AVX-512, AVX2 and NEON; its time against the term on random
-  charges (W1 and W3 at 10⁶, Kathleen, A B B A); the calibrations made under the term's degrees (CH2.1d3a,
-  CH2.1d3b, CH2.1d3c1) stated still binding or re-opened. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, A18): complex k
-  too, whose term over-solves densities whose field does not cancel by 10²–10³× in ε (random charges at Re kD ≥ 100,
-  CH5.3 §2); the plateau, or the term by the field's norm of CH5.4, where no gradients are asked. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, A23): the field-norm part alone (CH5.1b's ramp not as a floor) on CH5.4b2's `ends` and CH5.1b's grid, where the ramp tightens 10.4× at Im kD ≈ 1 against a need of 1–2.7×. *Needs:* CH2.3f1. *Machines:* Kathleen, locust.
-  *Sign-off:* the default. Added at CH2.3f1 (its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"), off the priority list.
+- [x] **CH2.3g Pruning by the points' spacing.** Group D (#420): the second clause at s = w_leaf / n̄^{1/3}, on by default: within ε on
+  CH2.3c's 1,128 cases; one sparse tree's miss (W1, 2 points per leaf, κD = 1000) is the first clause's and the unpruned FMM's too
+  (CH2.3i); the evaluation 0.80×, W3 at κD = 1000 0.34×. Report `helmholtz-group-d.md` §5 (D-3, decision 9).
+- [ ] **CH2.3i Yukawa's degrees on trees sparser than the calibration's.** Group D's CH2.3g runs: W1 at 10⁵ with 2 points per leaf, κD
+  = 1000, the constant density misses (∇φ 1.26 ε at 10⁻⁸; worst box 597 ε at 10⁻⁶, level 3) with pruning on, off or by the first
+  clause alone, and named Rotation without pruning worse (2,203 ε). *Done when:* the cause found (the term's c κ a₀ calibrated at 16
+  points per leaf, CH2.3d2, or the near rules on two-point leaves) and mended or stated as a limit of the defaults, within ε and the
+  bound on W1 and W3 at 2 and 4 points per leaf over κD 30–1000. *Needs:* group D. *Machines:* Kathleen. Off the list (group D,
+  taken as recommended).
+- [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#420): without gradients no term (`PotentialDegrees::Plateau`,
+  Yukawa on the plateau, complex k at Re(k) a): φ ≤ 0.19 ε, worst box ≤ 16.4 ε on every class, the evaluation 0.87×; A23: complex k's
+  term without the ramp (`CH2_3H_COMPLEX`), ∇φ ≤ 0.75 ε, box ≤ 62 ε. Report `tetraleaf-validate/results/helmholtz-group-d.md` §3–§4,
+  record `docs/helmholtz/tasks/group-d.md` (D-1, D-2 taken as recommended, the standing rule of 2026-12-17).
 - [x] **CH2.5 Gate: Yukawa against FMM3D.** Report: `tetraleaf-validate/results/helmholtz-ch2-5.md`. Ours
   within ε at all 48 gate points and 69 with the worst density; FMM3D within 2× eps in R12's region on random
   charges, its ∇φ missing inside it on the constant density. Signed off on #295: R12, §9.1, §9.2 amended.
@@ -754,18 +745,15 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 - [x] **CH4.0e The comparison under the default, and H4's expected gain.** CH3.6's matrix beside
   `hfmm3d`; H4 inside D1 bounded at 14–31 % of W1 at kD = 500. Report `tetraleaf-validate/results/helmholtz-ch4-0e.md`. Signed off on
   #220 (2026-11-16): H4 after CH4.0h and CH4.0i; block budget 512 MiB.
-- [ ] **CH4.0f Batched's split across the matrix's rows.** Added on 2026-11-12 at CH4.0
-  (report §4, §8): with CH4.0's split by blocks, Batched on levels of 64–5,000 boxes at 40–72
-  threads is still 1.1–5× Rotation's level time (0.2–2 ms per level, up to 1.28× of the
-  per-level best on ms-scale evaluations), because narrower blocks read each table for fewer
-  columns. Split a block's column-kernel calls across the threads by rows of the n × n table
-  (each thread a slice of the local's coefficients for every column), so that a level of few
-  blocks keeps its columns per read; every element keeps its chain. *Done when:* the level call
-  the pair chain bit for bit at every split and thread count; on CH6.2h's matrix at 1 × 40 and
-  1 × 72 the levels of 64–5,000 boxes within 1.10 of Rotation's level time or Rotation's, the
-  evaluation within 1.10 of the per-level best. It needs a row-slice entry point of
-  `tetraleaf_simd::MatrixKernel` (Laplace's crate: constraint 1, bit for bit and D9 on the three
-  machines). *Needs:* CH4.0. *Machines:* Kathleen, locust (the M6 with the user's go-ahead).
+- [x] **CH4.0f Batched's split across the matrix's rows.** `MatrixKernel::accumulate_rows`, `BatchedRows` (bit for bit at every
+  split and thread count), measured neutral on Kathleen and locust: `Off` the default, `Auto` opt-in; Auto's evaluation within
+  1.10 of the per-level best but two AVX-512 cases at 10⁻³ (the term's choice: CH4.0m). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
+- [ ] **CH4.0m Auto's Batched term on 64-box levels on AVX-512.** Added at group F (its report §1): on Kathleen at 1 × 40 Auto takes
+  Batched (fused) on level 2 of W1 kD = 30 (p = 12) and W3 kD = 10 (p = 7) at 10⁻³, 8.7 and 1.3 ms against Rotation's 1.8 and
+  0.6 ms, the evaluation 2.12× and 1.27× the per-level best; no row split helps. *Done when:* the term's m* on AVX-512 (or its
+  columns estimate on a level of one block) refit so these cases run within 1.10 of the per-level best, CH6.2h's matrix and the
+  defaults' errors unchanged elsewhere, a function of the machine class and the level alone (constraint 9). *Needs:* none.
+  *Machines:* Kathleen. Off the list.
 - [ ] **CH4.0g Empty boxes in Laplace's trees.** Added on 2026-11-13 at CH4.0c (the user, on
   #214: "Yes. Please."). Laplace's leaves come from the points alone, so an empty leaf is the
   empty sibling of a split box or a split of the 2:1 balance: probably rare on the uniform
@@ -832,12 +820,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   `docs/helmholtz/tasks/CH4.2c1.md`. Signed off on #240.
 - [x] **CH4.2c2 The interpolated build in the operator, and W1's tables timed.** Tables 4–6×
   faster. Report `tetraleaf-validate/results/helmholtz-ch4-2c2.md`. Signed off on #241: `Interpolated` the default build.
-- [ ] **CH4.2d Dispatched kernels for the diagonal pair and the conversions.** (Added at
-  CH4.2b2, its question 3, signed off 2026-11-20; off the list, kept off at CH4.5, its question 2, signed off 2026-11-24.) *Done when:*
-  the pair and the conversions' column kernel on `tetraleaf-simd`'s ISAs, bit for bit or within
-  rounding of the scalar path as the crate's rules say (constraint 1); the diagonal levels'
-  call timed against CH4.2b2's (pairs 50–80 %, conversions 24–49 % of its thread time).
-  *Needs:* CH4.2b2. *Machines:* Kathleen, locust.
+- [x] **CH4.2d Dispatched kernels for the diagonal pair and the conversions.** `tetraleaf_simd::DiagonalKernel` (product, pair;
+  bit for bit the scalar chains); the conversions by the product (AVX-512 S → F 0.50–0.93×, F → R 0.53–0.90×; NEON 0.78–1.10×),
+  the pairs by the scalar loop (the kernel 0.84–1.21×, measured). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
 - CH4.3 The per-(level, class) rule, calibrated. Split on 2026-11-20 into CH4.3a–CH4.3e.
 - [x] **CH4.3a The bound's constants in the full FMM.** C_T (0.15 direct, 0.23 interpolated) and
   θ = 1/2 hold, margin 16 at 10⁻⁸. Report `tetraleaf-validate/results/helmholtz-ch4-3a.md`. Signed off on #242 (2026-11-20).
@@ -1074,22 +1059,13 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   peak, and an AVX-512 kernel would save at most 2.9 % of an evaluation; no ISA kernel, the question
   closed (question 1, signed off 2026-11-28, the user on #272: "Q1 as recommended"). Report
   `tetraleaf-validate/results/helmholtz-ch4-9b2.md`, record `docs/helmholtz/tasks/CH4.9b2.md`.
-- [ ] **CH4.9c Laplace's P2M and L2P by SIMD kernels.** Added on 2026-11-26 (the user: "Please add it
-  to the roadmap"); off the priority list. A Laplace task: constraint 1 binds in full. Measured on
-  Kathleen (job 673084, the cube at N = 10⁷, f64, the library's defaults, gradients, `scaling --kinds`
-  at 1 × 40 and 40 × 1; outputs `~/projects/fmm-archive/kathleen/runs/laplace-kinds/`): P2M + L2P
-  19 % of the compute at p = 3, 34–35 % at p = 8, 39–42 % at p = 12 and 36–40 % at p = 18, 1.4–7.1×
-  the P2P from p = 8 on, L2P 1.5–2.3× P2M; they run `tetraleaf_ref::leaf::{p2m_many, l2p_many}`
-  per point (`LaplaceOperator::{p2m, l2p}`). *Done when:* P2M (charges and dipoles) and L2P (with
-  gradients) kernels in `tetraleaf-simd` on the P2P's ISAs, vectorised over a leaf's points and
-  sharing CH4.9a–b's design where it fits, run under `P2pChoice` (`Reference` the per-point calls,
-  the trusted path); within a contract per leaf against `tetraleaf_ref::leaf` in f64 and f32; the
-  FMM's errors within the C3.2 and C3.3 gates; every bit-identity check of `mpi_exec`,
-  `invariance` and `multi_rank` (threads, overlap, ranks, several vectors) holding for the new
-  kernel; Laplace's outputs on `Reference` unchanged bit for bit; on the default kernel new bits
-  only with the user's sign-off (constraint 1), and the Laplace fixtures kept; the device path
-  unchanged; D9's benchmarks before and after on the M6 (with the user's go-ahead), locust and
-  Kathleen. *Needs:* CH4.9b (the design shared). *Machines:* Kathleen, locust, the M6.
+- [x] **CH4.9c Laplace's P2M and L2P by SIMD kernels.** `tetraleaf_simd::LeafKernel` under `P2pChoice` (`Reference` unchanged): L2P
+  the reference's bits, P2M new bits within its contract (taken as recommended); P2M 0.25–0.38× (Kathleen), 0.73–0.90× (locust),
+  the evaluation 0.88–1.01×; D9 passes (one CUDA row repeat not run). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
+- [ ] **CH4.9d L2P's lanes on AVX-512.** Added at group F (its report §3): `LeafKernel::l2p` runs 1.01–1.07× the scalar reference on
+  Kathleen (0.82–0.87× on locust), while P2M gains 3–4×. *Done when:* the cause measured (the lane-major buffers' traffic, the
+  divisions of the recurrence, the contraction's broadcasts) and L2P below the reference's time on AVX-512, its bits the
+  reference's. *Needs:* none. *Machines:* Kathleen. Off the list.
 - [x] **H4.G Gate.** `/milestone-gate H4`. Report `docs/helmholtz/gates/H4.md`, reviews
   `docs/reviews/2026-11-24-H4.md` and `docs/reviews/2026-11-25-H4.md`. The first run (#258, 2026-11-24)
   kept H4 open for CH4.8; the second (#262, 2026-11-25) found the condition met on both machine
@@ -1209,12 +1185,11 @@ Condensed at the gate (2026-12-16); the lines in full in `git show 225bcd35:docs
 - [x] **CH7.6 Device performance against FMM3D at matched accuracy.** #385, `helmholtz-ch7-6.md`: 18 rows × 3 ε on locust,
   the host ÷ FMM3D 0.33 at 4 × 18; the device (1 × 72) evaluation ÷ FMM3D's 0.21 (build + evaluation 1.87, mostly the
   one-rank build: review 2026-12-16, B39), its evaluation 1.18× the host's 1 × 72, the per-call regions its cost (CH7.8).
-- [ ] **CH7.7 Helmholtz on the device in f32 and on Metal.** Added on 2026-12-12 by the plan to H9.G (decision 7), off
-  the priority list and not in H7.G's *Needs*. *Done when:* the f32 items of CH7.1 (review 2026-11-12, M9: the degrees
-  f32 supports; the f32 RCR tables of CH2.3b's probe; M30; M34) and of CH7.2 (A7, M17: the phase bound at c_leaf = 4)
-  settled as accuracy contracts or refusals; f32 on CUDA and on Metal within them, or refused; D3 read again. *Needs:*
-  CH7.1, CH7.2, CH7.3. *Machines:* locust, the M6 (Metal). Also (group I, decision 3): whether a sealed precision trait
-  replaces `tetraleaf-exec`'s private `precision` module (review 2026-12-14, C17) once f32 device paths exist.
+- [x] **CH7.7 Helmholtz on the device in f32 and on Metal.** Report `tetraleaf-validate/results/helmholtz-ch7-7.md`,
+  record `tasks/CH7.7.md`: f32 at ε ≥ 10⁻⁴ (`F32_MIN_TOLERANCE`, refused below) on the host and the device (CUDA, Metal),
+  RCR's f32 range refused before the build (M2L q ≤ 17 at s < 1), the P2P phase and M9 settled by measurement; D3 read
+  again, CONVENTIONS §3.15 "Range (f32)" (version 6); the precision module kept (C17). Decisions as recommended (standing
+  rule, 2026-12-17).
 - [x] **CH7.8 The Helmholtz expansions resident on the device.** Group B (report `helmholtz-group-b.md` §2–4): per-level
   device buffers, every exchange mirrored, a host mirror only where a host call has work; the evaluation 0.560× `main`'s on
   CUDA (27 cases), bit for bit, transfers GBs → MBs, GPU memory +≤ 2.4 GB; Alsos: no signature store for the device's
@@ -1594,11 +1569,9 @@ item is removed only where the task names it.
   launch 10.9 %); outside NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %. *Sign-off:* signed off 2026-12-11: "Q1-3 as
   recommended" (PR #330: the model CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40
   the model's stated limits).
-- [ ] **CHA.7d4 Yukawa's cost model constants.** Added at CHA.7d2 (question 4 of PR #329, signed off 2026-12-11: "Q1-4
-  as recommended"), off the priority list and not in H8.G's *Needs*: until it, Yukawa (real RCR, real waves) takes the
-  complex path's `HelmholtzCosts`, unmeasured. *Done when:* Yukawa's constants fitted per class on W1 at fixed N
-  (`w1:<n>`, `--kd 0 --kim κ`) and verified held out as CHA.7d2, or the complex path's kept with the deviation
-  stated. *Needs:* CHA.7d3. *Machines:* Kathleen, locust.
+- [x] **CHA.7d4 Yukawa's cost model constants.** Group D (#420): `YUKAWA_COSTS_X86`, `_AVX2`, `_NEON` fitted on Yukawa's W1 at 10⁶
+  (κD 3, 30, 300), held out at κD 10, 100 (x86 0.068 against the complex path's 0.746, NEON 0.098 against 1.378), read by k's kind (`helmholtz_costs_for`).
+  Report `helmholtz-group-d.md` §8 (D-6).
 - [x] **CHA.7d5 NEON's small diagonal levels in the cost model.** `HelmholtzCosts::diagonal_cache` (s q² per diagonal pair
   where the level's boxes with a V row × q² reach K = 1.76 × 10⁶), NEON's RCR and diagonal constants refitted with it in place
   of the q step: held out (W1 at kD = 250–400, 300, 700) 0.158 against 0.246. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §7.
@@ -1693,12 +1666,8 @@ item is removed only where the task names it.
   named precisions with the V rule run where a level lies outside the quadrature's tables, which
   panicked on `main` (#233's question 1; the user, 2026-11-19: "Accept as recommended"). H4's
   diagonal-form choice per level goes in the same place.
-- [ ] **CHA.12 One entry-point macro set in tetraleaf-simd.** Review 2026-11-19, L5. The eleven
-  macros that `arch/avx2.rs`, `avx512.rs` and `neon.rs` each define after their `Simd` impls
-  (about 670 lines each, about 140 differing) once in `arch/mod.rs`, taking the token, the
-  `target_feature` literal and the block constants. *Done when:* every kernel bit for bit on
-  both architectures (CI's x86_64 and arm64 jobs); D9's protocol on the three machines
-  (code placement). *Machines:* locust, Kathleen.
+- [x] **CHA.12 One entry-point macro set in tetraleaf-simd.** `arch/entries.rs` (`isa_entries!`), every entry point `main`'s
+  instruction for instruction (`tetraleaf-simd/tools/entry_points.py`); D9 on Kathleen and locust. Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
 - [x] **CHA.13 The machine-class constants in one place.** Review 2026-11-24, C8; 2026-12-03, C8, L10; 2026-12-14, L13.
   Record `docs/helmholtz/tasks/CHA.13.md`. `helmholtz/machine.rs`: one `MachineClass::of(isa)` and one table per class
   for every class-chosen constant, partitions pinned (`tests/helmholtz/machine.rs`), every output bit for bit `main`'s;
@@ -1737,23 +1706,17 @@ item is removed only where the task names it.
   (Kathleen 691339) and the whole MPI list at 1–80 (691338, 85 of 85); `mpi.sbatch` and `correctness.sbatch`'s `mpi` build
   at CI's opt-level 1 into `target/opt1`, RUN_TIMEOUT 900 s kept (slowest launch 250.5 s), `mpi.sbatch` 1 h 30; the gate
   run submits the part `mpi` alone in `test` (about 41 min). Record: `docs/helmholtz/tasks/CHA.18.md`.
-- [ ] **CHA.19 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
-  should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
-  has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
-  0.11.4 changed (fma split by LLVM's AArch64 vectorizer, a 100× compile of one `Cpu`-layout kernel). *Done when:* the
-  feature `cpu` (of `tetraleaf-kernels`, `-exec`, `-validate`, `-bench` and the spikes), `BackendKind::Cpu` and
-  `Backend::Cpu`, every `Cpu` layout (P2P's vector kernels, the leaf operators', the GEMM's, rotation's, the plane waves')
-  with its tests, CH7.5f's `fma_may_split` bounds and the CPU-runtime modes of the harnesses removed, and the
-  `tracel-llvm` bundle out of the build; the device tests and gates run on CUDA (locust, dps31 by CHA.17) and Metal (the
-  M6), each with the coverage they had on the CPU runtime named before and after; CI's `run-tests-kernels` keeps its
-  type-checks (`cuda`, `metal` where the runner builds it) and states what runs no device code any more, and the PR asks
-  the user to sign off that loss; constraint 1: Laplace's device outputs on CUDA and Metal bit for bit, D9 on locust;
-  root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
-  sign-off). Also (review 2026-12-14, T13): the per-PR device check that replaces the CPU runtime's (for example dps31 through `tools/dps31/remote.sh`, its result in `/verify`) decided before the runtime goes. *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
-  (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.
-  Also (review 2026-12-16, L16, T13): with the CPU layouts gone, the plane-wave modules' merge, gather and plan validator
-  shared (`plane_wave.rs`, `helmholtz_plane_wave.rs`, ~400 lines); the per-PR device check now also replaces
-  `helmholtz_device` and ~9,000 lines of Helmholtz kernel tests that CI runs only on the CPU runtime.
+- [x] **CHA.19 The CubeCL CPU runtime removed.** The feature `cpu`, `BackendKind::Cpu`/`Backend::Cpu`, every `Cpu` layout,
+  the CPU units cap, `fma_may_split` and the harnesses' CPU modes gone (kernels, exec, validate, bench, the spikes); each
+  CPU-runtime test removed where CUDA ran it, else moved to CUDA; CI type-checks the device code and runs none of it,
+  `/verify`'s device check on dps31 (CUDA) and the M6 (Metal) replacing it; CONVENTIONS §3.13's column gone; the
+  `tracel-llvm` bundle in CUDA builds alone (NVPTX). Sign-offs as recommended (standing rule, 2026-12-17). Report
+  `tetraleaf-validate/results/helmholtz-cha-19.md`, record `docs/helmholtz/tasks/CHA.19.md`.
+- [ ] **CHA.19a The plane-wave device modules' shared half.** Added at CHA.19 (review 2026-12-16, L16; its Also moved here,
+  CHA.19's decision 8). *Done when:* `plane_wave.rs` and `helmholtz_plane_wave.rs` share the merge and gather kernels,
+  `check_csr` and the plan validator (~350–450 lines), every output bit for bit (the kernels' tests on CUDA and Metal,
+  Laplace's device outputs by `tools/helmholtz/tasks/cha-6a-bits.sh`), D9 on locust (constraint 1: Laplace's plane-wave kernels).
+  *Needs:* CHA.19. *Machines:* dps31, locust, the M6. Off the lanes.
 - [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
   "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
   log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other
@@ -1763,11 +1726,16 @@ item is removed only where the task names it.
   `cfg(tetraleaf_unoptimized)`, so CI's opt-level 1 runs them; `tests/operator/panics.rs`' two kept (a `debug_assert!`'s
   panic). CI estimate from the M6: `helmholtz_yukawa` +25–45 %, the rest within the noise. Record
   `docs/helmholtz/tasks/CHA.21.md`.
-- [ ] **CHA.22 The redistribution on one rank and the evaluation's "other".** Added at group A (CHA.6d, B42). Phase 5 T6's
-  `Redistribution::forward_into` and `backward_into` (the charges into leaf order, the output back) run `to_vec`, pack, the
-  routes' exchange and unpack on one rank too: 34.7 ms of CUDA f64 p = 8's 58 ms at N = 10⁶ on locust, 30–45 ms of the host's
-  "other" there and 34–53 ms on Kathleen (`results/helmholtz-group-a.md` §3–4). *Done when:* the forward and backward
-  measured by part (copy, pack, exchange, unpack) at 1, 2 and 40 ranks; where a part is not needed (one rank, items already
-  in place) a path without it, every output bit for bit; Laplace within D9 on locust and Kathleen (constraint 1:
-  `tetraleaf-plan`'s `redistribute.rs` and `tetraleaf-exec`'s `fmm`). *Needs:* none. *Machines:* locust, Kathleen. Off the
-  lanes.
+- [x] **CHA.22 The redistribution on one rank and the evaluation's "other".** Measured by part at 1, 2, 40 ranks (Kathleen,
+  locust); a rank that `stays_local` moves the values in one pass, values in send order are sent as held, `with_full_paths`
+  the oracle, every output bit for bit. D9: Kathleen host 10.7–19.7 %, locust host 29.6–43.1 % and CUDA f64 p = 8 54.5–59.3 →
+  30.4–30.5 ms faster ("other" 32.1 → 7.1 ms), errors equal. Report `results/helmholtz-cha-22.md`, record
+  `docs/helmholtz/tasks/CHA.22.md`; decisions taken as recommended (standing rule, 2026-12-17). Follow-up CHA.22a.
+- [ ] **CHA.22a The redistribution's pack and unpack out of place on ranks that exchange.** Added at CHA.22 (its §5,
+  `results/helmholtz-cha-22.md`). Where items move, `forward` and `backward` still copy, reorder in place by cycles,
+  exchange and reorder again: 2 ranks of a random share at N = 10⁶ spend 13.4 ms packing and 11.3 ms unpacking of
+  backward's 31 ms, rank 0 holding every item at 40 ranks 24.5 ms unpacking (Kathleen job 693690). *Done when:* a gather
+  into the send buffer and out of a receive scratch (CHA.22's array moves) measured against the cycles by part at 2 and
+  40 ranks on the inputs that move items, the memory per call stated, adopted where faster with every output bit for bit
+  (`with_full_paths` the oracle), Laplace within D9 on locust and Kathleen. *Needs:* CHA.22. *Machines:* Kathleen,
+  locust. Off the lanes.

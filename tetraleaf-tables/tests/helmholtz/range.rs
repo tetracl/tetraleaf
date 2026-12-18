@@ -17,8 +17,8 @@ use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::HelmholtzTables;
 use tetraleaf_tables::helmholtz::range::{
-    RangeError, RangeLimit, check, m2l_in_range, m2l_limit, translation_limit,
-    translations_in_range,
+    RangeError, RangeLimit, Width, check, check_for, m2l_in_range, m2l_in_range_for, m2l_limit,
+    translation_limit, translations_in_range, translations_in_range_for,
 };
 
 use super::input;
@@ -148,6 +148,7 @@ fn the_check_names_the_first_level_out_of_range() {
             limit: RangeLimit::M2l,
             degree: 100,
             max_degree: m2l_limit(k_root * 0.25, 100),
+            width: Width::F64,
         }
     );
     println!("{error}");
@@ -184,4 +185,132 @@ fn every_case_of_ch2_1b_s_matrix_is_in_range() {
             );
         }
     }
+}
+
+/// The tables of `degrees` at k̂₀ stored in f32 (the f64 tables rounded, Helmholtz CH7.7).
+fn tables_f32(k_root: Complex<f64>, degrees: &[usize]) -> HelmholtzTables<f32> {
+    HelmholtzTables::build(k_root, degrees, &TableChoice::new(0), &Serial, None)
+}
+
+/// [`m2l_finite`] on f32 tables, the input rounded to f32.
+fn m2l_finite_f32(tables: &HelmholtzTables<f32>) -> bool {
+    let planes = if tables.is_yukawa() { 1 } else { 2 };
+    let q = tables.m2l_degree(2);
+    let mut scratch = tables.scratch();
+    (0..M2L_OFFSET_COUNT).all(|d| {
+        let multipole: Vec<f32> = input(q, planes, d as u64)
+            .iter()
+            .map(|&v| v as f32)
+            .collect();
+        let mut local = vec![0.0f32; tables.local_planes() * Layout::new(q).len()];
+        tables.m2l(2, d, &multipole, planes, &mut local, 1, &mut scratch);
+        local.iter().all(|v| v.is_finite())
+    })
+}
+
+/// [`translations_finite`] on f32 tables.
+fn translations_finite_f32(tables: &HelmholtzTables<f32>) -> bool {
+    let planes = if tables.real_shifts() { 1 } else { 2 };
+    let (q, p) = (tables.m2l_degree(0), tables.m2l_degree(1));
+    let mut scratch = tables.scratch();
+    let rounded = |v: Vec<f64>| -> Vec<f32> { v.iter().map(|&x| x as f32).collect() };
+    (0..OCTANT_COUNT).all(|o| {
+        let child = rounded(input(p, planes, o as u64));
+        let mut parent = vec![0.0f32; planes * Layout::new(q).len()];
+        tables.m2m(0, o, &child, &mut parent, planes, 1, &mut scratch);
+        let local = rounded(input(q, planes, 100 + o as u64));
+        let mut into = vec![0.0f32; planes * Layout::new(p).len()];
+        tables.l2l(1, o, &local, &mut into, planes, 1, &mut scratch);
+        parent.iter().chain(&into).all(|v| v.is_finite())
+    })
+}
+
+/// The largest degree from 0 with `in_range`, by a scan (the predicates are monotone).
+fn scan(in_range: impl Fn(usize) -> bool) -> usize {
+    let mut q = 0;
+    while in_range(q + 1) {
+        q += 1;
+    }
+    q
+}
+
+/// CH2.3b's probe (Helmholtz CH7.7, item 2): the f32 M2L tables overflow from q = 18 on level 2
+/// at k̂₂ = 10⁻⁶i, 0.01i and 0.3, which `m2l_in_range_for` refuses before the build; at the limit
+/// every M2L output of the f32 tables is finite, one above it one is not. Complex k at s = 1 has
+/// a higher limit. f64's check is unchanged by the width (`Width::F64`).
+#[test]
+fn the_f32_m2l_at_its_limit() {
+    for (k_level, expected) in [
+        (Complex::new(0.0, 1e-6), Some(17)),
+        (Complex::new(0.0, 0.01), Some(17)),
+        (Complex::new(0.3, 0.0), Some(17)),
+        (Complex::new(3.0, 0.5), None),
+    ] {
+        let limit = scan(|q| m2l_in_range_for(Width::F32, k_level, q));
+        println!("k̂₂ = {k_level}: f32 q ≤ {limit}");
+        if let Some(expected) = expected {
+            assert_eq!(limit, expected, "k̂₂ = {k_level}");
+        }
+        assert!(limit < m2l_limit(k_level, 400).unwrap());
+        let k_root = k_level * 4.0;
+        assert!(m2l_finite_f32(&tables_f32(k_root, &[0, 0, limit])));
+        assert!(!m2l_finite_f32(&tables_f32(k_root, &[0, 0, limit + 1])));
+        for q in [limit, limit + 1, limit + 40] {
+            assert_eq!(
+                m2l_in_range_for(Width::F64, k_level, q),
+                m2l_in_range(k_level, q)
+            );
+        }
+        let error = check_for(Width::F32, k_root, &[0, 0, limit + 1], &[true; 3]).unwrap_err();
+        assert_eq!(
+            error,
+            RangeError {
+                level: 2,
+                limit: RangeLimit::M2l,
+                degree: limit + 1,
+                max_degree: Some(limit),
+                width: Width::F32,
+            }
+        );
+        println!("{error}");
+        assert!(check(k_root, &[0, 0, limit + 1], &[true; 3]).is_ok());
+    }
+}
+
+/// The f32 translations (Helmholtz CH7.7): the coefficients stay of order one where the power
+/// scales' factor is large (Ê of order s_c^q meets it), so the f32 limit is f64's, the factor's
+/// overflow, at s_P = 10⁻² and 10⁻⁴ (Yukawa, real and complex k); the f32 tables' M2M and L2L
+/// outputs finite at it. At s_P = 1 none at the degrees the FMM uses.
+#[test]
+fn the_f32_translations_at_their_limit() {
+    let root = 3.0_f64.sqrt();
+    for (scale, direction) in [
+        (1e-2, Complex::new(0.0, 1.0)),
+        (1e-4, Complex::new(0.0, 1.0)),
+        (1e-2, Complex::new(1.0, 0.0)),
+        (1e-3, Complex::new(0.6, 0.8)),
+    ] {
+        let k_root = direction * (scale / root);
+        let child = k_root * 0.5;
+        let f64_limit = translation_limit(child, 10_000).unwrap();
+        println!("s_P = {scale:e}, k̂₀ = {k_root}: f32 and f64 q ≤ {f64_limit}");
+        assert!(translations_in_range_for(Width::F32, child, f64_limit, 3));
+        assert!(!translations_in_range_for(
+            Width::F32,
+            child,
+            f64_limit + 1,
+            3
+        ));
+        assert!(translations_finite_f32(&tables_f32(
+            k_root,
+            &[f64_limit, 3]
+        )));
+    }
+    let k_root = Complex::new(0.0, 1.0);
+    assert!(translations_in_range_for(
+        Width::F32,
+        k_root * 0.5,
+        120,
+        120
+    ));
 }

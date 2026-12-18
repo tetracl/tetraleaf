@@ -219,6 +219,9 @@ upstream-worthy; keep the source document as the place for the full numbers.
   for the host target machine, or for the strict reductions
   (`-enable-strict-reductions=false`).
 - **Full numbers:** tetraleaf-validate/results/helmholtz-ch7-5f.md.
+- **Since Helmholtz CHA.19 (2026-12-18):** the workspace no longer builds the CPU runtime, so the
+  split no longer reaches it and `fma_may_split` is gone; the entry stays as an observation for
+  CubeCL's developers.
 
 ### 7. cubek-fft: the twiddles' 2π is an f32 constant, so f64 transforms are accurate to 10⁻⁷
 

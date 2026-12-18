@@ -14,7 +14,7 @@ use tetraleaf_plan::exchange::{LocalExchange, MultipoleExchange, ReductionExchan
 use tetraleaf_plan::store::LevelBuffers;
 
 use super::{Levels, Shape};
-use crate::device::{DataKind, ExchangeLists};
+use crate::device::{DataKind, DeviceScalar, ExchangeLists};
 use crate::device_shared::Link;
 use crate::fmm::FmmError;
 
@@ -61,15 +61,15 @@ impl ExchangeIndices {
 /// The packed columns of one exchange on the device, per level: the columns (a box less its
 /// level's first box), on the host the boxes in packed order, and the packed values, each level's
 /// part either from value 0 (one level per event) or stacked (every level in one event).
-pub(super) struct Packed {
+pub(super) struct Packed<T: DeviceScalar> {
     columns: Vec<Option<IndexBuffer>>,
     boxes: Vec<Vec<u32>>,
     /// Per level the value range of its part of `values`.
     ranges: Vec<Range<usize>>,
-    values: Option<DeviceBuffer<f64>>,
+    values: Option<DeviceBuffer<T>>,
 }
 
-impl Packed {
+impl<T: DeviceScalar> Packed<T> {
     /// The packed columns of `boxes` (per level) in a store of `shape`, each level's part from
     /// value 0 or, `stacked`, after the levels before it.
     fn new(
@@ -107,7 +107,7 @@ impl Packed {
             ));
         }
         let values = if end > 0 {
-            Some(link.build(DataKind::Output, |d| d.alloc::<f64>(end))?)
+            Some(link.build(DataKind::Output, |d| d.alloc::<T>(end))?)
         } else {
             None
         };
@@ -120,7 +120,7 @@ impl Packed {
     }
 
     /// Gathers the columns of `level` of `store` into their part of the packed values.
-    fn gather(&mut self, link: &mut Link, store: &Levels, level: usize, data: DataKind) {
+    fn gather(&mut self, link: &mut Link, store: &Levels<T>, level: usize, data: DataKind) {
         let (Some(columns), Some(values)) = (&self.columns[level], self.values.as_mut()) else {
             return;
         };
@@ -139,7 +139,7 @@ impl Packed {
 
     /// Writes the packed values `values` (the level's columns of the range `range` of the
     /// downloaded `packed`) into their slots of the host store `host`.
-    fn write_host(&self, level: usize, packed: &[f64], host: &mut LevelBuffers<f64>) {
+    fn write_host(&self, level: usize, packed: &[T], host: &mut LevelBuffers<T>) {
         let n = host.size(level);
         let range = &self.ranges[level];
         for (column, &b) in packed[range.clone()]
@@ -155,9 +155,9 @@ impl Packed {
     pub(super) fn send(
         &mut self,
         link: &mut Link,
-        store: &Levels,
+        store: &Levels<T>,
         level: usize,
-        host: &mut LevelBuffers<f64>,
+        host: &mut LevelBuffers<T>,
         data: DataKind,
     ) {
         if self.columns[level].is_none() {
@@ -181,9 +181,9 @@ impl Packed {
     pub(super) fn receive(
         &mut self,
         link: &mut Link,
-        store: &mut Levels,
+        store: &mut Levels<T>,
         level: usize,
-        received: &[f64],
+        received: &[T],
         data: DataKind,
     ) {
         let (Some(columns), Some(values)) = (&self.columns[level], self.values.as_mut()) else {
@@ -211,30 +211,30 @@ impl Packed {
 
 /// The exchanges on the device (Helmholtz CH7.8): every list empty, and nothing allocated, on one
 /// rank.
-pub(super) struct Exchanges {
+pub(super) struct Exchanges<T: DeviceScalar> {
     /// The upward reduction's sent boxes of each level (own blocks and owned `Global` boxes).
-    pub(super) reduction_send: Packed,
+    pub(super) reduction_send: Packed<T>,
     /// The children it receives.
-    pub(super) reduction_receive: Packed,
+    pub(super) reduction_receive: Packed<T>,
     /// The multipoles the evaluation sends once the reduction is done: per level this rank's
     /// boxes of the replicated top, then the multipole exchange's sent boxes; stacked, one
     /// download.
-    sent: Packed,
+    sent: Packed<T>,
     /// The other ranks' boxes of the replicated top this rank holds, per level, stacked.
-    top: Packed,
+    top: Packed<T>,
     /// The values of each column of `top`, in packed order, in the gathered buffer.
     top_values: Vec<Range<usize>>,
     /// The host copy of `top`'s values, packed, for their one upload.
-    top_staging: Vec<f64>,
+    top_staging: Vec<T>,
     /// The ghost multipoles the multipole exchange receives.
-    pub(super) received: Packed,
+    pub(super) received: Packed<T>,
     /// The assigned `Global` locals the local exchange sends.
-    pub(super) locals_send: Packed,
+    pub(super) locals_send: Packed<T>,
     /// The ones it receives.
-    pub(super) locals_receive: Packed,
+    pub(super) locals_receive: Packed<T>,
 }
 
-impl Exchanges {
+impl<T: DeviceScalar> Exchanges<T> {
     /// The packed buffers of `indices` for stores of `multipoles` and `locals`.
     pub(super) fn new(
         link: &mut Link,
@@ -266,7 +266,7 @@ impl Exchanges {
                 }
             }
         }
-        let top_staging = vec![0.0; top_values.iter().map(Range::len).sum()];
+        let top_staging = vec![T::zero(); top_values.iter().map(Range::len).sum()];
         Ok(Self {
             reduction_send: Packed::new(link, lists.reduction_send.clone(), multipoles, false)?,
             reduction_receive: Packed::new(
@@ -290,8 +290,8 @@ impl Exchanges {
     pub(super) fn send_multipoles(
         &mut self,
         link: &mut Link,
-        store: &Levels,
-        host: &mut LevelBuffers<f64>,
+        store: &Levels<T>,
+        host: &mut LevelBuffers<T>,
     ) {
         let data = DataKind::SentMultipoles;
         let Some(total) = self.sent.ranges.last().map(|range| range.end) else {
@@ -315,7 +315,7 @@ impl Exchanges {
     /// `HostData::ReceivedTop`: the other ranks' boxes of the replicated top this rank holds,
     /// packed from the gathered buffer `gathered`, one upload, a scatter per level; nothing where
     /// the rank holds none.
-    pub(super) fn receive_top(&mut self, link: &mut Link, store: &mut Levels, gathered: &[f64]) {
+    pub(super) fn receive_top(&mut self, link: &mut Link, store: &mut Levels<T>, gathered: &[T]) {
         if self.top_staging.is_empty() {
             return;
         }

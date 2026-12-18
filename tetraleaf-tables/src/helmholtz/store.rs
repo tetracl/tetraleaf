@@ -132,12 +132,14 @@ pub(super) enum PartKey {
     /// The class transforms of degree ≤ `degree`.
     Transforms { degree: usize },
     /// One level's exponential M2L: k̂ of the level as bits, its degree, the precision of its
-    /// quadrature, the reach's bits.
+    /// quadrature, the reach's bits, and whether its waves are halved (Yukawa's conjugate
+    /// symmetry, Helmholtz CH2.1d3d).
     Waves {
         k_hat: [u64; 2],
         degree: usize,
         precision: Precision,
         reach: u64,
+        halved: bool,
     },
 }
 

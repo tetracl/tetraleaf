@@ -10155,3 +10155,167 @@ request, using this template:
 - **Laplace:** code touched in octree, plan, kernels and `device.rs`'s cast; outputs bit for bit by the tests (errors
   equal in D9); times within D9 on Kathleen and locust.
 - **Follow-ups:** CHA.9b (module docs, off the lanes); CH7.7's Also (a sealed precision trait).
+
+## 2026-12-18: CHA.22 The redistribution on one rank and the evaluation's "other"
+- **Done** (`/next-task CHA.22`, a solo session off the lanes): `Redistribution::forward_into` and `backward_into`
+  (tetraleaf-plan) measured by part (copy, pack, exchange, unpack; doc-hidden `_timed` variants, `RedistributionTimes`,
+  `examples/redistribution_cost.rs`, `tools/helmholtz/tasks/cha-22-parts.sh`) at 1, 2 and 40 ranks; a rank that
+  `stays_local` (one rank, the items on their owners) shares no route and moves the values in one pass between the caller's
+  slices (a gather by origin forward, by received slot backward, chunks of 1–4 values moved as arrays); values already in
+  send order are sent from the caller's slice; `with_full_paths` (doc-hidden) keeps every part, the oracle. tetraleaf-exec
+  unchanged. Record `docs/helmholtz/tasks/CHA.22.md`, report `tetraleaf-validate/results/helmholtz-cha-22.md`.
+- **Findings:**
+  - On one rank the full path spent forward 9 ms (Kathleen; 8–9 on locust) and backward 34–35 ms (17–21 on locust) at
+    N = 10⁶, mostly the in-place cycles (6 and 23 ms) and two copies; the one pass reads 6.3 and 10.5–15.4 ms (Kathleen),
+    3.1–3.3 and 4.5–5.1 ms (locust).
+  - The plan's scatter by slot (8.4 ms) and a gather of slices (8.7–9.0 ms) lost to the cycles (6.1 ms): a slice copy of
+    runtime length is a `memcpy` call per item; arrays of widths 1–4 fixed it.
+  - D9: every Laplace row faster with equal errors: Kathleen host 10.7–19.7 % (normal and aligned), locust host 29.6–43.1 %,
+    CUDA 35.9–64.4 %; CUDA f64 p = 8 `Dense` 54.5–59.3 → 30.4–30.5 ms against §18's 25.79 ms, "other" 32.1 → 7.1 ms. The
+    charge load reads 0.07–0.20 ms more.
+  - Ranks that exchange keep every part: 2 ranks of a random share spend 25 of backward's 31 ms in the two reorders
+    (CHA.22a).
+- **Checks:** the M6: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4
+  ranks, `mpi_regressions` at 1, 2, 4 (after the merge of `main` too), `mpi_exec` at 8, the ignored `multi_rank` at 1, 2,
+  4, 8 (release), `repo-checks.py`; Kathleen jobs 693677, 693688, 693690; locust (13:43–14:08).
+- **Decisions:** 1–6 of the record, taken as recommended (standing rule, 2026-12-17); 5 (the gather by origin and the
+  array moves) the measured option against the plan's scatter.
+- **Self-review** (a subagent): nothing blocking; the borrow paths now reached with data (sorted ranges, checked by
+  instrumenting once: 1,201 and 949 borrows at 4 ranks), "some rank of the share not local" asserted, stale docs fixed.
+- **Laplace:** `redistribute.rs` on its path (constraint 1): outputs bit for bit (a reorder computes nothing; `check_paths`
+  against the full path, exec's tests unchanged), times faster on every row of D9 on Kathleen and locust.
+- **Coordination:** Kathleen `singlenode` beside the lanes' jobs (fmm-lane-kathleen asked first); locust after group I
+  (13:43–14:08), handed to fmm-lane-locust.
+- **Follow-ups:** CHA.22a (the multi-rank pack and unpack out of place), off the lanes.
+
+## 2026-12-18: CHA.19 The CubeCL CPU runtime removed
+- **Done** (`/next-task CHA.19`, the locust lane after group B): the feature `cpu` (kernels, exec, validate, bench, four
+  spikes), `BackendKind::Cpu`, `Backend::Cpu`, `BackendKind::is_gpu`, every `Cpu` layout (P2P's vector kernels, the leaf
+  operators', the GEMM's, rotation's, the plane waves' with their comptime flag), the CPU units cap, the tuner's CPU
+  candidates, CH7.5f's `fma_may_split` bounds, the harnesses' CPU modes, CI's CPU-runtime runs; CONVENTIONS §3.13's column
+  and `fma` exception; `/verify`'s device check (dps31 CUDA, the M6 Metal); `cha-6a-bits` with `metal`;
+  `Case::machine_class_backend`. Report `tetraleaf-validate/results/helmholtz-cha-19.md`, record
+  `docs/helmholtz/tasks/CHA.19.md`.
+- **Findings:**
+  - Every CPU-runtime kernel test had a CUDA registration already (121 → 0 CPU, 123 → 122 CUDA, 66 → 65 Metal: the units
+    cap's test gone); two CPU sweeps, the movement refusals and the diagonal GEMM's unit test moved to CUDA.
+  - `mpi_exec`'s device repeats, its device errors and tuning on several ranks, `reusable_outputs`' device passes and
+    validate's device smoke moved to CUDA, by hand.
+  - CUDA's first run of tests that had only ever run on the CPU runtime found three: the p = 20 sweep's cubes exceed the
+    A4000's shared memory (skipped and named), `mpi_exec`'s dipole check compared CUDA's PlaneWave with the host's Dense (the
+    strategy now named), validate's Helmholtz smoke compared CUDA's machine class with x86's (the class named).
+  - On the way, group B's regression on x86 CUDA (`helmholtz_device`), fixed first in #417.
+  - The `tracel-llvm` bundle stays in CUDA builds (NVPTX is LLVM's); `cubecl-cpu` stays in `Cargo.lock`, built nowhere.
+- **Checks:** see the PR (the M6: fmt, Clippy workspace and with `metal` and `cuda`, docs, Metal's kernel and exec device
+  tests, the Metal A/B; dps31: the kernels' CUDA suite with the ignored, exec with CUDA, `mpi_exec` and `helmholtz_device`
+  at 1, 2, 4 ranks, validate's smoke, `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4, the CUDA A/B).
+- **Decisions:** the record's 1–14, taken as recommended (standing rule, 2026-12-17); among them CI without device
+  execution (the line's sign-off), the CONVENTIONS text, L16 to CHA.19a.
+- **Self-review** (a subagent): no blocking finding; fixed: the tracel cache kept in CI, `/verify`'s CUDA MPI command at
+  opt-level 1, stale docs, P2P's doubled braces, an assertion kept; recorded: the A/B's plane-wave scope, four unused
+  parameters kept on public signatures, `static_strategy`'s f64 rule without a backend.
+- **Deviations:** the bundle out of every build but CUDA's (decision 13); L16 to CHA.19a (decision 8).
+- **Laplace:** device code loses its CPU arms only; outputs bit for bit on Metal (9 files) and CUDA (18 files), again after
+  merging group I; D9 on locust (host and CUDA, `main` f3d9ad0e against the branch, ten runs): every row within `main`'s
+  spread, errors equal.
+- **Coordination:** #417, CHA.6e (#415), CH4.6b (#416) and group I (#414) merged into the branch; dps31 for every
+  correctness run; locust held 14:09–14:35 for D9 (after CHA.22, before group D's fit).
+- **Follow-ups:** CHA.19a (the plane-wave modules' shared half), off the lanes.
+
+## 2026-12-18: Group F (CHA.12, CH4.0f, CH4.2d, CH4.9c) tetraleaf-simd: one entry-point set, rows, the diagonal form's and Laplace's leaf kernels
+- **Done** (`/next-task group-f`, the Mac lane): CHA.12 (the eleven entry-point macros once, `arch/entries.rs`; every entry point
+  `main`'s instruction for instruction, `tools/entry_points.py`), CH4.0f (`MatrixKernel::accumulate_rows`, `Execution::row_blocks`,
+  `BatchedRows`), CH4.2d (`DiagonalKernel`: the conversions' product on the ISAs; tetraleaf-tables on tetraleaf-simd), CH4.9c
+  (`LeafKernel`: Laplace's P2M and L2P over a leaf's points as lanes, under `P2pChoice`). Record `docs/helmholtz/tasks/group-f.md`,
+  report `tetraleaf-validate/results/helmholtz-group-f.md`.
+- **Findings:**
+  - The row split is bit for bit but neutral (Kathleen 1 × 40, locust 1 × 72; finer slices too): `Off` the default. Auto's two
+    AVX-512 misses at 10⁻³ (2.12×, 1.27× the per-level best) are its term's choice of Batched on a 64-box level (CH4.0m).
+  - The diagonal form's product kernel cuts the conversions on AVX-512 (S → F 0.50–0.93×, F → R 0.53–0.90×), less on NEON; the pair
+    kernel loses to the scalar loop on short runs (0.84–1.21×), so the level call keeps the loop.
+  - Laplace's P2M 3–4× faster on AVX-512 (0.25–0.38×), 0.73–0.90× on NEON; L2P, the reference's bits per lane, 0.82–0.87× on NEON
+    but 1.01–1.07× on AVX-512 (CH4.9d); the evaluation 0.88–0.99× (Kathleen), 0.97–1.01× (locust).
+  - CI caught the scaling smoke's bit-for-bit check of the reference against the scalar ISA (the P2M sums): now to rounding.
+- **Checks:** the M6: fmt, Clippy (crates, x86_64 cross for simd), docs, `cargo deny`, `repo-checks.py`, the entry-point diffs,
+  simd's tests in debug and release, tables' and exec's diagonal and leaf tests, the Helmholtz FMM executables at one rank
+  (opt-level 1), CI's set and `--workspace` at opt-level 1, the C3.2, C3.3 and dipole gates in release; CI on #421 (x86_64 and
+  arm64 simd, MPI at 2 and 4 ranks). D9: Kathleen host every row faster (−0.9 to −20.6 %), locust host within the spread or
+  faster, CUDA within it but one row (+0.50 ms, spread 0.17; equal kinds-timed evaluation; its repeat not run). Self-review (a
+  subagent): its two coverage points and the smoke's margin fixed.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–12; the decision table's row "Group F".
+- **Laplace:** tetraleaf-simd's existing entry points unchanged; new bits in Laplace's P2M on every `P2pChoice` but `Reference`
+  (within the contract, the same on every ISA), L2P and `Reference` bit for bit `main`'s; times by D9 above.
+- **Follow-ups:** CH4.0m (Auto's Batched term on AVX-512), CH4.9d (L2P's lanes on AVX-512), both off the list.
+
+## 2026-12-18: CH7.7 Helmholtz on the device in f32 and on Metal
+- **Done** (`/next-task CH7.7`, the locust lane's last task): the Helmholtz family in f32, host and device. The accuracy
+  harness in f32 (`Case::precision`, `--precision`; `helmholtz_accuracy --backend`); RCR's f32 range checked before the
+  build (`range::check_for`, `Width`); f32's floor `F32_MIN_TOLERANCE` = 10⁻⁴ (`HelmholtzFmmError::F32Tolerance`); the
+  Helmholtz kernels in f32 (their f64 scalar arguments now the working type, rounded once on the host,
+  `DeviceFloat::round_from`; the leaf kernels' f32 thresholds); the device operator generic over `DeviceScalar`, f32 on
+  CUDA and Metal, f64 on Metal `PrecisionUnsupported` (`DevicePrecision` removed); CONVENTIONS §3.15 "Range (f32)",
+  `CONVENTION_VERSION` 6, the fixtures regenerated (headers only). Record `docs/helmholtz/tasks/CH7.7.md`, report
+  `tetraleaf-validate/results/helmholtz-ch7-7.md`.
+- **Findings:**
+  - The host f32 FMM, never run before, meets ε at 10⁻³ and 10⁻⁴ on real k (kD 10–500), complex k, Yukawa and the
+    constant density; at 10⁻⁵ the constant density under complex k misses (∇φ 1.43·10⁻⁵), at 10⁻⁶ Yukawa at κD = 30
+    returned NaN (degrees 19–20 at s < 1), which the range check now refuses.
+  - The f32 M2L tables overflow from q = 18 at s < 1 (CH2.3b's probe, exactly), 32 at k̂₂ = 3 + 0.5i; M2M's and L2L's
+    f32 limit is f64's. The P2P phase bound and M9's underflow need no refusal (measured; argued in the report).
+  - The diagonal form in f32 is within 1.007× Rotation's, a named `PlaneWave` within 1.063×.
+  - Metal refused every Helmholtz kernel's MSL (`double` from the f64 scalar arguments); fixed, the device f32 FMM on
+    Metal is within 1.02× the host f32 FMM's errors, at 1, 2 and 4 ranks.
+- **Checks:** see the PR (the M6: fmt, Clippy with every feature set, the crates' tests at opt-level 1, `helmholtz_fmm`
+  and `helmholtz_device` at 2 and 4 ranks, Metal's `helmholtz_device` at 1, 2 and 4, the fixtures' generators and
+  checks, `check_3_15.py`, `crosscheck_scipy.py`, `repo-checks.py`; dps31: the CUDA kernels' suite, exec with `cuda` and
+  its ignored gates, `helmholtz_device` at 1, 2, 4, validate's `device_fmm`). `mpi_exec` with `cuda` fails on a Laplace
+  debug assertion (`device/calls.rs:331`) that `main` at dae85a58 fails identically: pre-existing, reported.
+- **Decisions:** the record's 1–15, taken as recommended (standing rule, 2026-12-17); among them the floor 10⁻⁴, the
+  version bump, the kernels' f32 checks against f64, the precision module kept (C17).
+- **Laplace:** untouched: `DeviceFloat` gains `LaunchArg<RuntimeArg = Self>`, `round_from` and `widen`, which Laplace's
+  kernels do not call; no Laplace kernel, path or output changes (the crates' Laplace tests unchanged and passing).
+- **Follow-ups:** none.
+
+## 2026-12-18: CHA.19 fix: Laplace's device debug assertions under several vectors
+- **Done**: three debug assertions of Laplace's device operator (`tetraleaf-exec/src/device/calls.rs` M2M, L2L, M2L;
+  `device/build.rs` the mirrors' offsets) corrected; `mpi_exec --features cuda` failed on `main` since #419 (bisected on
+  dps31), found by CH7.7's device check. Record `docs/helmholtz/tasks/CHA.19.md`, "Fix after the merge".
+- **Checks:** Clippy with `cuda`; dps31: `mpi_exec` with `cuda` at opt-level 1 at 1, 2 and 4 ranks.
+- **Laplace:** release code unchanged (debug assertions only): bit for bit, no D9.
+
+## 2026-12-18: Group D (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4) Yukawa on the host
+- **Done** (`/next-task group-d`, the Kathleen lane; the merged groups of 2026-12-17): `PotentialDegrees` and
+  `DegreeRule::for_outputs`, the default without gradients the plateau and complex k's term `CH2_3H_COMPLEX` (CH2.3h, A23);
+  `pruned_levels_by_spacing` and `HelmholtzTuning::pruning_spacing`, on by default, M2P skipped by its sources' level (CH2.3g);
+  the tables' halved Yukawa layout (`PlaneWaveM2l::build`'s `halved`, `NodeBlock::full`), `HelmholtzTuning::wave_halving` on the
+  host by default, priced at the full count (CH2.1d3d); `YukawaVPrice::Predicted` (`near::predicted_v_shapes`, a probe operator,
+  one plan), an opt-in (CH2.1d3c3); `YUKAWA_COSTS_*` per class and `helmholtz_costs_for`, Yukawa's Rotation pair 800 + 4.29 q³
+  (CHA.7d4, B23); the harness's rule names, `--pruning-spacing`, `--wave-halving`, `--yukawa-v predicted`; `helmholtz_accuracy`
+  now applies every shared flag; scripts `tools/helmholtz/tasks/group-d-runs.sh`, `group-d-campaign.sh`, `group-d-tables.py`,
+  `group-d-fit.py`. Report `tetraleaf-validate/results/helmholtz-group-d.md`, record `docs/helmholtz/tasks/group-d.md`.
+- **Findings:**
+  - Without gradients the terms are not needed: φ ≤ 0.191 ε, worst box ≤ 16.4 ε on CH2.3d2's worst trees, CH2.1b's cases,
+    CH5.4b2's ends and CH5.1b's grid on AVX-512, AVX2 and NEON; the evaluation 0.867× on W1, W3 at 10⁶.
+  - Complex k's term without the ramp (A23): ∇φ ≤ 0.751 ε, worst box ≤ 62 ε on the ends and the grid, every class.
+  - The spacing clause: within ε on CH2.3c's 1,128 cases; the evaluation 0.797× (W3 at κD = 1000, 10⁻⁸: 0.339×). W1 at 2 points
+    per leaf, κD = 1000, constant density misses (∇φ 1.26 ε, box 597 ε) with or without pruning: CH2.3i.
+  - The halved waves err as the full waves to three digits; priced at the halved count Auto moved levels to waves that ran
+    slower (1.037×), so the rules price the full count; then 0.955–0.988× build plus one evaluation where waves run.
+  - `Predicted` is `Chosen`'s plan in one build (bit for bit on the checks), but its 2.0–4.1 % evaluation gain is spent on the
+    probe (build 1.5–2.2 %): 0.995–1.003× `Before`.
+  - Yukawa's own cost model held out 0.068 against the complex path's 0.746 (x86), 0.098 against 1.378 (NEON); AVX2's P2P
+    0.010 against 0.263. NEON's fit leaves out the waves' rows and offers only the model's hinges (decision 11).
+  - `helmholtz_accuracy` dropped `--pruning-spacing`, `--wave-halving` and `--wave-sources` (parsed, never applied): the first
+    campaign (Kathleen 693670, 693673, 693674, locust's first stream) discarded and rerun.
+- **Checks:** see the PR (the M6: fmt, Clippy of tables, exec, validate, rustdoc `-D warnings`, the tables' and exec's unit
+  tests, validate's tests, the six Helmholtz MPI executables at 1, 2 and 4 ranks, `print_the_hashes`; Kathleen:
+  `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu` before CHA.19; dps31: exec's CUDA suite with the
+  ignored, `helmholtz_device` at 1, 2, 4 ranks; `mpi_exec` with `cuda` failed on `device/calls.rs:331` as on `main`, CH7.7's, fixed by #423 merged here).
+- **Decisions:** D-1 to D-6 and 1–11 of the record, taken as recommended under the standing rule (2026-12-17); the user's
+  instructions relayed by fmm-8a (decisions 6, 7) recorded; none to the user.
+- **Deviations:** D-3 read on the clause's own misses (decision 9); D-4's reading fixed after 693680's first runs and before the
+  final ones (decision 8); the field-norm candidate of D-1 not run (the plateau passed); the fit set has no waves or W/X pair
+  (those terms the complex path's and Yukawa's W/X costs).
+- **Laplace:** not touched (tetraleaf-tables' change is in `helmholtz::plane_wave`; exec's in `helmholtz`, `cost/helmholtz.rs`).
+- **Coordination:** Kathleen in `small` jobs beside CH9.1d's `singlenode` chain; locust 06:45–13:12, then queued for the NEON fit.
+- **Follow-ups:** CH2.3i (Yukawa's degrees on sparse trees), off the list.

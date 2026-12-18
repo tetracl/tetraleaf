@@ -109,7 +109,7 @@
 //!   `CostModel::calibrated`, measured on Kathleen, if not given); with `--kinds` the
 //!   report fits them to the measured kind times (`scaling::ModelFit`, the `alpha_ns`
 //!   field of the summary), which is how a machine's constants are calibrated;
-//! - `--backend host|cpu|metal|cuda` where the operators run (`FmmBuilder::backend`; host;
+//! - `--backend host|metal|cuda` where the operators run (`FmmBuilder::backend`; host;
 //!   a device needs the example built with that feature of `tetraleaf-validate`): one rank per
 //!   device for a timing (ranks sharing a device are a correctness check only);
 //! - `--rhs m` charge vectors per evaluation (`FmmBuilder::vectors`, Phase 6 T5; 1): the
@@ -291,7 +291,7 @@ fn arguments() -> Arguments {
             "--rhs" => s.rhs = number().max(1),
             "--backend" => {
                 s.backend = value.parse().unwrap_or_else(|_| {
-                    fail(&format!("--backend: host, cpu, metal or cuda, not {value}"))
+                    fail(&format!("--backend: host, metal or cuda, not {value}"))
                 });
             }
             "--sampled" => s.sampled = number(),

@@ -16,14 +16,13 @@
 //! Error measure (`common`): output coefficients per degree in the orthonormal weighting
 //! of §3.8 for locals (Nₘ/Sₘ), relative to the terms |A_ik x_k| of the dense f64 table.
 //! Bounds (docs/phase4/README.md, "Accuracy measures"; device-path.md §2):
-//! - f64 (the CPU runtime), p ∈ {0, 1, 3, 8} (12, 16 and 20 in the ignored sweep): within
+//! - f64 (CUDA), p ∈ {0, 1, 3, 8, 12, 16, 20}: within
 //!   1e-14, or within twice the host operator's measured error on the same cell
 //!   (`MatrixSet::apply` with the f64 tables against `direct`), whichever is larger;
 //! - f32, p ∈ {0, 1, 3, 8}: within 1e-5 against the f64 reference.
 //!
-//! GEMMs: the hand-written kernel in the backend's default layout and one other (the CPU
-//! runtime: its CPU layout and a cube of up to 8 units, correctness only; Metal and CUDA:
-//! the cube layout and the CPU layout); on a GPU also `GemmPolicy::Auto` at p = 8 in f32
+//! GEMMs: the hand-written kernel in the backend's default layout and a cube of 4 × 2 units
+//! of 2 columns (the CPU runtime's own until Helmholtz CHA.19 removed it); also `GemmPolicy::Auto` at p = 8 in f32
 //! with 128 pairs per offset: on Metal the library GEMM, asserted to run (the library
 //! rejects narrow padded shapes such as 16 or 32 columns per offset; the plan reports
 //! why), on CUDA the hand-written kernel, the library asserted rejected (its probe fails
@@ -66,26 +65,14 @@ const DEGREES: [usize; 4] = [0, 1, 3, 8];
 /// The hand-written layouts of the test on `device` at order n.
 fn layouts(device: &Device, n: usize) -> Vec<GemmLayout> {
     let default = GemmLayout::default_for(device.info(), n);
-    match device.backend() {
-        BackendKind::Cpu => {
-            let units = device.info().max_units_per_cube.clamp(1, 8);
-            vec![
-                default,
-                GemmLayout::Cube {
-                    rows: (units / 2).max(1),
-                    columns: 2.min(units),
-                    per_unit: 2,
-                },
-            ]
-        }
-        _ => vec![
-            default,
-            GemmLayout::Cpu {
-                block: 8,
-                per_unit: 4,
-            },
-        ],
-    }
+    vec![
+        default,
+        GemmLayout::Cube {
+            rows: 4,
+            columns: 2,
+            per_unit: 2,
+        },
+    ]
 }
 
 /// The worst errors of one (precision, degree, level, GEMM) cell: the device's and the
@@ -242,7 +229,7 @@ fn check_precision<T: Real>(device: &mut Device, degrees: &[usize]) {
             .into_iter()
             .map(|layout| (layout, GemmPolicy::HandWritten, 1))
             .collect();
-        if device.backend().is_gpu() && T::FLOAT == Precision::F32 && p == 8 {
+        if T::FLOAT == Precision::F32 && p == 8 {
             runs.push((
                 GemmLayout::default_for(device.info(), n),
                 GemmPolicy::Auto,
@@ -288,7 +275,6 @@ fn run(kind: BackendKind, test: &str, degrees_f64: &[usize], degrees_f32: &[usiz
         .map(|b| {
             let why = match (b, b.is_compiled()) {
                 (_, false) => "not compiled",
-                (BackendKind::Cpu, true) => "in its own test",
                 _ => "in its own ignored test",
             };
             format!("{b} ({why})")
@@ -297,29 +283,6 @@ fn run(kind: BackendKind, test: &str, degrees_f64: &[usize], degrees_f32: &[usiz
     println!(
         "{test}: backends run: {kind}; not run: {}",
         others.join(", ")
-    );
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-fn device_m2l_equals_direct_on_the_cpu_runtime() {
-    run(
-        BackendKind::Cpu,
-        "device_m2l_equals_direct_on_the_cpu_runtime",
-        &DEGREES,
-        &DEGREES,
-    );
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-#[ignore = "p up to 20 in f64: run with `--release -- --ignored`"]
-fn device_m2l_equals_direct_to_degree_20_on_the_cpu_runtime() {
-    run(
-        BackendKind::Cpu,
-        "device_m2l_equals_direct_to_degree_20_on_the_cpu_runtime",
-        &[12, 16, 20],
-        &[],
     );
 }
 

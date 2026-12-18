@@ -64,7 +64,7 @@
 //!
 //! ## Features
 //!
-//! `gpu`, `cpu`, `metal` and `cuda` pass through to `tetraleaf-exec` and
+//! `gpu`, `metal` and `cuda` pass through to `tetraleaf-exec` and
 //! `tetraleaf-validate`, as in `tetraleaf-validate`. Without them only the host runs; a device
 //! backend asked for is refused (`SettingsError::BackendNotCompiled`).
 

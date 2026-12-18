@@ -13,9 +13,9 @@ use tetraleaf_exec::helmholtz::rules::{
     auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
 };
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, HelmholtzTuning,
-    NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
-    PlaneWaveTimes, RcrSplit,
+    BatchedRows, ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l,
+    HelmholtzTuning, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
+    PlaneWaveSplit, PlaneWaveTimes, RcrSplit,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
@@ -526,6 +526,40 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         assert_same(
             &format!("{name}, blocks of {width} at {threads} threads"),
             &narrow,
+            &wide,
+            comm,
+        );
+    }
+    // The row slices (Helmholtz CH4.0f): forced counts, serially and threaded, and `Auto` at 8
+    // threads, where every level of this tree has fewer full blocks than threads.
+    let slices: &[(BatchedRows, usize)] = if cfg!(tetraleaf_unoptimized) {
+        &[(BatchedRows::Slices(3), 2)]
+    } else {
+        &[
+            (BatchedRows::Slices(1), 3),
+            (BatchedRows::Slices(2), 1),
+            (BatchedRows::Slices(3), 2),
+            (BatchedRows::Slices(3), 3),
+            (BatchedRows::Slices(7), 2),
+            (BatchedRows::Auto, 8),
+            (BatchedRows::Off, 8),
+        ]
+    };
+    for &(rows, threads) in slices {
+        let (fmm, sliced) = run(
+            &every
+                .clone()
+                .tune(|t| t.batched_rows(rows))
+                .threads(threads),
+            &inputs,
+            kind,
+            comm,
+        );
+        assert_eq!(fmm.report().operator().batched_rows(), rows);
+        drop(fmm);
+        assert_same(
+            &format!("{name}, rows {rows} at {threads} threads"),
+            &sliced,
             &wide,
             comm,
         );

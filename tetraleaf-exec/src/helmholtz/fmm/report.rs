@@ -560,6 +560,13 @@ where
         self.fmm.yukawa_replanned
     }
 
+    /// Under [`YukawaVPrice::Predicted`] (Helmholtz CH2.1d3c3) the levels whose M2L the plan's own
+    /// level and diagonal shapes would choose otherwise than the prediction the plan was priced by
+    /// (empty where the two agree); `None` where the prediction did not apply.
+    pub fn yukawa_predicted_differs(&self) -> Option<&'a [usize]> {
+        self.fmm.yukawa_predicted_differs.as_deref()
+    }
+
     /// The pruning setting as built (`HelmholtzTuning::pruning`; Helmholtz CH2.3a).
     pub fn pruning(&self) -> Pruning {
         self.fmm.pruning

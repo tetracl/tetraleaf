@@ -46,11 +46,11 @@ the distributed passes are checked by the FMMs in `tetraleaf-exec`.
 | `src/operator.rs` | `FmmSizes`, the level-batched `FmmOperator` and its batches, `PairOperator`, `PerPair`, `HostData` (Phase 5 T7). |
 | `src/evaluator.rs` | `Evaluator`: the pass order, the host-data events, `ExchangeOptions`, the owned top tree (Phase 5S T5), the overlapped path (Phase 5 T9). |
 | `src/redistribute.rs` | `Redistribution`: points to the owners of their leaves and results back (Phase 5 T5, Phase 5S T8). |
-| `src/*_tests.rs` | Serial unit tests (72 in all), included by `#[path]`, one file per module; no MPI. |
+| `src/*_tests.rs` | Serial unit tests (73 in all), included by `#[path]`, one file per module; no MPI. |
 | `tests/mpi_regressions/` | The one MPI-owning `#[test]` (`main.rs`, one module per family): the scenarios (`cases`), each against brute-force oracles; its module docs list the checks. |
 | `tests/overlap_stress.rs` | One ignored MPI-owning test: 100 overlapped evaluations bit for bit the blocking one (by hand, 8 ranks, release). |
 | `examples/plan_build_cost.rs` | Time and heap use of `Plan::new` (release, one rank); its counting allocator is the crate's one `unsafe`. |
-| `examples/redistribution_cost.rs` | Time and traffic of `Redistribution` (not registered for `run-examples`). |
+| `examples/redistribution_cost.rs` | Time and traffic of `Redistribution`, each part of `forward` and `backward` on the full and the library's path (CHA.22; not registered for `run-examples`). |
 
 Read `src/plan.rs`, `src/lists.rs`, `src/evaluator.rs`, `src/redistribute.rs` and
 `tests/mpi_regressions/` for how the API actually behaves; prose is a summary, they are the contract.
@@ -135,7 +135,12 @@ the contract; the points that matter most when changing them:
   a plan, on every rank before any communication.
 - `Redistribution`: within a leaf, items in (origin rank, origin position) order; `forward` and
   `backward` are point to point along the routes, no collective; `forward`'s bits equal the dense
-  all-to-all-v of the same payloads (the test oracle).
+  all-to-all-v of the same payloads (the test oracle). Since Helmholtz CHA.22 (the module docs,
+  "Paths") a rank that `stays_local` (one rank, the items on their owners) moves the values in one
+  pass between the caller's slices, and values already in send order are sent from the caller's
+  slice; `with_full_paths` (doc-hidden) runs every part as before and is the trusted path
+  (`check_paths` in `tests/mpi_regressions/`, bit for bit); `forward_into_timed`,
+  `backward_into_timed` and `RedistributionTimes` (doc-hidden) time the parts.
 
 ## Host data
 

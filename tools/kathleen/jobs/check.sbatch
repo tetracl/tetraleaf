@@ -11,9 +11,9 @@
 #             --no-fail-fast, so that one failing executable does not hide the others)
 #   simd      the run-tests-simd job: clippy, the tests, the ignored release tests (the
 #             4 u_T contract, exhaustive in f32), with the CPU and the ISAs printed
-#   kernels   the run-tests-kernels job: clippy with cpu, check with cuda (tetraleaf-kernels
-#             and tetraleaf-exec; type-checked only, Kathleen has no GPU), the CPU-runtime
-#             tests in release
+#   kernels   the run-tests-kernels job: clippy without a backend and with cuda, the
+#             kernels' host-side tests, check with cuda of exec, validate and bench
+#             (type-checked only, Kathleen has no GPU; the CPU runtime went at Helmholtz CHA.19)
 # Every test that initialises MPI runs as a singleton here; the multi-rank tests are
 # mpi.sbatch. Each command is a step: a failure is reported and the job carries on.
 #
@@ -64,10 +64,10 @@ for group in $groups; do
         step simd-ignored 'cargo test -p tetraleaf-simd --release -- --ignored --show-output'
         ;;
     kernels)
-        step kernels-clippy 'cargo clippy -p tetraleaf-kernels --all-targets --features cpu -- -D warnings'
-        step kernels-check-cuda 'cargo check -p tetraleaf-kernels --features cuda'
-        step exec-check-cuda 'cargo check -p tetraleaf-exec --features cuda'
-        step kernels-test 'cargo test -p tetraleaf-kernels --features cpu --release -- --show-output'
+        step kernels-clippy 'cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings'
+        step kernels-clippy-cuda 'cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings'
+        step kernels-test 'cargo test -p tetraleaf-kernels --release'
+        step device-check-cuda 'cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cuda'
         step bundle 'du -sh "$HOME/.cache/tracel" "$XDG_DATA_HOME/tracel" 2>&1; ls "$XDG_DATA_HOME/tracel" "$HOME/.cache/tracel" 2>&1'
         ;;
     *) step "unknown-group-$group" false ;;

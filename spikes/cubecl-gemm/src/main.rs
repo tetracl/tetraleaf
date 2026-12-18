@@ -6,12 +6,12 @@
 //!
 //! Usage: `cargo run -p tetraleaf-spike-cubecl-gemm --release -- [options]`
 //!
-//! - `--backends metal,cpu,cuda` (default: every backend compiled in)
+//! - `--backends metal,cuda` (default: every backend compiled in)
 //! - `--p 4,8,12,16` and `--b 1000,10000,100000` (defaults as shown)
 //! - `--precisions f32,f64` (default: both; skipped where the device lacks the type)
 //! - `--quick` for short timing runs
 //! - `--no-lib` to skip the library matmul (its f32 kernels for B = 1e4 did not finish
-//!   compiling within minutes on the CubeCL CPU runtime)
+//!   compiling within minutes on the CubeCL CPU runtime, a backend until Helmholtz CHA.19)
 //! - `--force-f64` to run f64 even where the runtime does not register the type (CubeCL
 //!   0.10 disabled f64 on CUDA; 0.11.0-pre.4 registers it again; see SPIKE_REPORT.md)
 //!
@@ -54,7 +54,6 @@ fn list<T: std::str::FromStr>(value: Option<String>, flag: &str) -> Vec<T> {
 fn parse_options() -> Options {
     let compiled: Vec<String> = [
         (cfg!(feature = "metal"), "metal"),
-        (cfg!(feature = "cpu"), "cpu"),
         (cfg!(feature = "cuda"), "cuda"),
     ]
     .iter()
@@ -185,11 +184,6 @@ fn run_backend(client: Client, backend: &'static str, options: &Options, failure
 }
 
 fn main() {
-    // The CubeCL CPU runtime's default 64 MB worker stack overflows at p = 16, B = 1e5.
-    if std::env::var_os("CUBECL_CPU_STACK_MB").is_none() {
-        // SAFETY: no other thread exists yet, so nothing reads the environment concurrently.
-        unsafe { std::env::set_var("CUBECL_CPU_STACK_MB", "1024") };
-    }
     let options = parse_options();
     let mut failures = 0;
     print_header();
@@ -202,12 +196,6 @@ fn main() {
                     .expect("Metal device")
                     .client();
                 run_backend(client, "metal", &options, &mut failures);
-            }
-            #[cfg(feature = "cpu")]
-            "cpu" => {
-                use cubecl::{Device, device::CpuDevice};
-                let client = Device::Cpu(CpuDevice).client();
-                run_backend(client, "cpu", &options, &mut failures);
             }
             #[cfg(feature = "cuda")]
             "cuda" => {

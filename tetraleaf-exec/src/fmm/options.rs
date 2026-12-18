@@ -8,7 +8,7 @@
 use super::*;
 
 /// Where the operators of an FMM run (Phase 4; docs/design/device-path.md §3.3). Text
-/// form, for command lines: `host`, `cpu`, `metal`, `cuda`.
+/// form, for command lines: `host`, `metal`, `cuda`.
 ///
 /// The enum exists without the `gpu` feature, so that a host-only build names a device
 /// backend and refuses it with [`SettingsError::BackendNotCompiled`] rather than failing
@@ -19,7 +19,7 @@ use super::*;
 ///
 /// assert_eq!(Backend::default(), Backend::Host);
 /// assert_eq!("metal".parse(), Ok(Backend::Metal));
-/// assert_eq!(Backend::Cpu.to_string(), "cpu");
+/// assert_eq!(Backend::Cuda.to_string(), "cuda");
 /// assert!(Backend::Host.is_compiled());
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -27,8 +27,6 @@ pub enum Backend {
     /// The host path: [`LaplaceOperator`] on the calling thread or the `Fmm`'s pool.
     #[default]
     Host,
-    /// The CubeCL CPU runtime (feature `cpu`): f32 and f64, the correctness backend.
-    Cpu,
     /// Metal, wgpu with the MSL compiler (feature `metal`): f32 only.
     Metal,
     /// CUDA (feature `cuda`): f32 and f64; type-checked in CI, run by hand on an H100
@@ -38,13 +36,12 @@ pub enum Backend {
 
 impl Backend {
     /// Every backend, in report order.
-    pub const ALL: [Self; 4] = [Self::Host, Self::Cpu, Self::Metal, Self::Cuda];
+    pub const ALL: [Self; 3] = [Self::Host, Self::Metal, Self::Cuda];
 
-    /// The text form: `host`, `cpu`, `metal` or `cuda`.
+    /// The text form: `host`, `metal` or `cuda`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Host => "host",
-            Self::Cpu => "cpu",
             Self::Metal => "metal",
             Self::Cuda => "cuda",
         }
@@ -60,7 +57,6 @@ impl Backend {
     pub fn is_compiled(self) -> bool {
         match self {
             Self::Host => true,
-            Self::Cpu => cfg!(feature = "cpu"),
             Self::Metal => cfg!(feature = "metal"),
             Self::Cuda => cfg!(feature = "cuda"),
         }
@@ -82,21 +78,15 @@ impl fmt::Display for Backend {
 /// The enum exists without the `gpu` feature, as [`Backend`] does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DeviceP2pLayout {
-    /// By backend: the CPU layout on the CPU runtime, the cube layout of 64 units on
-    /// Metal and CUDA.
+    /// By backend: the cube layout of 64 units on Metal, of 32 on CUDA.
     #[default]
     Auto,
     /// One cube of this many units per target leaf, sources staged through shared
-    /// memory in tiles of as many sources (on the CPU runtime correctness only, at most
-    /// one unit per core).
+    /// memory in tiles of as many sources.
     Cube(u32),
     /// One plane per target leaf and this many planes per cube, each plane staging its
     /// own tile: for small leaves. Needs a device with one plane size.
     Plane(u32),
-    /// Targets in vector lanes of the host's width, one unit per core, each a contiguous
-    /// range of target leaves: the layout of the CPU runtime, whose units per cube
-    /// `threads(n)` caps.
-    Cpu,
 }
 
 /// The layout of the device leaf operators P2M, L2P, P2L and M2P
@@ -108,23 +98,19 @@ pub enum DeviceP2pLayout {
 /// The enum exists without the `gpu` feature, as [`Backend`] does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DeviceLeafLayout {
-    /// By backend: the CPU layout on the CPU runtime; on Metal and CUDA the cube layout of
-    /// 64 units with tiles of 32 points, fewer where the shared memory holds fewer at p.
+    /// By backend: the cube layout of 64 units (32 on CUDA) with tiles of 32 points, fewer
+    /// where the shared memory holds fewer at p.
     #[default]
     Auto,
     /// One cube of `units` units per box (P2M, P2L: coefficient owners, the harmonics of
     /// `tile` points at a time staged in shared memory) or per target leaf (L2P, M2P: one
-    /// unit per target point). On the CPU runtime correctness only, at most one unit per
-    /// core.
+    /// unit per target point).
     Cube {
         /// Units per cube, at least 1.
         units: u32,
         /// Points per tile of P2M and P2L, from 1 to `units`.
         tile: u32,
     },
-    /// One unit per core, each a contiguous range of boxes or target leaves, no shared
-    /// memory: the layout of the CPU runtime, whose units per cube `threads(n)` caps.
-    Cpu,
 }
 
 /// The GEMM of the device translations M2M, L2L and dense M2L ([`FmmBuilder::device_gemm`];
@@ -229,15 +215,14 @@ pub enum DevicePlaneWave {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DevicePlaneWaveLayout {
     /// By backend and p (Helmholtz CH7.5c, measured; `DevicePlaneWaveLayout::resolve`,
-    /// feature `gpu`): the CPU layout on the CPU runtime; on Metal one cube of
+    /// feature `gpu`): on Metal one cube of
     /// `tetraleaf_kernels::plane_wave::GPU_UNITS` (128) units per item; on CUDA 128 units to
     /// p = 12 and 256 from p = 13.
     #[default]
     Auto,
     /// One cube of `units` units per item, striding over its outputs, with shared memory
     /// for the outgoing and local steps; refused at build where the device allows fewer
-    /// units per cube or has less shared memory than the layout needs at p. On the CPU
-    /// runtime correctness only.
+    /// units per cube or has less shared memory than the layout needs at p.
     Cube {
         /// Units per cube, at least 1.
         units: u32,
@@ -253,8 +238,8 @@ pub enum DevicePlaneWaveLayout {
 /// The enum exists without the `gpu` feature, as [`Backend`] does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OutputPass {
-    /// The default: on the device where the backend is a device with f64 arithmetic (the
-    /// CPU runtime, CUDA), on the host otherwise (the host path, Metal).
+    /// The default: on the device where the backend is a device with f64 arithmetic
+    /// (CUDA), on the host otherwise (the host path, Metal).
     #[default]
     Auto,
     /// On the host, on every backend: the host pass, which a device backend runs on the
@@ -267,7 +252,7 @@ pub enum OutputPass {
 
 /// The error of parsing a [`Backend`] from text it does not name.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
-#[error("`{text}` is not a backend; expected `host`, `cpu`, `metal` or `cuda`")]
+#[error("`{text}` is not a backend; expected `host`, `metal` or `cuda`")]
 pub struct UnknownBackend {
     /// The text that was parsed.
     pub text: String,
@@ -418,8 +403,8 @@ pub enum KindTiming {
     /// own (and those of `synchronous_stages`, if set). A call's time is then the wall
     /// time of its device work, its enqueueing and one sync; the sum over the kinds
     /// exceeds what an evaluation without the syncs spends by about the sync cost times
-    /// the calls. Report-only, never the default; on the CPU runtime the only mode, and on
-    /// Metal the one whose kinds are a breakdown.
+    /// the calls. Report-only, never the default; on Metal the one whose kinds are a
+    /// breakdown.
     Synchronous,
     /// Every call of a kind on the device timed by the device itself: one timing window
     /// per call (`tetraleaf_kernels::Device::open_window`), with no sync, read after the
@@ -428,7 +413,7 @@ pub enum KindTiming {
     /// download for the device work queued before it.
     ///
     /// Only where the device times on itself (Metal with timestamp queries, CUDA by
-    /// events): [`FmmBuilder::build`] refuses it on the host and on the CPU runtime with
+    /// events): [`FmmBuilder::build`] refuses it on the host with
     /// [`SettingsError::KindTimingUnsupported`]. Each window flushes the queued work on
     /// Metal, which adds enqueue time to the evaluation.
     ///

@@ -8,13 +8,14 @@ use tetraleaf_exec::fmm::{Backend, OperatorKind};
 use tetraleaf_exec::helmholtz::rules::{
     BUILD_LOAD_NEON, BUILD_LOAD_X86, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, HELMHOLTZ_COSTS_AVX2,
     HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86,
-    V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_M2L_COSTS_AVX2,
-    YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
-    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    build_load_factor, capped_threads, default_form_choice, default_max_points_per_leaf,
-    default_points_per_thread, default_work_per_thread, diagonal_costs, dipole_prices_for,
-    helmholtz_costs, table_build_costs, v_costs, v_costs_for, work_capped_threads, wx_costs,
+    V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_COSTS_AVX2, YUKAWA_COSTS_NEON,
+    YUKAWA_COSTS_X86, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON,
+    YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
+    auto_batched_max_degree, auto_batched_min_columns, auto_plane_wave_min_degree,
+    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, build_load_factor,
+    capped_threads, default_form_choice, default_max_points_per_leaf, default_points_per_thread,
+    default_work_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs,
+    helmholtz_costs_for, table_build_costs, v_costs, v_costs_for, work_capped_threads, wx_costs,
     wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
@@ -29,8 +30,8 @@ use Isa::{Avx2, Avx512, Neon, Scalar};
 const ISAS: [Isa; 4] = [Scalar, Neon, Avx2, Avx512];
 
 /// The device's class (Helmholtz CH7.9): with CUDA every function gives NEON's constant (locust's
-/// host class, CUDA's table until the H100's are measured), whatever the ISA; the host and the CPU
-/// runtime give the ISA's class, as the ISA alone does.
+/// host class, CUDA's table until the H100's are measured), whatever the ISA; the host gives the
+/// ISA's class, as the ISA alone does.
 #[test]
 fn the_device_class() {
     let kinds = [
@@ -40,11 +41,7 @@ fn the_device_class() {
     ];
     for isa in ISAS {
         let cuda = Machine::new(isa, Backend::Cuda);
-        for (machine, of) in [
-            (cuda, Neon),
-            (Machine::new(isa, Backend::Host), isa),
-            (Machine::new(isa, Backend::Cpu), isa),
-        ] {
+        for (machine, of) in [(cuda, Neon), (Machine::new(isa, Backend::Host), isa)] {
             let what = format!("{isa:?} on {:?}", machine.backend);
             assert_eq!(v_costs(machine), v_costs(of), "{what}");
             assert_eq!(wx_costs(machine), wx_costs(of), "{what}");
@@ -155,6 +152,20 @@ fn the_cost_tables_by_class() {
             _ => HELMHOLTZ_COSTS_X86,
         };
         assert_eq!(helmholtz_costs(isa), model, "{isa:?}");
+        // Yukawa's cost model its own on x86 and AVX2 (Helmholtz CHA.7d4); real and complex k the complex path's.
+        let yukawa_model = match isa {
+            Neon => YUKAWA_COSTS_NEON,
+            Avx2 => YUKAWA_COSTS_AVX2,
+            _ => YUKAWA_COSTS_X86,
+        };
+        assert_eq!(
+            helmholtz_costs_for(isa, WavenumberKind::Yukawa),
+            yukawa_model,
+            "{isa:?}"
+        );
+        for kind in [WavenumberKind::Real, WavenumberKind::Complex] {
+            assert_eq!(helmholtz_costs_for(isa, kind), model, "{isa:?}, {kind:?}");
+        }
         let yukawa = match isa {
             Avx512 => YUKAWA_M2L_COSTS_AVX512,
             Avx2 => YUKAWA_M2L_COSTS_AVX2,
@@ -193,6 +204,10 @@ fn the_cost_tables_by_class() {
     assert_ne!(DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86);
     assert_ne!(HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_X86);
     assert_ne!(HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86);
+    assert_ne!(YUKAWA_COSTS_X86, HELMHOLTZ_COSTS_X86);
+    assert_ne!(YUKAWA_COSTS_AVX2, YUKAWA_COSTS_X86);
+    assert_ne!(YUKAWA_COSTS_NEON, YUKAWA_COSTS_X86);
+    assert_ne!(YUKAWA_COSTS_NEON, HELMHOLTZ_COSTS_NEON);
     assert_ne!(YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_AVX2);
     assert_ne!(YUKAWA_M2L_COSTS_NEON, YUKAWA_M2L_COSTS_AVX512);
     assert_ne!(YUKAWA_M2L_COSTS_NEON, YUKAWA_M2L_COSTS_AVX2);

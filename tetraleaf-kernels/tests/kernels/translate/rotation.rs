@@ -31,13 +31,13 @@ use tetraleaf_kernels::rotation::{
     Alignment, RotationArrays, RotationLayout, RotationPlan, RotationTables, Shift, m2l,
 };
 use tetraleaf_kernels::view::{GroupedArrays, GroupedView};
-use tetraleaf_kernels::{BackendKind, Device, Precision};
+use tetraleaf_kernels::{Device, Precision};
 use tetraleaf_tables::RotationScratch;
 use tetraleaf_tables::geometry::m2l_offsets;
 use tetraleaf_tables::rotation::{self as host, Operator, ShiftTables};
 
 use super::{Real, assert_same, download, t, uniform, unit, w};
-use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, tests_on};
 
 /// The V-list offsets of `tetraleaf_tables::geometry::m2l_offsets`.
 const OFFSETS: usize = 316;
@@ -322,32 +322,16 @@ fn special_offsets<T: Real>(tables: &ShiftTables<T>) -> Vec<u16> {
         .collect()
 }
 
-/// The layouts a backend runs in these tests: on the CPU runtime its CPU layout and a cube
-/// of at most (p + 1)² units, as many as the device allows (correctness only; several
-/// slots per unit where it allows fewer); on a GPU its default cube, a cube of 64 more
-/// units, a cube of 8 units (several slots per unit for p ≥ 3) and the CPU layout.
+/// The layouts a backend runs in these tests: its default cube, a cube of 64 more units and
+/// a cube of 8 units (several slots per unit for p ≥ 3).
 fn layouts(device: &Device, p: usize) -> Vec<RotationLayout> {
     let default = RotationLayout::default_for(device.info(), p);
-    let nc = ((p + 1) * (p + 1)) as u32;
-    match device.backend() {
-        BackendKind::Cpu => vec![
-            default,
-            RotationLayout::Cube {
-                units: nc.min(device.info().max_units_per_cube.max(1)),
-            },
-        ],
-        _ => {
-            let RotationLayout::Cube { units } = default else {
-                panic!("a GPU's default layout is a cube: {default}");
-            };
-            vec![
-                default,
-                RotationLayout::Cube { units: units + 64 },
-                RotationLayout::Cube { units: 8 },
-                RotationLayout::Cpu,
-            ]
-        }
-    }
+    let RotationLayout::Cube { units } = default;
+    vec![
+        default,
+        RotationLayout::Cube { units: units + 64 },
+        RotationLayout::Cube { units: 8 },
+    ]
 }
 
 /// The data of one level call: the tables, the view, the multipoles and the locals.
@@ -513,23 +497,17 @@ impl<'a, T: Real> Call<'a, T> {
         let want = self.replica(false);
         let pairs = self.view.sources.len();
         let mut first: Option<Vec<T>> = None;
-        let split = fma_may_split(device.backend());
         for layout in layouts(device, p) {
             let what = format!(
                 "{} rotation M2L p = {p}, {name}, {pairs} pairs, {layout}",
                 T::FLOAT
             );
             let got = self.device(device, layout, 2);
-            assert_same_or_split(split, &format!("{what}: the host replica"), &got, &want);
+            assert_same(&format!("{what}: the host replica"), &got, &want);
             self.empty_rows_zero(&what, &got);
             match &first {
                 Some(first) => {
-                    assert_same_or_split(
-                        split,
-                        &format!("{what}: against the first layout"),
-                        &got,
-                        first,
-                    );
+                    assert_same(&format!("{what}: against the first layout"), &got, first);
                 }
                 None => first = Some(got.clone()),
             }
@@ -631,9 +609,6 @@ fn rotation_empty_and_refused(device: &mut Device) {
         refused.unwrap_err()
     );
 }
-
-tests_on!(cpu: rotation_level_calls_equal_the_host_replica, rotation_special_offsets,
-    rotation_empty_and_refused);
 
 mod gpu {
     use super::*;

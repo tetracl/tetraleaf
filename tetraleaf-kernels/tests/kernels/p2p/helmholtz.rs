@@ -38,12 +38,9 @@ const SUM_TOLERANCE: f64 = 1e-14;
 
 type C = Complex<f64>;
 
-/// The GPU layouts of `device` (the Helmholtz kernels refuse the CPU layout).
+/// The layouts of `device` (the GPU layouts; the CPU layout went with Helmholtz CHA.19).
 fn gpu_layouts(device: &Device) -> Vec<P2pLayout> {
     layouts(device)
-        .into_iter()
-        .filter(|layout| !matches!(layout, P2pLayout::Cpu { .. }))
-        .collect()
 }
 
 /// A leaf of a Helmholtz test problem: its key, its sources (leaf-scaled) with w =
@@ -826,7 +823,8 @@ fn coincident_and_empty(device: &mut Device) {
     println!("  coincident pairs and empty calls: the output's bits unchanged");
 }
 
-/// The refusals: f32, the CPU layout.
+/// The refusals: a cube of no units, a foreign buffer, stores of the wrong size; f32 runs (Helmholtz
+/// CH7.7) and agrees with f64 on the same pair.
 fn refusals(device: &mut Device) {
     let kind = HelmholtzP2pKind::Complex {
         k: [1.0, 0.0],
@@ -852,12 +850,12 @@ fn refusals(device: &mut Device) {
         &mut on,
         0,
         kind,
-        P2pLayout::Cpu { vector_bits: 128 },
+        P2pLayout::Cube { units: 0 },
         false,
     );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "the CPU layout: {refused:?}"
+        "a cube of no units: {refused:?}"
     );
     // f32: the same call on f32 buffers.
     let index = |values: &[u32]| values.to_vec();
@@ -879,11 +877,22 @@ fn refusals(device: &mut Device) {
         source_kind: SourceKind::Charges,
     };
     let layout = gpu_layouts(device)[0];
-    let refused = helmholtz_p2p(device, layout, false, &inputs, output.as_slice_mut());
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "f32: {refused:?}"
-    );
+    // f32 (Helmholtz CH7.7, refused before it): the same pair in f32 runs and agrees with the f64
+    // call within the contract's (32 + 12 |k̂| r) u of f32 relative to |q|/r.
+    helmholtz_p2p(device, layout, false, &inputs, output.as_slice_mut()).unwrap();
+    let mut narrow = [0.0f32; 2];
+    device.download(output.as_slice(), &mut narrow).unwrap();
+    let mut wide_on = upload(device, &problem, &problem.rows, &[0.0, 0.0]);
+    launch(device, &mut wide_on, 0, kind, layout, false).unwrap();
+    let wide = download(device, &wide_on);
+    let r = 0.75f64.sqrt();
+    let bound = (32.0 + 12.0 * r) * f64::from(f32::EPSILON) / r;
+    for (a, b) in narrow.iter().zip(&wide) {
+        assert!(
+            (f64::from(*a) - b).abs() <= bound,
+            "f32: {a} against f64's {b} (bound {bound:e})"
+        );
+    }
     // A foreign buffer: the output of another device.
     let mut other = Device::open(device.backend()).unwrap();
     let mut foreign = other.upload(&[0.0f64, 0.0]).unwrap();
@@ -923,19 +932,11 @@ fn refusals(device: &mut Device) {
         }));
         assert!(launched.is_err(), "{what} of the wrong size: launched");
     }
-    println!("  refused: the CPU layout, f32, a foreign buffer, stores of the wrong size");
+    println!("  refused: a cube of no units, a foreign buffer, stores of the wrong size; f32 runs");
 }
 
 mod dipoles;
 
-tests_on!(
-    cpu: pair_terms,
-    sums,
-    invariance_and_layouts,
-    several_vectors,
-    coincident_and_empty,
-    refusals,
-);
 tests_on!(
     cuda: pair_terms,
     sums,

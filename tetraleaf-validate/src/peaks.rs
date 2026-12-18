@@ -118,16 +118,10 @@ impl Peaks {
         TABLE.iter().find(|p| p.name == name).copied()
     }
 
-    /// The peaks of a device as `tetraleaf_kernels` reports it: by its name, on a GPU backend
-    /// only. The CPU runtime reports the host's name ("Apple M3 Max" on the M3 Max), and
-    /// has no peak here.
+    /// The peaks of a device as `tetraleaf_kernels` reports it: by its name.
     #[cfg(feature = "gpu")]
     pub fn of_info(info: &tetraleaf_kernels::DeviceInfo) -> Option<Self> {
-        if info.backend.is_gpu() {
-            Self::of(&info.name)
-        } else {
-            None
-        }
+        Self::of(&info.name)
     }
 
     /// The peak in `precision`, GFLOP/s, if the device does arithmetic in it.

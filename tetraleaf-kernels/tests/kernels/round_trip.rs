@@ -254,18 +254,6 @@ fn widened_indices(device: &mut Device) {
 }
 
 tests_on!(
-    cpu: round_trip_f32,
-    round_trip_f64,
-    round_trip_u32,
-    views_f32,
-    views_f64,
-    views_u32,
-    round_trip_large_f32,
-    round_trip_large_f64,
-    round_trip_large_u32,
-    widened_indices,
-);
-tests_on!(
     metal: round_trip_f32,
     round_trip_u32,
     views_f32,

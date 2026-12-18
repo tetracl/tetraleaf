@@ -8,11 +8,11 @@
 //! to targets, `max_level` 16 and 64 points per leaf, gradients on, the charges uniform in
 //! [−1, 1) (seed `0xc33 + 1`; in f32 rounded), the default strategy and device layouts, one
 //! thread per rank. Point i is passed on rank `hash(i) % P`. The workload points, one per
-//! backend compiled in:
-//! - the CPU runtime (feature `cpu`): N = 10⁴, f64 at p = 8 and f32 at p = 3;
+//! backend compiled in (the CPU runtime's, N = 10⁴, until Helmholtz CHA.19 removed it):
 //! - Metal (feature `metal`, by hand outside the macOS sandbox, 2 ranks sharing the GPU):
 //!   N = 10⁵, f32 at p = 3 and 8;
-//! - CUDA (feature `cuda`, by hand on locust, 2 and 4 ranks sharing the H100): N = 10⁵, f32
+//! - CUDA (feature `cuda`, by hand on locust, or dps31 for correctness, 2 and 4 ranks
+//!   sharing the GPU): N = 10⁵, f32
 //!   at p = 3 and 8 and f64 at p = 8.
 //!
 //! At each point, on every rank:
@@ -29,8 +29,8 @@
 //!   and the transfers of the formula for m vectors (m times the bytes of the charges,
 //!   the output and the exchanges, the same launches and syncs);
 //! - dipole sources (Phase 6 T8, T8d; `device_common::dipole_scenario`): the cube,
-//!   N = 4,000, `Dipoles` and `ChargesAndDipoles` (the CPU runtime f64 p = 6; from T8d
-//!   also Metal f32 p = 4 and CUDA f32 p = 4 and f64 p = 6), every kind on the host
+//!   N = 4,000, `Dipoles` and `ChargesAndDipoles` (since T8d Metal f32 p = 4 and CUDA f32
+//!   p = 4 and f64 p = 6), every kind on the host
 //!   fallback bit for bit the host, every kind on the device (the dipole kernels) within
 //!   the bound, with the transfers of the formula;
 //! - **against the one-rank host run**: the device output over every rank's targets, in
@@ -38,9 +38,9 @@
 //!   their own order (relative L2, φ and ∇φ; requirement 2: the host on P ranks lies within
 //!   100 u_T of that run, design §5.4, far inside the bound). Rank 0 gathers and checks.
 //!
-//! **Transfers** (the T8 report): the cube at N = 10⁵, f32, p = 8 on the CPU runtime (and as
-//! a workload point on Metal and CUDA) builds the device `Fmm` alone and checks its
-//! evaluation against the formula and the one-rank host run. For every point rank 0 prints
+//! **Transfers** (the T8 report): at every workload point the device `Fmm`'s evaluation is
+//! checked against the formula and the one-rank host run (the cube at N = 10⁵, f32, p = 8
+//! ran alone on the CPU runtime until Helmholtz CHA.19). For every point rank 0 prints
 //! each rank's transfers per evaluation by data kind (the charges, the ghost sources, the
 //! multipoles the upward reduction sends and the children it receives (Phase 5S T6), the
 //! sent multipoles, the boxes of the replicated top (the coarse blocks before Phase 5S T5),
@@ -60,14 +60,15 @@
 //! `CLAUDE.md`; none on locust):
 //!
 //! ```text
-//! cargo test -p tetraleaf-exec --features cpu --release --test device_ranks --no-run
+//! cargo test -p tetraleaf-exec --features metal --release --test device_ranks --no-run
 //! RUST_MIN_STACK=8388608 timeout 1800 mpirun --mca btl_tcp_if_include lo0 \
 //!     --mca oob_tcp_if_include lo0 -n 4 target/release/deps/device_ranks-<hash> \
 //!     --ignored --nocapture
 //! ```
 //!
-//! Metal: build with `--features metal` inside the sandbox, run outside it at 2 ranks;
-//! CUDA: `--features cuda` on locust through `tools/gh200/remote.sh`.
+//! Metal: build inside the sandbox, run outside it at 2 ranks; CUDA: `--features cuda` on
+//! locust through `tools/gh200/remote.sh`, or on dps31 through `tools/dps31/remote.sh`
+//! (correctness only), at 2 and 4 ranks.
 
 #![cfg(feature = "gpu")]
 
@@ -360,24 +361,6 @@ fn device_on_several_ranks() {
     let (rank, size) = (comm.rank(), comm.size());
     let mut failures = Vec::new();
     let mut ran = Vec::new();
-    if Backend::Cpu.is_compiled() {
-        for name in ["cube", "plummer"] {
-            run::<f64>(Backend::Cpu, name, 10_000, 8, true, &mut failures, &comm);
-            run::<f32>(Backend::Cpu, name, 10_000, 3, true, &mut failures, &comm);
-        }
-        run::<f32>(
-            Backend::Cpu,
-            "cube",
-            100_000,
-            8,
-            false,
-            &mut failures,
-            &comm,
-        );
-        // Dipole sources (Phase 6 T8, C6.4).
-        device_common::dipole_scenario::<f64>(4000, 6, Backend::Cpu, &comm);
-        ran.push("cpu (f64 p = 8, f32 p = 3 at N = 10^4; transfers at N = 10^5, f32 p = 8)");
-    }
     if Backend::Metal.is_compiled() {
         let info = Backend::Metal
             .probe()

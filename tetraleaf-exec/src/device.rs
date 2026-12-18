@@ -12,11 +12,12 @@
 //!
 //! | Backend | Feature | Precisions | Runs here |
 //! | --- | --- | --- | --- |
-//! | [`Cpu`](Backend::Cpu) | `cpu` | f32, f64 | the CubeCL CPU runtime: the correctness backend |
 //! | [`Metal`](Backend::Metal) | `metal` | f32 | wgpu with the MSL compiler, outside the macOS sandbox |
 //! | [`Cuda`](Backend::Cuda) | `cuda` | f32, f64 | LLVM to NVPTX; type-checked in CI, run by hand on an H100 (Phase 4S) |
 //!
-//! Each feature enables `gpu`. A backend that is not compiled in, a device that cannot be
+//! Each feature enables `gpu`. The CubeCL CPU runtime (feature `cpu`, `Backend::Cpu`) was the
+//! correctness backend until Helmholtz CHA.19 removed it; CUDA (on locust, or dps31 for
+//! correctness) and Metal run the device tests by hand. A backend that is not compiled in, a device that cannot be
 //! opened and a precision the device does not do arithmetic in (f64 on Metal) are
 //! refused by [`FmmBuilder::build`](crate::fmm::FmmBuilder::build) with a
 //! [`SettingsError`], agreed on every rank by step 1's
@@ -118,9 +119,8 @@
 //! transfers; L2P and M2P before it on the same level (on the device, or on the host
 //! fallback, which uploads its output region first) add to the target output before P2P
 //! does (the order of `evaluate_leaves`, all on one stream). The layout is fixed at
-//! build ([`DeviceReport::p2p_layout`]): by default the CPU layout on the CPU runtime, whose
-//! units per cube `threads(n)` caps, and the cube layout of 64 units on Metal and CUDA
-//! (device-path.md §6.2). The kernel follows CONVENTIONS §3.13, "Device kernels", and adds
+//! build ([`DeviceReport::p2p_layout`]): by default the cube layout of 64 units on Metal and of
+//! 32 on CUDA (device-path.md §6.2, §18.2). The kernel follows CONVENTIONS §3.13, "Device kernels", and adds
 //! each target's sources in the order of the host path, so its output agrees with the host
 //! P2P within the device P2P contract (docs/phase4/README.md, "Accuracy measures"), not bit
 //! for bit; `host_fallback` with [`OperatorKind::P2p`] restores the host P2P.
@@ -137,9 +137,8 @@
 //! device from the integer indices, and the harmonics by the recursion of `tetraleaf-math`
 //! (CONVENTIONS §3.5, §3.13), so the output agrees with the host path within the FMM
 //! bounds, not bit for bit (contraction, device-path.md §9.2). The layout is fixed at
-//! build ([`DeviceReport::leaf_layout`]): by default the CPU layout on the CPU runtime,
-//! whose units per cube `threads(n)` caps, and the cube layout of 64 units with tiles of
-//! 32 points on Metal and CUDA (device-path.md §6.3;
+//! build ([`DeviceReport::leaf_layout`]): by default the cube layout of 64 units with tiles
+//! of 32 points on Metal and CUDA (device-path.md §6.3;
 //! [`FmmBuilder::device_leaf_layout`](crate::fmm::FmmBuilder::device_leaf_layout)).
 //! `host_fallback` with any of the four kinds restores its host operator.
 //!
@@ -225,15 +224,14 @@
 //! view and the M2L family of the host's `RotationTables`, uploaded once in its own storage
 //! (the accessors of `ShiftTables` concatenated, the geometry of each offset as four `u32`;
 //! `tetraleaf-tables` unchanged), adding into the device locals. Each box's row is one cube
-//! of the cube layout (or a unit's share of the CPU layout), which walks the row in offset
+//! of the cube layout, which walks the row in offset
 //! order and repeats `ShiftTables::apply` step for step for each pair (z-rotation,
 //! y-blocks, coaxial step, y-blocks back, z-rotation back; the coaxial step alone on the z
 //! axis), with an explicit fma per multiply–add and the last step added into the box's
 //! accumulator, which started from the local as L2L left it (device-path.md §6.6). It
 //! moves no data. Its rows are uploaded at build; the layout is fixed at build
-//! ([`DeviceReport::rotation_layout`]): the CPU layout on the CPU runtime, whose units per
-//! cube `threads(n)` caps, and a cube of (p + 1)² units rounded up to the plane size on
-//! Metal and CUDA. M2M and L2L stay the dense octant GEMMs (previous sections), whose
+//! ([`DeviceReport::rotation_layout`]): a cube of (p + 1)² units rounded up to the plane
+//! size on Metal and CUDA. M2M and L2L stay the dense octant GEMMs (previous sections), whose
 //! tables are built or loaded here under `Rotation`. The host rounds every product before
 //! adding it and the kernel fuses them, so the output agrees with the host path within the
 //! FMM bounds, not bit for bit. The tables take 94 B + 64 p + 15 C values with
@@ -255,7 +253,7 @@
 //! it runs as `Dense` instead ("PlaneWave, run as dense on the device", Phase 6 T13: the
 //! dense tables, built or loaded here, and the output of `Dense` bit for bit). The device's
 //! `Auto` resolves to `PlaneWave` on CUDA at f64 p = 6–20 and f32 p = 6–10 since Helmholtz
-//! CH7.5e (`tune::static_strategy`), and never on Metal or the CPU runtime. Merge and shift:
+//! CH7.5e (`tune::static_strategy`), and never on Metal. Merge and shift:
 //!
 //! - **tables**: the host operator's `PlaneWaveTables` (its λ nodes, powers, cos and sin,
 //!   frame rotations, source and child shifts) uploaded once, as they are; no dense M2L
@@ -278,8 +276,8 @@
 //!   columns b m + v; four launches per chunk (`outgoing`, `merge`, `gather`, `local`), no
 //!   transfer; one scratch for the widest chunk, allocated at build and counted in the
 //!   memory check with the tables and lists;
-//! - **layout**: [`DevicePlaneWaveLayout::resolve`], the CPU layout on the CPU runtime
-//!   (units capped by `threads(n)`), a cube of 128 units on Metal and on CUDA to p = 12 and
+//! - **layout**: [`DevicePlaneWaveLayout::resolve`], a cube of 128 units on Metal and on
+//!   CUDA to p = 12 and
 //!   of 256 units on CUDA from p = 13 (Helmholtz CH7.5c, measured), unless
 //!   [`FmmBuilder::device_plane_wave_layout`](crate::fmm::FmmBuilder::device_plane_wave_layout)
 //!   names a cube (Helmholtz CH7.5c; every layout the same bits)
@@ -330,9 +328,7 @@
 //! A level call whose view has no entry launches nothing. The level calls of dense M2L
 //! are not merged into one GEMM over every level (§6.7 allows it): it would save at most
 //! two launches per level with a V list, which T11 measured as a negligible share of an
-//! evaluation. On Metal and CUDA neither uploads nor launches wait; on the CPU runtime
-//! the stream drains before a host write and before every launch with shared memory
-//! (F10), which costs time but no extra sync of the operator and changes no value.
+//! evaluation. On Metal and CUDA neither uploads nor launches wait.
 //!
 //! **Stage timing** ([`StageTiming`], [`DeviceReport::stage_timing`]): `Fmm` times every
 //! stage on the host, which on a device measures the enqueueing of its launches (the
@@ -353,8 +349,7 @@
 //! flushes double the enqueue time (about 0.3–0.6 ms). A stage's time is its span on the
 //! device, not its share of the evaluation. A window the device did not time itself (it
 //! waited: a wgpu stream that found the device's timestamp queries spent) turns the
-//! windows off for the later evaluations of the operator. The CPU runtime drains its
-//! stream at both ends of a window, so there no window is opened.
+//! windows off for the later evaluations of the operator.
 //!
 //! **Kind timing** (Phase 4S T5, [`KindTiming`](crate::fmm::KindTiming)): `Fmm` times
 //! every level call with an entry in its view around the operator's method, which does not
@@ -435,15 +430,9 @@
 //!
 //! # Threads (§11)
 //!
-//! With [`Backend::Cpu`] no rayon pool is built: `threads(n)` caps the units per cube of
-//! the CPU runtime's launches at n ([`tetraleaf_kernels::Device::limit_units`]), and at the
-//! node's cores over its ranks where that is smaller (Phase 5 T8, [`RankPlacement::cpu_units`];
-//! the report says so), so the rank keeps at most n of CubeCL's workers busy in them (the
-//! movement kernels and the CPU layouts of P2P, the leaf operators and the GEMM), and
-//! host-fallback kinds run serially. Kernels with shared memory
-//! or barriers (the GPU layouts of P2P, if chosen there) keep their own cube size on the
-//! CPU runtime. With Metal or CUDA the pool of `threads(n)` is built as on the
-//! host path and serves only host-fallback kinds; a fallback call waits for the device
+//! On every device backend (Metal, CUDA) the pool of `threads(n)` is built as on the host
+//! path and serves only host-fallback kinds (with the CPU runtime, until Helmholtz CHA.19,
+//! `threads(n)` capped its units per cube instead); a fallback call waits for the device
 //! (its download) before its body runs on the pool, and every launch is issued from the
 //! calling thread, so the pool is idle whenever device work runs. Worker threads never
 //! launch and never call MPI.
@@ -455,7 +444,7 @@
 //! the layouts of the host (CONVENTIONS §3.13, "Several charge vectors"), and every kernel
 //! gives each vector the one-vector operations, so vector v of the output is the one-vector
 //! device `Fmm`'s on vector v, bit for bit, where the choices of the build are the same
-//! (on the CPU runtime and CUDA always; on Metal the library GEMM, whose acceptance depends
+//! (on CUDA always; on Metal the library GEMM, whose acceptance depends
 //! on the shape, may take one m and not another):
 //!
 //! - **the grouped translations and rotation M2L** run on views with m columns per box
@@ -582,9 +571,7 @@
 //! (`split_shared`) and records the rank's place ([`RankPlacement`],
 //! [`DeviceReport::ranks`]). `tetraleaf_kernels::Device::open` takes no index, and both
 //! machines of the phase have one GPU: every rank opens the default device of its
-//! backend. On the CPU runtime the ranks of a node share its cores: the units per cube are
-//! `threads(n)`, capped at the cores over the node's ranks (GPU-shaped layouts chosen by
-//! the builder keep their own cube size). With Metal every rank opens the one GPU; with
+//! backend. With Metal every rank opens the one GPU; with
 //! CUDA every rank opens the one H100 in its own process, time-sliced (no MPS), compiling
 //! the kernels once per process. Ranks sharing a device are a correctness check only, never
 //! timed as scaling (docs/phase5/README.md, decision 3).
@@ -603,8 +590,8 @@
 //!
 //! # Example
 //!
-//! The FMM of the crate example on the CPU runtime, which with every kind on the host
-//! fallback gives the host path's output bit for bit:
+//! The FMM of the crate example on CUDA, which with every kind on the host fallback gives
+//! the host path's output bit for bit:
 //!
 //! ```no_run
 //! use tetraleaf_exec::fmm::{Backend, FmmBuilder};
@@ -623,9 +610,9 @@
 //! let mut host = builder.build(&points, &points, &comm).unwrap();
 //! let mut device = builder
 //!     .clone()
-//!     .backend(Backend::Cpu)
+//!     .backend(Backend::Cuda)
 //!     .build(&points, &points, &comm)
-//!     .expect("the CPU runtime is compiled in");
+//!     .expect("CUDA is compiled in and has a device");
 //! assert_eq!(host.evaluate(&charges).unwrap(), device.evaluate(&charges).unwrap());
 //! let report = device.device_report().expect("a device backend");
 //! let counters = device.device_counters().expect("a device backend");
@@ -1357,8 +1344,7 @@ mod tests {
         };
         assert_eq!(budget(&info, 8, None), 8 * (128 << 20));
         assert_eq!(budget(&info, 8, Some(16 << 20)), 128 << 20);
-        // On Metal at most eight vectors' worth, on CUDA one vector's (Phase 6 T7); on the
-        // CPU runtime m.
+        // On Metal at most eight vectors' worth, on CUDA one vector's (Phase 6 T7).
         assert_eq!(budget(&info, 32, None), 8 * (128 << 20));
         let on = |backend| DeviceInfo {
             backend,
@@ -1367,10 +1353,6 @@ mod tests {
         assert_eq!(
             budget(&on(tetraleaf_kernels::BackendKind::Cuda), 32, None),
             128 << 20
-        );
-        assert_eq!(
-            budget(&on(tetraleaf_kernels::BackendKind::Cpu), 32, None),
-            32 * (128 << 20)
         );
         // An eighth of 4 GB is 512 MB: four vectors' worth, never below one vector's.
         let small = DeviceInfo {
@@ -1390,7 +1372,7 @@ mod tests {
     /// translation budget elsewhere.
     #[test]
     fn plane_wave_defaults_follow_the_backend_and_p() {
-        use tetraleaf_kernels::BackendKind::{Cpu, Cuda, Metal};
+        use tetraleaf_kernels::BackendKind::{Cuda, Metal};
         let on = |backend, max_memory| DeviceInfo {
             backend,
             name: "Test Device".into(),
@@ -1407,7 +1389,6 @@ mod tests {
         let auto = |info: &DeviceInfo, p| DevicePlaneWaveLayout::Auto.resolve(info, p);
         let cube = |units| PlaneWaveLayout::Cube { units };
         for p in [3, 12, 13, 20] {
-            assert_eq!(auto(&on(Cpu, None), p), PlaneWaveLayout::Cpu);
             assert_eq!(auto(&on(Metal, None), p), cube(128));
             assert_eq!(
                 DevicePlaneWaveLayout::Cube { units: 32 }.resolve(&on(Cuda, None), p),
@@ -1436,7 +1417,6 @@ mod tests {
             default_plane_wave_budget(&on(Metal, Some(256 << 20))),
             128 << 20
         );
-        assert_eq!(default_plane_wave_budget(&on(Cpu, None)), 128 << 20);
         assert_eq!(default_plane_wave_budget(&on(Cuda, None)), 2 << 30);
         assert_eq!(
             default_plane_wave_budget(&on(Cuda, Some(96 << 30))),

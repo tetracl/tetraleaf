@@ -106,14 +106,14 @@
 //! Aₙ Q̄ₙᵐ cos mφ + Bₙ ∂θQ̄ₙᵐ cos mφ − Cₙ m Uₙᵐ sin mφ into (n, m) and
 //! Aₙ Q̄ₙᵐ sin mφ + Bₙ ∂θQ̄ₙᵐ sin mφ + Cₙ m Uₙᵐ cos mφ into (n, −m). A staged point then holds
 //! 7 cap + 5 values, not 5 cap + 1 ([`default_layout_for`] fits the tile; 28.7 kB at capacity 512,
-//! within a 32 kB L1 data cache, the CPU runtime's shared memory). The projections are not
+//! within CI's 32 kB cube). The projections are not
 //! the reference's order (its Cartesian gradient per slot, then the dot product); the contract is
 //! docs/helmholtz/tasks/CH7.3c.md's.
 //!
 //! # Layout and order
 //!
-//! [`LeafLayout::Cube`] only (the Helmholtz kernels have no CPU layout; CH7.5f's note), f64 only
-//! (f32 refused; CH7.7). The cubes along z are the vectors (or Yukawa's columns), each the
+//! [`LeafLayout::Cube`], f32 and f64
+//! (f32 since Helmholtz CH7.7). The cubes along z are the vectors (or Yukawa's columns), each the
 //! one-vector kernel on its own, so vector v of a launch is the one-vector launch on vector v bit
 //! for bit.
 //!
@@ -137,9 +137,9 @@
 
 use cubecl::prelude::*;
 
+use crate::Precision;
 use crate::buffer::{DeviceFloat, DeviceSlice, DeviceSliceMut};
-use crate::common::require_f64;
-use crate::device::{BackendKind, Device, DeviceInfo};
+use crate::device::{Device, DeviceInfo};
 use crate::error::KernelError;
 use crate::leaf::LeafLayout;
 use crate::p2p::cube_grid;
@@ -168,6 +168,36 @@ const BIG: f64 = f64::from_bits((1023 + 600) << 52);
 
 /// Miller's growth (`tetraleaf_math::radial`).
 const GROWTH: f64 = 1e20;
+
+/// The leaf kernels' thresholds in the working precision (Helmholtz CH7.7), in f64, rounded once
+/// to it at the launch: τ and the directions' rescale of `tetraleaf_math::orthonormal::leaf`
+/// ([`TAU`] and [`BIG`] in f64, 2⁻¹⁰⁰ and 2¹⁰⁰ in f32, as its `under_range` and `rescale`), and the
+/// type's smallest normal value and machine epsilon.
+struct Thresholds {
+    tau: f64,
+    big: f64,
+    min: f64,
+    eps: f64,
+}
+
+impl Thresholds {
+    fn of<T: DeviceFloat>() -> Self {
+        match T::FLOAT {
+            Precision::F64 => Self {
+                tau: TAU,
+                big: BIG,
+                min: f64::MIN_POSITIVE,
+                eps: f64::EPSILON,
+            },
+            Precision::F32 => Self {
+                tau: 2f64.powi(-100),
+                big: 2f64.powi(100),
+                min: f64::from(f32::MIN_POSITIVE),
+                eps: f64::from(f32::EPSILON),
+            },
+        }
+    }
+}
 
 /// The comptime capacity of degree p.
 fn capacity(p: usize) -> usize {
@@ -358,8 +388,7 @@ pub struct HelmholtzL2pInputs<'a, T: DeviceFloat> {
 
 /// The default layout on `info` at degree p for charges: on CUDA a cube of
 /// [`CUDA_HELMHOLTZ_LEAF_UNITS`] units (fewer if the device allows fewer) with a tile of up to
-/// [`HELMHOLTZ_LEAF_TILE`] points that fits the shared memory; on the CPU runtime one unit and a
-/// tile of one (a multi-unit cube's `sync_cube` spins there: correctness only); on Metal the CUDA
+/// [`HELMHOLTZ_LEAF_TILE`] points that fits the shared memory; on Metal the CUDA
 /// layout, which the f64 refusal stops first. [`default_layout_for`] of [`SourceKind::Charges`].
 ///
 /// # Panics
@@ -381,9 +410,6 @@ pub fn default_layout_for(info: &DeviceInfo, p: usize, source_kind: SourceKind) 
         p <= HELMHOLTZ_LEAF_MAX_DEGREE,
         "degree {p} above {HELMHOLTZ_LEAF_MAX_DEGREE}"
     );
-    if info.backend == BackendKind::Cpu {
-        return LeafLayout::Cube { units: 1, tile: 1 };
-    }
     let units = CUDA_HELMHOLTZ_LEAF_UNITS.min(info.max_units_per_cube.max(1));
     let per_point = tile_values(capacity(p), source_kind.has_dipoles()) * size_of::<f64>();
     let fit = (info.max_shared_memory / per_point).max(1) as u32;
@@ -413,11 +439,7 @@ fn check_layout(
         layout: format!("{layout:?}"),
         reason,
     };
-    let LeafLayout::Cube { units, tile } = layout else {
-        return Err(refuse(
-            "the Helmholtz leaf kernels have the GPU layout only".to_owned(),
-        ));
-    };
+    let LeafLayout::Cube { units, tile } = layout;
     if p > HELMHOLTZ_LEAF_MAX_DEGREE {
         return Err(refuse(format!(
             "degree {p} above {HELMHOLTZ_LEAF_MAX_DEGREE}"
@@ -1111,7 +1133,7 @@ fn add_dipole_order<F: Float>(
     reason = "a kernel's arguments are its buffers and scalars, #[cube] code has no iterators, and \
               a comptime condition stays apart from a run-time one"
 )]
-fn helmholtz_p2m_kernel<F: Float>(
+fn helmholtz_p2m_kernel<F: Float + LaunchArg>(
     row_offsets: &[u32],
     entries: &[u32],
     source_offsets: &[u32],
@@ -1124,16 +1146,16 @@ fn helmholtz_p2m_kernel<F: Float>(
     degree: u32,
     stride: u32,
     block: u32,
-    k_re: f64,
-    k_im: f64,
-    scale: f64,
-    damping: f64,
-    y00: f64,
-    tau: f64,
-    big: f64,
-    min: f64,
-    eps: f64,
-    growth: f64,
+    k_re: F,
+    k_im: F,
+    scale: F,
+    damping: F,
+    y00: F,
+    tau: F,
+    big: F,
+    min: F,
+    eps: F,
+    growth: F,
     #[comptime] units: usize,
     #[comptime] tile: usize,
     #[comptime] cap: usize,
@@ -1475,7 +1497,7 @@ fn helmholtz_p2m_kernel<F: Float>(
     reason = "a kernel's arguments are its buffers and scalars, #[cube] code has no iterators, and \
               a comptime condition stays apart from a run-time one"
 )]
-fn helmholtz_l2p_kernel<F: Float>(
+fn helmholtz_l2p_kernel<F: Float + LaunchArg>(
     row_offsets: &[u32],
     entries: &[u32],
     target_offsets: &[u32],
@@ -1492,16 +1514,16 @@ fn helmholtz_l2p_kernel<F: Float>(
     degree: u32,
     stride: u32,
     block: u32,
-    k_re: f64,
-    k_im: f64,
-    scale: f64,
-    damping: f64,
-    y00: f64,
-    tau: f64,
-    big: f64,
-    min: f64,
-    eps: f64,
-    growth: f64,
+    k_re: F,
+    k_im: F,
+    scale: F,
+    damping: F,
+    y00: F,
+    tau: F,
+    big: F,
+    min: F,
+    eps: F,
+    growth: F,
     #[comptime] units: usize,
     #[comptime] cap: usize,
     #[comptime] yukawa: bool,
@@ -1934,7 +1956,7 @@ fn modified_k<F: Float>(
     reason = "a kernel's arguments are its buffers and scalars, #[cube] code has no iterators, and \
               a comptime condition stays apart from a run-time one"
 )]
-fn helmholtz_p2l_kernel<F: Float>(
+fn helmholtz_p2l_kernel<F: Float + LaunchArg>(
     row_offsets: &[u32],
     entries: &[u32],
     boxes: &[u32],
@@ -1952,15 +1974,15 @@ fn helmholtz_p2l_kernel<F: Float>(
     degree: u32,
     stride: u32,
     block: u32,
-    k_re: f64,
-    k_im: f64,
-    scale: f64,
-    damping: f64,
-    four_pi: f64,
-    y00: f64,
-    tau: f64,
-    big: f64,
-    min: f64,
+    k_re: F,
+    k_im: F,
+    scale: F,
+    damping: F,
+    four_pi: F,
+    y00: F,
+    tau: F,
+    big: F,
+    min: F,
     #[comptime] units: usize,
     #[comptime] tile: usize,
     #[comptime] cap: usize,
@@ -2303,7 +2325,7 @@ fn helmholtz_p2l_kernel<F: Float>(
     reason = "a kernel's arguments are its buffers and scalars, #[cube] code has no iterators, and \
               a comptime condition stays apart from a run-time one"
 )]
-fn helmholtz_m2p_kernel<F: Float>(
+fn helmholtz_m2p_kernel<F: Float + LaunchArg>(
     row_offsets: &[u32],
     entries: &[u32],
     boxes: &[u32],
@@ -2323,15 +2345,15 @@ fn helmholtz_m2p_kernel<F: Float>(
     degree: u32,
     stride: u32,
     block: u32,
-    k_re: f64,
-    k_im: f64,
-    scale: f64,
-    damping: f64,
-    four_pi: f64,
-    y00: f64,
-    tau: f64,
-    big: f64,
-    min: f64,
+    k_re: F,
+    k_im: F,
+    scale: F,
+    damping: F,
+    four_pi: F,
+    y00: F,
+    tau: F,
+    big: F,
+    min: F,
     #[comptime] units: usize,
     #[comptime] cap: usize,
     #[comptime] yukawa: bool,
@@ -2708,8 +2730,9 @@ fn source_point_size(source_kind: SourceKind, w: usize) -> usize {
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32 (f64 only at H7's close);
-/// [`KernelError::UnsupportedLayout`] for [`LeafLayout::Cpu`], a degree above
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal; f32 since
+/// Helmholtz CH7.7);
+/// [`KernelError::UnsupportedLayout`] for a degree above
 /// [`HELMHOLTZ_LEAF_MAX_DEGREE`], or a cube or tile the device cannot run.
 ///
 /// # Panics
@@ -2745,7 +2768,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     let info = device.info().clone();
     let (units, tile) = check_layout(&info, layout, p, true, source_kind.has_dipoles())?;
     kind.check("helmholtz_p2m", true);
@@ -2798,6 +2821,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     let (sh, sh_len) = sources.binding();
     let (oh, oh_len) = multipoles.binding();
     let client = device.client().clone();
+    let thresholds = Thresholds::of::<T>();
     // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
     // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (the view has
     // nrows + 1, validated CSR) and their entries, each a leaf below the source offsets' bound
@@ -2831,16 +2855,16 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
             p as u32,
             stride as u32,
             block as u32,
-            k_re,
-            k_im,
-            level.scale,
-            level.damping,
-            y00(),
-            TAU,
-            BIG,
-            f64::MIN_POSITIVE,
-            f64::EPSILON,
-            GROWTH,
+            T::round_from(k_re),
+            T::round_from(k_im),
+            T::round_from(level.scale),
+            T::round_from(level.damping),
+            T::round_from(y00()),
+            T::round_from(thresholds.tau),
+            T::round_from(thresholds.big),
+            T::round_from(thresholds.min),
+            T::round_from(thresholds.eps),
+            T::round_from(GROWTH),
             units as usize,
             tile as usize,
             cap,
@@ -2904,7 +2928,7 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     let info = device.info().clone();
     let (units, _) = check_layout(&info, layout, p, false, false)?;
     kind.check("helmholtz_l2p", false);
@@ -2974,6 +2998,7 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     let (lh, lh_len) = locals.binding();
     let (oh, oh_len) = target_output.binding();
     let client = device.client().clone();
+    let thresholds = Thresholds::of::<T>();
     // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
     // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (validated CSR) and
     // their entries b, each a box with first_box ≤ b < first_box + boxes: the top by the
@@ -3006,16 +3031,16 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
             p as u32,
             stride as u32,
             block as u32,
-            k_re,
-            k_im,
-            level.scale,
-            level.damping,
-            y00(),
-            TAU,
-            BIG,
-            f64::MIN_POSITIVE,
-            f64::EPSILON,
-            GROWTH,
+            T::round_from(k_re),
+            T::round_from(k_im),
+            T::round_from(level.scale),
+            T::round_from(level.damping),
+            T::round_from(y00()),
+            T::round_from(thresholds.tau),
+            T::round_from(thresholds.big),
+            T::round_from(thresholds.min),
+            T::round_from(thresholds.eps),
+            T::round_from(GROWTH),
             units as usize,
             cap,
             yukawa,
@@ -3143,7 +3168,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     let info = device.info().clone();
     let (units, tile) = check_layout(&info, layout, p, true, source_kind.has_dipoles())?;
     kind.check("helmholtz_p2l", false);
@@ -3205,6 +3230,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     let (sh, sh_len) = sources.binding();
     let (oh, oh_len) = locals.binding();
     let client = device.client().clone();
+    let thresholds = Thresholds::of::<T>();
     // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
     // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (validated CSR) and
     // their entries, each a leaf below the source offsets' and the coordinates' bounds (asserted):
@@ -3241,15 +3267,15 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
             p as u32,
             stride as u32,
             block as u32,
-            k_re,
-            k_im,
-            level.scale,
-            level.damping,
-            four_pi(),
-            y00(),
-            TAU,
-            BIG,
-            f64::MIN_POSITIVE,
+            T::round_from(k_re),
+            T::round_from(k_im),
+            T::round_from(level.scale),
+            T::round_from(level.damping),
+            T::round_from(four_pi()),
+            T::round_from(y00()),
+            T::round_from(thresholds.tau),
+            T::round_from(thresholds.big),
+            T::round_from(thresholds.min),
             units as usize,
             tile as usize,
             cap,
@@ -3319,7 +3345,7 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     let info = device.info().clone();
     let (units, _) = check_layout(&info, layout, p, false, false)?;
     kind.check("helmholtz_m2p", true);
@@ -3393,6 +3419,7 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
     let (mh, mh_len) = multipoles.binding();
     let (oh, oh_len) = target_output.binding();
     let client = device.client().clone();
+    let thresholds = Thresholds::of::<T>();
     // SAFETY: every handle is a whole buffer with its element count, as `from_raw_parts`
     // requires. The kernel reads row offsets r and r + 1 of rows r < nrows (validated CSR) and
     // their entries b, each below the multipoles' blocks and the level's boxes (asserted): the box
@@ -3427,15 +3454,15 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
             p as u32,
             stride as u32,
             block as u32,
-            k_re,
-            k_im,
-            level.scale,
-            level.damping,
-            four_pi(),
-            y00(),
-            TAU,
-            BIG,
-            f64::MIN_POSITIVE,
+            T::round_from(k_re),
+            T::round_from(k_im),
+            T::round_from(level.scale),
+            T::round_from(level.damping),
+            T::round_from(four_pi()),
+            T::round_from(y00()),
+            T::round_from(thresholds.tau),
+            T::round_from(thresholds.big),
+            T::round_from(thresholds.min),
             units as usize,
             cap,
             yukawa,

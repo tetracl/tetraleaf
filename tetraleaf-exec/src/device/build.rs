@@ -606,7 +606,6 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             dense_m2l,
             plane_wave,
             info,
-            backend,
             gemm_layout,
             tables_report,
             scratch_columns,
@@ -680,7 +679,6 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             dense_m2l,
             plane_wave,
             info,
-            backend,
             gemm_layout,
             tables_report,
             scratch_columns,
@@ -1055,10 +1053,11 @@ impl<T: DeviceScalar> DeviceOperator<T> {
                 Some(*end)
             }))
             .collect();
+        // Both hold nlevels + 1 offsets, the last the total.
         debug_assert!(
             mirrors
                 .as_ref()
-                .is_none_or(|m| m.multipoles.offsets() == &level_offsets[..nlevels])
+                .is_none_or(|m| m.multipoles.offsets() == level_offsets.as_slice())
         );
         let stage_timing = match options.stage_timing {
             StageTiming::DeviceTimestamps if !link.device.times_on_device() => StageTiming::Enqueue,
@@ -1071,7 +1070,6 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             strategy,
             tables: tables_report,
             cache_outcomes,
-            cpu_units: (backend == BackendKind::Cpu).then(|| link.device.units_cap()),
             p2p_layout,
             leaf_layout,
             gemm_layout,
@@ -1206,7 +1204,6 @@ struct HostPhase<'a, T: DeviceScalar> {
     dense_m2l: bool,
     plane_wave: Option<PlaneWaveHostArrays<'a, T>>,
     info: DeviceInfo,
-    backend: BackendKind,
     gemm_layout: GemmLayout,
     tables_report: Vec<DeviceTable>,
     scratch_columns: ScratchColumns,

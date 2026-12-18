@@ -34,7 +34,7 @@
 //!   named in a line "Sources:" under the density's where not charges;
 //! - `--threads t,…` (default 1), `--oracle-threads t` (default the largest of
 //!   `--threads`);
-//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
+//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
 //!   tolerance gives S7's closed form (`s7_degree`) per level in place of the default rule,
 //!   through one run at degree 1 for the levels' circumradii (the times before CH3.3's rule);
 //!   with `ch3-3` (Helmholtz CH4.3c2) the tolerance stays one, under CH3.3's rule
@@ -49,7 +49,13 @@
 //!   CH4.8b's rule (`DegreeRule::CH4_8B`, the default before CH2.3d2: Yukawa on the plateau, real
 //!   and complex k as the default); `ch5-1b` (Helmholtz CH5.4b2) under CH5.1b's rule
 //!   (`DegreeRule::CH5_1B`, the default before CH5.4b2: complex k at `CH5_1B_COMPLEX`'s tolerance;
-//!   superseded, kept for the earlier reports: Helmholtz CHA.5a);
+//!   superseded, kept for the earlier reports: Helmholtz CHA.5a); `ch5-4b` (Helmholtz CH2.3h) the rule
+//!   before CH2.3h (`DegreeRule::CH5_4B`: the terms read alike with and without gradients);
+//!   `ch2-3h-plateau`, `ch2-3h-fieldnorm` CH2.3h's candidates without gradients
+//!   (`DegreeRule::CH2_3H_PLATEAU`, `CH2_3H_FIELD_NORM`: under `--no-gradients` no term, or complex k
+//!   at its term's field-norm part); `ch2-3h-norm` CH2.3h's candidate for complex k with gradients
+//!   (`DegreeRule::CH2_3H_NORM`, A23); `potentials:<rule>` the named rule as a build without gradients
+//!   reads it (`DegreeRule::for_outputs(false)`);
 //! - `--p2p auto|reference|<isa>,…` (default `auto`): the P2P kernels (Helmholtz CH3.4c),
 //!   each case run with each in turn; an ISA this machine lacks is refused before MPI
 //!   starts. The kernel also chooses P2M and L2P (Helmholtz CH4.9a2b, CH4.9b2): the batched
@@ -379,6 +385,13 @@
 //! `charges` (every source point as one charge, `Case::new`'s and the library's) unless named,
 //! `measured` the machine class's ratios, `default` the library's. Nothing changes with charges alone.
 //!
+//! `--backend host|cuda|metal` (Helmholtz CH7.7, `Case::backend`; default `host`): the device path in
+//! a build with the backend's feature, Metal in f32 only.
+//!
+//! `--precision f64|f32` (Helmholtz CH7.7, `Case::precision`): the FMM's scalar, f64 unless named; in
+//! f32 the charges and moments are rounded once to f32, the points and the oracle stay f64, and the
+//! column "M2L" ends with `/f32`.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzReport::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -450,7 +463,7 @@ use std::time::{Duration, Instant};
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
+use tetraleaf_exec::fmm::{Backend, MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::rules::{
     DIAGONAL_AUTO_MIN_KA, RUSTFFT_VERSION, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
@@ -579,6 +592,9 @@ struct Arguments {
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
     top: bool,
+    /// `--backend host|cuda|metal` (Helmholtz CH7.7, `Case::backend`): where the FMM runs; a device
+    /// in a build with its feature (Metal f32 only).
+    backend: Backend,
 }
 
 /// One entry of `--m2l`.
@@ -635,8 +651,9 @@ fn fftw_note() -> String {
 }
 
 /// This example's own flags; every other is a shared one (`helmholtz_flags`).
-const OWN: [(&str, Arity); 4] = [
+const OWN: [(&str, Arity); 5] = [
     ("--m2l", Arity::Value),
+    ("--backend", Arity::Value),
     ("--levels", Arity::Switch),
     ("--work", Arity::Switch),
     ("--top", Arity::Switch),
@@ -681,7 +698,7 @@ fn arguments() -> Arguments {
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
              [--density random|planewave|constant] [--vectors m] [--sources charges|dipoles|both] \
              [--moments random|normal] [--samples n] [--no-gradients] [--threads t,…] \
-             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
+             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \
@@ -693,7 +710,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft|fftw,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|raised,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--yukawa c,c₂] [--complex …]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--precision f64|f32] [--backend host|cuda|metal] [--yukawa c,c₂] [--complex …]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -789,6 +806,7 @@ fn arguments() -> Arguments {
         dipole_prices: Some(base.dipole_prices),
         evaluations: base.evaluations,
         top: false,
+        backend: base.backend,
         flags,
     };
     for flag in own {
@@ -796,6 +814,13 @@ fn arguments() -> Arguments {
             "--levels" => parsed.levels = true,
             "--work" => parsed.work = true,
             "--top" => parsed.top = true,
+            "--backend" => match flag.value().parse::<Backend>() {
+                Ok(backend) if backend.is_compiled() => parsed.backend = backend,
+                _ => usage(&format!(
+                    "`--backend {}`: not a backend of this build",
+                    flag.value()
+                )),
+            },
             _ => match flag.value().split(',').map(m2l_run).collect() {
                 Some(m2l) => parsed.m2l = m2l,
                 None => usage(&format!(
@@ -925,7 +950,7 @@ fn m2l_tables_string(row: &Row) -> String {
 /// near pairs `/v<n>` (Helmholtz CH4.0d2), with W and X pairs as near pairs `/wx<n>`
 /// (Helmholtz CH4.0d3), with the V rule after the plan `/vafterraised`
 /// (Helmholtz CH4.3b2d) and with the near rules' constants named `/nearcx` (Helmholtz CH2.1d3c1:
-/// the example names only the complex path's); else empty.
+/// the example names only the complex path's) and in f32 `/f32` (Helmholtz CH7.7); else empty.
 fn empty_suffix(row: &Row) -> String {
     let full = if row.empty_boxes { "" } else { "/full" };
     let v = match row.near_v {
@@ -946,13 +971,30 @@ fn empty_suffix(row: &Row) -> String {
         _ => "",
     };
     let costs = if row.near_costs_named { "/nearcx" } else { "" };
+    let precision = match row.precision {
+        tetraleaf_validate::calibration::Precision::F64 => "",
+        tetraleaf_validate::calibration::Precision::F32 => "/f32",
+    };
     let yukawa = match (row.yukawa_v_price, row.yukawa_replanned) {
-        (YukawaVPrice::Chosen, false) => "/vchosen",
-        (YukawaVPrice::Chosen, true) => "/vchosen2",
-        (YukawaVPrice::Before, _) => "",
+        (YukawaVPrice::Chosen, false) => "/vchosen".to_string(),
+        (YukawaVPrice::Chosen, true) => "/vchosen2".to_string(),
+        // The prediction (Helmholtz CH2.1d3c3), with the levels where the plan's own shapes choose
+        // another M2L.
+        (YukawaVPrice::Predicted, _) if row.yukawa_predicted_differs.is_empty() => {
+            "/vpred".to_string()
+        }
+        (YukawaVPrice::Predicted, _) => format!(
+            "/vpred:{}",
+            row.yukawa_predicted_differs
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        (YukawaVPrice::Before, _) => String::new(),
     };
     format!(
-        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{}",
+        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{precision}{}",
         prune_suffix(row)
     )
 }
@@ -1293,10 +1335,15 @@ fn main() {
     for (kd, kim) in pairs {
         let workload = Workload::from_name(&arguments.workload, kd).expect("checked");
         for degrees in &arguments.degrees {
-            let mut case = arguments
-                .flags
-                .base_case(workload, (kd, kim), degrees.clone());
+            // Every named setting applied (`HarnessFlags::case`), then this example's own and swept
+            // fields: a shared flag this loop does not set reaches the run too (Helmholtz group D:
+            // `--pruning-spacing`, `--wave-halving` and `--wave-sources` were parsed and dropped before).
+            let mut case = arguments.flags.case(workload, (kd, kim), degrees.clone());
             case.table_store = stores.clone();
+            case.backend = arguments.backend;
+            if let Some(precision) = arguments.flags.precision {
+                case.precision = precision;
+            }
             case.charges = arguments.charges;
             case.degree_rule = arguments.degree_rule;
             case.density = arguments.density;

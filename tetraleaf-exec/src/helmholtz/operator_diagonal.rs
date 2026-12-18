@@ -1095,7 +1095,7 @@ fn store_for<T: SimdScalar>(layouts: impl Iterator<Item = (usize, usize)>) -> Si
 /// One thread's scratch of the diagonal form: each level's conversion scratch, the
 /// accumulators of a chunk of targets × vectors (at least two signatures, for the pair body),
 /// and the gather buffer of `BLOCK_BOXES` expansions of two planes.
-pub(super) struct DiagonalScratch<T> {
+pub(super) struct DiagonalScratch<T: SimdScalar> {
     conversions: Vec<Option<ConversionScratch<T>>>,
     /// Each level's FFT scratch (empty for the product; Helmholtz CH4.6a1).
     phi: Vec<Vec<Complex<T>>>,
@@ -1113,13 +1113,20 @@ impl<T: SimdScalar> DiagonalScratch<T> {
         levels: &[Option<DiagonalLevel<T>>],
         settings: &DiagonalSettings,
         vectors: usize,
+        isa: crate::operator::Isa,
     ) -> Option<Self> {
         let p_max = levels.iter().flatten().map(|d| d.m2l.degree()).max()?;
         let boxes = (settings.max_chunk() * vectors).max(2);
         Some(Self {
             conversions: levels
                 .iter()
-                .map(|d| d.as_ref().map(|d| ConversionScratch::new(&d.conversions)))
+                .map(|d| {
+                    d.as_ref().map(|d| {
+                        ConversionScratch::new(&d.conversions)
+                            .with_isa(isa)
+                            .expect("the operator's ISA is available")
+                    })
+                })
                 .collect(),
             phi: levels
                 .iter()

@@ -8,7 +8,7 @@
 //!   (`HelmholtzFmmError::BackendDiffers`, several ranks).
 //! - **Every kind on the host** (CH7.2a's placement, by `host_fallback` since CH7.2c, which puts
 //!   P2P on the device by default, and CH7.3d the leaf operators): on each device backend compiled in and
-//!   present (the CPU runtime; CUDA where built with `cuda`, on locust), the device FMM's output
+//!   present (CUDA where built with `cuda`, on locust or dps31), the device FMM's output
 //!   is the host FMM's of the same settings bit for bit, on real k, complex k and Yukawa (the
 //!   one-plane path and complex charges), one and three vectors, with and without gradients, on
 //!   one rank and on P ranks (where also the one-rank device FMM over the union, bit for bit),
@@ -64,15 +64,14 @@
 //! "In release" above means every optimised build (opt-level 1 too); at opt-level 0
 //! (`cfg(tetraleaf_unoptimized)`, Helmholtz CHA.16, CHA.21) those cases are left out.
 //!
-//! Without a device feature only the refusals run. By hand, on the CPU runtime at 1 and 2 ranks
-//! (macOS: `HWLOC_COMPONENTS=-darwin` and the loopback flags of the root `CLAUDE.md`):
+//! Without a device feature only the refusals run (CI). By hand with CUDA, at 1 and 2 ranks, on
+//! locust (`tools/gh200/remote.sh`) or on dps31 for correctness (`tools/dps31/remote.sh`); the
+//! CPU runtime ran it until Helmholtz CHA.19 removed it:
 //!
 //! ```sh
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device
-//! .github/scripts/run-mpi-tests.sh build helmholtz_device   # with MPI_TESTS_FEATURES=cpu
+//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release --test helmholtz_device
+//! .github/scripts/run-mpi-tests.sh build helmholtz_device   # with MPI_TESTS_FEATURES=cuda
 //! ```
-//!
-//! and with CUDA on locust (`tools/gh200/remote.sh`), `--features cpu,cuda`.
 
 use std::time::Instant;
 
@@ -81,12 +80,11 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 #[cfg(feature = "gpu")]
 use tetraleaf_exec::device::DataKind;
-#[cfg(feature = "gpu")]
-use tetraleaf_exec::fmm::Placement;
-use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, SettingsError};
+use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, Placement, SettingsError};
+use tetraleaf_exec::helmholtz::rules::F32_MIN_TOLERANCE;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, Output, PlaneWaveRaise, SourceType, Wavenumber,
+    ChargeKind, DegreeRule, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, Output, PlaneWaveRaise, SourceType, Wavenumber,
 };
 #[cfg(feature = "gpu")]
 use tetraleaf_exec::helmholtz::{GlobalAssignment, MultipoleBuffers};
@@ -99,7 +97,8 @@ mod helmholtz_common;
 use helmholtz_common::dipoles::{DipoleInputs, check_one_rank_sources, dipole_errors, run_sources};
 use helmholtz_common::*;
 
-/// The device backends to run: those compiled in whose device comes up.
+/// The device backends to run: those compiled in whose device comes up; CUDA runs every check,
+/// Metal (no f64) the f32 checks alone (Helmholtz CH7.7).
 fn device_backends() -> (Vec<Backend>, Vec<String>) {
     #[cfg_attr(
         not(feature = "gpu"),
@@ -107,7 +106,7 @@ fn device_backends() -> (Vec<Backend>, Vec<String>) {
     )]
     let mut run = Vec::new();
     let mut not_run = Vec::new();
-    for backend in [Backend::Cpu, Backend::Cuda] {
+    for backend in [Backend::Cuda, Backend::Metal] {
         if !backend.is_compiled() {
             not_run.push(format!("{backend} (not compiled in)"));
             continue;
@@ -121,8 +120,6 @@ fn device_backends() -> (Vec<Backend>, Vec<String>) {
             Err(reason) => not_run.push(format!("{backend} ({reason})")),
         }
     }
-    // Metal has no f64, so the Helmholtz device path never runs there (refused).
-    not_run.push("metal (refused: f64 only)".to_owned());
     (run, not_run)
 }
 
@@ -139,23 +136,31 @@ fn check_refusals(comm: &SimpleCommunicator) {
             )) if *b == backend
         )
     };
-    for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
-        // f32: refused on every device backend.
-        let error = builder
-            .clone()
-            .backend(backend)
-            .build::<f32, _>(&inputs.sources, &inputs.targets, comm)
-            .err()
-            .unwrap_or_else(|| panic!("f32 on {backend}: built"));
-        if backend.is_compiled() {
-            assert!(
-                matches!(error, HelmholtzFmmError::DevicePrecision(b) if b == backend),
-                "f32 on {backend}: {error}"
-            );
-        } else {
+    for backend in [Backend::Metal, Backend::Cuda] {
+        // f32 below its floor (Helmholtz CH7.7): refused in step 1 before the device opens.
+        let tight = default_builder(&Scenario {
+            degrees: Degrees::Tolerance(F32_MIN_TOLERANCE / 10.0),
+            ..scenario.clone()
+        })
+        .backend(backend)
+        .build::<f32, _>(&inputs.sources, &inputs.targets, comm)
+        .err()
+        .unwrap_or_else(|| panic!("f32 below the floor on {backend}: built"));
+        assert!(
+            matches!(tight, HelmholtzFmmError::F32Tolerance(_)),
+            "f32 below the floor on {backend}: {tight}"
+        );
+        // f32 within it: refused only where not compiled in (Helmholtz CH7.7; f64 only before).
+        if !backend.is_compiled() {
+            let error = builder
+                .clone()
+                .backend(backend)
+                .build::<f32, _>(&inputs.sources, &inputs.targets, comm)
+                .err()
+                .unwrap_or_else(|| panic!("f32 on {backend}: built"));
             assert!(not_compiled(&error, backend), "f32 on {backend}: {error}");
         }
-        // f64: refused on Metal and where not compiled in.
+        // f64: refused on Metal (no f64, as Laplace's) and where not compiled in.
         if backend == Backend::Metal || !backend.is_compiled() {
             let error = builder
                 .clone()
@@ -165,7 +170,13 @@ fn check_refusals(comm: &SimpleCommunicator) {
                 .unwrap_or_else(|| panic!("f64 on {backend}: built"));
             if backend.is_compiled() {
                 assert!(
-                    matches!(error, HelmholtzFmmError::DevicePrecision(Backend::Metal)),
+                    matches!(
+                        error,
+                        HelmholtzFmmError::Build(FmmError::InvalidSettings(
+                            SettingsError::PrecisionUnsupported { .. }
+                                | SettingsError::NoDevice { .. }
+                        ))
+                    ),
                     "f64 on Metal: {error}"
                 );
             } else {
@@ -290,7 +301,7 @@ fn on_device(fallback: &[OperatorKind]) -> Vec<OperatorKind> {
 ///   only where they ran; the kinds that move the target output at most a download and an upload
 ///   per level whose local leaves hold a target;
 /// - no host call of P2P on the device; of another kind at most one per level (M2M per pass): a level
-///   above its kernels' degree (31 for RCR on a 32 kB CPU runtime) or an M2L family the device does
+///   above its kernels' degree (`rcr_max_degree` for RCR) or an M2L family the device does
 ///   not take;
 /// - one sync per download; on one rank with every kind on the device and no host call, Laplace's
 ///   minimum: one upload, one download, one sync.
@@ -414,7 +425,7 @@ fn check_transfers(
         (
             OperatorKind::ALL.iter().all(|&kind| {
                 // A kind on the device runs a level on the host only above its kernels' degree
-                // (the leaf kernels', the RCR kernels': 31 on a 32 kB CPU runtime) or, for M2L,
+                // (the leaf kernels', the RCR kernels': `rcr_max_degree`) or, for M2L,
                 // under a family the device does not take: at most once per level and pass.
                 let passes = if kind == OperatorKind::M2m { 2 } else { 1 };
                 counters.host_calls[kind as usize] <= passes * nlevels
@@ -709,6 +720,109 @@ fn check_device(
         &device,
         comm,
     );
+}
+
+/// The device FMM in f32 may exceed the host f32 FMM's error against the direct sum by at most this
+/// factor (Helmholtz CH7.7's reading: the device rounds on its own path; f64's 0.1 % does not carry
+/// over to f32's u), and stays within the scenario's bound.
+const F32_ERROR_FACTOR: f64 = 2.0;
+
+/// The device FMM in f32 on `backend` (Helmholtz CH7.7), every kind on the device: against the
+/// host f32 FMM of the same settings (its class-chosen constants `backend`'s), both against the
+/// f64 direct sum (φ and ∇φ, relative L2 over every target) within the scenario's bound and the
+/// device's within [`F32_ERROR_FACTOR`] of the host's; two evaluations bit for bit; on P ranks the
+/// one-rank device f32 FMM bit for bit. Returns the level calls the host operator ran.
+fn check_device_f32(
+    scenario: &Scenario,
+    builder: &HelmholtzFmmBuilder,
+    backend: Backend,
+    comm: &SimpleCommunicator,
+) -> u64 {
+    let what = format!("{backend}, f32: {}", scenario.name);
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let (_, host) = run_in::<f32>(&host_reference(builder, backend), &inputs, kind, comm);
+    let device_builder = builder.clone().backend(backend);
+    let (fmm, device) = run_in::<f32>(&device_builder, &inputs, kind, comm);
+    let placed = OperatorKind::ALL
+        .iter()
+        .all(|&k| fmm.placement(k) == Placement::Device);
+    assert!(placed, "{what}: not every kind on the device");
+    #[cfg(feature = "gpu")]
+    let host_calls: u64 = fmm
+        .device_counters()
+        .map_or(0, |c| c.host_calls.iter().sum());
+    #[cfg(not(feature = "gpu"))]
+    let host_calls = 0u64;
+    drop(fmm);
+    let (_, again) = run_in::<f32>(&device_builder, &inputs, kind, comm);
+    assert_same(&format!("{what}: a second build"), &again, &device, comm);
+    let (d_phi, d_grad) = errors(scenario, &inputs, &device, 0, comm);
+    let (h_phi, h_grad) = errors(scenario, &inputs, &host, 0, comm);
+    let (diff_phi, diff_grad) = difference(&device, &host, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{what}: errors φ {d_phi:.2e}, ∇φ {d_grad:.2e} (host f32 {h_phi:.2e}, {h_grad:.2e}); \
+             device − host {diff_phi:.2e}, {diff_grad:.2e}; host level calls {host_calls}"
+        );
+    }
+    let within = |d: f64, h: f64| {
+        d < scenario.bound && d <= F32_ERROR_FACTOR * h.max(f64::from(f32::EPSILON))
+    };
+    assert!(
+        within(d_phi, h_phi) && within(d_grad, h_grad),
+        "{what}: device errors {d_phi:.2e}, {d_grad:.2e} against the host's {h_phi:.2e}, \
+         {h_grad:.2e} (bound {:.1e})",
+        scenario.bound
+    );
+    check_one_rank_in::<f32>(&what, &device_builder, &inputs, kind, &device, comm);
+    host_calls
+}
+
+/// The f32 cases (Helmholtz CH7.7): real k (the clusters at kD = 20, p = 8, real charges, separate
+/// targets; the cube at kD = 1), complex k (the cube at kD = 20 + 2i, rank 0 empty), Yukawa (κD = 1;
+/// κD = 30 at f32's floor, complex charges), each under `default_builder`, and the library's
+/// defaults at f32's floor on the clusters at kD = 100 (the diagonal form) and kD = 100 + 2i.
+fn f32_cases() -> Vec<(Scenario, HelmholtzFmmBuilder)> {
+    let floor = |scenario: Scenario, name| Scenario {
+        name,
+        degrees: Degrees::Tolerance(F32_MIN_TOLERANCE),
+        bound: ERROR_FACTOR * F32_MIN_TOLERANCE,
+        ..scenario
+    };
+    let mut cases: Vec<(Scenario, HelmholtzFmmBuilder)> = [
+        scenarios()[2].clone(),
+        scenarios()[1].clone(),
+        scenarios()[0].clone(),
+        yukawa_scenarios()[0].clone(),
+        floor(
+            yukawa_scenarios()[1].clone(),
+            "Yukawa, clusters, κD = 30, ε = 1e-4, complex charges, separate targets",
+        ),
+    ]
+    .into_iter()
+    .map(|scenario| {
+        let builder = default_builder(&scenario);
+        (scenario, builder)
+    })
+    .collect();
+    for scenario in [
+        floor(
+            scenarios()[5].clone(),
+            "clusters, kD = 100, ε = 1e-4, complex charges",
+        ),
+        floor(
+            diagonal_scenarios()[2].clone(),
+            "clusters, kD = 100 + 2i, ε = 1e-4, complex charges",
+        ),
+    ] {
+        let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+        let builder = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+            .charges(scenario.charges)
+            .gradients(scenario.gradients);
+        cases.push((scenario, builder));
+    }
+    cases
 }
 
 /// With the form taken on low-frequency levels (CH7.4b's one such case), the device FMM's
@@ -1197,7 +1311,8 @@ const PLANE_WAVE_DEVICE_DEGREE: usize = 35;
 
 /// The levels of `fmm` whose M2L is the exponential M2L with V pairs on some rank, with their
 /// degrees (the same on every rank: the levels' M2L is agreed). Every such level's degree is within
-/// the device kernels' (at most 32, the raised degree; the CPU runtime's 32 kB cube takes 35).
+/// the device kernels' (at most 32, the raised degree; a 32 kB cube, the CPU runtime's until Helmholtz CHA.19,
+/// takes 35).
 fn plane_wave_levels(
     fmm: &HelmholtzFmm<'_, f64>,
     comm: &SimpleCommunicator,
@@ -1553,7 +1668,23 @@ fn helmholtz_device() {
         yukawa_scenarios()[0].clone(),
         yukawa_scenarios()[1].clone(),
     ];
+    // The f32 device path (Helmholtz CH7.7) on every backend run, Metal's only checks.
     for &backend in &backends {
+        let mut host_calls = 0;
+        for (scenario, builder) in f32_cases() {
+            // The kD = 100 cases in optimised builds only (the f64 checks' rule).
+            if !release && scenario.k.0 >= 100.0 {
+                continue;
+            }
+            host_calls += check_device_f32(&scenario, &builder, backend, &comm);
+        }
+        if comm.rank() == 0 {
+            println!(
+                "{backend}, f32: {host_calls} level calls on the host operator over the cases"
+            );
+        }
+    }
+    for &backend in backends.iter().filter(|&&b| b != Backend::Metal) {
         for scenario in &cases {
             for m in [1, 3] {
                 let builder = default_builder(scenario);
@@ -1664,7 +1795,10 @@ fn helmholtz_device() {
                 (scenarios()[4].clone(), builder.clone()),
                 (
                     diagonal_scenarios()[2].clone(),
-                    library_defaults(&diagonal_scenarios()[2]),
+                    // CH5.4b2's rule (group D's default drops CH5.1b's ramp, which loosens the level's
+                    // classes until the form takes all of them): level 2 mixed.
+                    library_defaults(&diagonal_scenarios()[2])
+                        .tune(|t| t.degree_rule(DegreeRule::CH5_4B)),
                 ),
             ] {
                 let on_host = builder.tune(|t| t.diagonal_rcr_on_host(true));

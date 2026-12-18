@@ -776,8 +776,11 @@ fn rank_count_invariance(comm: &SimpleCommunicator) {
 }
 
 /// The P2P kernel of the settings: the reference and the scalar ISA reach the FMM and the
-/// report, and give the same errors bit for bit (the scalar ISA runs the reference's loop,
-/// and no pair of the cube has r² = 0 between distinct points).
+/// report, and give the same errors to rounding: the scalar ISA runs the reference's P2P loop
+/// (no pair of the cube has r² = 0 between distinct points) and L2P, but its P2M is
+/// `tetraleaf_simd::LeafKernel`'s, whose sums over a leaf's points run in another order
+/// (Helmholtz CH4.9c; until then the errors were the same bits). Relative difference 1e-9: CI
+/// showed 4.5e-14, and the margin covers other machines' libm and error levels.
 fn p2p_kernels(comm: &SimpleCommunicator) {
     let mut errors = Vec::new();
     for choice in [P2pChoice::Reference, P2pChoice::Isa(Isa::Scalar)] {
@@ -794,17 +797,21 @@ fn p2p_kernels(comm: &SimpleCommunicator) {
         assert!(summary.contains(&format!(" p2p={choice} ")), "{summary}");
         assert!(report.to_string().contains(&format!("P2P kernel {choice}")));
         let e = report.errors.expect("errors of one vector");
-        errors.push(
-            [
-                e.potential.l2,
-                e.potential.max,
-                e.gradient.l2,
-                e.gradient.max,
-            ]
-            .map(f64::to_bits),
+        errors.push([
+            e.potential.l2,
+            e.potential.max,
+            e.gradient.l2,
+            e.gradient.max,
+        ]);
+    }
+    for (reference, scalar) in errors[0].iter().zip(&errors[1]) {
+        assert!(
+            (reference - scalar).abs() <= 1e-9 * reference.abs(),
+            "reference and scalar errors: {:?} against {:?}",
+            errors[0],
+            errors[1]
         );
     }
-    assert_eq!(errors[0], errors[1], "reference and scalar errors");
 }
 
 /// The near rule of the settings (Phase 6 T12) on the Plummer sphere, whose tree has W and

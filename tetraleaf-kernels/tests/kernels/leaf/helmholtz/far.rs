@@ -16,8 +16,7 @@
 //!   within C u |4π k̂| e Σₙ wₙ Sₙ (|k̂| (((n + 1)² + 2n + 3) |ĥₙ′| + |x| |ĥₙ| + |x| |ĥₙ′|) +
 //!   ((n + 1)³ + n(n + 1) + |x|) tₙ), tₙ = |ĥₙ|/r, summed over the row's entries;
 //! - **bits**: as CH7.3a's (vectors, splits, repeats, the stride, the layouts and the potentials
-//!   with gradients under `fma_may_split`, adding into initial values), empty rows and calls, the
-//!   refusals.
+//!   with gradients, adding into initial values), empty rows and calls, the refusals.
 
 use std::f64::consts::PI;
 
@@ -28,13 +27,13 @@ use tetraleaf_kernels::helmholtz_leaf::{
 };
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
-use tetraleaf_kernels::{Device, KernelError};
+use tetraleaf_kernels::{Device, DeviceFloat, KernelError};
 use tetraleaf_math::radial::{hankel_h, modified_k};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace};
 
 use super::{C, Cx, U, layouts, paths, points, reference, uniform};
-use crate::common::{SplitMix64, assert_bits, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_bits, assert_same, tests_on};
 
 /// A box or leaf: its level and index.
 pub(super) type Key = (u32, [u32; 3]);
@@ -847,11 +846,10 @@ fn far_large_degrees(device: &mut Device) {
 }
 
 /// Several vectors, splits, repeats, the stride, the layouts, the potentials with gradients and
-/// adding, bit for bit (or under `fma_may_split` across kernels).
+/// adding, bit for bit.
 fn far_identities(device: &mut Device) {
     let mut rng = SplitMix64::new(0x7e57_7314);
     let p = 10;
-    let fused = fma_may_split(device.backend());
     let layout = default_layout(device.info(), p);
     for kind in [
         HelmholtzLeafKind::Complex {
@@ -900,7 +898,7 @@ fn far_identities(device: &mut Device) {
             assert_bits("p2l: a call split at every row", &split, &whole);
             for other in layouts(device, p, true) {
                 let got = run_p2l(device, &case, other, &initial, &[]).unwrap();
-                assert_same_or_split(fused, "p2l: the layouts", &got, &whole);
+                assert_same("p2l: the layouts", &got, &whole);
             }
             let zeros = vec![0.0; case.len()];
             let from_zero = run_p2l(device, &case, layout, &zeros, &[]).unwrap();
@@ -990,7 +988,7 @@ fn far_identities(device: &mut Device) {
             assert_bits("m2p: a call split at every row", &split, &whole);
             for other in layouts(device, p, true) {
                 let got = run_m2p(device, &case, other, gradients, &initial, &[]).unwrap();
-                assert_same_or_split(fused, "m2p: the layouts", &got, &whole);
+                assert_same("m2p: the layouts", &got, &whole);
             }
             let zeros = vec![0.0; case.output_len(gradients)];
             let from_zero = run_m2p(device, &case, layout, gradients, &zeros, &[]).unwrap();
@@ -1054,8 +1052,7 @@ fn far_identities(device: &mut Device) {
         for (leaf, (_, t)) in case.leaves.iter().enumerate() {
             let nt = t.len();
             let (a, b) = (case.chunk(leaf, false), case.chunk(leaf, true));
-            assert_same_or_split(
-                fused,
+            assert_same(
                 "m2p: the potentials with gradients",
                 &with[b..b + o * nt],
                 &plain[a..a + o * nt],
@@ -1119,13 +1116,19 @@ fn far_empty_and_refusals(device: &mut Device) {
         "m2p: an empty call launches"
     );
     assert_bits("m2p: an empty call", &got, &initial);
-    // Refusals: the CPU layout and a degree above the largest.
+    // Refusals: a cube of no units and a degree above the largest.
     let case = P2lCase::new(&mut rng, kind, p, p, 9);
     let initial = vec![0.0; case.len()];
-    let refused = run_p2l(device, &case, LeafLayout::Cpu, &initial, &[]);
+    let refused = run_p2l(
+        device,
+        &case,
+        LeafLayout::Cube { units: 0, tile: 0 },
+        &initial,
+        &[],
+    );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "p2l: the CPU layout: {refused:?}"
+        "p2l: a cube of no units: {refused:?}"
     );
     let high = P2lCase::new(&mut rng, kind, 511, 511, 9);
     let initial = vec![0.0; high.len()];
@@ -1136,10 +1139,17 @@ fn far_empty_and_refusals(device: &mut Device) {
     );
     let case = M2pCase::new(&mut rng, kind, (p, p), 9, false);
     let initial = vec![0.0; case.output_len(false)];
-    let refused = run_m2p(device, &case, LeafLayout::Cpu, false, &initial, &[]);
+    let refused = run_m2p(
+        device,
+        &case,
+        LeafLayout::Cube { units: 0, tile: 0 },
+        false,
+        &initial,
+        &[],
+    );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "m2p: the CPU layout: {refused:?}"
+        "m2p: a cube of no units: {refused:?}"
     );
     // q < p panics.
     let short = P2lCase::new(&mut rng, kind, p, p - 1, 9);
@@ -1161,13 +1171,56 @@ fn far_empty_and_refusals(device: &mut Device) {
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
         "m2p: degree 511: {refused:?}"
     );
-    // f32: refused by both.
+    // f32 (Helmholtz CH7.7, refused before it): the same small P2L and M2P run in f32 and agree
+    // with f64's within the contract's C (p + 1) u of f32, relative to the largest value (C = 10).
+    let wide = small_p2l_m2p::<f64>(device, layout, kind, p);
+    let narrow = small_p2l_m2p::<f32>(device, layout, kind, p);
+    let bound = 10.0 * (p + 1) as f64 * f64::from(f32::EPSILON);
+    for (what, (a, b)) in ["p2l", "m2p"]
+        .into_iter()
+        .zip([(&narrow.0, &wide.0), (&narrow.1, &wide.1)])
+    {
+        let scale = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let worst = a
+            .iter()
+            .zip(b.iter())
+            .fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+        assert!(
+            scale > 0.0 && worst <= bound * scale,
+            "{what}: f32 {worst:e} from f64 of {scale:e}"
+        );
+        println!(
+            "  {what} in f32: {:.2e} of the largest value from f64's (bound {bound:.1e})",
+            worst / scale
+        );
+    }
+}
+
+/// One source's P2L at degree `p` in `T` into a box one level above its leaf, and a fixed
+/// multipole's M2P at one target (Helmholtz CH7.7), downloaded in f64: the small calls of
+/// [`far_empty_and_refusals`].
+fn small_p2l_m2p<T: DeviceFloat>(
+    device: &mut Device,
+    layout: LeafLayout,
+    kind: HelmholtzLeafKind,
+    p: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let round = |values: &[f64]| values.iter().map(|&x| T::round_from(x)).collect::<Vec<T>>();
+    let zero = T::round_from(0.0);
+    let count = match kind {
+        HelmholtzLeafKind::Complex { vectors, .. } => vectors,
+        HelmholtzLeafKind::Yukawa { columns, .. } => columns,
+    };
+    let n = (p + 1) * (p + 1);
+    let mut point = vec![0.1, 0.2, 0.3];
+    point.extend((0..kind.charge_columns()).map(|c| 1.0 - 0.5 * c as f64));
     let boxes = BoxCoordinates::upload(device, &[vec![[0, 0, 0]], vec![[0, 0, 0]]]).unwrap();
     let leaves = LeafCoordinates::upload(device, &[(0, [0, 0, 0])]).unwrap();
     let offsets = PointOffsets::upload(device, &[0, 1]).unwrap();
     let view = IndexView::upload(device, &[0, 1], &[0], 1).unwrap();
-    let points = device.upload(&[0.1f32, 0.2, 0.3, 1.0]).unwrap();
-    let mut locals = device.upload(&[0.0f32; 2 * 25]).unwrap();
+    let points = device.upload(&round(&point)).unwrap();
+    let local_len = kind.local_planes() * n * count;
+    let mut locals = device.upload(&vec![zero; local_len]).unwrap();
     let (_, level) = half_level(kind);
     let inputs = HelmholtzP2lInputs {
         view: &view,
@@ -1183,13 +1236,16 @@ fn far_empty_and_refusals(device: &mut Device) {
         degree: p,
         stride_degree: p,
     };
-    let refused = helmholtz_p2l(device, layout, &inputs, locals.as_slice_mut());
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "p2l: f32: {refused:?}"
-    );
-    let input = device.upload(&[0.1f32, 0.2, 0.3]).unwrap();
-    let mut output = device.upload(&[0.0f32; 2]).unwrap();
+    helmholtz_p2l(device, layout, &inputs, locals.as_slice_mut()).unwrap();
+    let mut local = vec![zero; local_len];
+    device.download(locals.as_slice(), &mut local).unwrap();
+    // A multipole of fixed values, decaying with the degree.
+    let values: Vec<f64> = (0..kind.multipole_planes() * n * count)
+        .map(|i| (1.0 + (i % 5) as f64) / (1.0 + (i % n) as f64).powi(2))
+        .collect();
+    let multipoles = device.upload(&round(&values)).unwrap();
+    let input = device.upload(&round(&[0.1, 0.2, 0.3])).unwrap();
+    let mut output = device.upload(&vec![zero; kind.output_columns()]).unwrap();
     let inputs = HelmholtzM2pInputs {
         view: &view,
         box_level: 1,
@@ -1203,27 +1259,21 @@ fn far_empty_and_refusals(device: &mut Device) {
         degree: p,
         stride_degree: p,
     };
-    let refused = helmholtz_m2p(
+    helmholtz_m2p(
         device,
         layout,
         false,
         &inputs,
-        locals.as_slice(),
+        multipoles.as_slice(),
         output.as_slice_mut(),
-    );
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "m2p: f32: {refused:?}"
-    );
+    )
+    .unwrap();
+    let mut potential = vec![zero; kind.output_columns()];
+    device.download(output.as_slice(), &mut potential).unwrap();
+    let widen = |values: Vec<T>| values.into_iter().map(DeviceFloat::widen).collect();
+    (widen(local), widen(potential))
 }
 
-tests_on!(
-    cpu: p2l_against_the_reference,
-    m2p_against_the_reference,
-    far_large_degrees,
-    far_identities,
-    far_empty_and_refusals,
-);
 tests_on!(
     cuda: p2l_against_the_reference,
     m2p_against_the_reference,

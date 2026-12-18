@@ -36,17 +36,15 @@ use std::arch::x86_64::{
     __m256, __m256d, _CMP_EQ_OQ, _mm_rsqrt_ps, _mm256_add_epi32, _mm256_add_epi64, _mm256_add_pd,
     _mm256_add_ps, _mm256_andnot_pd, _mm256_andnot_ps, _mm256_broadcast_sd, _mm256_broadcast_ss,
     _mm256_castpd_si256, _mm256_castps_si256, _mm256_castsi256_pd, _mm256_castsi256_ps,
-    _mm256_cmp_pd, _mm256_cmp_ps, _mm256_cvtpd_ps, _mm256_cvtps_pd, _mm256_fmadd_pd,
-    _mm256_fmadd_ps, _mm256_fnmadd_pd, _mm256_fnmadd_ps, _mm256_loadu_pd, _mm256_loadu_ps,
-    _mm256_max_pd, _mm256_max_ps, _mm256_mul_pd, _mm256_mul_ps, _mm256_rsqrt_ps, _mm256_set1_pd,
-    _mm256_set1_ps, _mm256_setr_pd, _mm256_setr_ps, _mm256_slli_epi32, _mm256_slli_epi64,
-    _mm256_storeu_pd, _mm256_storeu_ps, _mm256_sub_pd, _mm256_sub_ps,
+    _mm256_cmp_pd, _mm256_cmp_ps, _mm256_cvtpd_ps, _mm256_cvtps_pd, _mm256_div_pd, _mm256_div_ps,
+    _mm256_fmadd_pd, _mm256_fmadd_ps, _mm256_fnmadd_pd, _mm256_fnmadd_ps, _mm256_loadu_pd,
+    _mm256_loadu_ps, _mm256_max_pd, _mm256_max_ps, _mm256_mul_pd, _mm256_mul_ps, _mm256_rsqrt_ps,
+    _mm256_set1_pd, _mm256_set1_ps, _mm256_setr_pd, _mm256_setr_ps, _mm256_slli_epi32,
+    _mm256_slli_epi64, _mm256_storeu_pd, _mm256_storeu_ps, _mm256_sub_pd, _mm256_sub_ps,
 };
 
-use super::p2p::{Helmholtz, Yukawa, p2p_body, p2p_dipoles_body, p2p_many_body, p2p_skeleton};
-use super::waves::{gather_body, merge_body, sums_body, waves_body};
-use super::{Simd, exp::exp_body, matrix::accumulate_body, rsqrt_body, sincos::sincos_body};
-use crate::{Isa, WaveTables};
+use super::Simd;
+use crate::Isa;
 
 /// The coefficients cₖ = C(2k, k) / 4ᵏ of (1 − r)^(−½) = Σₖ cₖ rᵏ, from c₁; all exact
 /// in f32.
@@ -113,6 +111,12 @@ impl Simd<f32> for Avx2 {
     fn sub(self, a: __m256, b: __m256) -> __m256 {
         // SAFETY: the token proves AVX2 and FMA.
         unsafe { _mm256_sub_ps(a, b) }
+    }
+
+    #[inline(always)]
+    fn div(self, a: __m256, b: __m256) -> __m256 {
+        // SAFETY: the token proves AVX2 and FMA.
+        unsafe { _mm256_div_ps(a, b) }
     }
 
     #[inline(always)]
@@ -265,6 +269,12 @@ impl Simd<f64> for Avx2 {
     }
 
     #[inline(always)]
+    fn div(self, a: __m256d, b: __m256d) -> __m256d {
+        // SAFETY: the token proves AVX2 and FMA.
+        unsafe { _mm256_div_pd(a, b) }
+    }
+
+    #[inline(always)]
     fn mul(self, a: __m256d, b: __m256d) -> __m256d {
         // SAFETY: the token proves AVX2 and FMA.
         unsafe { _mm256_mul_pd(a, b) }
@@ -374,478 +384,88 @@ impl Simd<f64> for Avx2 {
     }
 }
 
-/// Generates the inverse-square-root entry point of one precision.
-macro_rules! rsqrt_entry {
-    ($name:ident, $t:ty) => {
-        #[doc = concat!(
-                    "The kernel's inverse square root, masked at 0, on AVX2 + FMA in ",
-                    stringify!($t), ": `out[i] = rsqrt(x[i])`, with lengths checked by the callee."
-                )]
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $name(x: &[$t], out: &mut [$t]) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            rsqrt_body(s, x, out);
-        }
-    };
+/// The complex lanes of AVX2 (Helmholtz CH4.2d; `arch::diagonal`): four complex values per f32
+/// vector, two per f64 vector; `addsub` subtracts on the real lanes and adds on the imaginary.
+impl super::diagonal::ComplexSimd<f32> for Avx2 {
+    #[inline(always)]
+    fn complex_mul_add(self, g: __m256, w: __m256, f: __m256) -> __m256 {
+        use std::arch::x86_64::{
+            _mm256_addsub_ps, _mm256_movehdup_ps, _mm256_moveldup_ps, _mm256_permute_ps,
+        };
+        // SAFETY: the token proves AVX2 and FMA (AVX implied).
+        let (wr, wi, fs) = unsafe {
+            (
+                _mm256_moveldup_ps(w),
+                _mm256_movehdup_ps(w),
+                _mm256_permute_ps::<0b1011_0001>(f),
+            )
+        };
+        let (t1, t2) = (
+            Simd::<f32>::mul(self, wr, f),
+            Simd::<f32>::mul(self, wi, fs),
+        );
+        // SAFETY: as above.
+        Simd::<f32>::add(self, g, unsafe { _mm256_addsub_ps(t1, t2) })
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: __m256) -> __m256 {
+        use std::arch::x86_64::{_mm256_permutevar8x32_ps, _mm256_setr_epi32};
+        // SAFETY: the token proves AVX2.
+        unsafe { _mm256_permutevar8x32_ps(v, _mm256_setr_epi32(6, 7, 4, 5, 2, 3, 0, 1)) }
+    }
 }
 
-rsqrt_entry!(rsqrt_slice_f32, f32);
-rsqrt_entry!(rsqrt_slice_f64, f64);
+impl super::diagonal::ComplexSimd<f64> for Avx2 {
+    #[inline(always)]
+    fn complex_mul_add(self, g: __m256d, w: __m256d, f: __m256d) -> __m256d {
+        use std::arch::x86_64::{_mm256_addsub_pd, _mm256_movedup_pd, _mm256_permute_pd};
+        // SAFETY: the token proves AVX2 and FMA (AVX implied).
+        let (wr, wi, fs) = unsafe {
+            (
+                _mm256_movedup_pd(w),
+                _mm256_permute_pd::<0b1111>(w),
+                _mm256_permute_pd::<0b0101>(f),
+            )
+        };
+        let (t1, t2) = (
+            Simd::<f64>::mul(self, wr, f),
+            Simd::<f64>::mul(self, wi, fs),
+        );
+        // SAFETY: as above.
+        Simd::<f64>::add(self, g, unsafe { _mm256_addsub_pd(t1, t2) })
+    }
 
-/// Generates the entry point of the exponential of one precision (Helmholtz CH2.4a).
-macro_rules! exp_entry {
-    ($name:ident, $t:ty) => {
-        #[doc = concat!(
-                    "The exponential (Helmholtz CH2.4a) on AVX2 + FMA in ",
-                    stringify!($t), ": `out[i] = exp(x[i])`, with lengths checked by the callee."
-                )]
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $name(x: &[$t], out: &mut [$t]) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            exp_body(s, x, out);
-        }
-    };
+    #[inline(always)]
+    fn reverse_complex(self, v: __m256d) -> __m256d {
+        use std::arch::x86_64::_mm256_permute2f128_pd;
+        // SAFETY: the token proves AVX2 (AVX implied).
+        unsafe { _mm256_permute2f128_pd::<1>(v, v) }
+    }
 }
-
-exp_entry!(exp_slice_f32, f32);
-exp_entry!(exp_slice_f64, f64);
-
-/// Generates the entry point of the sine and cosine of one precision (Helmholtz CH3.4a).
-macro_rules! sincos_entry {
-    ($name:ident, $t:ty) => {
-        #[doc = concat!(
-                            "The sine and cosine (Helmholtz CH3.4a) on AVX2 + FMA in ",
-                            stringify!($t),
-                            ": `sin[i] = sin(theta[i])`, `cos[i] = cos(theta[i])`, with lengths \
-                     checked by the callee."
-                        )]
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $name(theta: &[$t], sin: &mut [$t], cos: &mut [$t]) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            sincos_body(s, theta, sin, cos);
-        }
-    };
-}
-
-sincos_entry!(sincos_slice_f32, f32);
-sincos_entry!(sincos_slice_f64, f64);
 
 /// Target vectors per P2P block in f32 (signed off in Phase 3S T2,
 /// spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 3).
 pub(crate) const K_F32: usize = 1;
 /// Target vectors per P2P block in f64 (as [`K_F32`]).
 pub(crate) const K_F64: usize = 1;
-
-/// Generates the P2P entry points of one precision, potential only and with gradients.
-macro_rules! p2p_entries {
-    ($potential:ident, $gradient:ident, $t:ty, $k:expr) => {
-        /// P2P on AVX2 + FMA, potential only (`arch::p2p::p2p_body`), in the precision of
-        /// its name, with lengths checked by the caller.
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $potential(
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_body::<$t, Avx2, { $k }, false>(s, sources, charges, targets, potential, &mut []);
-        }
-
-        /// P2P on AVX2 + FMA, potential and gradient (`arch::p2p::p2p_body`), in the
-        /// precision of its name, with lengths checked by the caller.
-        ///
-        /// Not inlined, as the potential-only entry point.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $gradient(
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-            gradient: &mut [[$t; 3]],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_body::<$t, Avx2, { $k }, true>(s, sources, charges, targets, potential, gradient);
-        }
-    };
-}
-
-p2p_entries!(p2p_f32, p2p_f32_gradient, f32, K_F32);
-p2p_entries!(p2p_f64, p2p_f64_gradient, f64, K_F64);
-
 /// Target vectors per block of the dipole P2P (`arch::p2p::p2p_dipoles_body`; Phase 6 T8),
 /// both precisions, potential only and with gradients: a block of K target vectors holds
 /// 7 K vectors (targets, potentials, gradients) in registers besides the source's six
 /// broadcasts and the temporaries, so 1 (the charge kernel's K at most).
 pub(crate) const DIPOLE_K: usize = 1;
-
-/// Generates the dipole P2P entry points of one precision, potential only and with
-/// gradients (Phase 6 T8).
-macro_rules! p2p_dipole_entries {
-    ($potential:ident, $gradient:ident, $t:ty) => {
-        /// Dipole P2P on AVX2 + FMA, potential only (`arch::p2p::p2p_dipoles_body`), in the
-        /// precision of its name, with lengths checked by the caller.
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $potential(
-            sources: &[[$t; 3]],
-            dipoles: &[[$t; 3]],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_dipoles_body::<$t, Avx2, DIPOLE_K, false>(
-                s,
-                sources,
-                dipoles,
-                targets,
-                potential,
-                &mut [],
-            );
-        }
-
-        /// Dipole P2P on AVX2 + FMA, potential and gradient (`arch::p2p::p2p_dipoles_body`), in
-        /// the precision of its name, with lengths checked by the caller.
-        ///
-        /// Not inlined, as the potential-only entry point.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $gradient(
-            sources: &[[$t; 3]],
-            dipoles: &[[$t; 3]],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-            gradient: &mut [[$t; 3]],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_dipoles_body::<$t, Avx2, DIPOLE_K, true>(
-                s, sources, dipoles, targets, potential, gradient,
-            );
-        }
-    };
-}
-
-p2p_dipole_entries!(p2p_dipoles_f32, p2p_dipoles_f32_gradient, f32);
-p2p_dipole_entries!(p2p_dipoles_f64, p2p_dipoles_f64_gradient, f64);
-
 /// Target vectors per block of the Yukawa P2P (`arch::p2p::p2p_skeleton` with
 /// `arch::p2p::Yukawa`; Helmholtz CH2.4b), both precisions, potential only and with
 /// gradients: the exponential's constants (19 in f64) alone exceed AVX2's 16 registers, so
 /// the block holds one target vector and the constants are memory operands (by the register
 /// count; not timed against K = 2).
 pub(crate) const YUKAWA_K: usize = 1;
-
-/// Generates the Yukawa P2P entry points of one precision, potential only and with
-/// gradients (Helmholtz CH2.4b).
-macro_rules! p2p_yukawa_entries {
-    ($potential:ident, $gradient:ident, $t:ty) => {
-        /// Yukawa P2P on AVX2 + FMA, potential only (`arch::p2p::p2p_skeleton` with
-        /// `arch::p2p::Yukawa`), in the precision of its name, with lengths and κ ≥ 0
-        /// checked by the caller.
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $potential(
-            kappa: $t,
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_skeleton::<$t, Avx2, _, 1, 1, YUKAWA_K, false>(
-                s,
-                Yukawa::new(s, kappa),
-                sources,
-                charges.as_chunks::<1>().0,
-                targets,
-                potential,
-                &mut [],
-            );
-        }
-
-        /// Yukawa P2P on AVX2 + FMA, potential and gradient (`arch::p2p::p2p_skeleton`
-        /// with `arch::p2p::Yukawa`), in the precision of its name, with lengths and κ ≥ 0
-        /// checked by the caller.
-        ///
-        /// Not inlined, as the potential-only entry point.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $gradient(
-            kappa: $t,
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-            gradient: &mut [[$t; 3]],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_skeleton::<$t, Avx2, _, 1, 1, YUKAWA_K, true>(
-                s,
-                Yukawa::new(s, kappa),
-                sources,
-                charges.as_chunks::<1>().0,
-                targets,
-                potential,
-                gradient,
-            );
-        }
-    };
-}
-
-p2p_yukawa_entries!(p2p_yukawa_f32, p2p_yukawa_f32_gradient, f32);
-p2p_yukawa_entries!(p2p_yukawa_f64, p2p_yukawa_f64_gradient, f64);
-
 /// Target vectors per block of the Helmholtz P2P (`arch::p2p::p2p_skeleton` with
 /// `arch::p2p::Helmholtz`; Helmholtz CH3.4b), both precisions, every charge kind and damping,
 /// potential only and with gradients: one, as `YUKAWA_K` (the sine and cosine's and the
 /// exponential's constants take most of the registers), not timed against two on AVX2's 16
 /// registers.
 pub(crate) const HELMHOLTZ_K: usize = 1;
-
-// The Helmholtz family's dipole P2P entry points (Helmholtz CH9.0c1; `arch::dipoles`), one
-// target vector per block, as the charges' (`HELMHOLTZ_K`).
-super::dipoles::helmholtz_dipole_entries!("avx2,fma", Avx2);
-
-/// Generates the Helmholtz P2P entry points of one precision, charge planes (`$qp`: 1 real,
-/// 2 complex) and damping (`$damped`: Im k > 0), potential only and with gradients
-/// (Helmholtz CH3.4b).
-macro_rules! p2p_helmholtz_entries {
-    ($potential:ident, $gradient:ident, $t:ty, $qp:literal, $damped:literal) => {
-        /// Helmholtz P2P on AVX2 + FMA, potential only (`arch::p2p::p2p_skeleton` with
-        /// `arch::p2p::Helmholtz`), for the precision, charges and damping of its name, with
-        /// lengths and k checked by the caller; `potential` holds the real plane, then the
-        /// imaginary one.
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $potential(
-            re_k: $t,
-            im_k: $t,
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_skeleton::<$t, Avx2, _, $qp, 2, HELMHOLTZ_K, false>(
-                s,
-                Helmholtz::<_, $damped>::new(s, re_k, im_k),
-                sources,
-                charges.as_chunks::<$qp>().0,
-                targets,
-                potential,
-                &mut [],
-            );
-        }
-
-        /// Helmholtz P2P on AVX2 + FMA, potential and gradient (`arch::p2p::p2p_skeleton`
-        /// with `arch::p2p::Helmholtz`), for the precision, charges and damping of its name,
-        /// with lengths and k checked by the caller; `potential` and `gradient` hold the real
-        /// plane, then the imaginary one.
-        ///
-        /// Not inlined, as the potential-only entry point.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $gradient(
-            re_k: $t,
-            im_k: $t,
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-            gradient: &mut [[$t; 3]],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_skeleton::<$t, Avx2, _, $qp, 2, HELMHOLTZ_K, true>(
-                s,
-                Helmholtz::<_, $damped>::new(s, re_k, im_k),
-                sources,
-                charges.as_chunks::<$qp>().0,
-                targets,
-                potential,
-                gradient,
-            );
-        }
-    };
-}
-
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f32_real,
-    p2p_helmholtz_f32_real_gradient,
-    f32,
-    1,
-    false
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f32_real_damped,
-    p2p_helmholtz_f32_real_damped_gradient,
-    f32,
-    1,
-    true
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f32_complex,
-    p2p_helmholtz_f32_complex_gradient,
-    f32,
-    2,
-    false
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f32_complex_damped,
-    p2p_helmholtz_f32_complex_damped_gradient,
-    f32,
-    2,
-    true
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f64_real,
-    p2p_helmholtz_f64_real_gradient,
-    f64,
-    1,
-    false
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f64_real_damped,
-    p2p_helmholtz_f64_real_damped_gradient,
-    f64,
-    1,
-    true
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f64_complex,
-    p2p_helmholtz_f64_complex_gradient,
-    f64,
-    2,
-    false
-);
-p2p_helmholtz_entries!(
-    p2p_helmholtz_f64_complex_damped,
-    p2p_helmholtz_f64_complex_damped_gradient,
-    f64,
-    2,
-    true
-);
-
-/// Generates the choice among the Helmholtz P2P entry points of one precision (Helmholtz
-/// CH3.4b): by the charges, the damping (Im k > 0) and the gradients, once per call.
-macro_rules! p2p_helmholtz_select {
-    (
-        $name:ident,
-        $t:ty,
-        $rp:ident,
-        $rg:ident,
-        $rdp:ident,
-        $rdg:ident,
-        $cp:ident,
-        $cg:ident,
-        $cdp:ident,
-        $cdg:ident
-    ) => {
-        /// Helmholtz P2P on AVX2 + FMA in the precision of its name: the entry point of the
-        /// charges (`complex`: Re q and Im q per source), the damping (Im k > 0) and the
-        /// gradients, with lengths and k checked by the caller.
-        #[target_feature(enable = "avx2,fma")]
-        #[expect(
-            clippy::too_many_arguments,
-            reason = "the shape of `P2pKernel::evaluate_helmholtz`"
-        )]
-        pub(crate) fn $name(
-            re_k: $t,
-            im_k: $t,
-            complex: bool,
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-            gradient: Option<&mut [[$t; 3]]>,
-        ) {
-            let (k, x, q, y, p) = (re_k, sources, charges, targets, potential);
-            match (complex, im_k > 0.0, gradient) {
-                (false, false, None) => $rp(k, im_k, x, q, y, p),
-                (false, false, Some(g)) => $rg(k, im_k, x, q, y, p, g),
-                (false, true, None) => $rdp(k, im_k, x, q, y, p),
-                (false, true, Some(g)) => $rdg(k, im_k, x, q, y, p, g),
-                (true, false, None) => $cp(k, im_k, x, q, y, p),
-                (true, false, Some(g)) => $cg(k, im_k, x, q, y, p, g),
-                (true, true, None) => $cdp(k, im_k, x, q, y, p),
-                (true, true, Some(g)) => $cdg(k, im_k, x, q, y, p, g),
-            }
-        }
-    };
-}
-
-p2p_helmholtz_select!(
-    p2p_helmholtz_f32,
-    f32,
-    p2p_helmholtz_f32_real,
-    p2p_helmholtz_f32_real_gradient,
-    p2p_helmholtz_f32_real_damped,
-    p2p_helmholtz_f32_real_damped_gradient,
-    p2p_helmholtz_f32_complex,
-    p2p_helmholtz_f32_complex_gradient,
-    p2p_helmholtz_f32_complex_damped,
-    p2p_helmholtz_f32_complex_damped_gradient
-);
-p2p_helmholtz_select!(
-    p2p_helmholtz_f64,
-    f64,
-    p2p_helmholtz_f64_real,
-    p2p_helmholtz_f64_real_gradient,
-    p2p_helmholtz_f64_real_damped,
-    p2p_helmholtz_f64_real_damped_gradient,
-    p2p_helmholtz_f64_complex,
-    p2p_helmholtz_f64_complex_gradient,
-    p2p_helmholtz_f64_complex_damped,
-    p2p_helmholtz_f64_complex_damped_gradient
-);
-
 /// Target vectors per block of the P2P of several charge vectors (`arch::p2p::p2p_many_body`;
 /// Phase 6 T5), potential only: measured on one core of Kathleen's Xeon Gold 6248 (64
 /// sources and targets, m = 8 and 32, Kathleen job 604422), 1 target vector with groups of
@@ -862,68 +482,6 @@ pub(crate) const MANY_VG: usize = 8;
 pub(crate) const MANY_K_GRADIENT: usize = 1;
 /// Vectors per group with gradients (as [`MANY_K_GRADIENT`]).
 pub(crate) const MANY_VG_GRADIENT: usize = 4;
-
-/// Generates the entry points of the P2P of several charge vectors of one precision,
-/// potential only and with gradients (Phase 6 T5).
-macro_rules! p2p_many_entries {
-    ($potential:ident, $gradient:ident, $t:ty) => {
-        /// P2P of several charge vectors on AVX2 + FMA, potential only
-        /// (`arch::p2p::p2p_many_body`), in the precision of its name, with lengths
-        /// checked by the caller.
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $potential(
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            m: usize,
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_many_body::<$t, Avx2, MANY_K, MANY_VG, false>(
-                s,
-                sources,
-                charges,
-                m,
-                targets,
-                potential,
-                &mut [],
-            );
-        }
-
-        /// P2P of several charge vectors on AVX2 + FMA, potential and gradient
-        /// (`arch::p2p::p2p_many_body`), in the precision of its name, with lengths
-        /// checked by the caller.
-        ///
-        /// Not inlined, as the potential-only entry point.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $gradient(
-            sources: &[[$t; 3]],
-            charges: &[$t],
-            m: usize,
-            targets: &[[$t; 3]],
-            potential: &mut [$t],
-            gradient: &mut [[$t; 3]],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            p2p_many_body::<$t, Avx2, MANY_K_GRADIENT, MANY_VG_GRADIENT, true>(
-                s, sources, charges, m, targets, potential, gradient,
-            );
-        }
-    };
-}
-
-p2p_many_entries!(p2p_many_f32, p2p_many_f32_gradient, f32);
-p2p_many_entries!(p2p_many_f64, p2p_many_f64_gradient, f64);
-
 /// Row vectors per block of the column-accumulation kernel in f32 (`arch::matrix`):
 /// 16 vector registers: 8 accumulators of 2 × 4 (f32: 16 rows; f64: 8 rows), 2 of A and
 /// the broadcast.
@@ -931,121 +489,14 @@ pub(crate) const MATRIX_ROWS_F32: usize = 2;
 /// Row vectors per block of the column-accumulation kernel in f64 (as
 /// [`MATRIX_ROWS_F32`]).
 pub(crate) const MATRIX_ROWS_F64: usize = 2;
+/// Register blocks of the plane waves' `waves` (`arch::waves::waves_body`): two register blocks: AVX2's 16 registers hold two blocks' accumulators (Phase 6 T13; four elsewhere).
+pub(crate) const WAVES_BLOCK: usize = 2;
 
-/// Generates the column-accumulation entry points of one precision, separate and fused.
-macro_rules! accumulate_entries {
-    ($separate:ident, $fused:ident, $t:ty, $r:expr) => {
-        /// C[:, c_j] += A · B[:, b_j] on AVX2 + FMA, multiply and add rounded apart
-        /// (`arch::matrix::accumulate_body`), in the precision of its name, with shapes
-        /// checked by the caller.
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check
-        /// finds the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $separate(
-            n: usize,
-            a: &[$t],
-            b: &[$t],
-            b_offsets: &[usize],
-            c: &mut [$t],
-            c_offsets: &[usize],
-            pack: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            accumulate_body::<$t, Avx2, { $r }, false>(s, n, a, b, b_offsets, c, c_offsets, pack);
-        }
+/// Rows of C per tile of the diagonal form's product (`arch::diagonal::product_body`; Helmholtz
+/// CH4.2d): 16 vector registers: 4 accumulators, 2 rows of X and the broadcast. Chosen by the register count, not measured.
+pub(crate) const DIAGONAL_ROWS: usize = 2;
+/// Vectors of columns per tile of the diagonal form's product (as [`DIAGONAL_ROWS`]).
+pub(crate) const DIAGONAL_VECTORS: usize = 2;
 
-        /// The fused form of the separate entry point: one fma per step.
-        ///
-        /// Not inlined, as the separate entry point.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $fused(
-            n: usize,
-            a: &[$t],
-            b: &[$t],
-            b_offsets: &[usize],
-            c: &mut [$t],
-            c_offsets: &[usize],
-            pack: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with both: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            accumulate_body::<$t, Avx2, { $r }, true>(s, n, a, b, b_offsets, c, c_offsets, pack);
-        }
-    };
-}
-
-accumulate_entries!(accumulate_f32, accumulate_f32_fused, f32, MATRIX_ROWS_F32);
-accumulate_entries!(accumulate_f64, accumulate_f64_fused, f64, MATRIX_ROWS_F64);
-
-/// Generates the plane-wave entry points of one precision (Phase 6 T13; the bodies of
-/// `arch::waves`).
-macro_rules! waves_entries {
-    ($t:ty, $merge:ident, $gather:ident, $waves:ident, $sums:ident) => {
-        /// [`WaveKernel::merge`](crate::WaveKernel::merge) on AVX2 + FMA, in the precision of
-        /// its name, with shapes checked by the caller (`arch::waves::merge_body`).
-        ///
-        /// Not inlined, so that the dispatch stays one call and the inlining check finds
-        /// the function by name.
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $merge(
-            acc: &mut [$t],
-            waves: &[$t],
-            wave_offsets: &[usize],
-            shifts: &[$t],
-            shift_offsets: &[usize],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            merge_body::<$t, Avx2>(s, acc, waves, wave_offsets, shifts, shift_offsets);
-        }
-
-        /// [`WaveKernel::gather`](crate::WaveKernel::gather) on AVX2 + FMA, as the merge entry
-        /// point (`arch::waves::gather_body`).
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $gather(v: &mut [$t], accs: &[$t], acc_offsets: &[usize], t: &[$t]) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            gather_body::<$t, Avx2>(s, v, accs, acc_offsets, t);
-        }
-
-        /// [`WaveKernel::waves`](crate::WaveKernel::waves) on AVX2 + FMA, as the merge entry
-        /// point (`arch::waves::waves_body`).
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $waves(
-            tables: &WaveTables<$t>,
-            modes: &[$t],
-            up: &mut [$t],
-            down: &mut [$t],
-        ) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            waves_body::<$t, Avx2, 2>(s, tables, modes, up, down);
-        }
-
-        /// [`WaveKernel::sums`](crate::WaveKernel::sums) on AVX2 + FMA, as the merge entry
-        /// point (`arch::waves::sums_body`).
-        #[target_feature(enable = "avx2,fma")]
-        #[inline(never)]
-        pub(crate) fn $sums(tables: &WaveTables<$t>, up: &[$t], down: &[$t], sums: &mut [$t]) {
-            // SAFETY: this function enables `avx2` and `fma`, so it runs only on a CPU
-            // with them: a call from outside such a context is `unsafe` and asserts it.
-            let s = unsafe { Avx2::new_unchecked() };
-            sums_body::<$t, Avx2>(s, tables, up, down, sums);
-        }
-    };
-}
-
-waves_entries!(f32, merge_f32, gather_f32, waves_f32, sums_f32);
-waves_entries!(f64, merge_f64, gather_f64, waves_f64, sums_f64);
+// Every entry point of this ISA (Helmholtz CHA.12; `arch::entries`).
+super::entries::isa_entries!("avx2,fma", Avx2, "AVX2 + FMA");

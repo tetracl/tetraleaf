@@ -9,14 +9,14 @@
 //!
 //! **Status.** Phase 4 T4: backends, the capability check, device buffers and the data
 //! movement primitives ([`movement`]). T5: the plan's views and the box and leaf
-//! coordinates on the device ([`view`]), and the cap on the CPU runtime's units per
-//! cube ([`Device::limit_units`]). T6: the P2P kernel ([`p2p`]) in three layouts, and
+//! coordinates on the device ([`view`]). T6: the P2P kernel ([`p2p`]) in two layouts, and
 //! the leaf stores' point offsets ([`view::PointOffsets`]). T7: the leaf operators P2M,
 //! L2P, P2L and M2P ([`leaf`]). T8: the grouped translations with dense tables
 //! ([`translate`]: the hand-written GEMM, the library GEMM, M2M and L2L; T9 adds dense
 //! M2L). T10: rotation M2L ([`rotation`]). T11: timing windows ([`Device::open_window`]).
 //! Phase 6 T8d: dipole sources ([`SourceKind`]) in P2P, P2M and P2L. Helmholtz CH7.5a:
-//! plane-wave M2L ([`plane_wave`]).
+//! plane-wave M2L ([`plane_wave`]). Helmholtz CHA.19 removed the CubeCL CPU runtime (the
+//! feature `cpu`) and its layouts: every kernel runs on a GPU.
 //!
 //! ## Backends and features
 //!
@@ -27,9 +27,8 @@
 //! | Feature | [`BackendKind`] | CubeCL runtime | Precisions | Run here |
 //! | --- | --- | --- | --- | --- |
 //! | none | — | none: kernel definitions and host-side types only | — | [`Device::open`] gives [`KernelError::NotCompiled`] |
-//! | `cpu` | [`BackendKind::Cpu`] | the CPU runtime (LLVM JIT; its build downloads the `tracel-llvm` bundle) | f32, f64 | yes: the correctness backend, and the CI candidate |
 //! | `metal` | [`BackendKind::Metal`] | wgpu with the MSL compiler (`cubecl/metal` = `wgpu-msl`) | f32 | by hand, outside the macOS sandbox |
-//! | `cuda` | [`BackendKind::Cuda`] | CUDA (LLVM NVPTX) | f32, f64 | by hand on locust (an H100); type-checked in CI |
+//! | `cuda` | [`BackendKind::Cuda`] | CUDA (LLVM NVPTX) | f32, f64 | by hand on locust (an H100) and dps31 (an RTX A4000, correctness); type-checked in CI |
 //!
 //! [`Device::open`] uses CubeCL's fallible device constructors and refuses a Metal
 //! device that came up without the MSL compiler (a silent WGSL fallback), recognised by
@@ -38,10 +37,10 @@
 //! line, `metal (wgpu<msl>), Apple M3 Max, CubeCL 0.11.0, f32`.
 //!
 //! The crate never reads an environment variable to choose a backend or device.
-//! CubeCL reads its own (`CUBECL_CPU_STACK_MB`, `CUBECL_DEBUG_LOG`, …) and a
+//! CubeCL reads its own (`CUBECL_DEBUG_LOG`, …) and a
 //! `cubecl.toml` found upward from the working directory (device-path.md F24); the
-//! crate sets none of them. CubeCL's `persistence` feature stays off with `cpu` and
-//! `cuda` (the workspace entries set `default-features = false`). With `metal` it is on
+//! crate sets none of them. CubeCL's `persistence` feature stays off with `cuda` (the
+//! workspace entries set `default-features = false`). With `metal` it is on
 //! regardless, through CubeCL's own manifests (`cubecl-wgpu` takes `cubecl-cpp` with
 //! its defaults), and opening a Metal device creates an empty store
 //! `target/environment/default.db`. The crate never autotunes or measures throughput
@@ -50,8 +49,7 @@
 //! ## Capability
 //!
 //! f32 runs on every backend. f64 runs where the device does arithmetic in it, as
-//! CubeCL's type registry reports ([`Device::supports`]): the CPU runtime here, CUDA in
-//! principle, never Metal. Where it does not, [`Device::require`] and every
+//! CubeCL's type registry reports ([`Device::supports`]): CUDA, never Metal. Where it does not, [`Device::require`] and every
 //! allocation of an `f64` buffer return [`KernelError::UnsupportedPrecision`]: f64 is
 //! refused with a typed error, never by a panic or a cast (README requirement 7).
 //!
@@ -69,8 +67,8 @@
 //! [`Device::open_window`] and [`Device::close_window`] bracket queued work in a timing
 //! window ([`TimingWindow`], [`WindowTime`]; device-path.md §8.3), read after the work has
 //! run. On a device that [times on itself](Device::times_on_device) (Metal with timestamp
-//! queries, CUDA) a window waits for nothing; on the CPU runtime it drains the stream at
-//! both ends, counted as two syncs.
+//! queries, CUDA) a window waits for nothing; elsewhere it drains the stream at both ends,
+//! counted as two syncs.
 //!
 //! Transfers are copies: every bit pattern round-trips, −0, subnormals, ±∞ and NaN
 //! payloads included, on every backend run (Metal flushes subnormals in arithmetic
@@ -96,16 +94,10 @@
 //!   output, through a [`movement::OutputOrder`] validated at upload; needs f64
 //!   arithmetic (refused with [`KernelError::UnsupportedPrecision`] on Metal).
 //!
-//! On the CPU runtime the units per cube of these launches are capped by
-//! [`Device::limit_units`] (default [`CPU_MAX_UNITS`]); `tetraleaf-exec` sets the cap from
-//! its `threads(n)`, so that a rank keeps at most n of CubeCL's workers busy in them
-//! (device-path.md §11).
-//!
 //! Index arrays are uploaded as an [`IndexBuffer`], which records on the host the bound
 //! the wrappers check, so the kernels launch without bounds checks. Kernels take whole
-//! buffers and element offsets as scalars; the launch shape is chosen per backend
-//! (GPU: 256 units per cube, coalesced; CPU runtime: one cube, a contiguous block per
-//! unit). No kernel uses atomics.
+//! buffers and element offsets as scalars; the launch shape is 256 units per cube,
+//! coalesced. No kernel uses atomics.
 //!
 //! ## Views
 //!
@@ -120,11 +112,9 @@
 //!
 //! [`p2p::p2p`] adds one level's near field into the target output: potentials and,
 //! optionally, gradients, f32 and f64, in the formulation of CONVENTIONS §3.13, "Device
-//! kernels", and in the order of the host path. Three layouts of one kernel
+//! kernels", and in the order of the host path. Two layouts of one kernel
 //! ([`p2p::P2pLayout`]): one cube per target leaf with a shared-memory tile (the default
-//! on Metal and CUDA), one plane per target leaf, and a CPU layout with targets in vector
-//! lanes (the default on the CPU runtime, within 1.5× of `tetraleaf-simd` per pair at one
-//! thread, decision 10). [`p2p::near_frames`] writes the frames the kernels form.
+//! on Metal and CUDA) and one plane per target leaf. [`p2p::near_frames`] writes the frames the kernels form.
 //!
 //! ## Leaf operators (T7)
 //!
@@ -133,10 +123,9 @@
 //! §3.13, f32 and f64, potentials and optionally gradients, with p comptime up to
 //! [`leaf::MAX_DEGREE`]. The solid harmonics follow the recursion of `tetraleaf_math::harmonics`
 //! operation for operation, unrolled into a local array; they agree with the host to
-//! rounding, not bit for bit (cubecl-opt's contraction). Two layouts
+//! rounding, not bit for bit (cubecl-opt's contraction). One layout
 //! ([`leaf::LeafLayout`]): one cube per box or target leaf with coefficient owners and
-//! shared-memory tiles (the default on Metal and CUDA), and a CPU layout without shared
-//! memory (the default on the CPU runtime). [`leaf::harmonics`], [`leaf::x_frames`] and
+//! shared-memory tiles. [`leaf::harmonics`], [`leaf::x_frames`] and
 //! [`leaf::w_frames`] expose the harmonics and frames for tests.
 //!
 //! ## Grouped translations (T8)
@@ -148,8 +137,7 @@
 //! products may also be laid out coefficient-major ([`translate::Orientation`], the GEMM
 //! spike's orientation; the hand-written kernel's products are the same bits either way).
 //! The hand-written GEMM
-//! ([`translate::gemm`], [`translate::GemmLayout`]: a cube per tile on the GPUs, one unit per
-//! core on the CPU runtime) sums each output from zero with explicit fmas in ascending
+//! ([`translate::gemm`], [`translate::GemmLayout`]: a cube per tile) sums each output from zero with explicit fmas in ascending
 //! order, which a host `mul_add` loop repeats bit for bit; the library GEMM
 //! (`cubek-matmul`, `SimpleCyclicCmma` named explicitly) runs f32 at p ≥ 8 on a GPU where
 //! a probe at build accepts the shape and the input-precision guard passes
@@ -160,8 +148,7 @@
 //!
 //! [`rotation::m2l`] runs one level's M2L by point and shoot (device-path.md §6.6): the M2L
 //! family of the Phase 2 rotation tables uploaded once in its own storage
-//! ([`rotation::RotationTables`]), one cube per box with a V pair (or a unit's share of
-//! the boxes on the CPU runtime), each pair `ShiftTables::apply` step for step (z-rotation,
+//! ([`rotation::RotationTables`]), one cube per box with a V pair, each pair `ShiftTables::apply` step for step (z-rotation,
 //! y-blocks, coaxial step, y-blocks back, z-rotation back, each followed by `sync_cube`;
 //! the coaxial step alone on the z axis), the last step added into the box's accumulator
 //! in row order. Every multiply–add is an explicit fma, so the kernel equals a host
@@ -191,15 +178,13 @@
 //!
 //! ```sh
 //! cargo test -p tetraleaf-kernels                                   # no runtime: seconds
-//! cargo test -p tetraleaf-kernels --features cpu --release          # the CPU runtime
 //! cargo test -p tetraleaf-kernels --features metal --release -- --ignored   # Metal, by hand
 //! cargo check -p tetraleaf-kernels --features cuda                  # CUDA: the CI type-check
-//! cargo test -p tetraleaf-kernels --features cuda --release -- --ignored    # CUDA, on locust
+//! cargo test -p tetraleaf-kernels --features cuda --release -- --ignored    # CUDA, on locust or dps31
 //! ```
 //!
 //! Metal needs a process with GPU access: it fails inside the macOS sandbox ("No
-//! possible adapter available"). The `cpu` feature's first build downloads the
-//! `tracel-llvm` bundle (tetraleaf-kernels/CLAUDE.md has the sandbox notes).
+//! possible adapter available"; tetraleaf-kernels/CLAUDE.md has the sandbox notes).
 //!
 //! [design]: https://github.com/tetracl/tetraleaf/blob/main/docs/design/device-path.md
 
@@ -230,8 +215,8 @@ pub use buffer::{
     DeviceBuffer, DeviceElement, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer, IndexSlice,
 };
 pub use device::{
-    BackendKind, CPU_MAX_UNITS, CUBECL_VERSION, Counters, Device, DeviceInfo, HostValues,
-    MAX_ELEMENTS, Precision, TimingWindow, WindowTime,
+    BackendKind, CUBECL_VERSION, Counters, Device, DeviceInfo, HostValues, MAX_ELEMENTS, Precision,
+    TimingWindow, WindowTime,
 };
 pub use error::KernelError;
 pub use sources::SourceKind;

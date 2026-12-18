@@ -140,9 +140,7 @@ pub enum StageTiming {
     /// ([`FmmBuilder::synchronous_stages`](crate::fmm::FmmBuilder::synchronous_stages)):
     /// each stage timed whole on the host.
     Synchronous,
-    /// The host clock only, which times the enqueueing of each stage: the default, and on
-    /// the CPU runtime also with `device_timestamps(true)`, since its timing windows wait
-    /// for it.
+    /// The host clock only, which times the enqueueing of each stage: the default.
     #[default]
     Enqueue,
 }
@@ -177,29 +175,24 @@ pub struct DeviceReport {
     /// dense octant tables under `Rotation`); empty without a cache or without such
     /// tables.
     pub cache_outcomes: Vec<(TableKind, CacheOutcome)>,
-    /// The cap on the units per cube of the CPU runtime's launches, `threads(n)`;
-    /// `None` on the GPU backends.
-    pub cpu_units: Option<u32>,
-    /// The layout of the device P2P kernel (T6), fixed at build: by default the CPU
-    /// layout on the CPU runtime and the cube layout on the GPUs
+    /// The layout of the device P2P kernel (T6), fixed at build: by default the cube
+    /// layout
     /// ([`FmmBuilder::device_p2p_layout`](crate::fmm::FmmBuilder::device_p2p_layout)).
     pub p2p_layout: P2pLayout,
     /// The layout of the device leaf operators P2M, L2P, P2L and M2P (T7), fixed at
-    /// build for the FMM's degree and precision: by default the CPU layout on the CPU
-    /// runtime and the cube layout on the GPUs
+    /// build for the FMM's degree and precision: by default the cube layout
     /// ([`FmmBuilder::device_leaf_layout`](crate::fmm::FmmBuilder::device_leaf_layout)).
     pub leaf_layout: LeafLayout,
     /// The layout of the hand-written GEMM of the device translations (T8, T9), fixed at
-    /// build for the FMM's degree: by default the CPU layout on the CPU runtime and the
-    /// cube layout on the GPUs ([`GemmLayout::default_for`]).
+    /// build for the FMM's degree: by default the cube layout ([`GemmLayout::default_for`]).
     pub gemm_layout: GemmLayout,
     /// The device level calls of M2M, L2L and (under `Dense` and `Classes`) M2L with a
     /// pair, in the order local M2M, global M2M, L2L, M2L and by level: the GEMM and
     /// chunks of each (T8, T9).
     pub translations: Vec<TranslationReport>,
     /// The layout of the device rotation M2L (T10), fixed at build for the FMM's degree:
-    /// by default the CPU layout on the CPU runtime and the cube layout of (p + 1)² units,
-    /// rounded up to the plane size, on the GPUs ([`RotationLayout::default_for`]).
+    /// by default the cube layout of (p + 1)² units, rounded up to the plane size
+    /// ([`RotationLayout::default_for`]).
     pub rotation_layout: RotationLayout,
     /// The device level calls of rotation M2L with a pair, under `Rotation`, by level:
     /// one launch each (T10).
@@ -209,8 +202,7 @@ pub struct DeviceReport {
     /// [`DevicePlaneWave::Dense`] otherwise.
     pub plane_wave: DevicePlaneWave,
     /// The layout of the device plane-wave M2L (Helmholtz CH7.5b): by default by backend
-    /// and p ([`DevicePlaneWaveLayout::resolve`]: the CPU layout on the CPU runtime, a cube
-    /// of 128 units on Metal and on CUDA to p = 12, of 256 on CUDA from p = 13), or the cube
+    /// and p ([`DevicePlaneWaveLayout::resolve`]: a cube of 128 units on Metal and on CUDA to p = 12, of 256 on CUDA from p = 13), or the cube
     /// that
     /// [`FmmBuilder::device_plane_wave_layout`](crate::fmm::FmmBuilder::device_plane_wave_layout)
     /// names (Helmholtz CH7.5c). It runs only where [`plane_wave`](Self::plane_wave) is
@@ -408,18 +400,6 @@ impl fmt::Display for DeviceReport {
                 "exchange buffers: {} B; ghost slots: {} B",
                 self.exchange_bytes, self.ghost_bytes
             )?;
-        }
-        if let Some(units) = self.cpu_units {
-            if (units as usize) < r.threads {
-                writeln!(
-                    f,
-                    "CPU runtime: at most {units} units per cube (threads({}) capped at {} \
-                     cores / {} ranks on the node)",
-                    r.threads, r.cores, r.local_ranks
-                )?;
-            } else {
-                writeln!(f, "CPU runtime: at most {units} units per cube")?;
-            }
         }
         writeln!(f, "stage timing: {}", self.stage_timing)?;
         writeln!(f, "output pass: {}", self.output_pass)?;

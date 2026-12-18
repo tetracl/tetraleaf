@@ -13,7 +13,7 @@ use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
 use tetraleaf_tables::helmholtz::HelmholtzTables;
 use tetraleaf_tables::helmholtz::device::{RcrStep, ShiftGeometry};
 
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::fmm::{FmmError, OperatorKind, Placement};
 
 use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores};
@@ -33,23 +33,19 @@ pub(super) enum Translation {
 /// (`tetraleaf_tables::helmholtz::device`): its coaxial steps, its block sets (the M2L's formed
 /// by `y_blocks` where the level holds none, as the application forms them) and a selector per
 /// group (octant or offset index).
-pub(super) struct RcrHostArrays {
+pub(super) struct RcrHostArrays<T: DeviceScalar> {
     pub(super) p_in: usize,
     pub(super) p_out: usize,
-    pub(super) re: Vec<f64>,
-    pub(super) im: Vec<f64>,
-    pub(super) blocks: Vec<f64>,
+    pub(super) re: Vec<T>,
+    pub(super) im: Vec<T>,
+    pub(super) blocks: Vec<T>,
     pub(super) block_len: usize,
-    pub(super) selectors: Vec<RcrSelector<f64>>,
+    pub(super) selectors: Vec<RcrSelector<T>>,
 }
 
-impl RcrHostArrays {
-    pub(super) fn of(
-        tables: &HelmholtzTables<f64>,
-        translation: Translation,
-        level: usize,
-    ) -> Self {
-        let (geometry, steps, sets): (Vec<ShiftGeometry<f64>>, Vec<RcrStep>, Vec<Vec<f64>>) =
+impl<T: DeviceScalar> RcrHostArrays<T> {
+    pub(super) fn of(tables: &HelmholtzTables<T>, translation: Translation, level: usize) -> Self {
+        let (geometry, steps, sets): (Vec<ShiftGeometry<T>>, Vec<RcrStep>, Vec<Vec<T>>) =
             match translation {
                 Translation::M2m => (
                     (0..OCTANT_COUNT)
@@ -77,7 +73,7 @@ impl RcrHostArrays {
                             Some(blocks) => blocks.to_vec(),
                             None => {
                                 let (c, s) = tables.m2l_angle(angle);
-                                let mut out = vec![0.0; compact_blocks_len(q)];
+                                let mut out = vec![T::zero(); compact_blocks_len(q)];
                                 y_blocks(q, c, s, &mut out, &mut scratch);
                                 out
                             }
@@ -128,7 +124,7 @@ impl RcrHostArrays {
         }
     }
 
-    pub(super) fn arrays(&self) -> HelmholtzRcrArrays<'_, f64> {
+    pub(super) fn arrays(&self) -> HelmholtzRcrArrays<'_, T> {
         HelmholtzRcrArrays {
             p_in: self.p_in,
             p_out: self.p_out,
@@ -170,8 +166,8 @@ pub(super) struct RcrView {
 
 /// One level's translation on the device (Helmholtz CH7.1b): its tables, path, columns and
 /// stride degrees, and its views (M2M's two passes; one for L2L and M2L).
-pub(super) struct RcrCall {
-    pub(super) tables: HelmholtzRcrTables<f64>,
+pub(super) struct RcrCall<T: DeviceScalar> {
+    pub(super) tables: HelmholtzRcrTables<T>,
     pub(super) kind: HelmholtzRcrKind,
     pub(super) vectors: usize,
     /// The stride degrees of the input and the output expansions.
@@ -183,7 +179,7 @@ pub(super) struct RcrCall {
     pub(super) views: Vec<RcrView>,
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// One level's translation on the device, or `None` where it runs on the host: its kind on
     /// the host, a level the host skips (pruned; the override `Off` is `rotation_level`'s), no
     /// entry in its views, or a degree above the kernels'. `bound` is the boxes the views' inputs
@@ -195,7 +191,7 @@ impl HelmholtzDevice {
         grouped: &[&GroupedHost],
         bound: usize,
         first_input: usize,
-    ) -> Result<Option<RcrCall>, FmmError> {
+    ) -> Result<Option<RcrCall<T>>, FmmError> {
         let kind = match translation {
             Translation::M2m => OperatorKind::M2m,
             Translation::L2l => OperatorKind::L2l,
@@ -313,7 +309,7 @@ mod tests {
     #[test]
     fn the_largest_rcr_degree_on_the_device() {
         let mut info = tetraleaf_kernels::DeviceInfo {
-            backend: BackendKind::Cpu,
+            backend: BackendKind::Cuda,
             name: "test".into(),
             compiler: "test".into(),
             cubecl_version: "test",

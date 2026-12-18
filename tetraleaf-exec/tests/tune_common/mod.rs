@@ -1,6 +1,7 @@
 //! The tuner of the device path (Phase 4 T12, C4.7) through `FmmBuilder::build` on one
-//! backend, shared by `tests/device_tune.rs` (the CPU runtime), `tests/device_metal.rs`
-//! (Metal, ignored) and `tests/device_cuda.rs` (CUDA, ignored; Phase 4S T4). The tests of
+//! backend, shared by `tests/device_metal.rs` (Metal, ignored) and `tests/device_cuda.rs`
+//! (CUDA, ignored; Phase 4S T4; `tests/device_tune.rs` ran them on the CPU runtime until
+//! Helmholtz CHA.19). The tests of
 //! the brief, docs/phase4/T12-autotune.md, "Tests that define done", that need a device:
 //!
 //! - **the static rule without a directory**: no tuning, no file, every decision from the
@@ -428,7 +429,7 @@ pub fn check_tuning<T: Real>(
     // call whatever was chosen. With `full` the strategy is named `Dense`, so that every
     // M2L level call is a GEMM decision and the skip is certain: under `Auto` the strategy
     // decision is timed, and where it chose `Rotation` (the CPU runtime on the M6, at f64
-    // p = 6, from run to run) no M2L GEMM was left to skip. Without `full` `Auto` stays, so
+    // p = 6, from run to run, before Helmholtz CHA.19 removed it) no M2L GEMM was left to skip. Without `full` `Auto` stays, so
     // the strategy decision still times the candidate on its own scratch.
     {
         let dir = fresh(root, "wide");

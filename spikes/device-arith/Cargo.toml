@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-spike-device-arith"
 version = "0.0.0"
-description = "Throwaway study: device floating-point arithmetic per CubeCL backend, the CONVENTIONS §3.13 r² = 0 argument on the device, P2P candidates, and a CPU-shaped P2P on the CubeCL CPU runtime against tetraleaf-simd (Phase 4, T3)."
+description = "Throwaway study: device floating-point arithmetic per CubeCL backend, the CONVENTIONS §3.13 r² = 0 argument on the device, P2P candidates (Phase 4, T3); its CPU-shaped P2P on the CubeCL CPU runtime left with that runtime (Helmholtz CHA.19)."
 publish = false
 edition.workspace = true
 license.workspace = true
@@ -9,9 +9,9 @@ repository.workspace = true
 
 [features]
 # No backend by default: `cargo test -p tetraleaf-spike-device-arith` without features
-# builds no runtime. The smoke test needs `--features cpu`.
+# builds no runtime. The smoke test on the CubeCL CPU runtime (`cpu`) was removed with that
+# runtime in Helmholtz CHA.19.
 default = []
-cpu = ["cubecl/cpu", "tetraleaf-kernels/cpu"]
 metal = ["cubecl/metal", "tetraleaf-kernels/metal"]
 # No `metal-native` (`cubecl-metal`, MTLMathMode::Safe): cubecl-metal 0.11.0-pre.4 does not
 # compile (`DebugInformation` is not imported in src/compute/context.rs:139; REPORT.md).
@@ -34,5 +34,3 @@ tetraleaf-simd.workspace = true
 # The W1 workload, its oracle and measures (`tetraleaf_validate::p2p_kernels`), the timing
 # loop and the machine description. tetraleaf-validate links MPI; nothing here initialises it.
 tetraleaf-validate.workspace = true
-# The 12-thread host baseline of the CPU-runtime comparison.
-rayon.workspace = true

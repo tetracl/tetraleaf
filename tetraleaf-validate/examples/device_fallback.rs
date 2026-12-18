@@ -17,7 +17,7 @@
 //! Run in release mode, on one rank, outside the macOS sandbox for Metal:
 //!
 //! ```text
-//! cargo run --release -p tetraleaf-validate --features cpu,metal --example device_fallback
+//! cargo run --release -p tetraleaf-validate --features metal --example device_fallback
 //! cargo run --release -p tetraleaf-validate --features metal --example device_fallback -- \
 //!     --backend metal --n 100000 --repeats 5
 //! ```
@@ -54,7 +54,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: device_fallback [--backend cpu|metal|cuda]... [--n N] [--repeats r], \
+            "usage: device_fallback [--backend metal|cuda]... [--n N] [--repeats r], \
              N >= 1000, r >= 1; got {args:?}"
         );
         std::process::exit(2);

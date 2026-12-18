@@ -145,7 +145,7 @@ Laplace (records in `docs/phaseN/`, reports in `results/`):
   `p2p_device`; `tests/p2p_kernels.rs`.
 - Device kernels and the device FMM (Phase 4 T5–T13, Phase 4S T7, Phase 6 T7; `results/phase4-m3max.md`,
   docs/design/device-path.md §18): `device_fmm`, `peaks`; the device examples; `tests/device_fmm.rs`
-  (feature `cpu`). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`; CH7.5e: its part `auto` (the device
+  (feature `cuda`; `cpu` until Helmholtz CHA.19). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`; CH7.5e: its part `auto` (the device
   `Auto` against `PlaneWave` with `Auto`'s near pairs; `tools/helmholtz/tasks/ch7-5e-runs.sh`, `ch7-5e-tables.py`).
 - Scaling and the distributed FMM (Phase 5 T10; 5N T2–T4; 5S T0–T9; Phase 6 T2, T5, T6, T7, T11–T13;
   Helmholtz CH6.2i): `scaling` (the workload, inputs, errors, the one-rank reference, invariance);
@@ -211,12 +211,20 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   split's ranks the total); `ch9-1c-tables.py splits` (the node's split) and `nodes` (the multi-node rows' efficiency).
 - The device path beside the host's (CH7.6; `results/helmholtz-ch7-6.md`): `Case::backend` (`Host` in both constructors),
   `Row::device` (`DeviceSummary`: transfers, launches, placement; feature `gpu`), `helmholtz_fmm3d compare --backend
-  host|cpu|cuda` and its tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`'s `DEVICE_SPLITS`,
-  `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cpu`, any rank count).
+  host|cuda` and its tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`'s `DEVICE_SPLITS`,
+  `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cuda`, any rank count).
 - The device's resident expansions and constants (Helmholtz group B: CH7.8, CH7.9, CH7.5g; `docs/helmholtz/tasks/group-b.md`):
   `Case::device_kind_sync` (off in both constructors), `--device-kind-sync`, `DeviceSummary::host_calls` and
   `diagonal_s2f_ns` (the "Device" table's last two columns); `ch9-1-runs.sh`'s `DEVICE_ARGS`, `DEVICE_MEMORY_MS`;
-  `tools/helmholtz/tasks/group-b-runs.sh`, `group-b-tables.py`.
+  `tools/helmholtz/tasks/group-b-runs.sh`, `group-b-tables.py`. `Case::machine_class_backend` (`None` in both constructors;
+  #417's oracle setting): a host case that is the reference of a CUDA case names `Some(Backend::Cuda)` (Helmholtz CHA.19;
+  `tests/device_fmm.rs`).
+- Yukawa on the host (group D: CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4; `results/helmholtz-group-d.md`): the rule names
+  `ch5-4b`, `ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm` and `potentials:<rule>` (the box measure at a potentials-only
+  build's degrees); `Case::pruning_spacing`, `Case::wave_halving` (`Some(false)` in `Case::new`, the library's in
+  `Case::defaults`), `--pruning-spacing`, `--wave-halving`; `--yukawa-v predicted`, `Row::yukawa_predicted_differs` (`/vpred`);
+  `helmholtz_accuracy` starts each run's case from `HarnessFlags::case` (a shared flag its loop does not copy reached no run
+  before group D); `tools/helmholtz/tasks/group-d-runs.sh`, `group-d-campaign.sh`, `group-d-tables.py`, `group-d-fit.py`.
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `tools/helmholtz/tasks/ch4-7a-tables.py`.
@@ -248,10 +256,11 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
   per executable: `tests/fmm_accuracy.rs`, `helmholtz_accuracy.rs` and `scaling.rs` (at `Funneled`;
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
-  and `device_fmm.rs` (feature `cpu`; its Laplace smoke on one rank, its Helmholtz check on any, CH7.6).
+  and `device_fmm.rs` (feature `cuda`, by hand on dps31 or locust; its Laplace smoke on one rank, its Helmholtz
+  check on any, CH7.6; on the CPU runtime until Helmholtz CHA.19).
   `tests/accuracy.rs`, `p2p_kernels.rs` and `helmholtz_diagonal_pairs.rs` need no MPI.
 - CI's `run-tests` runs the default ones at one rank; `run-tests-fft` runs Clippy with `--features
-  rustfft,fftw` (Helmholtz CH4.6b; `fftw` links the GPL-licensed FFTW); `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
+  rustfft,fftw` (Helmholtz CH4.6b; `fftw` links the GPL-licensed FFTW); `run-tests-kernels` type-checks every target with `--features cuda` (`cargo check`, with
   tetraleaf-bench; Helmholtz CHA.15); no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
@@ -265,16 +274,16 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - `cargo clippy -p tetraleaf-validate --all-targets -- -D warnings` and
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate`.
 - With `--features rustfft,fftw` where the φ step's option is touched (CI's `run-tests-fft` runs Clippy
-  with it); with `--features cpu` for a `gpu` module or example (`cargo clippy -p tetraleaf-validate
-  --all-targets --features cpu -- -D warnings`, `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate
-  --features cpu --test device_fmm`).
+  with it); with `--features cuda` and `--features metal` for a `gpu` module or example (`cargo clippy -p
+  tetraleaf-validate --all-targets --features cuda -- -D warnings`, the same with `metal`), and on dps31 or
+  locust `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate --features cuda --release --test device_fmm`.
 - A change to `fmm_accuracy` or `scaling`: their tests at 2 ranks by hand. A change to
   `helmholtz_workloads`: the census spike's check from `spikes/`.
 
 ## Allowed dependencies
 tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-exec (and so `mpi`), tetraleaf-simd,
 tetraleaf-octree (the leaf rule's trees), tetraleaf-kernels (optional, feature `gpu`), all through
-[workspace.dependencies]; the features `gpu`, `cpu`, `metal`, `cuda` and `rustfft` pass through to
+[workspace.dependencies]; the features `gpu`, `metal`, `cuda` and `rustfft` pass through to
 tetraleaf-exec and tetraleaf-kernels, so the default graph holds no rustfft. Not tetraleaf-plan: `Row::left_out`
 follows `EmptyBoxes`' field order without naming the type. Anything else (a crate a later task
 validates; criterion, rand, plotting) needs a note in the PR.

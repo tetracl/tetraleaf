@@ -269,7 +269,8 @@ fn build_takes_named_precisions() {
         None,
         Some(Precision::Iprec2),
     ];
-    let m2l = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
+    let m2l =
+        PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], false, &Serial, None);
     assert_eq!(m2l.nlevels(), 6);
     assert_eq!(
         (0..6).map(|l| m2l.precision(l)).collect::<Vec<_>>(),
@@ -287,8 +288,16 @@ fn build_takes_named_precisions() {
     assert_eq!(level.tables().p(), 8);
     assert_eq!(m2l.bytes(), level.bytes() + m2l.level(5).unwrap().bytes());
     assert!(level.bytes() > level.tables().bytes());
-    let none =
-        PlaneWaveM2l::<f64>::build(k_root, &degrees, &[None; 6], RHO_MAX, &[], &Serial, None);
+    let none = PlaneWaveM2l::<f64>::build(
+        k_root,
+        &degrees,
+        &[None; 6],
+        RHO_MAX,
+        &[],
+        false,
+        &Serial,
+        None,
+    );
     assert_eq!(none.bytes(), 0);
 }
 
@@ -322,9 +331,12 @@ fn build_takes_the_counts_of_the_reach() {
         Some(Precision::Iprec2),
         Some(Precision::Iprec1),
     ];
-    let corner = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
-    let same = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
-    let fewer = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, 4.0, &[], &Serial, None);
+    let corner =
+        PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], false, &Serial, None);
+    let same =
+        PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], false, &Serial, None);
+    let fewer =
+        PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, 4.0, &[], false, &Serial, None);
     let geometry = corner.geometry();
     for (l, precision) in named.iter().enumerate().skip(2) {
         let (a, b, c) = (
@@ -359,7 +371,8 @@ fn build_with_counted_quadratures_is_the_build_without() {
         Some(Precision::Iprec1),
     ];
     for reach in [RHO_MAX, 4.0] {
-        let plain = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &[], &Serial, None);
+        let plain =
+            PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &[], false, &Serial, None);
         let counted: Vec<Option<Quadrature>> = named
             .iter()
             .enumerate()
@@ -368,8 +381,9 @@ fn build_with_counted_quadratures_is_the_build_without() {
                 q.and_then(|q| Quadrature::with_reach(kappa, q, reach))
             })
             .collect();
-        let handed =
-            PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &counted, &Threads, None);
+        let handed = PlaneWaveM2l::<f64>::build(
+            k_root, &degrees, &named, reach, &counted, false, &Threads, None,
+        );
         assert_eq!(format!("{handed:?}"), format!("{plain:?}"), "reach {reach}");
         assert!((2..5).all(|l| handed.took_counted_quadrature(l)));
         assert!((0..5).all(|l| !plain.took_counted_quadrature(l)));
@@ -379,8 +393,9 @@ fn build_with_counted_quadratures_is_the_build_without() {
             .enumerate()
             .map(|(l, q)| q.clone().filter(|_| l == 3))
             .collect();
-        let mixed =
-            PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &some, &Serial, None);
+        let mixed = PlaneWaveM2l::<f64>::build(
+            k_root, &degrees, &named, reach, &some, false, &Serial, None,
+        );
         assert_eq!(
             format!("{mixed:?}"),
             format!("{plain:?}"),
@@ -398,7 +413,8 @@ fn a_stored_level_ignores_its_counted_quadrature() {
     let k_root = C::new(60.0, 0.5);
     let degrees = [8, 8, 9, 10];
     let named = [None, None, Some(Precision::Iprec2), Some(Precision::Iprec2)];
-    let plain = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
+    let plain =
+        PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], false, &Serial, None);
     let counted: Vec<Option<Quadrature>> = named
         .iter()
         .enumerate()
@@ -411,6 +427,7 @@ fn a_stored_level_ignores_its_counted_quadrature() {
         &named,
         RHO_MAX,
         &counted,
+        false,
         &Serial,
         Some(&store),
     );
@@ -420,6 +437,7 @@ fn a_stored_level_ignores_its_counted_quadrature() {
         &named,
         RHO_MAX,
         &counted,
+        false,
         &Serial,
         Some(&store),
     );
@@ -444,6 +462,7 @@ fn build_refuses_a_counted_quadrature_of_another_reach() {
         &named,
         RHO_MAX,
         &[None, None, other],
+        false,
         &Serial,
         None,
     );
@@ -458,6 +477,7 @@ fn build_refuses_a_precision_on_level_one() {
         &[None, Some(Precision::Iprec1), None],
         RHO_MAX,
         &[],
+        false,
         &Serial,
         None,
     );
@@ -472,6 +492,7 @@ fn build_refuses_a_short_precision_list() {
         &[None, None],
         RHO_MAX,
         &[],
+        false,
         &Serial,
         None,
     );

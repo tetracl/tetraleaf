@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use tetraleaf_kernels::Device;
 use tetraleaf_kernels::helmholtz_leaf::{
     HELMHOLTZ_LEAF_MAX_DEGREE, HelmholtzL2pInputs, HelmholtzLeafKind, HelmholtzLeafLevel,
     HelmholtzM2pInputs, HelmholtzP2lInputs, HelmholtzP2mInputs, default_layout_for, helmholtz_l2p,
@@ -11,12 +12,11 @@ use tetraleaf_kernels::helmholtz_leaf::{
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::p2p::P2pLayout;
-use tetraleaf_kernels::{BackendKind, Device};
 use tetraleaf_math::Complex;
 use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_ref::helmholtz::Level;
 
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::fmm::{OperatorKind, Placement};
 use crate::helmholtz::WavenumberKind;
 
@@ -39,16 +39,13 @@ pub(super) fn leaf_level(k: Complex<f64>, radius: f64) -> HelmholtzLeafLevel {
     }
 }
 
-/// The P2P layout on `device` (module documentation, "P2P on the device"): a cube of one unit
-/// on the CPU runtime, the default of `tetraleaf-kernels` elsewhere.
+/// The P2P layout on `device` (module documentation, "P2P on the device"): the default of
+/// `tetraleaf-kernels`.
 pub(super) fn p2p_layout(device: &Device) -> P2pLayout {
-    match device.info().backend {
-        BackendKind::Cpu => P2pLayout::Cube { units: 1 },
-        _ => P2pLayout::default_for(device.info()),
-    }
+    P2pLayout::default_for(device.info())
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// The device P2P of `level` on `leaves` (module documentation, "P2P on the device"): one
     /// launch, none where the level's near view has no entry or the leaves hold no target.
     pub(super) fn p2p_on_device(&mut self, level: usize, leaves: Range<usize>) {
@@ -97,7 +94,7 @@ impl HelmholtzDevice {
     }
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// Whether a call of `kind` at leaf degree `p` runs on the device: placed there, and p within
     /// the kernels' degrees (module documentation, "The leaf operators on the device").
     pub(super) fn leaf_on_device(&self, kind: OperatorKind, p: usize) -> bool {

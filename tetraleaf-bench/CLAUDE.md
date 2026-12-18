@@ -18,7 +18,7 @@ directory, ignored by git):
 ```sh
 tools/bench/run.sh --help
 tools/bench/run.sh                                   # host, N = 10^6, f32, p = 6
-tools/bench/run.sh --quick --backend host,cpu        # a smoke run, N = 10^4
+tools/bench/run.sh --quick                           # a smoke run, N = 10^4
 tools/bench/run.sh --backend host,metal --precision f32 --degree 6   # M3 Max, unsandboxed
 tools/bench/run.sh --backend cuda --precision f32,f64 --degree 3,6,8
 ```
@@ -83,9 +83,10 @@ output (`StageTimings::download`). They come from the kind-timed evaluations.
 
 ## Rules
 - `publish = false`. A timing tool: never registered with templated-examples or CI, and
-  nothing asserts a timing (CI builds it as a default member, and `run-tests-kernels` type-checks it
-  with `--features cpu`, Helmholtz CHA.15). Tests check the parsing, the Markdown writer (a golden
-  string) and a smoke run's structure only.
+  nothing asserts a timing (CI builds it as a default member; `run-tests-kernels` type-checked
+  it with the CPU runtime's feature from Helmholtz CHA.15 until CHA.19 removed that runtime).
+  Tests check the parsing, the Markdown writer (a golden string) and a smoke run's structure
+  only.
 - It measures through the public API of `tetraleaf-exec` and changes nothing in it or in
   `tetraleaf-validate`. A helper it needs from `tetraleaf-validate` may be made public there,
   with docs, in its own commit.
@@ -106,16 +107,16 @@ output (`StageTimings::download`). They come from the kind-timed evaluations.
   one test, not new `#[test]`s.
 - Before finishing:
   - `cargo clippy -p tetraleaf-bench --all-targets -- -D warnings`, and with
-    `--features cpu,metal`;
+    `--features metal`;
   - `cargo check -p tetraleaf-bench --features cuda`;
-  - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-bench`, and with `--features cpu
-    --release` (the smoke run on the CPU runtime too).
+  - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-bench` (the smoke run on the host; no
+    device backend runs in a test since Helmholtz CHA.19 removed the CubeCL CPU runtime).
 
 ## Allowed dependencies
 All through [workspace.dependencies]: tetraleaf-exec, tetraleaf-validate (points, the seeded
 generator, the direct-sum oracle, the error metrics, the machine lines), mpi, and
 tetraleaf-tables for the `Stored` bound of `Fmm<T>` only (tetraleaf-exec does not re-export
-it). Features `gpu`, `cpu`, `metal` and `cuda` pass through to tetraleaf-exec and
+it). Features `gpu`, `metal` and `cuda` pass through to tetraleaf-exec and
 tetraleaf-validate. No external dependency; anything else needs asking first.
 
 ## Test oracle

@@ -3,17 +3,17 @@
 //! (N = 10⁵, `max_level` 16, 64 points per leaf, gradients on), per degree, the device
 //! FMM built with a fresh tuning cache, every decision with its candidates' times, the
 //! choice and where it came from; then a second build from the same cache (every tuned
-//! decision taken from it, the same choices), and on a GPU the evaluation time of the
-//! tuned FMM against the static rule's. Prints Markdown on stdout and progress on stderr.
+//! decision taken from it, the same choices), and the evaluation time of the tuned FMM
+//! against the static rule's. Prints Markdown on stdout and progress on stderr.
 //! Feature `gpu` (with a backend).
 //!
-//! Defaults: Metal in f32 at p = 3, 6 and 8; the CPU runtime in f64 at p = 4, 8, 12 and
-//! 16. The CPU runtime is the correctness backend: its timings say nothing about a GPU
-//! and exercise the machinery only. Every time is the median of five batches of at least
-//! 10 ms of launches queued between syncs, after a warm-up launch (compilation excluded);
-//! a decision's table lists its candidates in the order they were registered (the static
-//! rule's first), with "not registered" for those the device or the input-precision guard
-//! refuses and "skipped" for those past the budget. Nothing is asserted but that the
+//! Defaults: f32 at p = 3, 6 and 8; with `--precision f64`, p = 4, 8, 12 and 16 (the
+//! CubeCL CPU runtime's f64 runs used these until Helmholtz CHA.19 removed that runtime).
+//! Every time is the median of five batches of at least 10 ms of launches queued between
+//! syncs, after a warm-up launch (compilation excluded); a decision's table lists its
+//! candidates in the order they were registered (the static rule's first), with "not
+//! registered" for those the device or the input-precision guard refuses and "skipped"
+//! for those past the budget. Nothing is asserted but that the
 //! second build takes every tuned decision from the cache with the same choice (a
 //! decision the first build left to the static rule past the deadline is tuned by the
 //! second, and counted in the summary).
@@ -23,8 +23,6 @@
 //!     VECLIB_MAXIMUM_THREADS=1 RAYON_NUM_THREADS=1 \
 //!     cargo run --release -p tetraleaf-validate --features metal --example autotune -- \
 //!     --device metal --tuning-cache DIR [--table-cache DIR]
-//! cargo run --release -p tetraleaf-validate --features cpu --example autotune -- \
-//!     --device cpu --tuning-cache DIR --table-cache DIR [--n 20000]
 //! ```
 //!
 //! `--tuning-cache DIR` (required): each (problem, backend, precision, p) gets the
@@ -32,8 +30,8 @@
 //! run tunes. `--table-cache DIR` loads and stores the tables (at p ≥ 12 the dense
 //! strategy candidate needs it). `--precision f32|f64`, `--degrees p,p,…`, `--budget s`
 //! (default 10), `--n N` (default 10⁵), `--evaluate` / `--no-evaluate` (the evaluation
-//! times; on by default on a GPU, off on the CPU runtime). Metal needs a process with GPU
-//! access (outside the macOS sandbox). It initialises MPI and runs on one rank.
+//! times; on by default). Metal needs a process with GPU access (outside the macOS
+//! sandbox). It initialises MPI and runs on one rank.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -68,7 +66,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: autotune --device cpu|metal|cuda --tuning-cache DIR [--table-cache DIR] \
+            "usage: autotune --device metal|cuda --tuning-cache DIR [--table-cache DIR] \
              [--precision f32|f64] [--degrees p,p,...] [--budget s] [--n N] \
              [--evaluate|--no-evaluate]; got {args:?}"
         );
@@ -147,22 +145,19 @@ fn main() {
         eprintln!("--device {backend}: {reason} (Metal needs a process with GPU access)");
         std::process::exit(1);
     });
-    let gpu = backend != Backend::Cpu;
     let precision = match arguments.precision.as_deref() {
-        Some("f32") => Precision::F32,
+        None | Some("f32") => Precision::F32,
         Some("f64") => Precision::F64,
         Some(other) => {
             eprintln!("--precision {other}: expected f32 or f64");
             std::process::exit(2);
         }
-        None if gpu => Precision::F32,
-        None => Precision::F64,
     };
     let degrees = arguments.degrees.clone().unwrap_or(match precision {
         Precision::F32 => vec![3, 6, 8],
         Precision::F64 => vec![4, 8, 12, 16],
     });
-    let evaluate = arguments.evaluate.unwrap_or(gpu);
+    let evaluate = arguments.evaluate.unwrap_or(true);
     let universe = mpi::initialize().expect("MPI initialises once");
     let comm = universe.world();
 
@@ -183,12 +178,6 @@ fn main() {
         "| budget | {} s per build; a fresh tuning cache per (problem, p) |",
         arguments.budget
     );
-    if !gpu {
-        println!(
-            "| note | the CubeCL CPU runtime is the correctness backend: these timings \
-             exercise the machinery and say nothing about a GPU |"
-        );
-    }
     println!();
     println!(
         "Static rule (no tuning cache): {precision} {}.",
@@ -257,7 +246,6 @@ fn main() {
     println!(
         "Backends run: {backend} ({precision}); not run: {}.",
         [
-            (backend != Backend::Cpu).then_some("cpu"),
             (backend != Backend::Metal).then_some("metal"),
             (backend != Backend::Cuda).then_some("cuda"),
         ]

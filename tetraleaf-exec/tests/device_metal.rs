@@ -6,7 +6,7 @@
 //! ```
 //!
 //! Its own executable, because its one test initialises MPI (`tests/mpi_exec/` owns the
-//! CPU-runtime repetition of every scenario). Every scenario runs at one thread through
+//! CUDA repetition of every scenario, the CPU runtime's until Helmholtz CHA.19). Every scenario runs at one thread through
 //! `device_common::check_backend`: with every operator kind on the host fallback, bit for
 //! bit against the host path for two charge vectors and a repeat, the transfers of each
 //! evaluation against the formula of docs/design/device-path.md §4.1 and §7.2, nothing
@@ -361,7 +361,6 @@ fn metal_device_path() {
             .unwrap();
         assert_eq!(metal.threading().threads, 4);
         assert_eq!(metal.operator().threads(), 4);
-        assert_eq!(metal.device_report().unwrap().cpu_units, None);
         let got = metal.evaluate(&q).unwrap();
         assert_eq!(output_bits(&got), output_bits(&want), "metal at 4 threads");
         // With the default placement (T6, T7) the pool serves the host-fallback kinds,
@@ -401,8 +400,8 @@ fn metal_device_path() {
     eprintln!("rank {}: {}", comm.rank(), kind_common::summary());
 
     eprintln!(
-        "rank {}: backends run: metal (f32); not run: cpu (tests/mpi_exec/ with --features \
-         cpu), cuda (tests/device_cuda.rs, by hand on locust)",
+        "rank {}: backends run: metal (f32); not run: cuda (tests/device_cuda.rs and \
+         tests/mpi_exec/ with --features cuda, by hand on locust or dps31)",
         comm.rank()
     );
 }
