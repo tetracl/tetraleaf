@@ -59,6 +59,9 @@
 //! - `device_fmm` (feature `gpu`, Phase 4 T13): the device FMM against the host path,
 //!   stage by stage, with its build, transfers, launches and syncs and its errors, run
 //!   by the `device_fmm` example (with the device leaf-size study).
+//! - `device_examples` (feature `gpu`, Helmholtz CHA.4): the helpers the device examples
+//!   share (the timing of a device call, the warm-up, the relative L2 difference, the GEMM
+//!   spike's throughputs).
 //! - [`helmholtz_workloads`] (Helmholtz CH3.0b): the reference workloads W1–W4 of the
 //!   Helmholtz FMM (docs/design/helmholtz-fmm-proposal.md §9.1) in the root cube,
 //!   ported from the census spike; `tests/helmholtz_leaves.rs` checks the leaf rule on
@@ -117,6 +120,8 @@
 pub mod accuracy;
 pub mod bench;
 pub mod calibration;
+#[cfg(feature = "gpu")]
+pub mod device_examples;
 #[cfg(feature = "gpu")]
 pub mod device_fmm;
 pub mod fmm_accuracy;

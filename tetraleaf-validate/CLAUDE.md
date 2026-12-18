@@ -26,7 +26,9 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `p2p_fmm`, `p2p_kernels`, `scaling`, `node_tables`, `collectives`, `dipole_cost`,
   `helmholtz_accuracy`, `helmholtz_boxes` (one rank), `helmholtz_calibrate`, `helmholtz_fmm3d`, and the
   device examples (feature `gpu`, one rank): `device_fallback`, `leaf_kernels`, `translation_kernels`,
-  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
+  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`; their
+  shared helpers (`time`, `warm_up`, `relative_l2`, the GEMM spike's figures) in the module
+  `device_examples` (feature `gpu`, Helmholtz CHA.4).
 - MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`, `helmholtz_table_build`,
   `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
   `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`.

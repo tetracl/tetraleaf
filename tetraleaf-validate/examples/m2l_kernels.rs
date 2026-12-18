@@ -107,6 +107,10 @@ use tetraleaf_tables::cache::Stored;
 use tetraleaf_tables::{M2lTables, TableCache};
 use tetraleaf_validate::SplitMix64;
 use tetraleaf_validate::bench::{cores, cpu_model, median_time_per_call, target, toolchain};
+use tetraleaf_validate::device_examples::{
+    SPIKE_COLUMNS, SPIKE_DEGREES, SPIKE_DEVICE, SPIKE_HAND, SPIKE_LIBRARY, relative_l2, time,
+    warm_up,
+};
 use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Problem};
 use tetraleaf_validate::peaks::{self, Peaks};
 
@@ -120,27 +124,6 @@ impl<T: DeviceFloat + Stored + SimdScalar> Value for T {}
 fn value<T: Value>(x: f64) -> T {
     <T as RealScalar>::from_f64(x)
 }
-
-/// The device whose figures the spike measured (results-m3max-0.11.md).
-const SPIKE_DEVICE: &str = "Apple M3 Max";
-
-/// The spike's Metal f32 GFLOP/s (results-m3max-0.11.md): per p of [`SPIKE_DEGREES`] and B
-/// of [`SPIKE_COLUMNS`], the best hand-written kernel (`tiled-smem`, `tiled-reg-cols`,
-/// `tiled-reg-rows`) and the library `simple_cyclic_cmma` (`None`: rejected).
-const SPIKE_DEGREES: [usize; 4] = [4, 8, 12, 16];
-const SPIKE_COLUMNS: [usize; 3] = [1_000, 10_000, 100_000];
-const SPIKE_HAND: [[f64; 3]; 4] = [
-    [239.0, 1431.4, 3078.5],
-    [625.4, 3585.1, 2921.2],
-    [1426.1, 3903.3, 3081.7],
-    [2145.5, 3572.2, 3309.8],
-];
-const SPIKE_LIBRARY: [[Option<f64>; 3]; 4] = [
-    [None, None, None],
-    [Some(2045.2), Some(3792.3), Some(4052.7)],
-    [Some(3396.3), Some(4538.9), Some(3955.4)],
-    [Some(3894.3), Some(4474.6), Some(4203.7)],
-];
 
 /// The C4.5 gate: at least this share of the spike's throughput.
 const GATE: f64 = 0.8;
@@ -779,31 +762,6 @@ fn plan_of<T: Value>(
     (plan, scratch)
 }
 
-/// Median seconds of `run`, queued between syncs.
-fn time(device: &mut Device, mut run: impl FnMut(&mut Device)) -> f64 {
-    run(device);
-    device.sync().unwrap();
-    median_time_per_call(|calls| {
-        let start = Instant::now();
-        for _ in 0..calls {
-            run(device);
-        }
-        device.sync().unwrap();
-        start.elapsed()
-    })
-}
-
-/// The relative L2 difference of `a` from `b`.
-fn relative_l2<T: Value>(a: &[T], b: &[T]) -> f64 {
-    let (mut d, mut r) = (0.0f64, 0.0f64);
-    for (&x, &y) in a.iter().zip(b) {
-        let (x, y) = (RealScalar::to_f64(x), RealScalar::to_f64(y));
-        d += (x - y).powi(2);
-        r += y.powi(2);
-    }
-    if r > 0.0 { (d / r).sqrt() } else { d.sqrt() }
-}
-
 /// Times every V level at degree p.
 fn measure<T: Value>(
     device: &mut Device,
@@ -1046,19 +1004,6 @@ fn host_level<T: Value>(
         start.elapsed()
     });
     (result, seconds)
-}
-
-/// Keeps the device busy for half a second, so that the first timed launch does not meet a
-/// GPU clocked down while the host built the tables.
-fn warm_up(device: &mut Device) {
-    let mut buffer = device.alloc::<f32>(1 << 22).unwrap();
-    let start = Instant::now();
-    while start.elapsed().as_secs_f64() < 0.5 {
-        for _ in 0..16 {
-            tetraleaf_kernels::movement::zero(device, buffer.as_slice_mut()).unwrap();
-        }
-        device.sync().unwrap();
-    }
 }
 
 /// The spike's cell nearest (p, columns): (p, B, best hand-written, library).
