@@ -25,9 +25,9 @@ use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output, PointsPerThread, Pruning,
-    VNear, Wavenumber, WorkPerThread, WxNear,
+    ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, FormChoice,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output,
+    PointsPerThread, Pruning, VNear, Wavenumber, WorkPerThread, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
@@ -349,6 +349,7 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
                 .node_tables(NodeTables::PerRank)
                 .points_per_thread(PointsPerThread::Off)
                 .work_per_thread(WorkPerThread::Off)
+                .form_choice(FormChoice::Rules)
         })
 }
 

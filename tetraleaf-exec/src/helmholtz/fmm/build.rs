@@ -47,7 +47,7 @@
 
 use std::cell::Cell;
 use std::marker::PhantomData;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
@@ -67,7 +67,7 @@ use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule, VPair};
 use tetraleaf_plan::plan::{Plan, PlanError, PlanRules};
 use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
-use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::{Precision, Quadrature};
 
 use super::super::rules::{
     DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
@@ -92,7 +92,7 @@ use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{
-    TableState, Unbuilt, WaveSettings, level_wave_count, wave_levels,
+    PlannedBuild, TableState, Unbuilt, WaveSettings, level_quadrature, wave_levels,
 };
 use crate::operator::{Isa, P2pChoice, SimdScalar};
 use crate::pipeline::{
@@ -196,6 +196,9 @@ pub(super) struct Levels {
     pub(super) waves: Vec<bool>,
     /// The degree of each level's waves where predicted (the degree given elsewhere).
     pub(super) wave_degrees: Vec<usize>,
+    /// The quadratures [`wave_counts`](Self::wave_counts) counted, handed to the operator so that
+    /// its build counts none of them again (Helmholtz CH4.7b2c).
+    pub(super) counted: Mutex<Vec<Arc<Quadrature>>>,
 }
 
 /// The near rules' prices before the plan.
@@ -398,12 +401,23 @@ where
                     agreed,
                     comm,
                 )?;
-                let boxes = builder.box_counts((octree, &index), points)?;
-                let near = builder.near_prices(octree, boxes, &levels, agreed, comm)?;
+                // A tree of depth at most 1 has no far field (Helmholtz CH4.7b2d2): no box's
+                // subtree counted, no near rule priced. Its depth is the agreed octree's, the same
+                // on every rank, so every rank skips the same collectives.
+                let near = if builder.far_field(&index) {
+                    let boxes = builder.box_counts((octree, &index), points)?;
+                    builder.near_prices(octree, boxes, &levels, agreed, comm)?
+                } else {
+                    builder.no_near_prices(&levels, agreed)
+                };
                 (levels, near)
             }
             Some((levels, near)) => {
-                let counts = builder.box_counts((octree, &index), points)?;
+                let counts = if builder.far_field(&index) {
+                    builder.box_counts((octree, &index), points)?
+                } else {
+                    None
+                };
                 let near = NearPrices {
                     counts,
                     parent: Cell::new(None),
@@ -470,12 +484,21 @@ impl Levels {
                 .as_ref()
                 .and_then(|levels| levels[l])
                 .filter(|_| mask[l])
-                .map_or(0, |q| level_wave_count(self.k_root, l, q))
+                .map(|q| Arc::new(level_quadrature(self.k_root, l, q)))
         };
-        match pool {
+        let counted: Vec<Option<Arc<Quadrature>>> = match pool {
             Some(pool) => pool.install(|| (0..mask.len()).into_par_iter().map(count).collect()),
             None => (0..mask.len()).map(count).collect(),
-        }
+        };
+        let waves = counted
+            .iter()
+            .map(|q| q.as_ref().map_or(0, |q| q.wave_count()))
+            .collect();
+        self.counted
+            .lock()
+            .expect("the counted quadratures' lock")
+            .extend(counted.into_iter().flatten());
+        waves
     }
 
     /// The per-box price of a raised level: on Yukawa (named PlaneWave here; Auto's levels
@@ -768,7 +791,7 @@ impl HelmholtzFmmBuilder {
     /// with the evaluator's exchange); a level with waves priced instead per box with a V row by the
     /// time rule's model ([`DiagonalCosts::plane_wave`], `levels`' agreed costs) at its degree; and
     /// on each level with a V pair on this rank, its M2L tables' modelled build
-    /// ([`HelmholtzOperator::planned_table_builds`] by the class's `TableBuildCosts`), counted once
+    /// ([`HelmholtzOperator::planned_builds`]' totals by the class's `TableBuildCosts`), counted once
     /// per rank: an overestimate where a node's ranks share the tables (`NodeTables::PerNode`) or a
     /// table store holds them, and a level whose M2L is left out or pruned prices no waves. Without
     /// communication.
@@ -789,7 +812,11 @@ impl HelmholtzFmmBuilder {
         let costs = self
             .priced_cost_model(isa)
             .level_costs(&work, self.gradients);
-        let tables = operator.planned_table_builds(&table_build_costs(isa));
+        let tables: Vec<f64> = operator
+            .planned_builds(&table_build_costs(isa))
+            .iter()
+            .map(PlannedBuild::total)
+            .collect();
         let leaves = plan.index().leaves().len();
         let mean = match sources.len() {
             0 => 0,
@@ -991,6 +1018,7 @@ impl HelmholtzFmmBuilder {
             wave_precisions,
             waves,
             wave_degrees,
+            counted: Mutex::new(Vec::new()),
         })
     }
 
@@ -1014,6 +1042,31 @@ impl HelmholtzFmmBuilder {
             Ok(Some(counts))
         } else {
             Ok(None)
+        }
+    }
+
+    /// Whether the build runs the steps that serve the far field on the tree of `index`: on a tree
+    /// of more than two levels, or under the test hook `far_steps_everywhere` (Helmholtz CH4.7b2d2).
+    /// A tree of depth at most 1 has no far field: the root's children all touch, so no level holds
+    /// a V, W or X pair. A function of the agreed octree's depth and the settings alone, the same on
+    /// every rank.
+    pub(super) fn far_field(&self, index: &BoxIndex) -> bool {
+        index.nlevels() > 2 || self.tuning.far_steps_everywhere
+    }
+
+    /// The near rules' prices of a tree without a far field ([`far_field`](Self::far_field)
+    /// false; Helmholtz CH4.7b2d2): no counts, so no plan rule (no pair to convert, and an empty box
+    /// does no work any output reads); no crossover is read. Without communication.
+    pub(super) fn no_near_prices(&self, levels: &Levels, agreed: &Agreed) -> NearPrices {
+        let n = levels.degrees.len();
+        NearPrices {
+            counts: None,
+            v_cost_model: self.priced_near_costs(agreed.isa).0,
+            wx: vec![0.0; 2 * n],
+            raised_waves: vec![false; n],
+            crossovers: vec![0.0; n],
+            raised_v_shapes: None,
+            parent: Cell::new(None),
         }
     }
 
@@ -1295,10 +1348,14 @@ impl HelmholtzFmmBuilder {
         // The time rule's V lists (Helmholtz CH4.3b1): per level the boxes with a V row and the
         // pairs per offset class, each box counted by the rank that computes it, summed over
         // the ranks. Counted on every rank, whatever the setting.
-        let width = 1 + CLASS_COUNT;
+        // And the distinct sources of the rank's V rows, ghosts included (Helmholtz CH4.3f): the
+        // boxes whose waves the rank computes.
+        let width = 2 + CLASS_COUNT;
         let mut local = vec![0u64; width * plan.nlevels()];
+        let mut seen: Vec<bool> = Vec::new();
         for (l, counts) in local.chunks_exact_mut(width).enumerate() {
             let v = plan.level(l).v();
+            seen.clear();
             for t in (0..v.nrows()).filter(|&t| plan.computes(l, t)) {
                 let (sources, offsets) = v.row(t);
                 if sources.is_empty() {
@@ -1306,7 +1363,17 @@ impl HelmholtzFmmBuilder {
                 }
                 counts[0] += 1;
                 for &d in offsets {
-                    counts[1 + offset_class(d as usize)] += 1;
+                    counts[2 + offset_class(d as usize)] += 1;
+                }
+                for &s in sources {
+                    let s = s as usize;
+                    if s >= seen.len() {
+                        seen.resize(s + 1, false);
+                    }
+                    if !seen[s] {
+                        seen[s] = true;
+                        counts[1] += 1;
+                    }
                 }
             }
         }
@@ -1314,7 +1381,14 @@ impl HelmholtzFmmBuilder {
             .chunks_exact(width)
             .map(|c| DiagonalShape {
                 targets: c[0],
-                class_pairs: core::array::from_fn(|k| c[1 + k]),
+                // Under `rank_wave_sources` alone (Helmholtz CH4.3f): the sum depends on the
+                // partition, which no default decision may read (constraints 2 and 9).
+                sources: if self.tuning.rank_wave_sources {
+                    c[1]
+                } else {
+                    0
+                },
+                class_pairs: core::array::from_fn(|k| c[2 + k]),
             })
             .collect();
         // The coarsest level holding an occupied leaf (a source or a target), agreed over the
@@ -1384,6 +1458,12 @@ impl HelmholtzFmmBuilder {
         .with_auto_plane_wave(self.tuning.auto_plane_wave)
         .with_plane_wave_precision(self.tuning.plane_wave_precision.clone())
         .with_level_tolerances(levels.tolerances.clone())
+        .with_counted_quadratures(
+            &levels
+                .counted
+                .lock()
+                .expect("the counted quadratures' lock"),
+        )
         .with_plane_wave_split(self.tuning.plane_wave_split)
         .with_plane_wave_raise(self.tuning.plane_wave_raise)
         .with_m2l_min_columns(Some(shapes.min_columns))

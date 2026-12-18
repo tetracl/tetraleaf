@@ -1074,6 +1074,57 @@ fn pool_work_model(fmm: &HelmholtzFmm<'_, f64>) -> f64 {
         .sum()
 }
 
+/// The build without a far field (Helmholtz CH4.7b2d2): on a tree of depth at most 1 (one leaf,
+/// or the root's children, which all touch) the build counts no box's subtree and prices no near
+/// rule, and the output is that of the build with the far field's steps (`far_steps_everywhere`,
+/// the trusted path) bit for bit, under the library's near rules and empty-box rule, at every rank
+/// count and against the one-rank FMM, and within the scenario's bound of the direct sum: one leaf by
+/// a leaf size of every point, and the root's
+/// children by a quarter of them (a cube's octant holds about an eighth).
+fn check_one_leaf(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let all = scenario.n.0 + scenario.n.1.unwrap_or(0);
+    for (leaf, levels) in [(all, 1), (all / 4, 2)] {
+        let name = &format!("{}, {levels} levels", scenario.name);
+        let builder = |everywhere: bool| {
+            default_builder(scenario)
+                .max_points_per_leaf(leaf)
+                .tune(|t| {
+                    t.empty_boxes(true)
+                        .near_v(VNear::CostModel)
+                        .near_wx(WxNear::CostModel)
+                        .far_steps_everywhere(everywhere)
+                })
+        };
+        let (fmm, reference) = run(&builder(true), &inputs, kind, comm);
+        let got_levels = fmm.nlevels();
+        drop(fmm);
+        if levels == 2 && got_levels > 2 {
+            if comm.rank() == 0 {
+                println!(
+                    "{name}: {got_levels} levels at a quarter of the points per leaf, not run"
+                );
+            }
+            continue;
+        }
+        assert_eq!(got_levels, levels, "{name}: the tree's levels");
+        let (_, got) = run(&builder(false), &inputs, kind, comm);
+        assert_same(name, &got, &reference, comm);
+        check_one_rank(name, &builder(false), &inputs, kind, &got, comm);
+        // Against the direct sum (relative ℓ2 of φ and ∇φ over every target): the P2P alone.
+        let (phi, grad) = errors(scenario, &inputs, &got, 0, comm);
+        assert!(
+            phi <= scenario.bound && grad <= scenario.bound,
+            "{name}: errors {phi:e}, {grad:e} against the bound {:e}",
+            scenario.bound
+        );
+        if comm.rank() == 0 {
+            println!("{name}: the build without a far field bit for bit the far field's steps");
+        }
+    }
+}
+
 /// The pool's cap by the planned work (Helmholtz CH4.7b2d1, `HelmholtzTuning::work_per_thread`) on
 /// `scenario` at 4 threads asked for, the points cap off: without a work cap no planned work is
 /// reported; under `Seconds(w)` the planned work W is reported, positive, finite and the same on
@@ -2042,6 +2093,25 @@ fn helmholtz_fmm() {
     check_thread_cap(&sphere_scenario(), &comm);
     check_work_cap(&scenarios()[1], &comm);
     check_work_cap(&sphere_scenario(), &comm);
+    // The one-leaf build (CH4.7b2d2): complex k (rank 0 empty), real k, real k with separate targets,
+    // Yukawa; at kD ≤ 2, where the leaf rule leaves the domain one box.
+    let one_leaf = [
+        Scenario {
+            name: "cube, kD = 2 + 0.5i, ε = 1e-3, complex charges, gradients, rank 0 empty",
+            k: (2.0, 0.5),
+            ..scenarios().swap_remove(0)
+        },
+        scenarios().swap_remove(1),
+        Scenario {
+            name: "clusters, kD = 2, p = 8, real charges, separate targets",
+            k: (2.0, 0.0),
+            ..scenarios().swap_remove(2)
+        },
+        yukawa_scenarios().swap_remove(0),
+    ];
+    for scenario in &one_leaf {
+        check_one_leaf(scenario, &comm);
+    }
     // The multipole exchange's buffers (CH8.8): a cube and the sphere.
     check_multipole_buffers(&scenarios()[1], &comm);
     check_multipole_buffers(&sphere_scenario(), &comm);

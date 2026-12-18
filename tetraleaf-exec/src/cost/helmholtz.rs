@@ -370,6 +370,11 @@ pub struct HelmholtzCosts {
     /// The diagonal form's step per pair of a diagonal class (Helmholtz CHA.7d3), [s, K]: s q² on
     /// a level of q ≥ K.
     pub diagonal_step: [f64; 2],
+    /// The diagonal form's cache term per pair of a diagonal class (Helmholtz CHA.7d5), [s, K]: s q²
+    /// on a level whose signatures, its boxes with a V row ([`LevelWork::v_boxes`]) times q² values,
+    /// number at least K; below, the level's signatures stay in the last-level cache (NEON's L3:
+    /// K ≈ 1.76 × 10⁶ values). [0, 0] where the class has none.
+    pub diagonal_cache: [f64; 2],
     /// The waves, [a, b, c] of a W q² + b W per box with a V row and c W per V pair, W the waves
     /// per direction.
     pub plane_wave: [f64; 3],
@@ -423,6 +428,11 @@ pub struct LevelWork {
     /// Per kind in [`OperatorKind::ALL`](crate::fmm::OperatorKind::ALL) order, whether the level's
     /// calls of that kind do no work (a pruned level, an M2L left out): their constant is 0.
     pub skipped: [bool; 8],
+    /// The level's boxes with a V row, summed over the ranks (the diagonal form's time-rule shapes,
+    /// `DiagonalShape::targets`; 0 without them), for [`HelmholtzCosts::diagonal_cache`] (Helmholtz
+    /// CHA.7d5). The sum, not a node's share: the same on every partition, equal to the node's on one
+    /// node, where the term was fitted.
+    pub v_boxes: u64,
 }
 
 /// A level's constants of the cost model (Helmholtz CHA.7d2), ns per counted unit.
@@ -520,8 +530,15 @@ impl HelmholtzCosts {
                     LevelM2l::Rotation => (rcr, 0.0, 0.0),
                     LevelM2l::Diagonal { share } => {
                         let share = share.clamp(0.0, 1.0);
+                        let [cache, cache_k] = self.diagonal_cache;
+                        let signatures = level.v_boxes as f64 * q * q;
+                        let cache = if cache != 0.0 && signatures >= cache_k {
+                            cache
+                        } else {
+                            0.0
+                        };
                         let pair = Self::unit(self.diagonal_pair, p)
-                            + Self::step(self.diagonal_step, q) * q * q;
+                            + (Self::step(self.diagonal_step, q) + cache) * q * q;
                         (
                             share * pair + (1.0 - share) * rcr,
                             Self::unit(self.diagonal_box, p),
@@ -581,7 +598,7 @@ impl HelmholtzCosts {
     /// Every constant in field order (for their checks).
     pub fn to_array(&self) -> [f64; HELMHOLTZ_COST_CONSTANTS] {
         let mut out = [0.0; HELMHOLTZ_COST_CONSTANTS];
-        let parts: [&[f64]; 19] = [
+        let parts: [&[f64]; 20] = [
             &self.p2m,
             &self.l2p,
             &self.p2l,
@@ -601,6 +618,7 @@ impl HelmholtzCosts {
             &[self.batched_call],
             &[self.dense],
             &self.dense_step,
+            &self.diagonal_cache,
         ];
         for (o, x) in out.iter_mut().zip(parts.iter().flat_map(|p| p.iter())) {
             *o = *x;
@@ -610,7 +628,7 @@ impl HelmholtzCosts {
 }
 
 /// The number of constants of a [`HelmholtzCosts`].
-pub const HELMHOLTZ_COST_CONSTANTS: usize = 44;
+pub const HELMHOLTZ_COST_CONSTANTS: usize = 46;
 
 /// [`HelmholtzCosts`] of x86's AVX-512 (fitted on Kathleen, Xeon Gold 6248, 40 ranks × 1 thread on
 /// one node, jobs 690662 and 690688, and CHA.7d2's verification jobs 690666 and 690671; Helmholtz
@@ -632,6 +650,7 @@ pub const HELMHOLTZ_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
     diagonal_box: [916.062, 1.73412],
     diagonal_pair: [9.84833, 0.535735],
     diagonal_step: [33.4202, 90.0],
+    diagonal_cache: [0.0, 0.0],
     plane_wave: [2.0 * 1.75728, 0.0, 0.0],
     batched: 1.15969,
     batched_step: [0.0, 0.0],
@@ -649,7 +668,10 @@ pub const HELMHOLTZ_COSTS_AVX2: HelmholtzCosts = HelmholtzCosts {
 };
 
 /// [`HelmholtzCosts`] of NEON (fitted on locust, Neoverse-V2, 72 ranks × 1 thread, 2026-12-11, with
-/// CHA.7d2's verification launches; Helmholtz CHA.7d3; the M6 takes them unmeasured).
+/// CHA.7d2's verification launches; Helmholtz CHA.7d3; the M6 takes them unmeasured). RCR's pair and
+/// the diagonal form's terms refitted at CHA.7d5 (group C, `results/helmholtz-group-c.md` §7): the
+/// cache term at K = 1764360 in place of CHA.7d3's step at q ≥ 90, by the held-out W1 runs at
+/// kD = 250–400 and 300, 700 (the diagonal part's measure 0.158 against the step's 0.246).
 pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
     p2m: [116.735, 0.81847],
     l2p: [272.049, 1.92323],
@@ -660,10 +682,11 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
     m2m_knees: [0.253669, 118.0, 0.0, 0.0],
     l2l_knees: [1.3051, 118.0, 0.0, 0.0],
     p2p: 11.2386,
-    rotation: 2.7479,
-    diagonal_box: [0.0, 6.73973],
-    diagonal_pair: [17.6363, 0.241171],
-    diagonal_step: [29.8507, 90.0],
+    rotation: 2.53958,
+    diagonal_box: [0.0, 14.8668],
+    diagonal_pair: [3.56835, 0.228665],
+    diagonal_step: [0.0, 90.0],
+    diagonal_cache: [10.4363, 1764360.0],
     plane_wave: [1.75728, 0.0, 0.0],
     batched: 0.923332,
     batched_step: [0.392894, 18.0],
@@ -1091,6 +1114,7 @@ mod tests {
         diagonal_box: [1.0, 3.0],
         diagonal_pair: [2.0, 5.0],
         diagonal_step: [0.0, 0.0],
+        diagonal_cache: [0.0, 0.0],
         plane_wave: [1.0, 2.0, 3.0],
         batched: 0.25,
         batched_step: [0.0, 0.0],
@@ -1101,6 +1125,7 @@ mod tests {
 
     fn level(degree: usize, translation: usize, m2l: LevelM2l) -> LevelWork {
         LevelWork {
+            v_boxes: 0,
             degree,
             translation,
             m2l,
@@ -1128,9 +1153,9 @@ mod tests {
         };
         assert_eq!(avx2, HELMHOLTZ_COSTS_X86);
         assert_ne!(HELMHOLTZ_COSTS_AVX2.p2p, HELMHOLTZ_COSTS_X86.p2p);
-        // Every field in `to_array`: the last is Dense's step threshold.
+        // Every field in `to_array`: the last is the diagonal form's cache threshold.
         let mut last = SIMPLE;
-        last.dense_step = [0.0, 7.0];
+        last.diagonal_cache = [0.0, 7.0];
         assert_eq!(last.to_array()[HELMHOLTZ_COST_CONSTANTS - 1], 7.0);
     }
 
@@ -1259,6 +1284,28 @@ mod tests {
                 0.0
             );
         }
+    }
+
+    #[test]
+    fn the_cache_term_sets_in_at_its_signatures() {
+        // Helmholtz CHA.7d5: s q² per diagonal pair where the level's boxes with a V row × q² reach K,
+        // nothing below, nothing off the diagonal form.
+        let mut costs = SIMPLE;
+        costs.diagonal_cache = [3.0, 1000.0];
+        let m2l = |boxes: u64, m2l: LevelM2l| {
+            let level = LevelWork {
+                v_boxes: boxes,
+                ..level(9, 9, m2l)
+            };
+            costs.level_costs(&[level], true)[0].alpha[OperatorKind::M2l as usize]
+        };
+        let all = LevelM2l::Diagonal { share: 1.0 };
+        let base = 100.0 * (2.0 + 5.0 * 10.0);
+        // q = 10: 10 boxes give 1000 values, 9 give 900.
+        assert_eq!(m2l(10, all), base + 3.0 * 100.0);
+        assert_eq!(m2l(9, all), base);
+        assert_eq!(m2l(0, all), base);
+        assert_eq!(m2l(10, LevelM2l::Rotation), m2l(0, LevelM2l::Rotation));
     }
 
     #[test]

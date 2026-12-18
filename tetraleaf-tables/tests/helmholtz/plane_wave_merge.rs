@@ -17,10 +17,13 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
 use tetraleaf_tables::helmholtz::plane_wave::pair::shift_add;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+use tetraleaf_tables::helmholtz::store::TableStore;
 use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::geometry::{
     CHILDREN, Direction, MergeGeometry, child_bits, slot_coordinates,
 };
+
+use super::parts::Threads;
 
 type C = Complex<f64>;
 
@@ -266,7 +269,7 @@ fn build_takes_named_precisions() {
         None,
         Some(Precision::Iprec2),
     ];
-    let m2l = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &Serial, None);
+    let m2l = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
     assert_eq!(m2l.nlevels(), 6);
     assert_eq!(
         (0..6).map(|l| m2l.precision(l)).collect::<Vec<_>>(),
@@ -284,7 +287,8 @@ fn build_takes_named_precisions() {
     assert_eq!(level.tables().p(), 8);
     assert_eq!(m2l.bytes(), level.bytes() + m2l.level(5).unwrap().bytes());
     assert!(level.bytes() > level.tables().bytes());
-    let none = PlaneWaveM2l::<f64>::build(k_root, &degrees, &[None; 6], RHO_MAX, &Serial, None);
+    let none =
+        PlaneWaveM2l::<f64>::build(k_root, &degrees, &[None; 6], RHO_MAX, &[], &Serial, None);
     assert_eq!(none.bytes(), 0);
 }
 
@@ -318,9 +322,9 @@ fn build_takes_the_counts_of_the_reach() {
         Some(Precision::Iprec2),
         Some(Precision::Iprec1),
     ];
-    let corner = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &Serial, None);
-    let same = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &Serial, None);
-    let fewer = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, 4.0, &Serial, None);
+    let corner = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
+    let same = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
+    let fewer = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, 4.0, &[], &Serial, None);
     let geometry = corner.geometry();
     for (l, precision) in named.iter().enumerate().skip(2) {
         let (a, b, c) = (
@@ -339,6 +343,112 @@ fn build_takes_the_counts_of_the_reach() {
     assert!(fewer.bytes() < corner.bytes());
 }
 
+/// The counted quadratures handed to the build (Helmholtz CH4.7b2c): each level built with its
+/// caller's `Quadrature::with_reach` in place of its own count is the build without them bit for
+/// bit (the `Debug` text: every level's tables and shifts), at the corner's reach and at 4, on the
+/// reversed three-thread map, with some levels handed and the others counted.
+#[test]
+fn build_with_counted_quadratures_is_the_build_without() {
+    let k_root = C::new(60.0, 0.5);
+    let degrees = [8, 8, 9, 10, 11];
+    let named = [
+        None,
+        None,
+        Some(Precision::Iprec2),
+        Some(Precision::Iprec2),
+        Some(Precision::Iprec1),
+    ];
+    for reach in [RHO_MAX, 4.0] {
+        let plain = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &[], &Serial, None);
+        let counted: Vec<Option<Quadrature>> = named
+            .iter()
+            .enumerate()
+            .map(|(l, q)| {
+                let kappa = k_root * (0.5f64).powi(l as i32) * 2.0;
+                q.and_then(|q| Quadrature::with_reach(kappa, q, reach))
+            })
+            .collect();
+        let handed =
+            PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &counted, &Threads, None);
+        assert_eq!(format!("{handed:?}"), format!("{plain:?}"), "reach {reach}");
+        assert!((2..5).all(|l| handed.took_counted_quadrature(l)));
+        assert!((0..5).all(|l| !plain.took_counted_quadrature(l)));
+        // Level 3 handed, levels 2 and 4 counted by the build.
+        let some: Vec<Option<Quadrature>> = counted
+            .iter()
+            .enumerate()
+            .map(|(l, q)| q.clone().filter(|_| l == 3))
+            .collect();
+        let mixed =
+            PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, reach, &some, &Serial, None);
+        assert_eq!(
+            format!("{mixed:?}"),
+            format!("{plain:?}"),
+            "reach {reach}, mixed"
+        );
+        let taken: Vec<bool> = (0..5).map(|l| mixed.took_counted_quadrature(l)).collect();
+        assert_eq!(taken, [false, false, false, true, false]);
+    }
+}
+
+/// A level the store holds ignores its counted quadrature (Helmholtz CH4.7b2c): taken from the store,
+/// not built, bit for bit the plain build, and not reported as taking the count.
+#[test]
+fn a_stored_level_ignores_its_counted_quadrature() {
+    let k_root = C::new(60.0, 0.5);
+    let degrees = [8, 8, 9, 10];
+    let named = [None, None, Some(Precision::Iprec2), Some(Precision::Iprec2)];
+    let plain = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
+    let counted: Vec<Option<Quadrature>> = named
+        .iter()
+        .enumerate()
+        .map(|(l, q)| q.and_then(|q| Quadrature::new(k_root * (0.5f64).powi(l as i32) * 2.0, q)))
+        .collect();
+    let store = TableStore::<f64>::unbounded();
+    let cold = PlaneWaveM2l::build(
+        k_root,
+        &degrees,
+        &named,
+        RHO_MAX,
+        &counted,
+        &Serial,
+        Some(&store),
+    );
+    let warm = PlaneWaveM2l::build(
+        k_root,
+        &degrees,
+        &named,
+        RHO_MAX,
+        &counted,
+        &Serial,
+        Some(&store),
+    );
+    assert_eq!(format!("{cold:?}"), format!("{plain:?}"));
+    assert_eq!(format!("{warm:?}"), format!("{plain:?}"));
+    assert!((2..4).all(|l| cold.took_counted_quadrature(l)));
+    assert!((0..4).all(|l| !warm.took_counted_quadrature(l)));
+    assert_eq!(warm.build_report().reused(), 2);
+}
+
+/// A counted quadrature of another reach (or κ, or precision) than the level's is refused.
+#[test]
+#[should_panic(expected = "counted quadrature")]
+fn build_refuses_a_counted_quadrature_of_another_reach() {
+    let k_root = C::new(60.0, 0.5);
+    let named = [None, None, Some(Precision::Iprec2)];
+    let kappa = k_root * 0.25 * 2.0;
+    let other = Quadrature::with_reach(kappa, Precision::Iprec2, 4.0);
+    let _ = PlaneWaveM2l::<f64>::build(
+        k_root,
+        &[8, 8, 9],
+        &named,
+        RHO_MAX,
+        &[None, None, other],
+        &Serial,
+        None,
+    );
+}
+
 #[test]
 #[should_panic(expected = "levels 0 and 1")]
 fn build_refuses_a_precision_on_level_one() {
@@ -347,6 +457,7 @@ fn build_refuses_a_precision_on_level_one() {
         &[4, 4, 4],
         &[None, Some(Precision::Iprec1), None],
         RHO_MAX,
+        &[],
         &Serial,
         None,
     );
@@ -360,6 +471,7 @@ fn build_refuses_a_short_precision_list() {
         &[4, 4, 4],
         &[None, None],
         RHO_MAX,
+        &[],
         &Serial,
         None,
     );

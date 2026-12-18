@@ -9941,3 +9941,40 @@ request, using this template:
   job beside the Kathleen lane's.
 - **Follow-ups:** CHA.22 (the redistribution's cost on one rank, the evaluation's "other"); CHA.6e (the Helmholtz device's
   slot step on the `SlotMap`); both off the lanes.
+
+## 2026-12-18: Group C (CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c)
+- **Done** (`/next-task group-c`, the Kathleen lane; the merged groups of 2026-12-17): `PlaneWaveM2l::build`'s `counted`
+  quadratures and the operator's quadrature cache (CH4.7b2c); the build without a far field at depth ≤ 1
+  (`far_steps_everywhere` the trusted path; CH4.7b2d2); `DiagonalShape::sources`, `PLANE_WAVE_SOURCE_SHARE` and the opt-in
+  `rank_wave_sources` (`--wave-sources ranks`; CH4.3f); `HelmholtzCosts::diagonal_cache` and `LevelWork::v_boxes`, NEON's
+  refit (CHA.7d5); `planned_builds`, `FormChoice::BuildDecided`, `Matrices`, `Machine` (the default) and
+  `default_form_choice` per class (CH4.7b2b); scripts `tools/helmholtz/group-c-runs.sh`, `group-c-tables.py`,
+  `group-c-locust.sh`. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md`.
+- **Findings:**
+  - Kathleen's drift within a launch is NUMA placement: a later build's pages 85–94 % on node 0 at 1 × 40 (1.20–1.23×);
+    none at a rank per socket.
+  - At many ranks per node each rank converts its ghosts' waves (W3 at kD = 500's level 4 at 40 × 1: 672 sources for 104
+    targets), and at p_w ≥ 41 a source costs 1.4–2.9× more; priced per source by the opt-in: 23.76 → 6.59 s.
+  - Measured apart the diagonal pair has no step at q ≥ 90; RCR grows past q³ from p ≈ 50 (x86, NEON): the cut model's step
+    stands for it.
+  - The counted quadrature halves the waves' tables part on CH4.5's large cases; the depth-1 flagged trees build in
+    0.914–0.927 of `main`'s (the skipped exchange's MPI connection moves to the evaluator).
+  - `Build` and `BuildDecided` fail the adoption rule; `Matrices` passes on AVX-512 (0.636), AVX2 (0.574) and NEON
+    (0.699): the default. Six of CH9.1c's nine flagged runs now below FMM3D's call.
+  - NEON's time rule underprices the waves at iprec 3 (W3 at kD = 500, 10⁻⁸ level 4: 0.36 s modelled, 7.67 s measured at
+    72 × 1).
+  - NEON's 128 points per leaf: 5–18 % faster evaluations, 1.3–1.8× slower builds on W1, W2 at kD = 250–1000.
+- **Checks:** see the PR (the M6: Clippy of tables, exec, validate; the tables' tests and `print_the_hashes`; exec's
+  `tests/helmholtz` and the six Helmholtz executables at one rank, `helmholtz_fmm` and `helmholtz_m2l` at 2 and 4 ranks;
+  validate's tests. Kathleen: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` on the final commit).
+- **Decisions:** 1–12 of the record, taken as recommended under the standing rule (2026-12-17); none to the user.
+- **Self-review** (a subagent): blocking: the source price made the default's choices depend on the partition (constraints 2
+  and 9): made an opt-in; the record of §8 and the calibrations; fixed: the tests of the direct sum at depth ≤ 1, a stored
+  level's count, `Machine`'s resolution, the names' refusals, stale decisions.
+- **Deviations:** CH4.3f's "or read from the rank's share" holds for the opt-in only; `Matrices` added as a candidate after
+  `Build`'s first AVX-512 rounds; the x86 and NEON campaigns rerun on the final binary (the pricing's overhead on unmoved
+  trees, the source price's removal); AVX2's large cases rerun with five more rounds once; A11 not adopted.
+- **Laplace:** not touched.
+- **Coordination:** locust from 02:47 to 03:25 (after fmm-lane-locust's correctness hold); Kathleen beside the Mac lane's D9.
+- **Follow-ups:** CH4.3g (first touch), CH4.7d (NEON's waves at iprec 3), CH4.7e (NEON's leaf size), CH8.10 (the waves'
+  tables per node), all off the list.

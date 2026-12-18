@@ -131,7 +131,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
   (`DiagonalTolerance::Level`, CH5.4b2), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
   (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
-  `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)`, `GlobalAssignment::Assigned` (CH8.6b; the output
+  `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)`, `FormChoice::Machine` (CH4.7b2b: the class's,
+  `default_form_choice`; `default_builder` names `Rules`), `GlobalAssignment::Assigned` (CH8.6b; the output
   `Shared`'s bit for bit, so `default_builder` keeps it) and `NodeTables::Auto` (CH8.0d: per node where a
   node holds more than one rank, resolved in step 1; `default_builder` names `PerRank`) and `DipolePricing::Charges`
   (CH9.0c2b: dipoles priced as charges; `Measured` opt-in); the operator's own defaults
@@ -317,22 +318,36 @@ module docs `helmholtz::operator` unless named):
   level the second plan leaves with no V pair (`with_v_free_levels`, CH8.5's leave-out widened), no RCR M2L tables or
   blocks on any level without V pairs (`m2l_tables_everywhere` the trusted path): `helmholtz_near`'s
   `check_v_free_after_plan`, `helmholtz_node`'s RCR case.
+- The counted quadrature handed to the waves' build (CH4.7b2c; the operator's wave-count cache keeps the quadratures,
+  `PlaneWaveM2l::build`'s `counted`, the builder's count seeding it, `plane_wave_counted_levels`; the tables bit for bit):
+  `helmholtz_m2l`'s `check_form_choice`, `tests/helmholtz/plane_wave.rs`' Yukawa case.
+- The build without a far field (CH4.7b2d2; a tree of depth ≤ 1 counts no box's subtree and prices no near rule,
+  `HelmholtzFmmBuilder::far_field`; no merge geometry where no level has waves; `far_steps_everywhere` the trusted path):
+  `helmholtz_fmm`'s `check_one_leaf`.
+- The waves priced per source a rank computes (CH4.3f; opt-in `HelmholtzTuning::rank_wave_sources`: `DiagonalShape::sources`,
+  the ranks' distinct V sources with ghosts, priced at `PLANE_WAVE_SOURCE_SHARE`; off by default because the count depends
+  on the partition, which no default decision may read, proposal §2 constraints 2 and 9): `the_model_by_hand`,
+  `helmholtz_m2l`'s shapes check.
 - The pool capped by the planned work (CH4.7b2d1; `HelmholtzTuning::work_per_thread`, `WorkPerThread`,
   `rules::work_capped_threads`, `default_work_per_thread` per machine class, `None` on a class whose reading failed; the
   points cap's pool built after step 2 as before, replaced after the operator's settings where the count by the agreed W
   of `planned_pool_work` differs (`HelmholtzCosts` over the plan's counts, the waves per box by the time rule's model,
-  `planned_table_builds`); never build the pool after the plan where its count stays: a late pool starts its threads on
+  `planned_builds`, the one planned build model with the form choice since CH4.7b2b); never build the pool after the plan where its count stays: a late pool starts its threads on
   the build's NUMA node (Kathleen 1 × 40: 1.2–1.3× slower evaluations); `report().pool_work()`; only the thread count
   changes, never a bit): `check_work_cap` (`helmholtz_fmm`), `check_early_pool` (`helmholtz_near`).
 - The tables' build cost per family and level (CH4.7b1b; `TableBuildCosts` in `cost/helmholtz.rs`, `table_build_costs`
   per machine class, `HelmholtzOperator::modelled_table_builds`; fixed constants, read by no default, refitted by
   `tools/helmholtz/ch4-7b1b-runs.sh` and `ch4-7b1b-fit.py`): `the_table_build_costs_by_class`, `the_table_build_formulas`,
   `the_modelled_table_builds`.
-- The form choice on the build (CH4.7b2a; `HelmholtzTuning::form_choice`, `FormChoice`, default `Rules`; under `Build { n }`
+- The form choice on the build (CH4.7b2a; `HelmholtzTuning::form_choice`, `FormChoice`; under `Build { n }`
   a level with V pairs in the agreed shapes moves to RCR where λ × the build plus n × the evaluation is the lower, builds by
-  `TableBuildCosts`, evaluations by `HelmholtzCosts`, λ `rules::build_load_factor`; the moved levels join the override's
-  `forced_rcr`, so the override's RCR there, bit for bit with the near rules off; no waves counted on a level without V
-  pairs; `HelmholtzReport::form_choices`): `helmholtz_m2l`'s `check_form_choice`, `check_wave_tables`.
+  `TableBuildCosts` (`HelmholtzOperator::planned_builds`, the one planned build model with the pool's work cap since
+  CH4.7b2b: a waves level priced without the quadrature its pricing counted, CH4.7b2c), evaluations by `HelmholtzCosts`,
+  λ `rules::build_load_factor`; `BuildDecided` moves only where the evaluation alone keeps the form, `Matrices` weighs
+  Batched's levels alone; the default `Machine` is the class's (`default_form_choice`, `machine.rs`: `Matrices { 1 }` on
+  AVX-512, AVX2 and NEON, CH4.7b2b's campaign; `Rules` on the scalar kernel); the moved levels join the override's `forced_rcr`, so the override's RCR there,
+  bit for bit with the near rules off; no waves counted on a level without V pairs; `HelmholtzReport::form_choices`):
+  `helmholtz_m2l`'s `check_form_choice`, `check_wave_tables`.
 - The translations from the first far level alone (CH8.3; `with_first_far_level`, the coarsest level whose expansions a
   V, W or X pair reads, counted by `PlanBuffers::of` and agreed; no M2M into or L2L out of a level above it or a pruned
   one, no table between them; `translations_everywhere` the trusted path): `the_translations_from_the_first_far_level`,

@@ -27,6 +27,7 @@
 //! this module. `auto_m2l_mul_add` reads the scalar ISA with the target's hardware FMA, a property of
 //! the kernel rather than a calibrated constant, and stays where it is.
 
+use super::fmm::FormChoice;
 use super::operator::{
     DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DiagonalCosts, YUKAWA_M2L_COSTS_AVX2,
     YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YukawaM2lCosts,
@@ -122,6 +123,8 @@ pub(crate) struct MachineConstants {
     pub(crate) table_build: TableBuildCosts,
     /// The builds' load factor at full threads (`build_load_factor`; Helmholtz CH4.7b2a).
     pub(crate) build_load: f64,
+    /// The form choice of `FormChoice::Machine` (`default_form_choice`; Helmholtz CH4.7b2b).
+    pub(crate) form_choice: FormChoice,
 }
 
 /// Batched's m* on AVX-512 with one plane (Helmholtz CH4.0).
@@ -196,6 +199,28 @@ const WORK_PER_THREAD_AVX2: Option<f64> = None;
 /// points cap's ten); `WorkPerThread::Seconds(4e-3)` runs it.
 const WORK_PER_THREAD_NEON: Option<f64> = None;
 
+/// The form choice on AVX-512 (Helmholtz CH4.7b2b; group C's campaign, `results/helmholtz-group-c.md`
+/// §8): the build weighed on Batched's levels at one evaluation, the one candidate that passed the
+/// adoption rule (the final binary: geometric mean 0.636 of `Rules`' build plus one evaluation over the
+/// flagged runs and CH4.5 §3.4's six rows, the large cases at most 1.025×, every moved case within ε);
+/// `Build` failed the large cases (1.040: its moves of the diagonal form), `BuildDecided` gained
+/// nothing (1.011).
+const FORM_CHOICE_AVX512: FormChoice = FormChoice::Matrices { evaluations: 1 };
+
+/// The form choice on AVX2 (Helmholtz CH4.7b2b; group C's campaign §8): `Matrices { 1 }`, as on
+/// AVX-512 (`--p2p avx2` on Kathleen, the final binary: geometric mean 0.574, the large cases at most
+/// 1.002×).
+const FORM_CHOICE_AVX2: FormChoice = FormChoice::Matrices { evaluations: 1 };
+
+/// The form choice on NEON (Helmholtz CH4.7b2b; group C's campaign §8, locust): `Matrices { 1 }`
+/// (geometric mean 0.699 of `Rules`' over the flagged runs and the six rows, the large cases at most
+/// 1.014×, every moved case within ε; `Build` failed the large cases at 1.104×, `BuildDecided`
+/// gained nothing).
+const FORM_CHOICE_NEON: FormChoice = FormChoice::Matrices { evaluations: 1 };
+
+/// The form choice of the scalar kernel's class: the rules alone (no campaign ran it).
+const FORM_CHOICE_SCALAR: FormChoice = FormChoice::Rules;
+
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
 const SCALAR: MachineConstants = MachineConstants {
@@ -219,6 +244,7 @@ const SCALAR: MachineConstants = MachineConstants {
     work_per_thread: WORK_PER_THREAD_X86,
     table_build: TABLE_BUILD_COSTS_X86,
     build_load: BUILD_LOAD_X86,
+    form_choice: FORM_CHOICE_SCALAR,
 };
 
 /// NEON's class (locust; the M6 takes it, measured there for Batched's crossovers and m*).
@@ -242,6 +268,7 @@ const NEON: MachineConstants = MachineConstants {
     work_per_thread: WORK_PER_THREAD_NEON,
     table_build: TABLE_BUILD_COSTS_NEON,
     build_load: BUILD_LOAD_NEON,
+    form_choice: FORM_CHOICE_NEON,
 };
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
@@ -266,6 +293,7 @@ const AVX2: MachineConstants = MachineConstants {
     work_per_thread: WORK_PER_THREAD_AVX2,
     table_build: TABLE_BUILD_COSTS_X86,
     build_load: BUILD_LOAD_X86,
+    form_choice: FORM_CHOICE_AVX2,
 };
 
 /// AVX-512's class (Kathleen): x86's costs; the waves from degree 12 with two planes, where they
@@ -290,6 +318,7 @@ const AVX512: MachineConstants = MachineConstants {
     work_per_thread: WORK_PER_THREAD_X86,
     table_build: TABLE_BUILD_COSTS_X86,
     build_load: BUILD_LOAD_X86,
+    form_choice: FORM_CHOICE_AVX512,
 };
 
 #[cfg(test)]
