@@ -179,11 +179,13 @@ tests); `cargo deny --locked check licenses` (a manifest change); the moves scri
 - Draft PR #412 (opened 2026-12-18 02:45 so that CI runs the merged moves early).
 - Kathleen job 693647: **done** (1,703 s, node-c11a-020): D9 passes on every row of the normal set, errors equal; aligned
   set f64 p = 8 B +4.37 ms against A's spread 3.95 (ranges overlap), recorded; `tetraleaf-validate/results/helmholtz-group-h.md` §1.
-- `/verify`'s default-feature part on the M6 (02:53–03:40): every step passed but the MPI list, where five checks
-  read tables per rank under the default `PerNode` once `default_builder` dropped its pin (also `run-tests-rustfft` on
-  #412); fixed in 80055a32 (each names `PerRank`), `helmholtz_m2l` and `helmholtz_node` then pass at 2 and 4 ranks; the
-  whole list and the `rustfft` build rerun (running).
-- locust D9 (host and CUDA, after H7): queued in the slot ledger behind group C's hold (to 08:30).
+- `/verify` on the M6: **done**, every step passed after 80055a32 (the MPI list at 2 and 4 ranks, `helmholtz_m2l` with
+  `rustfft` at 1 and 2, release Clippy); H7's device checks in its worktree (section Members). The self-review: done, its
+  four fixes in e5864cbe.
+- locust D9 (host and CUDA): **the one pending run**, queued in the slot ledger behind group C's hold (to about 08:30).
+  Then: `tools/gh200/sync.sh` from this worktree and from a detached `origin/main` worktree, and
+  `GATE=1 BACKENDS=host,cuda PARTS=chr2 tools/helmholtz/group-a-anchor.sh <main tree> <branch tree> <out>` detached through
+  `tools/gh200/remote.sh` (as group A's chain), tables by `group-a-tables.py`, into the report's §2; then the PR ready.
 
 ## Open questions
 None (standing rule: every question takes the recommended option).
