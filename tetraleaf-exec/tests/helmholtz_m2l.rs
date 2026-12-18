@@ -128,7 +128,7 @@ use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::{
     C_LEAF, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, auto_plane_wave_min_degree, build_load_factor,
-    table_build_costs,
+    default_form_choice, table_build_costs,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalTimes, FormChoice,
@@ -915,6 +915,29 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         P2pChoice::Isa(isa) => isa,
         _ => Isa::detect(),
     };
+    // `Machine` (the default since Helmholtz CH4.7b2b) is the class's choice, bit for bit.
+    {
+        let (_, machine) = run(
+            &rule.clone().tune(|t| t.form_choice(FormChoice::Machine)),
+            inputs,
+            kind,
+            comm,
+        );
+        let (_, class) = run(
+            &rule
+                .clone()
+                .tune(|t| t.form_choice(default_form_choice(isa))),
+            inputs,
+            kind,
+            comm,
+        );
+        assert_same(
+            &format!("{}: the machine's form choice", scenario.name),
+            &machine,
+            &class,
+            comm,
+        );
+    }
     let modelled = fmm
         .report()
         .operator()
@@ -946,6 +969,45 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let ran: Vec<HelmholtzM2l> = (0..fmm.nlevels())
         .map(|l| fmm.report().operator().m2l_on(l))
         .collect();
+    // Under `BuildDecided` (Helmholtz CH4.7b2b) the same levels weighed at the same costs, and a level
+    // moved only where `Build` moves it.
+    let decided = {
+        let (fmm, _) = run(
+            &rule
+                .clone()
+                .tune(|t| t.form_choice(FormChoice::BuildDecided { evaluations: 1 })),
+            inputs,
+            kind,
+            comm,
+        );
+        fmm.report().form_choices().to_vec()
+    };
+    assert_eq!(
+        decided.len(),
+        choices.len(),
+        "{what}: the levels weighed when decided"
+    );
+    for (d, b) in decided.iter().zip(&choices) {
+        assert!(
+            d.level == b.level
+                && d.form_cost == b.form_cost
+                && d.rcr_cost == b.rcr_cost
+                && (!d.to_rcr || b.to_rcr),
+            "{what}: decided {d:?} against build {b:?}"
+        );
+    }
+    // The rule priced every waves level with V pairs by its quadrature's waves, and the build took
+    // that count (Helmholtz CH4.7b2c): no waves level built counted its nodes a second time.
+    let waves_build = fmm.report().operator().plane_wave_table_build();
+    let built_waves: Vec<usize> = (0..fmm.nlevels())
+        .filter(|&l| waves_build.levels[l].built > 0)
+        .collect();
+    assert_eq!(
+        fmm.report().operator().plane_wave_counted_levels(),
+        built_waves,
+        "{}: a waves level counted twice",
+        scenario.name
+    );
     drop(fmm);
     assert!(
         !moved.is_empty(),
@@ -999,13 +1061,16 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     for (one, two) in choices.iter().zip(&twice) {
         assert_eq!(one.level, two.level, "{what}: the levels weighed");
         let l = one.level;
+        let rcr_build = table_build_costs(isa).rcr_m2l(degrees_run[l]);
+        // The form's tables as the build makes them (Helmholtz CH4.7b2b's one planned build model):
+        // the waves' without the quadrature the choice's pricing counted (CH4.7b2c), the diagonal
+        // form's with RCR's M2L tables, which it builds for its other classes.
         let form_build = match one.form {
-            LevelM2l::PlaneWave { .. } => modelled.plane_waves[l],
+            LevelM2l::PlaneWave { .. } => modelled.plane_waves[l] - modelled.quadrature[l],
             LevelM2l::Batched => modelled.matrices[l],
-            LevelM2l::Diagonal { .. } => modelled.diagonal[l],
+            LevelM2l::Diagonal { .. } => modelled.diagonal[l] + rcr_build,
             other => panic!("{what}: level {l} weighed with {other:?}"),
         };
-        let rcr_build = table_build_costs(isa).rcr_m2l(degrees_run[l]);
         assert!(
             close(2.0 * one.form_cost - two.form_cost, load * form_build)
                 && close(2.0 * one.rcr_cost - two.rcr_cost, load * rcr_build),
@@ -1802,7 +1867,7 @@ fn check_diagonal_auto(
             .to_vec();
         let flat: Vec<u64> = shapes
             .iter()
-            .flat_map(|s| std::iter::once(s.targets).chain(s.class_pairs))
+            .flat_map(|s| [s.targets, s.sources].into_iter().chain(s.class_pairs))
             .collect();
         let mut agreed = flat.clone();
         comm.all_reduce_into(&flat[..], &mut agreed[..], SystemOperation::max());
@@ -1810,6 +1875,37 @@ fn check_diagonal_auto(
             everywhere(agreed == flat, comm),
             "{what}: the shapes differ between ranks"
         );
+        // The distinct sources whose waves the ranks compute (Helmholtz CH4.3f): not counted by
+        // default (no decision reads the partition); under `rank_wave_sources` some on every level
+        // with a V row, at most every rank's sources of its pairs, the rest of the shapes the same.
+        assert!(
+            shapes.iter().all(|s| s.sources == 0),
+            "{what}: sources counted by default"
+        );
+        let (ranked, _) = run(
+            &auto.clone().tune(|t| t.rank_wave_sources(true)),
+            inputs,
+            kind,
+            comm,
+        );
+        let counted = ranked
+            .report()
+            .operator()
+            .diagonal_shapes()
+            .unwrap_or_else(|| panic!("{what}: the builder gave no shapes"))
+            .to_vec();
+        drop(ranked);
+        for (l, (shape, plain)) in counted.iter().zip(&shapes).enumerate() {
+            assert!(
+                (shape.targets == 0) == (shape.sources == 0)
+                    && shape.sources <= shape.pairs()
+                    && (shape.targets, shape.class_pairs) == (plain.targets, plain.class_pairs),
+                "{what}: level {l}'s {} sources for {} targets and {} pairs",
+                shape.sources,
+                shape.targets,
+                shape.pairs()
+            );
+        }
         if let Some(levels) = fmm.report().level_shapes() {
             for (l, (shape, level)) in shapes.iter().zip(levels).enumerate() {
                 assert_eq!(shape.pairs(), level.pairs, "{what}: level {l}'s V pairs");

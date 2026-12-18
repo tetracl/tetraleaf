@@ -337,6 +337,10 @@ pub struct Case {
     /// a breakdown (`HelmholtzTuning::device_kind_sync`, a measurement setting; Helmholtz CH7.8): off
     /// in both constructors.
     pub device_kind_sync: bool,
+    /// Whether the time rule prices the waves per source a rank computes
+    /// (`HelmholtzTuning::rank_wave_sources`; Helmholtz CH4.3f): off in both constructors (the
+    /// library's default).
+    pub rank_wave_sources: bool,
     /// The replicated top's byte cap (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
     /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::rules::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB
@@ -366,8 +370,9 @@ pub struct Case {
     /// `None`, the library's ([`PointsPerThread::Machine`]), in [`Case::defaults`]. The output is the
     /// same bit for bit at every setting; [`Row::pool_threads`] gives the threads built.
     pub points_per_thread: Option<PointsPerThread>,
-    /// The rule of each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a): `None`,
-    /// the library's ([`FormChoice::Rules`]), in both constructors; [`Row::form_choices`] gives the
+    /// The rule of each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a):
+    /// [`FormChoice::Rules`] in `Case::new` (the library's before CH4.7b2b), `None` (the library's,
+    /// the machine class's since CH4.7b2b) in `Case::defaults`; [`Row::form_choices`] gives the
     /// levels it weighed.
     pub form_choice: Option<FormChoice>,
     /// The pool's cap by the planned work (`HelmholtzTuning::work_per_thread`; Helmholtz CH4.7b2d1):
@@ -481,13 +486,14 @@ impl Case {
             node_tables: NodeTables::PerRank,
             work_cut: false,
             device_kind_sync: false,
+            rank_wave_sources: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
             multipole_buffers: Some(MultipoleBuffers::PerLevel),
             global_assignment: Some(GlobalAssignment::Shared),
             dipole_prices: Some(DipolePricing::Charges),
             points_per_thread: Some(PointsPerThread::Off),
-            form_choice: None,
+            form_choice: Some(FormChoice::Rules),
             work_per_thread: Some(WorkPerThread::Off),
             diagonal_budget: None,
             signatures_per_rank: false,
@@ -2543,6 +2549,7 @@ pub fn run_output<C: CommunicatorCollectives>(
             t.node_tables(case.node_tables)
                 .work_cut(case.work_cut)
                 .device_kind_sync(case.device_kind_sync)
+                .rank_wave_sources(case.rank_wave_sources)
                 .signatures_per_rank(case.signatures_per_rank)
                 .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
                 .auto_plane_wave(case.auto_plane_wave)

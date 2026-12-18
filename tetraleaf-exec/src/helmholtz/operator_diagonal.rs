@@ -258,11 +258,18 @@ pub fn offset_class(offset: usize) -> usize {
 /// A level's V lists as the diagonal form's time rule reads them (Helmholtz CH4.3b1): the
 /// boxes with a V row and the V pairs of each offset class, each target counted by the rank
 /// that computes it and summed over the ranks, so the same on every rank and at every rank
-/// count (`HelmholtzFmmBuilder::build`'s one all-reduce).
+/// count (`HelmholtzFmmBuilder::build`'s one all-reduce); and, under
+/// `HelmholtzTuning::rank_wave_sources` alone, the distinct sources of each rank's V rows, ghosts
+/// included, summed over the ranks (Helmholtz CH4.3f), which depend on the partition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DiagonalShape {
     /// The level's boxes with a V row.
     pub targets: u64,
+    /// The distinct source boxes of each rank's V rows, its ghosts included, summed over the
+    /// ranks (Helmholtz CH4.3f): the boxes whose outgoing waves the ranks compute. 0 where not
+    /// counted (the builder's default, which keeps every decision independent of the partition),
+    /// read as [`targets`](Self::targets) ([`wave_sources`](Self::wave_sources)).
+    pub sources: u64,
     /// The V pairs of each class (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`).
     pub class_pairs: [u64; CLASS_COUNT],
 }
@@ -271,6 +278,7 @@ impl Default for DiagonalShape {
     fn default() -> Self {
         Self {
             targets: 0,
+            sources: 0,
             class_pairs: [0; CLASS_COUNT],
         }
     }
@@ -280,6 +288,16 @@ impl DiagonalShape {
     /// The V pairs.
     pub fn pairs(&self) -> u64 {
         self.class_pairs.iter().sum()
+    }
+
+    /// The source boxes whose waves the ranks compute: [`sources`](Self::sources), or the
+    /// targets where they were not counted (a shape made before CH4.3f, `uniform`).
+    pub fn wave_sources(&self) -> u64 {
+        if self.sources == 0 {
+            self.targets
+        } else {
+            self.sources
+        }
     }
 
     /// The V lists of the 8 children of an interior box of a uniform level: each child's 189
@@ -358,10 +376,15 @@ impl DiagonalCosts {
         shape.pairs() as f64 * Self::unit(self.rotation, p)
     }
 
-    /// The modelled cost of the level by the exponential M2L at its degree `p_w`: per box
-    /// with a V row.
+    /// The modelled cost of the level by the exponential M2L at its degree `p_w`: per box with
+    /// a V row, its source pass ([`PLANE_WAVE_SOURCE_SHARE`] of a box) per source box whose waves
+    /// a rank computes, ghosts included ([`DiagonalShape::wave_sources`]; Helmholtz CH4.3f), and
+    /// merge and shift per target. On one rank of a level whose boxes all hold sources and targets
+    /// the two counts agree, and the price is the box's.
     pub fn plane_wave_level(&self, p_w: usize, shape: &DiagonalShape) -> f64 {
-        shape.targets as f64 * Self::unit(self.plane_wave, p_w)
+        let boxes = PLANE_WAVE_SOURCE_SHARE * shape.wave_sources() as f64
+            + (1.0 - PLANE_WAVE_SOURCE_SHARE) * shape.targets as f64;
+        boxes * Self::unit(self.plane_wave, p_w)
     }
 
     /// The constants in field order, for their agreement over the ranks.
@@ -398,6 +421,17 @@ impl DiagonalCosts {
         }
     }
 }
+
+/// The share of the exponential M2L's cost per box with a V row ([`DiagonalCosts::plane_wave`])
+/// that its source pass takes, the sources' outgoing waves (Helmholtz CH4.3f): the rest is merge
+/// and shift into the targets. Measured on Kathleen at one rank × 40 threads, `helmholtz_accuracy
+/// --levels`' "waves s" over "waves s" plus "merge and shift s", 0.34–0.39 over W1 at kD = 500 at
+/// 10⁻⁶ and 10⁻⁸ and W3 at kD = 500 at 10⁻⁸, levels 4–6 at p_w 17–45
+/// (`tetraleaf-validate/results/helmholtz-group-c.md`). Under `HelmholtzTuning::rank_wave_sources`
+/// the time rule prices the source pass per source box a rank computes, ghosts included: on many
+/// ranks per node the ranks compute several times the level's boxes (W3's level 4 at 40 × 1: 672
+/// sources on the rank of 104 targets).
+pub const PLANE_WAVE_SOURCE_SHARE: f64 = 0.36;
 
 /// [`DiagonalCosts`] of x86 (AVX-512 and AVX2; measured on Kathleen, Xeon Gold 6248, one rank
 /// × 40 threads).
@@ -1691,6 +1725,20 @@ mod tests {
         assert_eq!(costs.diagonal_level(1, &shape, &[]), boxes + 10.0 * 24.0);
         assert_eq!(costs.rcr_level(1, &shape), 240.0);
         assert_eq!(costs.plane_wave_level(1, &shape), 200.0);
+        // The waves' source pass per source box a rank computes (Helmholtz CH4.3f): sources 0 read
+        // as the targets; three times the targets' sources, 200 × (3σ + 1 − σ).
+        let ghosts = DiagonalShape {
+            sources: 30,
+            ..shape
+        };
+        let expected = 200.0 * (3.0 * PLANE_WAVE_SOURCE_SHARE + 1.0 - PLANE_WAVE_SOURCE_SHARE);
+        assert!((costs.plane_wave_level(1, &ghosts) - expected).abs() <= 1e-12 * expected);
+        let same = DiagonalShape {
+            sources: 10,
+            ..shape
+        };
+        assert_eq!(costs.plane_wave_level(1, &same), 200.0);
+        assert_eq!((shape.wave_sources(), ghosts.wave_sources()), (10, 30));
         // 120 + 56 + 72 = 248 against RCR's 240: RCR; with every pair diagonal, 200: diagonal.
         assert!(!diagonal_beats_rcr(&costs, 1, &shape, &[0]));
         assert!(diagonal_beats_rcr(&costs, 1, &shape, &[0, 5]));

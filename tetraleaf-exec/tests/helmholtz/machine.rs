@@ -12,12 +12,14 @@ use tetraleaf_exec::helmholtz::rules::{
     YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
     YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    build_load_factor, capped_threads, default_max_points_per_leaf, default_points_per_thread,
-    default_work_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs, table_build_costs,
-    v_costs, v_costs_for, work_capped_threads, wx_costs, wx_costs_for, yukawa_m2l_costs,
+    build_load_factor, capped_threads, default_form_choice, default_max_points_per_leaf,
+    default_points_per_thread, default_work_per_thread, diagonal_costs, dipole_prices_for,
+    helmholtz_costs, table_build_costs, v_costs, v_costs_for, work_capped_threads, wx_costs,
+    wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
-    DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, Machine, TableBuildCosts, WavenumberKind,
+    DiagonalCosts, FormChoice, HelmholtzCosts, LevelM2l, LevelWork, Machine, TableBuildCosts,
+    WavenumberKind,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
@@ -59,6 +61,11 @@ fn the_device_class() {
             assert_eq!(
                 default_work_per_thread(machine),
                 default_work_per_thread(of),
+                "{what}"
+            );
+            assert_eq!(
+                default_form_choice(machine),
+                default_form_choice(of),
                 "{what}"
             );
             for kind in kinds {
@@ -374,6 +381,20 @@ fn the_work_per_thread_by_class() {
     assert_eq!(work_capped_threads(1, 1e3, 0.004), 1);
 }
 
+/// The form choice by class (Helmholtz CH4.7b2b; group C's campaign): the build weighed on Batched's
+/// levels at one evaluation on AVX-512, AVX2 and NEON, the rules alone on the scalar kernel; never
+/// `Machine` itself.
+#[test]
+fn the_form_choice_by_class() {
+    for isa in ISAS {
+        let want = match isa {
+            Avx512 | Avx2 | Neon => FormChoice::Matrices { evaluations: 1 },
+            _ => FormChoice::Rules,
+        };
+        assert_eq!(default_form_choice(isa), want, "{isa:?}");
+    }
+}
+
 /// The tables' build costs by class (Helmholtz CH4.7b1b): x86's for AVX-512, AVX2 and the scalar
 /// kernel (one machine, and no table build reads the ISA), NEON's own; every constant finite and
 /// non-negative, each family priced above zero at p = 10 on both classes.
@@ -474,13 +495,15 @@ fn the_table_build_formulas() {
 }
 
 /// A pair's price in the cost model (`HelmholtzCosts::level_costs`' M2L constant per V pair) on a
-/// level of degree `p` running `m2l`.
+/// level of degree `p` running `m2l`, a large level (2²⁰ boxes with a V row: NEON's cache term on,
+/// Helmholtz CHA.7d5).
 fn model_pair(costs: &HelmholtzCosts, p: usize, m2l: LevelM2l) -> f64 {
     let level = LevelWork {
         degree: p,
         translation: p,
         m2l,
         skipped: [false; 8],
+        v_boxes: 1 << 20,
     };
     let m2l_index = OperatorKind::ALL
         .iter()
@@ -495,8 +518,13 @@ fn model_pair(costs: &HelmholtzCosts, p: usize, m2l: LevelM2l) -> f64 {
 /// diagonal pair over an RCR pair at one degree, which decides the form against RCR in both. Each
 /// model's relative price lies in (0, 1); the cost model's over the time rule's lies in [1, 5] on
 /// every class at p = 10–130 (1.4–4.2 when CHA.13 set the band; the cost model's step from q = 90
-/// the largest part). A recalibration of one model that moves the relation out of the band fails
-/// here and names the other model to look at. Prints the table.
+/// the largest part). The two are different measures, kept apart (Helmholtz CHA.13a, group C's
+/// record and `tetraleaf-validate/results/helmholtz-group-c.md` §4): the diagonal pair measured
+/// apart has no step at q ≥ 90 while RCR's pair grows past q³ from p ≈ 50, so the cut's model,
+/// fitted per rank on whole levels where the form's levels run RCR on their other classes too,
+/// carries that growth in its diagonal step, and the time rule, fitted on the parts measured apart,
+/// does not; no choice of the time rule moves for it. A recalibration of one model that moves the
+/// relation out of the band fails here and names the other model to look at. Prints the table.
 #[test]
 fn the_two_models_price_the_pairs_alike() {
     let degrees = [10, 20, 30, 40, 60, 80, 88, 89, 90, 100, 115, 130];

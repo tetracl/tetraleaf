@@ -297,14 +297,30 @@ fn yukawas_waves_in_a_store_are_its_build_without_one() {
     let k = C::new(0.0, 30.0);
     let degrees = [0, 0, 12, 10, 8, 6];
     let precisions = wave_case(&degrees);
-    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &Serial, None);
+    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], &Serial, None);
     let parts = (0..degrees.len())
         .filter(|&l| plain.level(l).is_some())
         .count();
     assert_eq!(parts, 4);
     let store = TableStore::<f64>::unbounded();
-    let cold = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Threads, Some(&store));
-    let warm = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Serial, Some(&store));
+    let cold = PlaneWaveM2l::build(
+        k,
+        &degrees,
+        &precisions,
+        RHO_MAX,
+        &[],
+        &Threads,
+        Some(&store),
+    );
+    let warm = PlaneWaveM2l::build(
+        k,
+        &degrees,
+        &precisions,
+        RHO_MAX,
+        &[],
+        &Serial,
+        Some(&store),
+    );
     assert_eq!(format!("{cold:?}"), format!("{plain:?}"), "cold");
     assert_eq!(format!("{warm:?}"), format!("{plain:?}"), "warm");
     assert_eq!(
@@ -320,7 +336,7 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     let k = C::new(20.0, 2.0);
     let degrees = [0, 0, 8, 6, 5, 4];
     let precisions = wave_case(&degrees);
-    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &Serial, None);
+    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], &Serial, None);
     let with_waves: Vec<usize> = (0..degrees.len())
         .filter(|&l| plain.level(l).is_some())
         .collect();
@@ -339,8 +355,24 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     );
     let expected = format!("{plain:?}");
     let store = TableStore::<f64>::unbounded();
-    let cold = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Threads, Some(&store));
-    let warm = PlaneWaveM2l::build(k, &degrees, &precisions, RHO_MAX, &Serial, Some(&store));
+    let cold = PlaneWaveM2l::build(
+        k,
+        &degrees,
+        &precisions,
+        RHO_MAX,
+        &[],
+        &Threads,
+        Some(&store),
+    );
+    let warm = PlaneWaveM2l::build(
+        k,
+        &degrees,
+        &precisions,
+        RHO_MAX,
+        &[],
+        &Serial,
+        Some(&store),
+    );
     assert_eq!(format!("{cold:?}"), expected, "cold");
     assert_eq!(format!("{warm:?}"), expected, "warm");
     assert_eq!(
@@ -362,13 +394,21 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     // The octave.
     let octave = [0, 0, 10, 8, 6, 5, 4];
     let octave_precisions = wave_case(&octave);
-    let fresh =
-        PlaneWaveM2l::<f64>::build(k * 2.0, &octave, &octave_precisions, RHO_MAX, &Serial, None);
+    let fresh = PlaneWaveM2l::<f64>::build(
+        k * 2.0,
+        &octave,
+        &octave_precisions,
+        RHO_MAX,
+        &[],
+        &Serial,
+        None,
+    );
     let shifted = PlaneWaveM2l::build(
         k * 2.0,
         &octave,
         &octave_precisions,
         RHO_MAX,
+        &[],
         &Threads,
         Some(&store),
     );
@@ -389,26 +429,26 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         .iter()
         .map(|q| q.map(|_| Precision::Iprec2))
         .collect();
-    let other = PlaneWaveM2l::build(k, &degrees, &iprec2, RHO_MAX, &Serial, Some(&store));
+    let other = PlaneWaveM2l::build(k, &degrees, &iprec2, RHO_MAX, &[], &Serial, Some(&store));
     assert_eq!(
         format!("{other:?}"),
         format!(
             "{:?}",
-            PlaneWaveM2l::<f64>::build(k, &degrees, &iprec2, RHO_MAX, &Serial, None)
+            PlaneWaveM2l::<f64>::build(k, &degrees, &iprec2, RHO_MAX, &[], &Serial, None)
         )
     );
     assert_eq!(other.build_report().reused(), 0, "another precision");
-    let near = PlaneWaveM2l::build(k, &degrees, &precisions, 4.0, &Serial, Some(&store));
+    let near = PlaneWaveM2l::build(k, &degrees, &precisions, 4.0, &[], &Serial, Some(&store));
     assert_eq!(near.build_report().reused(), 0, "another reach");
     assert_eq!(
         format!("{near:?}"),
         format!(
             "{:?}",
-            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, 4.0, &Serial, None)
+            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, 4.0, &[], &Serial, None)
         )
     );
     let raised = [0, 0, 8, 6, 5, 5];
-    let one = PlaneWaveM2l::build(k, &raised, &precisions, RHO_MAX, &Serial, Some(&store));
+    let one = PlaneWaveM2l::build(k, &raised, &precisions, RHO_MAX, &[], &Serial, Some(&store));
     let report = one.build_report();
     assert_eq!(report.levels[5].built, usize::from(one.level(5).is_some()));
     assert_eq!(
@@ -437,9 +477,9 @@ fn the_m2l_families_share_a_store_and_its_cap() {
     let wk = C::new(20.0, 2.0);
     let wd = [0, 0, 8, 6, 5, 4];
     let precisions = wave_case(&wd);
-    let plain = PlaneWaveM2l::<f64>::build(wk, &wd, &precisions, RHO_MAX, &Serial, None);
+    let plain = PlaneWaveM2l::<f64>::build(wk, &wd, &precisions, RHO_MAX, &[], &Serial, None);
     for _ in 0..2 {
-        let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &Serial, Some(&empty));
+        let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &[], &Serial, Some(&empty));
         assert_eq!(
             format!("{waves:?}"),
             format!("{plain:?}"),
@@ -456,7 +496,7 @@ fn the_m2l_families_share_a_store_and_its_cap() {
     let dense = DenseM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     let batched = BatchedM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     let classes = ClassM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
-    let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &Serial, Some(&store));
+    let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &[], &Serial, Some(&store));
     assert_eq!(
         store.bytes(),
         dense.bytes() + batched.bytes() + classes.bytes() + waves.bytes()

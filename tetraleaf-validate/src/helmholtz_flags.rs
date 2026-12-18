@@ -52,13 +52,14 @@
 //! | `--diagonal-fill` | `leader`, `node` | `diagonal_tables_by_leader` |
 //! | `--work-cut` | `on`, `off` | `work_cut` |
 //! | `--device-kind-sync` | `on`, `off` | `device_kind_sync` |
+//! | `--wave-sources` | `targets`, `ranks` | `rank_wave_sources` |
 //! | `--top-bytes` | `off` (unbounded), `default` (the library's), `node:<MiB>` | `top_bytes` |
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
-//! | `--form-choice` | `rules`, `build`, `build:<n>`, `default` (the library's) | `form_choice` |
+//! | `--form-choice` | `machine`, `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
 //! | `--work-per-thread` | `off`, `machine`, seconds, `default` (the library's) | `work_per_thread` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
@@ -306,6 +307,8 @@ pub struct HarnessFlags {
     pub work_cut: Option<bool>,
     /// `--device-kind-sync` (Helmholtz CH7.8).
     pub device_kind_sync: Option<bool>,
+    /// `--wave-sources` (`true`: `ranks`; Helmholtz CH4.3f).
+    pub rank_wave_sources: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
     pub top_bytes: Option<Option<TopBytes>>,
     /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
@@ -588,6 +591,7 @@ impl HarnessFlags {
         "--diagonal-fill",
         "--work-cut",
         "--device-kind-sync",
+        "--wave-sources",
         "--top-bytes",
         "--points-per-thread",
         "--form-choice",
@@ -743,6 +747,13 @@ impl HarnessFlags {
             "--device-kind-sync" => on_off(value)
                 .map(|s| self.device_kind_sync = Some(s))
                 .is_some(),
+            "--wave-sources" => match value {
+                "targets" => Some(false),
+                "ranks" => Some(true),
+                _ => None,
+            }
+            .map(|r| self.rank_wave_sources = Some(r))
+            .is_some(),
             "--points-per-thread" => match value {
                 "off" => Some(Some(PointsPerThread::Off)),
                 "default" => Some(None),
@@ -1047,6 +1058,7 @@ impl HarnessFlags {
         );
         set(&mut case.work_cut, &self.work_cut);
         set(&mut case.device_kind_sync, &self.device_kind_sync);
+        set(&mut case.rank_wave_sources, &self.rank_wave_sources);
         set(&mut case.top_bytes, &self.top_bytes);
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
@@ -1228,13 +1240,18 @@ mod tests {
                 "--device-kind-sync on",
                 Box::new(|c| c.device_kind_sync = true),
             ),
+            (
+                "--wave-sources ranks",
+                Box::new(|c| c.rank_wave_sources = true),
+            ),
+            ("--wave-sources targets", Box::new(|_| {})),
             ("--top-bytes default", Box::new(|c| c.top_bytes = None)),
             (
                 "--points-per-thread default",
                 Box::new(|c| c.points_per_thread = None),
             ),
             ("--points-per-thread off", Box::new(|_| {})),
-            ("--form-choice default", Box::new(|_| {})),
+            ("--form-choice default", Box::new(|c| c.form_choice = None)),
             (
                 "--form-choice build",
                 Box::new(|c| c.form_choice = Some(FormChoice::Build { evaluations: 1 })),
@@ -1244,8 +1261,19 @@ mod tests {
                 Box::new(|c| c.form_choice = Some(FormChoice::Build { evaluations: 3 })),
             ),
             (
-                "--form-choice rules",
-                Box::new(|c| c.form_choice = Some(FormChoice::Rules)),
+                "--form-choice decided",
+                Box::new(|c| {
+                    c.form_choice = Some(FormChoice::BuildDecided { evaluations: 1 });
+                }),
+            ),
+            (
+                "--form-choice matrices",
+                Box::new(|c| c.form_choice = Some(FormChoice::Matrices { evaluations: 1 })),
+            ),
+            ("--form-choice rules", Box::new(|_| {})),
+            (
+                "--form-choice machine",
+                Box::new(|c| c.form_choice = Some(FormChoice::Machine)),
             ),
             (
                 "--work-per-thread default",
