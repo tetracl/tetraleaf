@@ -1,5 +1,5 @@
 //! The Helmholtz family's constants and rule functions (Helmholtz CHA.5e; review 2026-12-03, P14):
-//! the leaf rule of proposal §3.7 ([`C_LEAF`], [`min_leaf_level`]), defined here, and the
+//! the leaf rule of proposal §3.7 ([`D11_C_LEAF`], [`min_leaf_level`]), defined here, and the
 //! constants and rules of the submodules that define them, re-exported: the degree rules
 //! ([`degree()`], [`s7_degree`], the rules' terms), the builder's defaults and node budgets, the
 //! cost tables per machine class and the near rules' crossovers ([`v_crossover`],
@@ -13,7 +13,7 @@
 //!
 //! ```
 //! use tetraleaf_exec::geometry::Domain;
-//! use tetraleaf_exec::helmholtz::rules::{C_LEAF, min_leaf_level};
+//! use tetraleaf_exec::helmholtz::rules::{D11_C_LEAF, min_leaf_level};
 //! use tetraleaf_exec::helmholtz::{Wavenumber, WavenumberKind};
 //! use tetraleaf_octree::PhysicalBox;
 //!
@@ -22,11 +22,11 @@
 //! // kD = 500: λ = 2π/500 ≈ 0.0126, and level 7 has boxes 2⁻⁷ ≈ 0.0078 wide.
 //! let k = Wavenumber::new(500.0, 0.0).unwrap();
 //! assert_eq!(k.kind(), WavenumberKind::Real);
-//! assert_eq!(min_leaf_level(&k, &domain, C_LEAF), 7);
+//! assert_eq!(min_leaf_level(&k, &domain, D11_C_LEAF), 7);
 //!
 //! // Yukawa: no wavelength, no rule.
 //! let yukawa = Wavenumber::new(0.0, 500.0).unwrap();
-//! assert_eq!(min_leaf_level(&yukawa, &domain, C_LEAF), 0);
+//! assert_eq!(min_leaf_level(&yukawa, &domain, D11_C_LEAF), 0);
 //! ```
 
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
@@ -73,11 +73,10 @@ pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels, pruned_levels
 const DEEPEST: usize = DEEPEST_LEVEL as usize;
 
 /// The maximum leaf width in wavelengths, c_leaf = 1: decision D11 of
-/// docs/helmholtz/roadmap.md (signed off on 2026-10-28; spikes/census/SPIKE_REPORT.md
-/// §3), the largest c_leaf with no high-frequency leaf on any reference workload at
-/// tolerances 10⁻⁶ and 10⁻⁸. The default of `HelmholtzTuning::c_leaf` is
-/// [`DEFAULT_C_LEAF`] since Helmholtz CH4.0d3 (2; 4 since CH4.3e).
-pub const C_LEAF: f64 = 1.0;
+/// docs/helmholtz/roadmap.md (spikes/census/SPIKE_REPORT.md §3), the largest c_leaf with no high-frequency leaf on any reference workload at
+/// tolerances 10⁻⁶ and 10⁻⁸. The leaf rule's constant of the record and the tests; the builder's
+/// c_leaf is [`DEFAULT_C_LEAF`] (4; Helmholtz CH4.3e).
+pub const D11_C_LEAF: f64 = 1.0;
 
 /// The leaf rule of proposal §3.7: the shallowest level l whose boxes are at most
 /// c_leaf λ wide, w 2⁻ˡ ≤ c_leaf λ with w the side of `domain` and λ
@@ -89,7 +88,7 @@ pub const C_LEAF: f64 = 1.0;
 /// wider than c_leaf λ, unless the octree's `max_level` lies above the level (it is 16 in
 /// the FMM) or k w > 2¹⁶ · 2π c_leaf, where the cap leaves the leaves of level 16. Empty
 /// leaves may be wider. Level 0, the octree option's default, adds no condition.
-/// [`C_LEAF`] is the value of D11.
+/// [`D11_C_LEAF`] is the value of D11.
 ///
 /// # Panics
 ///

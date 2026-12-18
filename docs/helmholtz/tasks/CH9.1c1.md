@@ -60,7 +60,7 @@ As amended at the self-review (2026-12-14, before any campaign run; "Deviations"
 
 ## Read first
 - `tools/helmholtz/ch9-1-runs.sh`, `ch9-1-tables.py` (matches, matrix), `ch9-1-matrix.txt`, `common.py`.
-- `tools/helmholtz/ch4-5-tables.py` (`compare`, `fastest`), `ch6-2d-tables.py` (FMM3D's levels, matched by κ).
+- `tools/helmholtz/tasks/ch4-5-tables.py` (`compare`, `fastest`), `ch6-2d-tables.py` (FMM3D's levels, matched by κ).
 - `tools/fmm3d/README.md` ("Per level"), `tools/fmm3d/hfmm3d-levels.patch`.
 - `tetraleaf-validate/examples/helmholtz_fmm3d.rs` (`compare`), `src/helmholtz_accuracy.rs` (`Row`).
 - `tetraleaf-validate/results/helmholtz-ch9-1a.md` §6, §7 (the campaign's rows and launch lines).

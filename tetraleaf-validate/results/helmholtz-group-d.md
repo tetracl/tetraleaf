@@ -1,8 +1,8 @@
 # Helmholtz group D: Yukawa on the host (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4)
 
 Record: `docs/helmholtz/tasks/group-d.md` (the plan, the decision rules D-1 to D-6 fixed before the runs, the decisions taken
-as recommended). Runs: `tools/helmholtz/group-d-runs.sh` (stages), `tools/helmholtz/group-d-campaign.sh` (one stream per
-node), tables `tools/helmholtz/group-d-tables.py` (`errors`, `halve`, `time`). Raw outputs under
+as recommended). Runs: `tools/helmholtz/tasks/group-d-runs.sh` (stages), `tools/helmholtz/tasks/group-d-campaign.sh` (one stream per
+node), tables `tools/helmholtz/tasks/group-d-tables.py` (`errors`, `halve`, `time`). Raw outputs under
 `~/projects/fmm-archive/{kathleen,locust}/group-d/`.
 
 ## 1. Summary
@@ -140,7 +140,7 @@ against `Chosen`'s 16–30 %; build plus one evaluation 0.995–1.003×, short o
 Stages `fit` and `ver` (Kathleen 693735, 40 ranks × 1 thread, one node; Yukawa on W1 at 10⁶ points, ε = 10⁻⁶, `--work --levels
 --evaluations 3`, the final defaults): the fit at κD = 3, 30, 300 under the defaults and named Batched, Dense and Rotation
 (`fit-w1`, `-bat`, `-den`, `-rot`), AVX2's P2P (`--p2p avx2`); held out at κD = 10, 100. CHA.7d3's fit
-(`tools/helmholtz/group-d-fit.py`, on `cha-7d3-fit.py`): per part Σ |modelled − measured| / Σ measured.
+(`tools/helmholtz/tasks/group-d-fit.py`, on `cha-7d3-fit.py`): per part Σ |modelled − measured| / Σ measured.
 
 x86 (AVX-512) held out, the refitted constants against the complex path's (the constants these runs were made with):
 

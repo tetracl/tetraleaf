@@ -33,7 +33,7 @@ degrees. Raw outputs: `fmm-archive/{m6,kathleen,locust}/ch9-0c2a/`.
 
 ## 2. Accuracy: the kernels against the reference P2P
 
-`tools/helmholtz/ch9-0c2a-tables.py ratios <out>`. The measure is the samples' relative ℓ2 errors of φ and ∇φ against
+`tools/helmholtz/tasks/ch9-0c2a-tables.py ratios <out>`. The measure is the samples' relative ℓ2 errors of φ and ∇φ against
 `direct_sum_dipoles` (§9.1), at ε 10⁻³, 10⁻⁶ and 10⁻⁸.
 
 | class (machine) | cases | rows | outside | largest ratio, errors > 10⁻¹⁴ | largest ratio, all | rows decided by the floor |
@@ -88,7 +88,7 @@ against the charge's.
 
 ## 4. The FMM
 
-`tools/helmholtz/ch9-0c2a-tables.py fmm <out>`. W1 at kD 100 (N = 79,578), ε 10⁻⁶, `--sources dipoles --settings
+`tools/helmholtz/tasks/ch9-0c2a-tables.py fmm <out>`. W1 at kD 100 (N = 79,578), ε 10⁻⁶, `--sources dipoles --settings
 defaults --evaluations 3`, the last evaluation's seconds and the P2P level calls' (each the slowest rank's). A is this
 branch, B is `main`'s binary; three launches each, A B B A A B, one setting per launch.
 
@@ -111,11 +111,11 @@ git worktree add --detach ../fmm-main-54868f68 54868f68
 (cd ../fmm-main-54868f68 && cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d)
 cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d --example helmholtz_dipole_p2p
 REFERENCE=../fmm-main-54868f68/target/release/examples/helmholtz_fmm3d SPLIT=1x4 MAX_W1_KD=100 \
-    tools/helmholtz/ch9-0c2a-runs.sh <out> accuracy                              # the M6
+    tools/helmholtz/tasks/ch9-0c2a-runs.sh <out> accuracy                              # the M6
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch '<both builds>' \
-    'REFERENCE=… tools/helmholtz/ch9-0c2a-runs.sh <out> accuracy avx2'           # job 692455
+    'REFERENCE=… tools/helmholtz/tasks/ch9-0c2a-runs.sh <out> accuracy avx2'           # job 692455
 tools/kathleen/submit.sh --time=03:00:00 -- run.sbatch '<both builds>' \
-    'REFERENCE=… tools/helmholtz/ch9-0c2a-runs.sh <out> pairs fmm'               # job 692456
-GATE=1 SPLIT=8x9 REFERENCE=… tools/helmholtz/ch9-0c2a-runs.sh <out> pairs fmm   # locust
-tools/helmholtz/ch9-0c2a-tables.py ratios <out>…; tools/helmholtz/ch9-0c2a-tables.py fmm <out>…
+    'REFERENCE=… tools/helmholtz/tasks/ch9-0c2a-runs.sh <out> pairs fmm'               # job 692456
+GATE=1 SPLIT=8x9 REFERENCE=… tools/helmholtz/tasks/ch9-0c2a-runs.sh <out> pairs fmm   # locust
+tools/helmholtz/tasks/ch9-0c2a-tables.py ratios <out>…; tools/helmholtz/tasks/ch9-0c2a-tables.py fmm <out>…
 ```

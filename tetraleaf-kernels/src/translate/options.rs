@@ -108,9 +108,8 @@ impl GemmLayout {
     /// [`SHARED_GEMM_COLUMNS_PER_UNIT`] columns per unit; on the CPU runtime, where it runs
     /// for correctness only, one unit of [`SHARED_GEMM_COLUMNS_PER_UNIT`] columns: the CPU
     /// runtime's `sync_cube` is a yielding spin barrier, and with several ranks on a node a
-    /// cube of several units waits on descheduled threads (Phase 6 T7: `tests/mpi_exec/`
-    /// with the CPU runtime at 4 ranks on the M3 Max took 6,420 s with 4 × 2 units, against
-    /// 46 s without the shared layout; the kernel tests name multi-unit layouts themselves);
+    /// cube of several units waits on descheduled threads (measured at Phase 6 T7; the
+    /// kernel tests name multi-unit layouts themselves);
     /// each with the deepest step of [`SHARED_GEMM_DEPTH`] or less that fits the device's
     /// shared memory in `precision`. `None` if no step fits.
     pub fn shared_for(info: &DeviceInfo, n: usize, precision: Precision) -> Option<Self> {

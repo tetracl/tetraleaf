@@ -88,8 +88,8 @@ up to 8.3×), although the FMM's trees here hold already at 24 (0.04–0.10×).
 CH6.1e's cases at these tolerances (its `tools/helmholtz/ch6-1e-runs.sh`: the matrix at 10⁻⁸,
 the `between` list at 10⁻⁷; the two large cases at 10⁻⁸ were left to Rotation by CH6.1e's
 sign-off 1 and are not run), each case `--m2l rotation,planewave` and the order reversed,
-`--evaluations 2 --levels` (`tools/helmholtz/ch6-1g-runs.sh`; the tables by
-`tools/helmholtz/ch6-1g-tables.py`). Times: the second evaluation of each launch, the smaller
+`--evaluations 2 --levels` (`tools/helmholtz/tasks/ch6-1g-runs.sh`; the tables by
+`tools/helmholtz/tasks/ch6-1g-tables.py`). Times: the second evaluation of each launch, the smaller
 of the two launches; "rest" is the evaluation less the M2L summed over the levels. The
 checksums of the two launches agree in every case. "p by level" in the harness's
 notation (`0×2, 28×3`: degree 0 on two levels, 28 on three).
@@ -192,6 +192,6 @@ CH6.1g's on these cases; if it wins at 10⁻⁷, D8's bound there is asked again
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-tools/helmholtz/ch6-1g-runs.sh <out-dir> e7 e8     # on Kathleen through run.sbatch
-python3 tools/helmholtz/ch6-1g-tables.py <out-dir>
+tools/helmholtz/tasks/ch6-1g-runs.sh <out-dir> e7 e8     # on Kathleen through run.sbatch
+python3 tools/helmholtz/tasks/ch6-1g-tables.py <out-dir>
 ```

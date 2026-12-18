@@ -170,6 +170,7 @@ use tetraleaf_validate::helmholtz_boxes::{
 use tetraleaf_validate::helmholtz_flags::{Arity, Base, HarnessFlags};
 use tetraleaf_validate::helmholtz_fmm3d::Grid;
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
+use tetraleaf_validate::log_line;
 
 /// The command line.
 struct Arguments {
@@ -338,7 +339,7 @@ const NAMED_BEFORE: [&str; 13] = [
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = |why: &str| -> ! {
-        eprintln!(
+        log_line!(
             "helmholtz_boxes: {why}\n\
              usage: helmholtz_boxes [--workload w] [--kd x] [--kim y] \
              [--density random|planewave|constant] [--charges real|complex] [--eps e] \
@@ -576,7 +577,7 @@ fn arguments() -> Arguments {
     }
     // The level study's runs replace the run's overrides with their own (Helmholtz CH2.3f1).
     if !parsed.m2l_off.is_empty() && (parsed.levels || parsed.m2l_study) {
-        eprintln!("helmholtz_boxes: --m2l-off with --study levels or m2l is not supported");
+        log_line!("helmholtz_boxes: --m2l-off with --study levels or m2l is not supported");
         std::process::exit(2);
     }
     parsed
@@ -628,7 +629,7 @@ fn measure<C: Communicator>(
 ) -> Measured {
     let start = Instant::now();
     let run = run_output(case, problem, oracle, threads, world).unwrap_or_else(|e| {
-        eprintln!("helmholtz_boxes: {label}: {e}");
+        log_line!("helmholtz_boxes: {label}: {e}");
         std::process::exit(1);
     });
     let fmm = start.elapsed().as_secs_f64();
@@ -650,7 +651,7 @@ fn measure<C: Communicator>(
         .map(|(l, s)| format!("{l}: {s:.1}"))
         .collect();
     let all = errors.l2(reference);
-    eprintln!(
+    log_line!(
         "helmholtz_boxes: {label}: p {}; §9.1 φ, ∇φ {:.2e}, {:.2e}, all {:.2e}, {:.2e}; \
          build {:.1} s, evaluate {:.1} s (M2L by level {}), the rest of the run {:.1} s, the \
          errors at {} targets {:.1} s",
@@ -876,7 +877,7 @@ fn write_reference(path: &std::path::Path, header: &str, reference: &Reference) 
     let partial = path.with_extension("partial");
     if let Err(e) = std::fs::write(&partial, &bytes).and_then(|()| std::fs::rename(&partial, path))
     {
-        eprintln!(
+        log_line!(
             "helmholtz_boxes: the reference cache {}: {e}",
             path.display()
         );
@@ -956,7 +957,7 @@ fn class_decades(
     }
     let passing: usize = decades.iter().map(Vec::len).sum();
     if passing != row.diagonal_classes[l] {
-        eprintln!(
+        log_line!(
             "helmholtz_boxes: level {l}: {} classes ran, the bound passes {passing}",
             row.diagonal_classes[l]
         );
@@ -987,7 +988,7 @@ fn main() {
         mpi::initialize_with_threading(Threading::Funneled).expect("MPI initialises");
     let world = universe.world();
     if world.size() != 1 {
-        eprintln!("helmholtz_boxes: one rank only");
+        log_line!("helmholtz_boxes: one rank only");
         std::process::exit(2);
     }
     let workload = Workload::from_name(&args.workload, args.kd).expect("checked");
@@ -1091,7 +1092,7 @@ fn main() {
             1.0 + margin + o[2],
         ]);
     } else if args.offset != [0.0; 3] {
-        eprintln!("helmholtz_boxes: --offset needs --margin");
+        log_line!("helmholtz_boxes: --offset needs --margin");
         std::process::exit(2);
     }
     case.max_points_per_leaf = args.leaf_size.as_deref().map(|s| match s {
@@ -1100,7 +1101,7 @@ fn main() {
     });
     let k = complex_k(&case);
     let oracle = Oracle::sharded(k, &problem, true, args.threads, &world);
-    eprintln!(
+    log_line!(
         "helmholtz_boxes: the problem and the samples' oracle, {:.1} s",
         setup.elapsed().as_secs_f64()
     );
@@ -1455,7 +1456,7 @@ fn main() {
     if !args.raise_by.is_empty() {
         let levels = args.raise_levels.clone().unwrap_or_else(|| {
             let Some(raised) = &raised else {
-                eprintln!("helmholtz_boxes: --raise-by needs --raise-levels or --study levels");
+                log_line!("helmholtz_boxes: --raise-by needs --raise-levels or --study levels");
                 std::process::exit(2);
             };
             let worst = worst_boxes(&base.boxes, 1, 1);

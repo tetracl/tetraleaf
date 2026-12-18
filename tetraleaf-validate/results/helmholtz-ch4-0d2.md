@@ -57,10 +57,10 @@ user on 2026-11-13 ("Group per (parent, source) (Recommended)", §3). Proposal �
 ## 1. Method
 
 Release builds, BLAS threads 1, `helmholtz_accuracy` through
-`tools/helmholtz/ch4-0d2-runs.sh` (Rotation and the default `auto-pw`; `--near-v` lists;
+`tools/helmholtz/tasks/ch4-0d2-runs.sh` (Rotation and the default `auto-pw`; `--near-v` lists;
 `--levels`, whose "M2L per level" and "Near pairs" tables give each level's M2L seconds and V
 pairs, and its P2P seconds and near interactions Σ_t n_t Σ_s n_s), tables by
-`tools/helmholtz/ch4-0d2-tables.py`. `matrix` is CH3.6's matrix (W1 at kD = 10, 30, 100; W3 at
+`tools/helmholtz/tasks/ch4-0d2-tables.py`. `matrix` is CH3.6's matrix (W1 at kD = 10, 30, 100; W3 at
 kD = 10, 30; the four W4 distributions at N = 10⁵ and kD = 1, 10, 100) at 10⁻³, 10⁻⁶ and
 10⁻⁸, two evaluations, each list in both orders (ABBA); `large` is W1 at kD = 500 and W3 at
 N = 4·10⁶ and kD = 100 at 10⁻⁶ and 10⁻⁸; `w3` the under-resolved W3 (N = 10⁶) at kD = 500;
@@ -305,9 +305,9 @@ spread. `Plan::new` and `Plan::with_near_rule` without a V predicate run the cod
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-tools/helmholtz/ch4-0d2-runs.sh <out> matrix large w3 traffic          # round 1
-CROSSOVERS=off,cost,inf tools/helmholtz/ch4-0d2-runs.sh <out> matrix large w3 traffic
-THREADS=72 CROSSOVERS=off,cost,inf tools/helmholtz/ch4-0d2-runs.sh <out> matrix large  # locust
-python3 tools/helmholtz/ch4-0d2-tables.py cases <out>/*.md
-python3 tools/helmholtz/ch4-0d2-tables.py levels <out>/*.md
+tools/helmholtz/tasks/ch4-0d2-runs.sh <out> matrix large w3 traffic          # round 1
+CROSSOVERS=off,cost,inf tools/helmholtz/tasks/ch4-0d2-runs.sh <out> matrix large w3 traffic
+THREADS=72 CROSSOVERS=off,cost,inf tools/helmholtz/tasks/ch4-0d2-runs.sh <out> matrix large  # locust
+python3 tools/helmholtz/tasks/ch4-0d2-tables.py cases <out>/*.md
+python3 tools/helmholtz/tasks/ch4-0d2-tables.py levels <out>/*.md
 ```

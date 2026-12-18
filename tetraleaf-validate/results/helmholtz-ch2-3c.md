@@ -6,7 +6,7 @@ is pruned when e^{−κ(w_l − w_leaf)} · w_leaf / w_l ≤ θ_D ε, w_leaf the
 occupied leaf level agreed over the ranks; levels 0..n go, and since levels 0 and 1 have no V pairs
 the output changes only from n ≥ 3. Raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-3c/`
 (`theta`, `large`, `deep`, `boxes`, `time`, `ranks`, `transition-small`, `transition-large`); the launches come from
-`tools/helmholtz/ch2-3c-runs.sh`, the tables from `tools/helmholtz/ch2-3c-tables.py`.
+`tools/helmholtz/tasks/ch2-3c-runs.sh`, the tables from `tools/helmholtz/tasks/ch2-3c-tables.py`.
 
 ## 0. Summary
 

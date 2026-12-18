@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """tools/helmholtz/cha-7d2-tables.py: the tables of Helmholtz CHA.7d2's report
-(tetraleaf-validate/results/helmholtz-cha-7d2.md) from `tools/helmholtz/cha-7d2-runs.sh`'s outputs.
+(tetraleaf-validate/results/helmholtz-cha-7d2.md) from `tools/helmholtz/tasks/cha-7d2-runs.sh`'s outputs.
 
     python3 tools/helmholtz/cha-7d2-tables.py <out-dir>…
 

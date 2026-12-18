@@ -39,9 +39,9 @@ question 2, signed off 2026-11-13). The design the user approved on 2026-11-13 (
 
 Kathleen, one exclusive node per job (`singlenode`; 2 × 20 Cascade Lake cores, Xeon Gold 6248),
 release builds, rustc 1.99.0, AVX-512 P2P, BLAS threads 1, `helmholtz_accuracy` through
-`tools/helmholtz/ch4-0d1b-runs.sh` (CH4.0d1's cases and options: Rotation and the default
+`tools/helmholtz/tasks/ch4-0d1b-runs.sh` (CH4.0d1's cases and options: Rotation and the default
 `auto-pw`, `--empty-boxes on,off` and `off,on`), tables by
-`tools/helmholtz/ch4-0d1b-tables.py` (the means of both orders, against CH4.0d1's launches of
+`tools/helmholtz/tasks/ch4-0d1b-tables.py` (the means of both orders, against CH4.0d1's launches of
 the same cases). Raw outputs: `~/projects/fmm-archive/kathleen/logs/ch4-0d1b/`.
 
 | job | node | tree | stages |
@@ -104,8 +104,8 @@ None: the design was approved before the code, and the *Done when* is met.
 tools/kathleen/sync.sh
 tools/kathleen/submit.sh --time=02:30:00 -- run.sbatch \
     'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-    'tools/helmholtz/ch4-0d1b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-0d1b/large large'
+    'tools/helmholtz/tasks/ch4-0d1b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-0d1b/large large'
 # likewise `w3 traffic` into .../w3; then, locally:
-python3 tools/helmholtz/ch4-0d1b-tables.py ~/projects/fmm-archive/kathleen/logs/ch4-0d1b/large \
+python3 tools/helmholtz/tasks/ch4-0d1b-tables.py ~/projects/fmm-archive/kathleen/logs/ch4-0d1b/large \
     ~/projects/fmm-archive/kathleen/logs/ch4-0d1/large2
 ```

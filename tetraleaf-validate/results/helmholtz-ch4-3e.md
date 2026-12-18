@@ -50,7 +50,7 @@ builder's default, `results/helmholtz-ch4-3b2c.md`).
 ## 1. Setup
 
 - **Runs.** `helmholtz_accuracy` (release, BLAS threads 1, one rank × all cores), launched by
-  `tools/helmholtz/ch4-3e-runs.sh` at fc3b38d: §9.1's complex charges and 1,000 samples,
+  `tools/helmholtz/tasks/ch4-3e-runs.sh` at fc3b38d: §9.1's complex charges and 1,000 samples,
   gradients, two evaluations (the rows the second's), the library's defaults named (`--m2l
   auto-pw`, `--diagonal auto --diagonal-build interpolated`, the V, W and X rules of the cost
   model, CH4.3b2d's `PerBox`, CH4.3c2's degrees, the leaf-size rule: 256 points on x86, 128 on
@@ -70,7 +70,7 @@ builder's default, `results/helmholtz-ch4-3b2c.md`).
     sampled during the runs).
 - **Raw outputs**: `~/projects/fmm-archive/kathleen/runs/ch4-3e/` (`ch4-3e-w1`, `-w2`, `-w3`, the
   jobs' logs) and `~/projects/fmm-archive/locust/runs/ch4-3e/` (with `load.log`).
-- **Tables**: `tools/helmholtz/ch4-3e-tables.py census|summary|cases|errors`.
+- **Tables**: `tools/helmholtz/tasks/ch4-3e-tables.py census|summary|cases|errors`.
 
 ## 2. The census: leaves on high-frequency levels
 
@@ -307,9 +307,9 @@ Signed off 2026-11-22 by the user on #253: "Q1-3 as recommended" (questions 1–
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-tools/helmholtz/ch4-3e-runs.sh <dir> w1 w2 w3                 # on Kathleen inside run.sbatch
-ONLY='w1-1000|w3r' tools/helmholtz/ch4-3e-runs.sh <dir> large
-python3 tools/helmholtz/ch4-3e-tables.py census|summary|cases|errors kathleen=<dir>[,<dir>…] locust=<dir>
+tools/helmholtz/tasks/ch4-3e-runs.sh <dir> w1 w2 w3                 # on Kathleen inside run.sbatch
+ONLY='w1-1000|w3r' tools/helmholtz/tasks/ch4-3e-runs.sh <dir> large
+python3 tools/helmholtz/tasks/ch4-3e-tables.py census|summary|cases|errors kathleen=<dir>[,<dir>…] locust=<dir>
 ```
 
 On locust the same script with `w1 w3` (`/data/ucahtbe/runs/ch4-3e/drive.sh` sampled the load).

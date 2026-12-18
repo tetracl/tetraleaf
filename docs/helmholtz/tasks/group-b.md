@@ -121,7 +121,7 @@ Laplace's device near rule priced by device constants (CH7.5g).
 
 - B1: `cargo test -p tetraleaf-exec` (all features the M6 has: default, `cpu`), `helmholtz_device` at 1, 2, 4 ranks on the
   CPU runtime; Laplace's device tests on the CPU runtime (`--features cpu --release`, ignored too); A/B bits against `main`'s
-  binary: Laplace device (`tools/helmholtz/cha-6a-bits.sh` style, CPU runtime, dps31, locust), Helmholtz device
+  binary: Laplace device (`tools/helmholtz/tasks/cha-6a-bits.sh` style, CPU runtime, dps31, locust), Helmholtz device
   (`cha-6b-lines.txt`). Bit for bit.
 - B2: `tests/helmholtz_device.rs` unchanged and passing (host-fallback bit for bit the host FMM; each kind alone on the
   host within the bounds; P ranks bit for bit the one-rank device FMM at 2 and 4 ranks); new: a transfer check per

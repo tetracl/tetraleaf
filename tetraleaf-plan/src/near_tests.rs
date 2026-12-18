@@ -56,7 +56,8 @@ fn plan_with(map: &HashMap<MortonKey, KeyType>, rule: &NearRule<'_>) -> Result<P
 }
 
 fn plan_without(map: &HashMap<MortonKey, KeyType>) -> Plan {
-    Plan::from_key_types(map, nlevels(map), &one_rank_map(map)).unwrap()
+    Plan::from_key_types_with_rules(map, nlevels(map), &one_rank_map(map), &PlanRules::default())
+        .unwrap()
 }
 
 fn sorted(mut keys: Vec<MortonKey>) -> Vec<MortonKey> {

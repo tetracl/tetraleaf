@@ -12,7 +12,7 @@ CH6.2f), §2 (constraints 1, 2, 6, 9), §5.3, §9.2 (the H6 row). Our side is CH
   (node-c11a-109, 2026-11-07 00:08–00:45, source 3f683b5; the four builds of FMM3D v2.1.0
   with the gcc 12.3.0 module, `-O3 -march=native`), 40 OpenMP threads; ours in job 630164
   (node-c11a-111, 2026-11-07, source 9ff114a, the pass timers), one rank × 40 threads,
-  `tools/helmholtz/ch6-2b-runs.sh matrix large` (each case forward and reversed, ABBA, the
+  `tools/helmholtz/tasks/ch6-2b-runs.sh matrix large` (each case forward and reversed, ABBA, the
   second evaluation's times). Open MPI 4.1.6, the P2P kernel `Auto` (AVX-512).
 - **locust** (NVIDIA GH200, 72 Neoverse-V2 cores, `tools/gh200/`; FMM3D with the system's GCC
   11.4.1, `-O3 -march=native`): FMM3D on 72 OpenMP threads and ours at 1 × 72 with the pass
@@ -133,7 +133,7 @@ Reading it:
   0.78× ours; W3 at kD = 100 levels 4–5: 1.28–1.37×, ours faster).
 - Per level, per case: the appendix. The tables of every case with FMM3D's setup, list 3
   and list 4, our Rotation and the per-level best, are in `bench-results/ch6-2d/` (not
-  committed), from `tools/helmholtz/ch6-2d-tables.py`.
+  committed), from `tools/helmholtz/tasks/ch6-2d-tables.py`.
 
 Per call, at the same requested ε (FMM3D's patched builds, `timed` = `default` and
 `fastker-timed` = `fastker` with the patch, whose single calls of the check took 1.00–1.09×
@@ -444,7 +444,7 @@ Reading it:
 
 ## 5. Tests and checks
 
-- **The patch changes no value**: `tools/helmholtz/ch6-2d-runs.sh check`, on W1 at kD = 30
+- **The patch changes no value**: `tools/helmholtz/tasks/ch6-2d-runs.sh check`, on W1 at kD = 30
   and the W4 cube at kD = 100 at 10⁻³ and 10⁻⁶ with FULL = 1, `timed` against `default` and
   `fastker-timed` against `fastker`: every full output byte for byte the same, on Kathleen
   (job 630125), locust and the M6.
@@ -459,7 +459,7 @@ Reading it:
   the level's M2L time on every level with waves and V pairs, zero elsewhere, on every rank
   or none), the existing bit-for-bit checks unchanged; `fmm-validate/tests/helmholtz_accuracy.rs`,
   `check_levels` on the exponential-M2L rows too.
-- **The tables**: `tools/helmholtz/ch6-2b-tables.py` and `ch6-2d-tables.py` reproduce
+- **The tables**: `tools/helmholtz/tasks/ch6-2b-tables.py` and `ch6-2d-tables.py` reproduce
   CH6.2b's tables byte for byte from its outputs (the new columns are read past the first
   twelve).
 
@@ -498,19 +498,19 @@ cargo build --release -p nd-fmm-validate --example helmholtz_fmm3d --example hel
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
     'VARIANTS="default fastker timed fastker-timed" tools/fmm3d/build.sh build' \
     'cargo build --release -p nd-fmm-validate --example helmholtz_fmm3d' \
-    'THREADS=40 tools/helmholtz/ch6-2d-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2d check times scan'
+    'THREADS=40 tools/helmholtz/tasks/ch6-2d-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2d check times scan'
 tools/kathleen/submit.sh --time=02:00:00 -- run.sbatch \
     'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-    'THREADS=40 tools/helmholtz/ch6-2b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2d-ours matrix large'
+    'THREADS=40 tools/helmholtz/tasks/ch6-2b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2d-ours matrix large'
 
 # locust (quiet: no other job)
-THREADS=72 tools/helmholtz/ch6-2d-runs.sh /data/ucahtbe/logs/ch6-2d-r3 times
-THREADS=72 SPLITS=1x72 tools/helmholtz/ch6-2b-runs.sh /data/ucahtbe/logs/ch6-2d-ours-r3 matrix large
+THREADS=72 tools/helmholtz/tasks/ch6-2d-runs.sh /data/ucahtbe/logs/ch6-2d-r3 times
+THREADS=72 SPLITS=1x72 tools/helmholtz/tasks/ch6-2b-runs.sh /data/ucahtbe/logs/ch6-2d-ours-r3 matrix large
 
 # The tables (the outputs fetched to bench-results/ch6-2d/, CH6.1e's to bench-results/ch6-1e/)
-tools/helmholtz/ch6-2d-tables.py times kathleen=bench-results/ch6-2d/kathleen,bench-results/ch6-2d/kathleen-ours
-tools/helmholtz/ch6-2d-tables.py times locust=bench-results/ch6-2d/locust-r3,bench-results/ch6-2d/locust-ours-r3
-tools/helmholtz/ch6-2d-tables.py scan bench-results/ch6-2d/kathleen bench-results/ch6-1e
+tools/helmholtz/tasks/ch6-2d-tables.py times kathleen=bench-results/ch6-2d/kathleen,bench-results/ch6-2d/kathleen-ours
+tools/helmholtz/tasks/ch6-2d-tables.py times locust=bench-results/ch6-2d/locust-r3,bench-results/ch6-2d/locust-ours-r3
+tools/helmholtz/tasks/ch6-2d-tables.py scan bench-results/ch6-2d/kathleen bench-results/ch6-1e
 ```
 
 The raw outputs are archived in `~/projects/fmm-archive/kathleen/logs/ch6-2d/` and

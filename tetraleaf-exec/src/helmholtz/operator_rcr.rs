@@ -46,17 +46,16 @@ pub enum RcrSplit {
 }
 
 /// Under [`RcrSplit::Auto`] a Rotation level of degree at least this runs by pairs at every
-/// thread count (Helmholtz CH4.0i): on one Grace core the pair path takes 0.93× the box path
-/// at p = 72 and 0.60–0.66× at p = 131 (the y-blocks kept and the coaxial tables reused in
-/// class order), and in the FMM levels of p = 66–135 ran 0.26–0.98× by boxes at every
-/// split on locust and Kathleen, while levels of p = 24 and thousands of boxes ran 1.03–1.12×
-/// (tetraleaf-validate/results/helmholtz-ch4-0i.md).
+/// thread count: the pair path is faster than the box path on the high-degree levels (the
+/// y-blocks kept and the coaxial tables reused in class order) and slower on low-degree levels
+/// of thousands of boxes (measured at Helmholtz CH4.0i,
+/// tetraleaf-validate/results/helmholtz-ch4-0i.md).
 pub const RCR_PAIR_MIN_DEGREE: usize = 48;
 
 /// Under [`RcrSplit::Auto`] a Rotation level of degree at least this whose targets with a V
-/// row are fewer than [`RCR_PAIR_SHARE`] times the pool's threads runs by pairs (Helmholtz
-/// CH4.0i): levels of 64 boxes at p = 30–38 ran 0.39–0.90× by boxes on 72 threads, levels of
-/// p = 7–15 1.1–3.8× at every box count.
+/// row are fewer than [`RCR_PAIR_SHARE`] times the pool's threads runs by pairs: a sparse level
+/// of moderate degree runs faster by pairs on many threads, a level of low degree slower at
+/// every box count (measured at Helmholtz CH4.0i).
 pub const RCR_PAIR_FEW_DEGREE: usize = 30;
 
 /// Under [`RcrSplit::Auto`] a Rotation level of degree at least [`RCR_PAIR_FEW_DEGREE`] runs

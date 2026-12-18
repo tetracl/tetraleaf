@@ -27,7 +27,7 @@ Record `docs/helmholtz/tasks/CH4.7b1a.md`. Branch `tbetcke/h-ch4-7b1a` (35ff8b5c
   - `helmholtz_accuracy --settings defaults --levels`, release, BLAS threads at 1;
   - A B B A A B, three launches per binary, one setting per launch;
   - CH4.7a's cases at their splits.
-- Tables by `tools/helmholtz/ch4-7a-tables.py ab` and `parts`; medians of three.
+- Tables by `tools/helmholtz/tasks/ch4-7a-tables.py ab` and `parts`; medians of three.
 - **Kathleen:** job 693399 (node-c11b-045, exclusive, the slow nodes excluded; binding `ppr:<r/2>:socket:PE=<t>`).
 - **locust:** under the quiet gate (`GATE=1`; others at most 3–4 % of a core), 12:26–12:28 GMT.
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-7b1a/ab2/`.
@@ -125,5 +125,5 @@ evaluation, so its 0.35 includes this cost.
 tools/helmholtz/ch4-7a-runs.sh $K/runs/ch4-7b1a/ab2 ab $K/src/detached-40e0de5a/target/release/examples/helmholtz_accuracy \
     target/release/examples/helmholtz_accuracy
 # locust: the same with GATE=1 and /data/ucahtbe/fmm/runs/ch4-7b1a/ab2.
-python3 tools/helmholtz/ch4-7a-tables.py ab|parts <ab2-dir>/ab
+python3 tools/helmholtz/tasks/ch4-7a-tables.py ab|parts <ab2-dir>/ab
 ```

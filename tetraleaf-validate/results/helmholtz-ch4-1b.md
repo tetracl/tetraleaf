@@ -265,7 +265,7 @@ recommended."
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
 tools/kathleen/submit.sh --time=03:00:00 -- run.sbatch \
     'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-    'tools/helmholtz/ch4-1b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-1b memory census'
+    'tools/helmholtz/tasks/ch4-1b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-1b memory census'
 ```
 
 The raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch4-1b/`.

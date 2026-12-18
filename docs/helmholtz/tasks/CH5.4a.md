@@ -47,7 +47,7 @@ the misses sit there.
   `operator.rs` (`wave_tolerance`), `tests/helmholtz/degree.rs`, `tests/helmholtz/plane_wave.rs`
   (`complex_levels_by_the_complex_terms_tolerance`).
 - `tetraleaf-validate/examples/helmholtz_boxes.rs` (`--complex`), `helmholtz_calibrate.rs` (`--scan levels`);
-  `tools/helmholtz/ch5-1b-runs.sh`, `ch5-1b-tables.py`, `common.py`.
+  `tools/helmholtz/tasks/ch5-1b-runs.sh`, `ch5-1b-tables.py`, `common.py`.
 
 ## Changes
 - tetraleaf-exec `helmholtz::degree`: `ComplexTerm` gains `norm: Option<FieldNorm>`, a public
@@ -64,8 +64,8 @@ the misses sit there.
 - tetraleaf-exec `helmholtz::operator`: `wave_tolerance` passes |k̂_0| √3 (|k| a₀).
 - tetraleaf-validate `helmholtz_boxes`: `--complex norm:c,c₂,F,s,n` (a `ComplexTerm` with the field-norm part);
   the column "run" names it as `scaled` does.
-- `tools/helmholtz/ch5-4-runs.sh` (stages `smoke`, `need`, `scans`, `window`; CH5.4b adds its own) and
-  `tools/helmholtz/ch5-4-tables.py` on `common.py` (modes `need`, `summary`, `window`, `scans`, `degrees`).
+- `tools/helmholtz/tasks/ch5-4-runs.sh` (stages `smoke`, `need`, `scans`, `window`; CH5.4b adds its own) and
+  `tools/helmholtz/tasks/ch5-4-tables.py` on `common.py` (modes `need`, `summary`, `window`, `scans`, `degrees`).
 - Report `tetraleaf-validate/results/helmholtz-ch5-4a.md`.
 - Public API: `FieldNorm`, the field `ComplexTerm::norm`, `ComplexTerm::tolerance`'s argument; no
   tetraleaf-plan change; no convention; no dependency.
@@ -94,7 +94,7 @@ for the scans), complex charges, gradients, the constant density (the record's w
 CH4.8, CH5.1b), `--m2l defaults --pruning default`, D1's six ε, references cached per case. Kathleen
 `singlenode` 1 × 40, AVX-512 native, slow nodes c11b-004 and c11b-013 excluded, one stage per job; locust
 1 × 72, NEON, `uptime` checked first. Outputs at the root's `runs/ch5-4a/<class>` (outside the synced tree),
-archived to `~/projects/fmm-archive/<machine>/runs/ch5-4a/`. `tools/helmholtz/ch5-4-runs.sh`:
+archived to `~/projects/fmm-archive/<machine>/runs/ch5-4a/`. `tools/helmholtz/tasks/ch5-4-runs.sh`:
 1. `smoke` (the M6 or locust): W1@16 at 500 + 7i, 10⁻⁵, under the default, `scaled:1e9,0,100` and the model.
 2. `need` (AVX-512, NEON): W1 at §9.1's N and W1@16 at Re kD ∈ {100, 300, 500} × Im kD ∈ {3, 4, 5, 6, 7, 8,
    10}, under the default and under every level and the waves at ε/f (`--complex scaled:1e9,0,f`: the ramp

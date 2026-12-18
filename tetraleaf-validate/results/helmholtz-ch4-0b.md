@@ -59,7 +59,7 @@ measure), §10 CH4.0b.
 ## 1. Method
 
 - **The tool.** `nd_fmm_validate::helmholtz_boxes` and the `helmholtz_boxes` example (one
-  rank, release), `tools/helmholtz/ch4-0b-runs.sh`. The FMM is CH3.1c's harness
+  rank, release), `tools/helmholtz/tasks/ch4-0b-runs.sh`. The FMM is CH3.1c's harness
   (`helmholtz_accuracy`) on the workloads of §9.1 at D = 1, one complex charge vector,
   gradients on, at the default degree rule (`Degrees::Tolerance(ε)`).
 - **The reference.** The direct sum in f64 (`nd_fmm_ref::helmholtz::p2p::direct_sum`, with
@@ -363,13 +363,13 @@ amended (Appendix A); CH4.0c, CH4.3 and CH4.4 carry question 2's verification.
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_boxes
-tools/helmholtz/ch4-0b-runs.sh cause <out>                  # the M6, about 12 min
-tools/helmholtz/ch4-0b-runs.sh densities <out>              # the M6, kD = 10, 30, 100
+tools/helmholtz/tasks/ch4-0b-runs.sh cause <out>                  # the M6, about 12 min
+tools/helmholtz/tasks/ch4-0b-runs.sh densities <out>              # the M6, kD = 10, 30, 100
 tools/kathleen/sync.sh
 tools/kathleen/submit.sh --time=04:00:00 -- run.sbatch \
     'cargo build --release -p nd-fmm-validate --example helmholtz_boxes' \
-    "KDS=500 DENSITIES='random planewave' tools/helmholtz/ch4-0b-runs.sh densities <out>/densities" \
-    "KDS='100 500' tools/helmholtz/ch4-0b-runs.sh pointwise <out>/pointwise"
+    "KDS=500 DENSITIES='random planewave' tools/helmholtz/tasks/ch4-0b-runs.sh densities <out>/densities" \
+    "KDS='100 500' tools/helmholtz/tasks/ch4-0b-runs.sh pointwise <out>/pointwise"
 ```
 
 The runs added after the self-review (`extra/` on the M6), each `helmholtz_boxes --kd 100

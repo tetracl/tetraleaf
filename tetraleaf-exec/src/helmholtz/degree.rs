@@ -401,17 +401,15 @@ pub struct DegreeRule {
     /// default's; `None` for none.
     pub cap: Option<f64>,
     /// Degrees added to the high-frequency branch after its cap and ceiling (Helmholtz CH4.8b):
-    /// 1 in the default, 0 in the rules before it.
+    /// 1 in the default, 0 in the earlier rules.
     pub margin: usize,
     /// The Yukawa term (Helmholtz CH2.3d1): the plateau at a tolerance of κ a and κ a₀ on
-    /// Yukawa's levels ([`YukawaTerm`]); `None` (every rule before CH2.3d1's, [`DegreeRule::CH4_8B`]
-    /// the default before CH2.3d2) leaves Yukawa on the plateau. The default has
-    /// [`CH2_3D2_YUKAWA`] since Helmholtz CH2.3d2.
+    /// Yukawa's levels ([`YukawaTerm`]); `None` (as in [`DegreeRule::CH4_8B`]) leaves Yukawa on
+    /// the plateau. The default has [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d2).
     pub yukawa: Option<YukawaTerm>,
     /// How complex k's degrees read the damping (Helmholtz CH5.1b, [`ComplexDegrees`]):
-    /// [`ComplexDegrees::RealPart`] (the degrees at Re(k) a, every rule's before CH5.1b) unless
-    /// named; the default has `Scaled(`[`CH5_1B_COMPLEX`]`)` since CH5.1b and
-    /// `Scaled(`[`CH5_4B_COMPLEX`]`)` since CH5.4b2.
+    /// [`ComplexDegrees::RealPart`] (the degrees at Re(k) a) unless named; the default has
+    /// `Scaled(`[`CH5_4B_COMPLEX`]`)` (Helmholtz CH5.4b2).
     /// [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`] read the rule's Yukawa
     /// term at κ = Im k, and without one take Re(k) a; [`ComplexDegrees::Scaled`] carries its own
     /// term.
@@ -449,10 +447,11 @@ pub enum PotentialDegrees {
 /// at κ = Im k, ε_l = ε min(1, exp(c₂ Im(k) a) / max(1, c Im(k) a₀)); `Scaled` from its own
 /// [`ComplexTerm`], which the waves' quadrature then reads too. Real k (ε_l = ε) and Yukawa (its
 /// own term) are the same under every choice.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+///
+/// The default is the builder's, [`DegreeRule::CALIBRATED`]'s `Scaled(`[`CH5_4B_COMPLEX`]`)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ComplexDegrees {
-    /// p(Re(k) a, ε): the damping not read (every rule before Helmholtz CH5.1b).
-    #[default]
+    /// p(Re(k) a, ε): the damping not read (the superseded rules', as [`DegreeRule::CH2_3D2`]).
     RealPart,
     /// max(p(Re(k) a, ε), plateau(ε_l)): the larger of the real-k degree and Yukawa's at κ = Im k.
     /// One of CH5.1b's alternatives, not adopted (CH5.1b took [`ComplexDegrees::Scaled`]); kept as a
@@ -466,6 +465,13 @@ pub enum ComplexDegrees {
     /// p(Re(k) a, ε_l) at a complex-k term's own tolerance ([`ComplexTerm`]), with or without the
     /// rule's Yukawa term (which then serves Yukawa alone).
     Scaled(ComplexTerm),
+}
+
+impl Default for ComplexDegrees {
+    /// `Scaled(`[`CH5_4B_COMPLEX`]`)`, the complex term of [`DegreeRule::CALIBRATED`].
+    fn default() -> Self {
+        Self::Scaled(CH5_4B_COMPLEX)
+    }
 }
 
 impl ComplexDegrees {
@@ -490,8 +496,8 @@ impl ComplexDegrees {
 /// ([`YukawaTerm`]) at κ = Im k with the field's scale capped at F, CH5.1b's ramp: its level
 /// studies found the constant density's ∇φ needing about the same tightening at every Im kD from 10
 /// to 300 on W1, where Yukawa's scale grows with Im k. The ramp is linear in Im kD where the need is
-/// exponential up to a cap that grows with |k|D, and left the H5 gate's window (Im kD ≈ 5–9 at
-/// Re kD ≥ 300) outside ε (review 2026-12-06, M28); the field-norm part follows the need,
+/// exponential up to a cap that grows with |k|D, so alone it misses ε in a window (Im kD ≈ 5–9 at
+/// Re kD ≥ 300; review 2026-12-06, M28); the field-norm part follows the need,
 /// [`FieldNorm`]'s model. ε_l ≤ ε, ε_l = ε at Im k = 0, and ε_l is ε times a factor of k and the
 /// radii, so the degree never falls as ε falls; a field-norm part only lowers ε_l.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -573,29 +579,22 @@ pub const CH2_3D1_YUKAWA: YukawaTerm = YukawaTerm {
 
 /// CH2.3d2's Yukawa term, the default's ([`DegreeRule::CALIBRATED`]; Helmholtz CH2.3d2,
 /// `tetraleaf-validate/results/helmholtz-ch2-3d2.md`): [`CH2_3D1_YUKAWA`] with c₂ lowered from 0.15
-/// to 0.10. Under CH2.3d1's term W1's constant density with 16-point leaves had its worst box at
-/// 103.5 ε (κD = 300, 10⁻⁸; §9.1's bound 100 ε), 92 % of it from level 5 (κ a = 8.1), whose
-/// tolerance the damping had loosened. c₂ = 0.125 mended κD = 300 (71.9 ε) but left 119 ε and
-/// 122 ε at κD = 400 and 500; at c₂ = 0.10 the worst box is at most 86.5 ε over κD = 300–1000
-/// (c = 0.75 with c₂ = 0.15 left 122.7 ε at κD = 500). A smaller c₂ only lowers ε_l, so every
-/// degree CH2.3d1's term covered stays covered.
+/// to 0.10: at 0.10 the worst box of W1's constant density with 16-point leaves stays within the
+/// bound of 100 ε over κD = 300–1000, where 0.15 loosens a damped level's tolerance too far (measured
+/// at Helmholtz CH2.3d2). A smaller c₂ only lowers ε_l, so every degree CH2.3d1's term covered stays
+/// covered.
 pub const CH2_3D2_YUKAWA: YukawaTerm = YukawaTerm {
     scale: 0.5,
     damping: 0.10,
 };
 
-/// CH5.1b's complex-k term, the default's until CH5.4b2: [`CH5_4B_COMPLEX`] without its field-norm part
-/// (Helmholtz CHA.5a). Superseded by [`CH5_4B_COMPLEX`], kept for the runs before and after it
-/// ([`DegreeRule::CH5_1B`], `ComplexDegrees::Scaled`;
-/// Helmholtz CH5.1b, `tetraleaf-validate/results/helmholtz-ch5-1b.md`, signed off 2026-12-05): c = 12,
-/// c₂ = 0.10, F = 100. Its shape is the report's factor stage (§5): W1@16's levels need about 10×
-/// in ε at Im kD ≈ 1–3 and about 100× from Im kD ≈ 10, not growing with Im k, so c = 12 puts
-/// c Im(k) a₀ ≈ 10 at Im kD = 1 and at the cap F = 100 near Im kD = 10; c₂ is Yukawa's (CH2.3d2;
-/// the same errors as c₂ = 0 at 0.98–1.00× the time). It is short of no level of the per-level scans
-/// (§4; the Re(k) a degrees short on 41 of 110 points) and kept every run of the grid and of
-/// CH5.1a's W1 grid within target on AVX-512, AVX2 and NEON (§6; 1,980 runs, worst 0.733 ε and a
-/// 57.7 ε box). The waves read the term's ε_l too (clamped at min(ε, 10⁻⁸), CH2.1d2b's precedent):
-/// without it NEON's W1@16 at 300 + 10i and 10⁻⁶ missed (1.72 ε, §6.1).
+/// CH5.1b's complex-k term: [`CH5_4B_COMPLEX`] without its field-norm part, c = 12, c₂ = 0.10,
+/// F = 100 ([`DegreeRule::CH5_1B`], `ComplexDegrees::Scaled`; Helmholtz CH5.1b,
+/// `tetraleaf-validate/results/helmholtz-ch5-1b.md`). A superseded rule's term, kept for the
+/// records' runs; its ramp is the default's. The ramp's shape: W1@16's levels need about 10× in
+/// ε at Im kD ≈ 1–3 and about 100× from Im kD ≈ 10, not growing with Im k, so c = 12 puts
+/// c Im(k) a₀ ≈ 10 at Im kD = 1 and at the cap F = 100 near Im kD = 10; c₂ is Yukawa's. The
+/// waves read the term's ε_l too (clamped at min(ε, 10⁻⁸)).
 pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
     norm: None,
     ..CH5_4B_COMPLEX
@@ -607,10 +606,9 @@ pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
 /// ramp with the model's field-norm part [`FieldNorm::MODEL`] (s = 2/√3, n = 1/√3), so the scale is
 /// S = max(min(100, 10.4 Im kD), min(e^{Im kD}, |k|D/2)) on a domain of side D. It covered the need
 /// CH5.4b1 measured with the diagonal form's classes at ε_l (`DiagonalTolerance::Level`; least
-/// factor 10–100 over the window Im kD 3–10, Re kD 100–500), and is the candidate signed off there
-/// (2026-12-07) together with the form at ε_l. Below Im kD ≈ 3.65 the ramp is the larger, and the term
-/// gives [`CH5_1B_COMPLEX`]'s tolerances. Written with literal fields since Helmholtz CHA.5a: the ramp's
-/// c = 12, c₂ = 0.10 and F = 100 are CH5.1b's.
+/// factor 10–100 over the window Im kD 3–10, Re kD 100–500), together with the form at ε_l. Below
+/// Im kD ≈ 3.65 the ramp is the larger, and the term gives [`CH5_1B_COMPLEX`]'s tolerances. The
+/// ramp's c = 12, c₂ = 0.10 and F = 100 are CH5.1b's.
 pub const CH5_4B_COMPLEX: ComplexTerm = ComplexTerm {
     scale: 12.0,
     damping: 0.10,
@@ -674,10 +672,9 @@ impl DegreeRule {
     /// - without gradients no term ([`PotentialDegrees::Plateau`]: Yukawa on the plateau at ε, complex k
     ///   at Re(k) a and ε; Helmholtz CH2.3h).
     ///
-    /// The superseded rules below are this one with the fields that differed, kept for the runs
-    /// before and after each change (the user, 2026-12-15: "Stay in exec, derived"); those before
-    /// CH2.3h derive from [`DegreeRule::CH5_4B`], so that they read the terms with and without gradients
-    /// as when they were run.
+    /// The superseded rules below are this one with the fields that differed, kept for the
+    /// records' runs; those before CH2.3h derive from [`DegreeRule::CH5_4B`] (the terms read with and
+    /// without gradients alike, as run).
     pub const CALIBRATED: Self = Self {
         gamma: 0.30,
         alpha: 0.25,
@@ -727,19 +724,17 @@ impl DegreeRule {
         ..Self::CH5_4B
     };
 
-    /// CH5.1b's rule, the default's until CH5.4b2: [`DegreeRule::CALIBRATED`] with complex k at the
-    /// tolerance of [`CH5_1B_COMPLEX`] (`ComplexDegrees::Scaled`; Helmholtz CH5.1b,
-    /// `tetraleaf-validate/results/helmholtz-ch5-1b.md`). Superseded, kept for the runs before and
-    /// after CH5.4b2 (`--rule ch5-1b`).
+    /// CH5.1b's rule: [`DegreeRule::CALIBRATED`] with complex k at the tolerance of
+    /// [`CH5_1B_COMPLEX`] (`ComplexDegrees::Scaled`; Helmholtz CH5.1b,
+    /// `tetraleaf-validate/results/helmholtz-ch5-1b.md`). Superseded (`--rule ch5-1b`).
     pub const CH5_1B: Self = Self {
         complex: ComplexDegrees::Scaled(CH5_1B_COMPLEX),
         ..Self::CH5_4B
     };
 
-    /// CH2.3d2's rule, the default until CH5.1b: [`DegreeRule::CALIBRATED`] with complex k at Re(k) a
-    /// (`ComplexDegrees::RealPart`); on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d1's
-    /// term, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`, with c₂ lowered and made the default in
-    /// CH2.3d2, `tetraleaf-validate/results/helmholtz-ch2-3d2.md`).
+    /// CH2.3d2's rule: [`DegreeRule::CALIBRATED`] with complex k at Re(k) a
+    /// (`ComplexDegrees::RealPart`); on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz
+    /// CH2.3d2, `tetraleaf-validate/results/helmholtz-ch2-3d2.md`). Superseded.
     pub const CH2_3D2: Self = Self {
         complex: ComplexDegrees::RealPart,
         ..Self::CH5_4B
@@ -747,8 +742,7 @@ impl DegreeRule {
 
     /// CH4.8b's rule (Helmholtz CH4.8b, CH4.8a's `h1`, `tetraleaf-validate/results/helmholtz-ch4-8a.md`
     /// and `helmholtz-ch4-8b.md`): [`DegreeRule::CALIBRATED`] without its terms, so Yukawa on the
-    /// plateau and complex k at Re(k) a; the default until CH2.3d2, and the default's degrees for real k
-    /// (and for complex k until CH5.1b).
+    /// plateau and complex k at Re(k) a; the default's degrees for real k. Superseded.
     pub const CH4_8B: Self = Self {
         yukawa: None,
         complex: ComplexDegrees::RealPart,
@@ -767,7 +761,7 @@ impl DegreeRule {
 
     /// CH4.3c3's rule (Helmholtz CH4.3c3, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`):
     /// [`DegreeRule::CALIBRATED`]'s plateau and branch without its margin and terms (the branch
-    /// refitted on the worst density); the default until CH4.8b.
+    /// refitted on the worst density). Superseded.
     pub const CH4_3C3: Self = Self {
         margin: 0,
         yukawa: None,
@@ -778,7 +772,7 @@ impl DegreeRule {
     /// CH4.3c2's rule (Helmholtz CH4.3c2, `tetraleaf-validate/results/helmholtz-ch4-3c2.md`):
     /// [`DegreeRule::CALIBRATED`]'s plateau and the branch fitted to random charges, C = 2.30,
     /// a = −0.75, b = −5.73, d = 5 (the fit's 3 raised by 2 by hand for W1's constant density),
-    /// capped by CH3.3's branch (cap = 0.80), no margin or terms; the default until CH4.3c3.
+    /// capped by CH3.3's branch (cap = 0.80), no margin or terms. Superseded.
     pub const CH4_3C2: Self = Self {
         c: 2.30,
         a: -0.75,
@@ -792,7 +786,7 @@ impl DegreeRule {
     };
 
     /// CH3.3's calibrated rule (Helmholtz CH3.3, `tetraleaf-validate/results/helmholtz-ch3-3.md`):
-    /// γ = 0.30, α = 0.25, β = 2.60, C = 0.80, the default until CH4.3c2.
+    /// γ = 0.30, α = 0.25, β = 2.60, C = 0.80. Superseded.
     pub const CH3_3: Self = Self::gd(0.30, 0.25, 2.60, 0.80);
     /// The rule of S7's shape, max(⌈γ L² + α L + β⌉, ⌈x + C (ln 1/ε)^{2/3} x^{1/3}⌉): a = b =
     /// d = 0, no cap and no margin.

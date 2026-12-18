@@ -24,7 +24,7 @@ runs; the default kept or changed by it."
   4 × 40, within 2 %: CH8.2's 3.6 % was drift).
 - `tetraleaf-exec/src/helmholtz/fmm.rs`: `TOP_NODE_BYTES` (4 << 30), `TopBytes::default`,
   `HelmholtzFmmBuilder::top_bytes` and the module docs. Helmholtz's only: Laplace has no replicated top's cap.
-- `tools/helmholtz/ch8-8-runs.sh`, `ch8-8-campaign.sh`, `ch8-8-tables.py` (the models of this task's scripts).
+- `tools/helmholtz/tasks/ch8-8-runs.sh`, `ch8-8-campaign.sh`, `ch8-8-tables.py` (the models of this task's scripts).
 
 ## What the record gives (2026-12-15)
 
@@ -42,7 +42,7 @@ everywhere at 40 ranks per node. The cap moves no output (every checksum the sam
 the H8 gate's 72 rows) and, under `Assigned`, no time beyond ±0.3 % (CH8.7 §2).
 
 ## Changes
-1. **Scripts**: `tools/helmholtz/ch8-9-runs.sh` (from `ch8-8-runs.sh`: this task's settings), `ch8-9-campaign.sh` (the
+1. **Scripts**: `tools/helmholtz/tasks/ch8-9-runs.sh` (from `ch8-8-runs.sh`: this task's settings), `ch8-9-campaign.sh` (the
    launches per node count, in the order below), `ch8-9-tables.py` (on `common.py` and ch8-8's / ch8-2's launch reader;
    a `selftest` of the verdicts).
 2. **The default, only if the reading adopts 1 GiB**: `tetraleaf-exec`'s `TOP_NODE_BYTES` to `1 << 30`, its docs and

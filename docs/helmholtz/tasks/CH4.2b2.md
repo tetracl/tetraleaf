@@ -54,7 +54,7 @@ at 10⁻⁶) within 1.1× RCR's error, the diagonal levels' M2L time against RCR
   "÷ Rotation" also on a Rotation row with the diagonal form (against the row without it).
   `tests/helmholtz_accuracy.rs`: `check_diagonal` on W1 at kD = 30 (or a size where the rule
   takes some level): the columns, within 1.1× Rotation's error, the counts against the plan.
-- `tools/helmholtz/ch4-2b2-runs.sh` (stages `w1`, `ranks`) and `ch4-2b2-tables.py`; the report
+- `tools/helmholtz/tasks/ch4-2b2-runs.sh` (stages `w1`, `ranks`) and `ch4-2b2-tables.py`; the report
   `fmm-validate/results/helmholtz-ch4-2b2.md`.
 - No convention, no dependency, no Laplace file, no `nd-fmm-plan` interface, no default.
 

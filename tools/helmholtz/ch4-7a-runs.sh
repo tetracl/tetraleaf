@@ -29,7 +29,7 @@
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), P2P (an extra `--p2p` value, e.g. avx2: the AVX2 class on
 # Kathleen), TIMEOUT per launch (default 600 s), DRY_RUN (print the launches only), GATE=1 (wait for a quiet machine
 # before each launch and repeat a contended one; QUIET, DURING, RETRIES in % of a core, default 50, 100, 2), as
-# tools/helmholtz/ch9-1-runs.sh. `tools/helmholtz/ch4-7a-tables.py <out-dir>…` reads the outputs. Times are read on
+# tools/helmholtz/ch9-1-runs.sh. `tools/helmholtz/tasks/ch4-7a-tables.py <out-dir>…` reads the outputs. Times are read on
 # Kathleen's exclusive nodes and a quiet locust only, never asserted.
 set -u
 out=$1

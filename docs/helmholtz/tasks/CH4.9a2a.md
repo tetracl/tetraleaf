@@ -84,7 +84,7 @@ dependency.
   reference P2M less its harmonics and radial parts plus the new ones); a check per case that
   `bessel_j_real` is the reference's bits (f64) and the harmonics' largest difference.
   `tetraleaf-validate/CLAUDE.md`: a sentence.
-- `tools/helmholtz/ch4-9a2a-runs.sh` (`smoke`, `parts`, as CH4.9a1's), `ch4-9a2a-tables.py` on
+- `tools/helmholtz/tasks/ch4-9a2a-runs.sh` (`smoke`, `parts`, as CH4.9a1's), `ch4-9a2a-tables.py` on
   `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch4-9a2a.md`.
 - Conventions: none (the harmonics are §3.15's; only the recurrence that forms them is new).
@@ -121,7 +121,7 @@ debug; the example's smoke run.
 
 ## Machine runs
 Kathleen (one core, `singlenode`, slow nodes excluded) and locust (one core, gated on a quiet
-node): `tools/helmholtz/ch4-9a2a-runs.sh parts`, p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} × k̂ ∈
+node): `tools/helmholtz/tasks/ch4-9a2a-runs.sh parts`, p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} × k̂ ∈
 {0.5, 2, 4, 8, 16}, f64 and f32, one precision and degree per launch (B12). It decides how far the
 harmonics and the radial functions fall against the sum, which CH4.9a2b's ISA question reads. The
 M6 not timed (ask first; not needed).

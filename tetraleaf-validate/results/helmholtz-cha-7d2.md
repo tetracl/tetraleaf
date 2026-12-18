@@ -5,7 +5,7 @@ Machines: Kathleen (Xeon Gold 6248, AVX-512; 40 × 1 on one node, 2 × 40 on two
 72 × 1). Every run `helmholtz_accuracy` in release, W1 or W3 at ε = 10⁻⁶, one thread per rank, `--work --levels
 --evaluations 3` (the last evaluation's times), the library's defaults (`--m2l auto-pw --diagonal auto --near-v cost
 --near-wx cost --diagonal-build interpolated --pruning default --node-tables auto`) unless the stage names otherwise,
-one setting per launch (`tools/helmholtz/cha-7d2-runs.sh`).
+one setting per launch (`tools/helmholtz/tasks/cha-7d2-runs.sh`).
 
 ## Summary
 
@@ -208,7 +208,7 @@ compute net of the barriers and the modelled max over mean within 0.05 of the me
 
 ## Reproduction
 
-`tools/helmholtz/cha-7d2-runs.sh <binary> <out-dir> <ranks> <stages>` (fit: `fit-w1-50 fit-w1-200 fit-w1-1000 fit-w3-500
+`tools/helmholtz/tasks/cha-7d2-runs.sh <binary> <out-dir> <ranks> <stages>` (fit: `fit-w1-50 fit-w1-200 fit-w1-1000 fit-w3-500
 fit-bat-100 fit-den-100`, and `fit-pw-200 fit-pw-1000 fit-pw3-500`; verification: `ver-w1-100 ver-w1-500 ver-bat-500
 ver-den-500 ver-avx2-500`) on Kathleen inside `run.sbatch` (`--exclude=node-c11b-004,node-c11b-013`; 2 × 40 with
 `--qos=test --nodes=2`) and on locust through `tools/gh200/remote.sh`; `tools/helmholtz/cha-7d2-fit.py <fit outputs>`

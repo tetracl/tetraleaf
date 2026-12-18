@@ -45,7 +45,7 @@ does not bind there, but nothing of theirs should move).
   (`check_yukawa`, `check_yukawa_auto_levels`, `check_yukawa_term_waves`, `yukawa_scenarios`,
   `yukawa_term_scenarios`, `check_diagonal_auto`'s named costs).
 - `tetraleaf-validate/examples/helmholtz_accuracy.rs` (`--m2l` entries; `Case::auto_plane_wave`),
-  `tools/helmholtz/ch2-1d3a-runs.sh` and `ch2-1d3a-tables.py` (the archived levels'
+  `tools/helmholtz/tasks/ch2-1d3a-runs.sh` and `ch2-1d3a-tables.py` (the archived levels'
   parsers), archives `~/projects/fmm-archive/{kathleen,locust}/runs/ch2-1d3a/`.
 
 ## The rule (as planned; the constants from the fit)
@@ -96,7 +96,7 @@ builder's `auto_plane_wave(false)`) gives CH2.1d3a's rule bit for bit: the "befo
 - `tetraleaf-validate`: `helmholtz_accuracy --m2l auto-nopw` (Auto without waves, CH2.1d3a's rule) if
   no entry gives it; per-level wave counts already in `--levels` ("waves"); if the fit needs M and X, a
   column or a small MPI-free listing of the quadrature's counts per (κ, precision); `CLAUDE.md`.
-- `tools/helmholtz/ch2-1d3b-runs.sh` (stages below) and `ch2-1d3b-tables.py` (on `common.py`; reads
+- `tools/helmholtz/tasks/ch2-1d3b-runs.sh` (stages below) and `ch2-1d3b-tables.py` (on `common.py`; reads
   CH2.1d3a's archived levels with its own: the fit, the model against each level's best, the rule's
   choices, the errors and times against CH2.1d3a's Auto, the waves' share).
 - Report `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`.
@@ -127,7 +127,7 @@ opt-level 1, the MPI list at 2 and 4 ranks); `helmholtz_fmm` at one rank at opt-
 CH2.1d3a's 2,577 s); `cargo deny` not needed (no manifest change).
 
 ## Machine runs
-`tools/helmholtz/ch2-1d3b-runs.sh <out> <stage…>`, one rank, release, BLAS threads 1; on Kathleen one
+`tools/helmholtz/tasks/ch2-1d3b-runs.sh <out> <stage…>`, one rank, release, BLAS threads 1; on Kathleen one
 setting per launch for every time a decision reads, ABBA, slow nodes c11b-004 and c11b-013 excluded,
 `singlenode` ≤ 6 h; on locust behind the quiet gate (`GATE=1`).
 - `fit` (no new runs): CH2.1d3a's archived `levels`, `levels-large` (Kathleen AVX-512 and AVX2 at 1 × 40,

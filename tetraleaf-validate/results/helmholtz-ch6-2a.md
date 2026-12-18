@@ -9,7 +9,7 @@ Gold 6248, 192 GB; `tools/kathleen/`), job 628518 on node-c11a-083 (source 7a513
 code is the branch's; only docs differed), and job 628529 on node-c11b-023 (the budgets at
 40 ranks, §4).
 Release build, rustc 1.99.0, Open MPI 4.1.6, BLAS threads 1, the P2P kernel `Auto`
-(AVX-512). Commands: `tools/helmholtz/ch6-2a-runs.sh <out> budgets ranks` (§6).
+(AVX-512). Commands: `tools/helmholtz/tasks/ch6-2a-runs.sh <out> budgets ranks` (§6).
 
 ## Summary
 
@@ -162,9 +162,9 @@ per node; Kathleen's nodes have 192 GB.
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-tools/helmholtz/ch6-2a-runs.sh <out> budgets ranks
+tools/helmholtz/tasks/ch6-2a-runs.sh <out> budgets ranks
 RANK_BUDGETS="whole default 8192 16384 whole default 8192 16384" \
-    tools/helmholtz/ch6-2a-runs.sh <out> ranks
+    tools/helmholtz/tasks/ch6-2a-runs.sh <out> ranks
 ```
 
 `default` is the builder's default, 8 GiB since the sign-off; the runs above took 4 GiB (pass

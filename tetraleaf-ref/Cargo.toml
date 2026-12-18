@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-ref"
 version = "0.1.0-dev"
-description = "Reference Laplace FMM operators and direct-sum oracle for the tetraleaf FMM."
+description = "Reference operators and direct-sum oracles of the tetraleaf FMM, Laplace and the Helmholtz family (Helmholtz, Yukawa): leaf operators, translations, P2P."
 readme = "README.md"
 edition.workspace = true
 license.workspace = true

@@ -94,7 +94,7 @@ Alternatives, not proposed:
 Helmholtz FMM bullet.
 
 `nd-fmm-validate`: none expected (the harness prints the build time); a runs script
-`tools/helmholtz/ch4-0d1b-runs.sh`; the report `fmm-validate/results/helmholtz-ch4-0d1b.md`.
+`tools/helmholtz/tasks/ch4-0d1b-runs.sh`; the report `fmm-validate/results/helmholtz-ch4-0d1b.md`.
 
 Conventions: none. Dependencies: none.
 
@@ -134,7 +134,7 @@ needed (no manifest change).
 
 ## Machine runs
 
-Kathleen, `singlenode`, one rank × 40 threads, `tools/helmholtz/ch4-0d1b-runs.sh`:
+Kathleen, `singlenode`, one rank × 40 threads, `tools/helmholtz/tasks/ch4-0d1b-runs.sh`:
 - `build`: W3 at N = 4·10⁶, kD = 100 and the under-resolved W3 (N = 10⁶) at kD = 500, 10⁻⁶,
   the default, `--empty-boxes on,off` and `off,on` (ABBA), one evaluation: the build with the
   rule over the rule off's (*Done when*: at most 1.1), and the checksums against job 633596

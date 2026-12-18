@@ -106,7 +106,7 @@ None (moves only; CI's runners give the jobs' times).
 - Split (moves only): the core `helmholtz_fmm.rs` 648 lines, `helmholtz_m2l.rs` 1,994,
   `helmholtz_near.rs` 857, `helmholtz_yukawa.rs` 1,490, over `helmholtz_common/mod.rs` 684, `checks.rs`
   287 and `m2l.rs` 1,214.
-- `tools/helmholtz/cha-8a-check.py moves` against `git show f36be06c:tetraleaf-exec/tests/helmholtz_fmm.rs`:
+- `tools/helmholtz/tasks/cha-8a-check.py moves` against `git show f36be06c:tetraleaf-exec/tests/helmholtz_fmm.rs`:
   101 items each way, each once and equal but for `pub`, 0 problems; 75 test statements each way, none
   lost or added. The self-review checked further by hand: every item byte-identical but for a leading
   `pub`; each new test's statements in the old order; every cross-check assertion with its checks.

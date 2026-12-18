@@ -155,7 +155,7 @@ fn check_harness(world: &SimpleCommunicator) {
 fn case(workload: Workload, k: (f64, f64), degrees: Degrees) -> Case {
     Case {
         max_points_per_leaf: Some(64),
-        c_leaf: Some(tetraleaf_exec::helmholtz::rules::C_LEAF),
+        c_leaf: Some(tetraleaf_exec::helmholtz::rules::D11_C_LEAF),
         ..Case::new(workload, k, degrees)
     }
 }
@@ -2227,7 +2227,7 @@ fn check_leaves(world: &SimpleCommunicator) {
     );
     let narrow = Case {
         max_points_per_leaf: Some(64),
-        c_leaf: Some(tetraleaf_exec::helmholtz::rules::C_LEAF),
+        c_leaf: Some(tetraleaf_exec::helmholtz::rules::D11_C_LEAF),
         ..default.clone()
     };
     let narrow = run(&narrow, &problem, &oracle, 1, world).expect("the FMM runs");

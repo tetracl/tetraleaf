@@ -3,7 +3,7 @@
 Task plan: `docs/helmholtz/tasks/CH5.2.md`. Branch `tbetcke/h-ch5-2`. Proposal §10 CH5.2 ("error within target
 for weakly damped cases"); §3.5 (the complex-k degree term), §3.6 (S6's damping factor), §5.6, §9.1.
 
-Runs: `tools/helmholtz/ch5-2-runs.sh`, stages `smoke`, `weak`, `all`. Tables: `tools/helmholtz/ch5-2-tables.py`,
+Runs: `tools/helmholtz/tasks/ch5-2-runs.sh`, stages `smoke`, `weak`, `all`. Tables: `tools/helmholtz/tasks/ch5-2-tables.py`,
 modes `check`, `summary`, `ramp`, `density`, `misses`, `worst`, `ratios`, `regimes`, `all`. Raw outputs:
 `~/projects/fmm-archive/kathleen/runs/ch5-2/` (`avx512`, `avx2`) and `~/projects/fmm-archive/locust/runs/ch5-2/neon/`.
 
@@ -285,5 +285,5 @@ Signed off 2026-12-06 by the user, "Q1-3 as recommended".
    CH5.3's full-target crosscheck do, without adding it to §9.1's gated measure; the box measure (≤ 100 ε) already
    bounds the local error. Alternative: gate the all-target ℓ2 ≤ ε for N ≤ 200,000 in §9.1.
 
-Reproduction: `tools/helmholtz/ch5-2-runs.sh <out> smoke weak all` (on Kathleen with `P2P=avx2` for AVX2, the
-`weak` stage split by `WEAK_TREES`), then `python3 tools/helmholtz/ch5-2-tables.py <mode> avx512 avx2 neon`.
+Reproduction: `tools/helmholtz/tasks/ch5-2-runs.sh <out> smoke weak all` (on Kathleen with `P2P=avx2` for AVX2, the
+`weak` stage split by `WEAK_TREES`), then `python3 tools/helmholtz/tasks/ch5-2-tables.py <mode> avx512 avx2 neon`.

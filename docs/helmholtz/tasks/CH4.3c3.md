@@ -66,7 +66,7 @@ What the items mean here:
 - `tetraleaf-validate/results/helmholtz-ch4-3c2.md` (§2 the random-charge degrees, §3 the fit,
   §4 the constant density, §6 the verification); `docs/helmholtz/tasks/CH4.3c2.md`.
 - `tetraleaf-exec/src/helmholtz/degree.rs`; `tetraleaf-exec/tests/helmholtz/degree.rs` (`MEASURED`).
-- `tools/helmholtz/ch4-3c2-runs.sh`, `ch4-3c2-pairs.py`, `ch4-3c2-tables.py`.
+- `tools/helmholtz/tasks/ch4-3c2-runs.sh`, `ch4-3c2-pairs.py`, `ch4-3c2-tables.py`.
 
 ## Changes
 - `tetraleaf-validate`:
@@ -81,7 +81,7 @@ What the items mean here:
 - `tetraleaf-exec`: only if the rule changes (`DegreeRule::CALIBRATED` and its docs, for sign-off).
   Either way `tests/helmholtz/degree.rs` gains the constant density's measured degrees
   (`MEASURED_CONSTANT`), which the default must cover (CH4.3c2's `MEASURED` is the random charges').
-- `tools/helmholtz/ch4-3c3-runs.sh` (the stages below), `tools/helmholtz/ch4-3c3-tables.py` (the
+- `tools/helmholtz/tasks/ch4-3c3-runs.sh` (the stages below), `tools/helmholtz/tasks/ch4-3c3-tables.py` (the
   margin table from the scans' outputs and CH4.3c2's random-charge degrees); report
   `tetraleaf-validate/results/helmholtz-ch4-3c3.md`.
 - Conventions: none. Dependencies: none. `tetraleaf-plan`: untouched. Laplace: untouched.

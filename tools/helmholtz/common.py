@@ -5,12 +5,13 @@ examples' outputs and the geometric mean.
 
     python3 tools/helmholtz/common.py selftest
 
-A new report script imports it rather than defining its own `cells`, `tables` or parsers:
+A new report script (in tools/helmholtz/tasks/, README.md) imports it rather than defining its own
+`cells`, `tables` or parsers:
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import common  # noqa: E402
 
-(the explicit path keeps the import working under `python3 -I`, which leaves the script's directory
+(a living tool beside this file takes `.parent`; the explicit path keeps the import working under `python3 -I`, which leaves the script's directory
 off `sys.path`). The scripts written before CHA.10a keep their own copies, so their reports'
 reproduction lines stay valid.
 
@@ -21,7 +22,8 @@ What it reads (one launch per file, the harness examples of tetraleaf-validate):
 - `helmholtz_boxes`: `boxes_runs` and `boxes_run` (the run rows: degrees, §9.1's ℓ2 errors, the
   worst box over ε, the build and the evaluation) and `boxes_regimes` (each run's regimes by level,
   the `- regimes, <run>: …` lines; Helmholtz CH5.1a) and `boxes_classes` (each run's diagonal classes
-  by level, the `- classes, <run>: …` lines; Helmholtz CH5.1c2);
+  by level, the `- classes, <run>: …` lines; Helmholtz CH5.1c2) and `boxes_reference` (what the "all
+  φ, ∇φ" column measures, from the `Reference:` line; a table naming that column says it);
 - `helmholtz_fmm3d compare`: `compare_rows` (one row per ε and code, ours and FMM3D's variants)
   and `build_rows` (its "Build" table, one row per ε), `compare_levels` (its "Levels" table: ours per
   ε and level, the seconds per kind; Helmholtz CH9.1c1); `compare_reference` (the crosscheck's
@@ -285,6 +287,25 @@ def boxes_classes(path) -> Dict[str, List[int]]:
     return out
 
 
+def boxes_reference(path) -> Optional[str]:
+    """What `helmholtz_boxes`' "all φ, ∇φ" column measures (review 2026-12-08, B27), from its
+    `Reference:` line: "every point" (the direct sum at every target), "samples + N per box of level L"
+    (above `--full-max`: §9.1's samples and N random targets per box), with ", refined" where the worst
+    boxes' points were added; None without the line. A table naming the column says which."""
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if not line.startswith("Reference: "):
+            continue
+        if "(every point" in line:
+            measure = "every point"
+        else:
+            m = re.search(r"§9\.1's samples and (\d+) per box of level (\d+)", line)
+            if not m:
+                return None
+            measure = f"samples + {m.group(1)} per box of level {m.group(2)}"
+        return measure + (", refined" if "worst boxes" in line else "")
+    return None
+
+
 def boxes_run(path) -> Optional[BoxesRun]:
     """`helmholtz_boxes`' first run row, or None."""
     runs = boxes_runs(path)
@@ -519,6 +540,14 @@ def selftest():
             "\n- regimes, ε = 1e-6, defaults: DDDLLH\n- regimes, ε = 1e-6, defaults (3 pruned): DDDLH\n"
             "- classes, ε = 1e-6, defaults: 0 0 0 0 0 12\n- classes, ε = 1e-6, defaults, form off: 0 0 0\n",
             encoding="utf-8")
+        assert boxes_reference(boxes) is None  # no Reference line
+        reference = Path(d) / "reference.md"
+        reference.write_text("Reference: the direct sum at 1200 of 80000 targets (§9.1's samples and 2 per "
+                             "box of level 4), 1.2 s.\n", encoding="utf-8")
+        assert boxes_reference(reference) == "samples + 2 per box of level 4", boxes_reference(reference)
+        reference.write_text("Reference: the direct sum at 5000 of 5000 targets (every point), 0.3 s.\n",
+                             encoding="utf-8")
+        assert boxes_reference(reference) == "every point"
         run = boxes_run(boxes)
         assert run == BoxesRun("ε = 1e-6, defaults", "1e-6", "0×2, 17, 15×2", 232.0, [1.65e-8, 1.38e-7],
                                [1.74e-8, 1.70e-7], [0.46, 7.14], 0.04, 0.05), run

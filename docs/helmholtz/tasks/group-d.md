@@ -152,7 +152,7 @@ executables at 2 and 4 ranks, `print_the_hashes` before and after 3; on Kathleen
 `mpi.sbatch 1 2 4 8` for the workspace checks (the Kathleen lane's rule). Laplace is not touched (no D9).
 
 ## Machine runs
-Script `tools/helmholtz/group-d-runs.sh` (stages below) and `group-d-tables.py` on `common.py`. Kathleen `singlenode`,
+Script `tools/helmholtz/tasks/group-d-runs.sh` (stages below) and `group-d-tables.py` on `common.py`. Kathleen `singlenode`,
 1 × 40 unless named, c11b-004 and c11b-013 excluded, AVX2 as `--p2p avx2` on AVX-512 nodes (CH2.3f1's precedent);
 locust 1 × 72 (NEON), through the slot ledger.
 - `deg` (1): `helmholtz_accuracy` and `helmholtz_boxes` without gradients (`--no-gradients`) under `--rule ch5-4b`

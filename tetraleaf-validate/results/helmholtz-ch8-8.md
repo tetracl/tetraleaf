@@ -2,15 +2,15 @@
 
 Record `docs/helmholtz/tasks/CH8.8.md` (the plan; the approach, the reading and the overlapped refusal signed off at the
 plan on 2026-12-15: "A: one level at a time (Recommended)", "As proposed (Recommended)", "Panic is fine (Recommended)").
-Runs by `tools/helmholtz/ch8-8-campaign.sh` (on `ch8-8-runs.sh`), tables by `tools/helmholtz/ch8-8-tables.py`; raw
+Runs by `tools/helmholtz/tasks/ch8-8-campaign.sh` (on `ch8-8-runs.sh`), tables by `tools/helmholtz/tasks/ch8-8-tables.py`; raw
 outputs in `~/projects/fmm-archive/kathleen/ch8-8/` (outside the repository). Reproduce (`<B>`
 `target/release/examples/helmholtz_accuracy`, `<R>` an out-root):
 
 ```sh
-tools/helmholtz/ch8-8-campaign.sh <B> <R> 4     # small, 4 nodes: timed, memory, counted
-tools/helmholtz/ch8-8-campaign.sh <B> <R> 2     # small, 2 nodes: memory
-tools/helmholtz/ch8-8-campaign.sh <B> <R> 1     # singlenode: memory
-tools/helmholtz/ch8-8-tables.py <R>
+tools/helmholtz/tasks/ch8-8-campaign.sh <B> <R> 4     # small, 4 nodes: timed, memory, counted
+tools/helmholtz/tasks/ch8-8-campaign.sh <B> <R> 2     # small, 2 nodes: memory
+tools/helmholtz/tasks/ch8-8-campaign.sh <B> <R> 1     # singlenode: memory
+tools/helmholtz/tasks/ch8-8-tables.py <R>
 ```
 
 **Machine.** Kathleen: Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores and 192 GB per node (188 GB visible), Open MPI 4.1.6

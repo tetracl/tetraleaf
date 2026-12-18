@@ -108,7 +108,7 @@ Workspace checks on locust (`tools/gh200/remote.sh`, the lane's machine), with t
 locust only (decision 3), after `nvidia-smi` and `uptime` show the H100 idle and the load low; the other projects'
 processes named (memory: locust shared with tetraloma).
 
-1. `tools/helmholtz/ch7-5e-runs.sh sweep`: `layout_sweep --device cuda --part auto`, `--repeats 10`,
+1. `tools/helmholtz/tasks/ch7-5e-runs.sh sweep`: `layout_sweep --device cuda --part auto`, `--repeats 10`,
    `--table-cache` (the dense tables at p ≥ 12):
    - f64 p = 4, 6, 7, 8, 10, 12, 14, 16, 18, 20 at N = 10⁴, 10⁵, 10⁶; p = 8, 12, 16, 20 also at 10⁷;
    - f32 p = 4, 6, 7, 8, 10 at N = 10⁴, 10⁵, 10⁶; p = 8 also at 10⁷;

@@ -1,7 +1,7 @@
 # Helmholtz CH8.0c2a: the coarse levels' signatures per node
 
 Task record `docs/helmholtz/tasks/CH8.0c2a.md`; design `docs/design/node-tables.md` §7. Runs by
-`tools/helmholtz/ch8-0c2a-runs.sh`, tables by `tools/helmholtz/ch8-0c2a-tables.py` (on `tools/helmholtz/common.py`); raw
+`tools/helmholtz/tasks/ch8-0c2a-runs.sh`, tables by `tools/helmholtz/tasks/ch8-0c2a-tables.py` (on `tools/helmholtz/common.py`); raw
 outputs in `~/projects/fmm-archive/kathleen/runs/ch8-0c2a/` (passes `a` and `b`).
 
 ## 1. What changed

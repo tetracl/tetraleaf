@@ -3,8 +3,6 @@
 //! their device and its first error in one [`Link`], which accounts their transfers by
 //! [`DataKind`], and form their point offsets, source kinds and concrete types alike.
 
-use std::any::Any;
-
 use tetraleaf_kernels::{Device, KernelError, SourceKind};
 
 use crate::device::{DataKind, Traffic, TrafficByData};
@@ -80,25 +78,9 @@ pub(crate) fn source_kind(sources: SourceType) -> SourceKind {
     }
 }
 
-/// `value` as a `U`, where `T` and `U` are one type: `SimdScalar` is implemented for f32
-/// and f64 only, so generic code that has checked the type may convert between `T` and
-/// the concrete type it names.
-pub(crate) fn same_type<T: 'static, U: 'static>(value: T) -> U {
-    *(Box::new(value) as Box<dyn Any>)
-        .downcast::<U>()
-        .unwrap_or_else(|_| panic!("the two types are one"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn same_type_converts_only_between_equal_types() {
-        let x: f32 = same_type::<f32, f32>(1.5);
-        assert_eq!(x, 1.5);
-        assert!(std::panic::catch_unwind(|| same_type::<f32, f64>(1.5)).is_err());
-    }
 
     #[test]
     fn point_offsets_are_the_counts_prefix_sums() {

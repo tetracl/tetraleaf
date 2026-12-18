@@ -119,8 +119,8 @@ fn distribution_of(code: u64) -> Option<Distribution> {
 }
 
 /// What the header's last field adds to the [`distribution_code`] per [`ChargeDensity`]
-/// (Helmholtz CH9.1a2b2): 0 random, 16 constant. A file written before holds the
-/// distribution's code alone and reads as random; FMM3D's driver only prints the field.
+/// (Helmholtz CH9.1a2b2): 0 random, 16 constant. A file whose field holds the
+/// distribution's code alone reads as random; FMM3D's driver only prints the field.
 pub const DENSITY_CODE_STEP: u64 = 16;
 
 /// The header's last field of `workload`: its [`distribution_code`] plus

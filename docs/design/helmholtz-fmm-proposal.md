@@ -615,10 +615,10 @@ CH0.8b's to recount):
 
 | Level | Box | k a_l | p_l, formula | classes on RCR (\|t\|²/w²): by the bound / measured | p_l, calibrated | classes on RCR |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 19.9 λ | 108 | 144 | none / none (0 %) | 131 | none |
-| 3 | 9.9 λ | 54 | 82 | 4 / none (3 %) | 72 | none |
-| 4 | 5.0 λ | 27 | 50 | 4 / 4 (3 %) | 41 | none |
-| 5 | 2.5 λ | 13.5 | 33 | 4, 5, 6 / 4, 5 (29 %) | 25 | none |
+| 2 | 19.9 λ | 108 | 144 | none / none (0 %) | 129 (amended at CHA.9) | none |
+| 3 | 9.9 λ | 54 | 82 | 4 / none (3 %) | 71 (amended at CHA.9) | none |
+| 4 | 5.0 λ | 27 | 50 | 4 / 4 (3 %) | 41 (amended at CHA.9) | none |
+| 5 | 2.5 λ | 13.5 | 33 | 4, 5, 6 / 4, 5 (29 %) | 26 (amended at CHA.9) | none |
 
 At 10⁻⁸ with the formula's p level 2 puts class 4 on RCR, level 3 classes 4 and 5, level 4
 classes 4 to 6, and level 5 18 classes (62 %); with the calibrated p levels 2 and 3 none,
@@ -2590,6 +2590,10 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
 - **Amended at CH4.7a, 2026-12-17** (`docs/helmholtz/tasks/CH4.7a.md`; the user, 2026-12-17, at CH4.7a's plan: "Add a
   CH4.7 row (Recommended)", "n = 1, settable (Recommended)", "a, b1, b2 on; c off (Recommended)"): Section 10's new CH4.7
   row (the roadmap's task since CH4.5, without a row until then; the H9 gate's G11 rule).
+- **Amended at CHA.9, 2026-12-18, group I** (`docs/helmholtz/tasks/group-i.md`; reviews 2026-11-24 M17, second item,
+  and 2026-12-06 M31), the standing rule of 2026-12-17 (every question takes the recommended option, recorded in the
+  PR): Section 3.6's table, its column "p_l, calibrated" set to Section 3.5's 129, 71, 41 and 26 (CH4.8b's rule; it
+  held 131, 72, 41 and 25, CH3.3's on levels 2 and 3).
 
 - **Amended at CH2.3h and CH2.3g (group D), 2026-12-18** (`tetraleaf-validate/results/helmholtz-group-d.md`, record
   `docs/helmholtz/tasks/group-d.md`; taken as recommended under the standing rule, the user, 2026-12-17: "whenever the agents

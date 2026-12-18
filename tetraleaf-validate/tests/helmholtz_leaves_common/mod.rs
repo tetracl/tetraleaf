@@ -3,7 +3,7 @@
 //!
 //! The tree is the one `Fmm`'s step 4 builds (`max_level` 16, the host's default leaf
 //! size at p ≤ 11, the ghost-children layer) with
-//! `OctreeOptions::with_min_leaf_level(min_leaf_level(k, domain, C_LEAF))`, on
+//! `OctreeOptions::with_min_leaf_level(min_leaf_level(k, domain, D11_C_LEAF))`, on
 //! `SimpleCommunicator::self_comm()`: each rank checks whole trees alone, so the check
 //! takes no collective and runs the same on any number of ranks. The leaves on several
 //! ranks are the one-rank leaves (CH3.0a, `tetraleaf-octree`'s `test_mpi_weighted_partition`).
@@ -14,7 +14,7 @@ use mpi::topology::SimpleCommunicator;
 use tetraleaf_exec::fmm::{Backend, default_max_points_per_leaf};
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::Wavenumber;
-use tetraleaf_exec::helmholtz::rules::{C_LEAF, min_leaf_level};
+use tetraleaf_exec::helmholtz::rules::{D11_C_LEAF, min_leaf_level};
 use tetraleaf_octree::constants::DEEPEST_LEVEL;
 use tetraleaf_octree::{MortonKey, Octree, OctreeOptions, PhysicalBox, morton};
 use tetraleaf_validate::helmholtz_workloads::DOMAIN;
@@ -50,7 +50,7 @@ pub fn tree<'c>(
     k: &Wavenumber,
     comm: &'c SimpleCommunicator,
 ) -> Octree<'c, SimpleCommunicator> {
-    let level = min_leaf_level(k, &domain(), C_LEAF);
+    let level = min_leaf_level(k, &domain(), D11_C_LEAF);
     Octree::new(keys, fmm_options().with_min_leaf_level(level), comm)
 }
 
@@ -78,7 +78,7 @@ pub struct Leaves {
 pub fn check(name: &str, keys: &[MortonKey], k: &Wavenumber) -> Leaves {
     let comm = SimpleCommunicator::self_comm();
     let tree = tree(keys, k, &comm);
-    let rule = min_leaf_level(k, &domain(), C_LEAF);
+    let rule = min_leaf_level(k, &domain(), D11_C_LEAF);
     let occupied: BTreeSet<MortonKey> = keys
         .iter()
         .map(|&key| {
@@ -99,7 +99,7 @@ pub fn check(name: &str, keys: &[MortonKey], k: &Wavenumber) -> Leaves {
     let width = domain().side() * 0.5f64.powi(shallowest as i32);
     if let Some(lambda) = k.wavelength() {
         assert!(
-            width <= C_LEAF * lambda,
+            width <= D11_C_LEAF * lambda,
             "{name}, k = {} + {}i: an occupied leaf {} λ wide",
             k.re(),
             k.im(),

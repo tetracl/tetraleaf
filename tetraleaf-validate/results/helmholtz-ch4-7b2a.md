@@ -39,7 +39,7 @@ Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-
 - `tools/helmholtz/ch4-7a-runs.sh form`: each of CH4.7a's flagged cases at its split, and CH4.5's large cases (W1, W3 at
   kD = 100, 10⁻⁶ at 4 × 10 and 1 × 40; locust 4 × 18 and 1 × 72), under `--form-choice rules` and `build`, one launch each.
   `helmholtz_accuracy --settings defaults --levels`, release, BLAS threads at 1.
-- `tools/helmholtz/ch4-7b2a-tables.py moves` gives the table "Form choice" per case: each level weighed, its form's and
+- `tools/helmholtz/tasks/ch4-7b2a-tables.py moves` gives the table "Form choice" per case: each level weighed, its form's and
   RCR's modelled cost, which runs. `errors` gives the samples' φ and ∇φ under both settings against ε, the times and the
   checksums.
 - The reading (the plan's): within ε where a choice changes. The times are printed, not read: CH4.7b2b's campaign (three
@@ -160,7 +160,7 @@ NEON and AVX2, the case whose level-4 miss is the largest. CH4.7b2b's campaign r
 tools/helmholtz/ch4-7a-runs.sh <out>/avx512 form target/release/examples/helmholtz_accuracy            # Kathleen
 P2P=avx2 tools/helmholtz/ch4-7a-runs.sh <out>/avx2 form target/release/examples/helmholtz_accuracy     # Kathleen
 GATE=1 tools/helmholtz/ch4-7a-runs.sh <out>/neon form target/release/examples/helmholtz_accuracy      # locust
-python3 tools/helmholtz/ch4-7b2a-tables.py moves|errors avx512=<out>/avx512/form avx2=… neon=…
+python3 tools/helmholtz/tasks/ch4-7b2a-tables.py moves|errors avx512=<out>/avx512/form avx2=… neon=…
 ```
 
 Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-7b2a/`.

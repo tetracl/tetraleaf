@@ -1,18 +1,18 @@
 # Helmholtz CH8.0d: the node window's measurements and default
 
-Task record `docs/helmholtz/tasks/CH8.0d.md`; design `docs/design/node-tables.md`. Runs by `tools/helmholtz/ch8-0d-runs.sh`,
-tables by `tools/helmholtz/ch8-0d-tables.py` (on `tools/helmholtz/common.py`); raw outputs in
+Task record `docs/helmholtz/tasks/CH8.0d.md`; design `docs/design/node-tables.md`. Runs by `tools/helmholtz/tasks/ch8-0d-runs.sh`,
+tables by `tools/helmholtz/tasks/ch8-0d-tables.py` (on `tools/helmholtz/common.py`); raw outputs in
 `~/projects/fmm-archive/kathleen/runs/ch8-0d/` and `~/projects/fmm-archive/locust/runs/ch8-0d/`. Reproduce (Kathleen, one
 node, `<R>` an out-dir, `<B>` `target/release/examples/helmholtz_accuracy`):
 
 ```sh
-MEMORY=1 tools/helmholtz/ch8-0d-runs.sh <B> <R>/mem 40 1 rank-100 node-100 rank-500 node-500 rank-1000 node-1000 \
+MEMORY=1 tools/helmholtz/tasks/ch8-0d-runs.sh <B> <R>/mem 40 1 rank-100 node-100 rank-500 node-500 rank-1000 node-1000 \
     sigrank-500 sigrank-1000 batrank-100 batnode-100 batrank-500 batnode-500 w2rank-30 w2node-30
-MEMORY=1 tools/helmholtz/ch8-0d-runs.sh <B> <R>/mem-w3 40 1 w3rank-500 w3node-500
-MEMORY=1 tools/helmholtz/ch8-0d-runs.sh <B> <R>/mem 10 4 rank-100 node-100 rank-500 node-500 rank-1000 node-1000  # and 1 40
-tools/helmholtz/ch8-0d-runs.sh <B> <R>/a 40 1 rank-100 node-100 … batrank-500 batnode-500  # pass a; 4 10, 1 40 (node)
-tools/helmholtz/ch8-0d-runs.sh <B> <R>/b 40 1 batnode-500 batrank-500 … node-100 rank-100  # pass b, reversed
-tools/helmholtz/ch8-0d-tables.py <R>/a <R>/b <R>/mem <R>/mem-w3
+MEMORY=1 tools/helmholtz/tasks/ch8-0d-runs.sh <B> <R>/mem-w3 40 1 w3rank-500 w3node-500
+MEMORY=1 tools/helmholtz/tasks/ch8-0d-runs.sh <B> <R>/mem 10 4 rank-100 node-100 rank-500 node-500 rank-1000 node-1000  # and 1 40
+tools/helmholtz/tasks/ch8-0d-runs.sh <B> <R>/a 40 1 rank-100 node-100 … batrank-500 batnode-500  # pass a; 4 10, 1 40 (node)
+tools/helmholtz/tasks/ch8-0d-runs.sh <B> <R>/b 40 1 batnode-500 batrank-500 … node-100 rank-100  # pass b, reversed
+tools/helmholtz/tasks/ch8-0d-tables.py <R>/a <R>/b <R>/mem <R>/mem-w3
 ```
 
 locust the same at 72 × 1, 8 × 9 and 1 × 72 (`rank`, `node`; the timed passes at kD = 100 and 500), and the passes `shm-a`,
