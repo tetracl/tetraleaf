@@ -55,18 +55,18 @@
 //! form's s and β of `tetraleaf_ref::helmholtz::Level` in f64, and the densities' path, columns
 //! and sources, as the host forms them:
 //!
-//! | Kind | Rows, entries (the plan's view) | k̂, units | p, q | Moves |
+//! | Kind | Rows, entries (the plan's view) | k̂, units | p, q | Reads, adds into (on the device) |
 //! | --- | --- | --- | --- | --- |
-//! | P2M on level l | every box of l, its local leaf (`p2m`) | k r_l, `Level::new(k̂, 1)` | l's | the level's multipoles up, then down |
-//! | P2L on level l | the boxes of l's local window, their X lists (`x`, re-based) | `k_hat(l − 1)`, `Level::new(k̂, 1/2)` | l's | the window's locals up, then down |
-//! | L2P on level l | the local leaves, their box (`l2p`) | k r_l, `Level::new(k̂, 1)` | l's | the window's locals up |
-//! | M2P on level l | the local leaves, their W lists (`w`) | `k_hat(l)`, `Level::new(k̂, 1/2)` | l + 1's | level l + 1's multipoles up |
+//! | P2M on level l | every box of l, its local leaf (`p2m`) | k r_l, `Level::new(k̂, 1)` | l's | adds into the level's multipoles |
+//! | P2L on level l | the boxes of l's local window, their X lists (`x`, re-based) | `k_hat(l − 1)`, `Level::new(k̂, 1/2)` | l's | adds into the window's locals |
+//! | L2P on level l | the local leaves, their box (`l2p`) | k r_l, `Level::new(k̂, 1)` | l's | reads the window's locals |
+//! | M2P on level l | the local leaves, their W lists (`w`) | `k_hat(l)`, `Level::new(k̂, 1/2)` | l + 1's | reads level l + 1's multipoles |
 //!
 //! The layout is `default_layout_for` at p and the densities' sources (on the CPU runtime a cube
 //! of one unit and a tile of one, correctness only; on CUDA 32 units and a tile fitted to the
 //! shared memory). A level whose leaf degree exceeds `HELMHOLTZ_LEAF_MAX_DEGREE` (510) runs that
-//! call on the host operator (P2M and P2L on the host stores; L2P and M2P through the mirror,
-//! below): the kernels' capacities stop there. The kernels' contracts are per term or per
+//! call on the host operator, through the expansions' mirror ("Residency"): the kernels'
+//! capacities stop there. The kernels' contracts are per term or per
 //! target (C = 10; docs/helmholtz/tasks/CH7.3a.md to CH7.3c.md), so the output is the host
 //! FMM's within its error, not bit for bit (docs/helmholtz/tasks/CH7.3d.md); every output value
 //! has one owner and depends on its row's entries in their order alone, so P ranks give the
@@ -78,7 +78,7 @@
 //! entries, as the host's level call, from the RCR tables' own arrays
 //! (`tetraleaf_tables::helmholtz::device`), uploaded at attach with the plan's grouped views:
 //!
-//! | Kind | Rows, entries (the plan's view) | Input region (first box) | Output region | Path |
+//! | Kind | Rows, entries (the plan's view) | Input (first box) | Output | Path |
 //! | --- | --- | --- | --- | --- |
 //! | M2M into level l, each pass | every box of l, its children and octants (`m2m_local`, `m2m_global`) | level l + 1's multipoles (0) | level l's multipoles | real steps for real k and Yukawa, else complex; the multipoles' planes |
 //! | L2L into level l | the boxes of l's local window, their parent and octant (`l2l`, re-based) | level l − 1's window's locals (its start) | the window's locals | as M2M, the locals' planes |
@@ -86,8 +86,8 @@
 //!
 //! Each takes the tables' degrees (p_in, p_out of the coaxial step; the stride degrees q of the
 //! levels' expansions, p < q on a raised level) and the columns of the RCR tables (one plane per
-//! real charge column on Yukawa). A call runs on the host operator, on the host stores and with no
-//! transfer, where the host skips it (a pruned level; M2L's override `Off`), where the level's
+//! real charge column on Yukawa). A call runs on the host operator (through the expansions' mirror
+//! where it has work), where the host skips it (a pruned level; M2L's override `Off`), where the level's
 //! degree exceeds what the kernels take on the device (`rcr_max_degree`: the working vectors in
 //! shared memory, 31 on a 32 kB CPU runtime, 84 on the H100 for the complex path), and for M2L
 //! wherever the level's M2L is not Rotation's: Classes on the host; the waves (CH7.5d2),
@@ -107,12 +107,12 @@
 //! `NodeTables` built them) are uploaded, and from the plan's V view of the local window the slots
 //! (the sources with a diagonal pair, ascending box index, as the host numbers them), the targets
 //! with a diagonal pair with their (slot, offset) entries in row order, and the level's other pairs
-//! as a grouped view. Per level call, as a translation's: the level's multipoles and the window's
-//! locals up; S → F of every slot's m signatures, a batch of slots at a time; per chunk of targets
+//! as a grouped view. Per level call, on the device's stores: S → F of every slot's m signatures, a batch of slots at a time; per chunk of targets
 //! the accumulators zeroed, the pairs in row order and F → R added into the locals; then the other
 //! pairs on `helmholtz_rcr` (CH7.1a) in row order, where the level's degree is within
-//! `rcr_max_degree`; the locals down; and where it is not, the other pairs on the host stores after
-//! the download, `HelmholtzTables::m2l` per pair in row order (serial). Each target's local is its
+//! `rcr_max_degree`; and where it is not, the other pairs on the host after the device's, on the
+//! expansions' mirror (the level's multipoles and the window's locals down, the locals up),
+//! `HelmholtzTables::m2l` per pair in row order (serial). Each target's local is its
 //! diagonal pairs in row order, its F → R, then its other pairs in row order, the host's order, so P
 //! ranks give the one-rank device FMM's bits; batches and chunks (`DIAGONAL_DEVICE_BUDGET`, 256 MiB
 //! per working buffer) change no bit. The kernels agree with the host's tables to rounding
@@ -123,7 +123,8 @@
 //! times (`diagonal_counts`, `diagonal_times`) stay zero for the levels the device takes;
 //! `HelmholtzDeviceCounters::diagonal_launches` and `diagonal_host_pairs` count them. The host operator
 //! still sizes its per-rank signature store at build (the levels' choice reads the source counts),
-//! which a device-run level never fills: a known cost, the roadmap's CH7.8.
+//! which the device operator sizes again at attach for the levels it does not take (Helmholtz CH7.8,
+//! `HelmholtzOperator::size_host_signatures`).
 //!
 //! With a device backend the source signatures are each rank's
 //! (`HelmholtzFmmBuilder`'s `signatures_per_node` is false; the user at CH7.4a, 2026-12-15: "Per
@@ -147,9 +148,8 @@
 //! on the host): the tables (Batched's split planes, Dense's [A_r; A_i] split; −A_i stored, so two
 //! planes hold 1.5× Batched's bytes), the view and its plan under Laplace's static rule for f64
 //! (`tune::static_layout`, `static_gather`, the hand-written GEMM, `default_scratch_bytes`), one chunk
-//! scratch for all such levels (the largest plan's). Per level call, as a translation's: the level's
-//! multipoles and the window's locals up, the GEMM's launches (three per chunk, two with the fused
-//! gather; `HelmholtzDeviceCounters::matrix_launches`), the locals down. Each local value has one
+//! scratch for all such levels (the largest plan's). Per level call, on the device's stores: the GEMM's
+//! launches (three per chunk, two with the fused gather; `HelmholtzDeviceCounters::matrix_launches`). Each local value has one
 //! owner adding its row in order and chunks change no bit, so P ranks give the one-rank device FMM's
 //! bits. The GEMM compiles per order n: one variant per distinct degree of the matrix levels. Classes
 //! (`HelmholtzM2l::Classes`) stays on the host.
@@ -172,8 +172,8 @@
 //! computed children over their slots ascending, per computed child its accumulators in mask
 //! order; source box b is multipole column b m + v of the level (from box 0), target t local
 //! column (t − window start) m + v. One plan per chunk, the working buffers of the widest. Per
-//! level call, as a translation's: the level's multipoles and the window's locals up, four launches
-//! per chunk (`HelmholtzDeviceCounters::plane_wave_launches`), the locals down. A level whose degree
+//! level call, on the device's stores: four launches per chunk
+//! (`HelmholtzDeviceCounters::plane_wave_launches`). A level whose degree
 //! is above the kernels' on the device (`helmholtz_plane_wave_max_degree`: 35 on a 32 kB cube, 47 on
 //! the H100) runs on the host. Each target's local is its frames' waves in the host's order and
 //! depends on its parent's sources alone, so chunks, budgets and P ranks change no bit; the kernels
@@ -189,22 +189,27 @@
 //! | target input | the `LeafStore` layout | once at build | never |
 //! | views | per level the near, P2M, P2L, M2P and L2P views (`IndexView`), every box's index (`BoxCoordinates`), the leaves' levels and indices (`LeafCoordinates`), the source and target point offsets (`PointOffsets`) | once at build | never |
 //! | target output | the `LeafStore` layout | by host-fallback calls of L2P, M2P and P2P | once per evaluation, and by host-fallback calls |
-//! | multipoles, locals | the evaluator's host stores; two device buffers for the regions of a call (each the largest of a level's multipoles and a window's locals) | by each leaf call on the device, its region; by each translation, its input and output regions | by P2M and P2L on the device, and by each translation, their output region |
+//! | multipoles, locals | a buffer per level, the evaluator's stores' layout (every box's multipoles, the local window's locals; Helmholtz CH7.8) | never (zeroed at `Reset`), but by host-fallback level calls their output, and on several ranks the received boxes, packed | never, but by host-fallback level calls their input and output, and on several ranks the sent boxes, packed |
+//! | exchange buffers | on several ranks per exchange the columns of its sent or received boxes per level (u32) and their packed values | the columns once at build; the received values at each event | the sent values at each event |
 //! | translations' tables | per level and kind on the device: the coaxial steps, the block sets, a selector per group | once at build | never |
 //! | the diagonal form's | per diagonal level: the conversions, the transfer functions, the slots, targets and pairs, the slots' signatures, a batch's scratch and a chunk's accumulators | once at build (the buffers allocated) | never |
 //! | the matrix levels' | per Batched or Dense level: the tables in the GEMM's groups, the view and its plan; one chunk scratch | once at build | never |
 //! | the exponential M2L's | per level with waves: its tables, a plan per chunk of parents, the waves, accumulators and incoming blocks of the widest chunk | once at build | never |
 //!
-//! The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, its plan
-//! `docs/helmholtz/tasks/CH7.3a.md`, kept for the translations at CH7.1b's plan, the user,
-//! 2026-12-15: "Keep per-call regions (Recommended)"): each leaf call and translation on the device
-//! uploads the regions it reads and adds into and downloads what it added, so on several ranks
-//! every exchange but the sources' runs on the host stores as it does without a device
-//! (`host_data` lists each event and why it moves nothing); the source exchange's ghost tail is
-//! uploaded when it arrives. Making the expansions resident on the device, and mirroring the
-//! exchanges, is the roadmap's CH7.8. An M2L call the device does not take reaches the host
-//! operator, with no early return here: a level with the diagonal form's source signatures per
-//! node is a collective over the node there (Helmholtz CH8.0c2a).
+//! The multipoles and locals live on the device (Helmholtz CH7.8; before, CH7.3 to CH7.1c, each
+//! device call uploaded the host stores' regions it read and added into and downloaded what it
+//! added, the user at CH7.1b, 2026-12-15: "Keep per-call regions (Recommended)"; CH7.6 measured
+//! their cost, review 2026-12-16, A30): every level call on the device reads and adds into the
+//! device's buffers and moves nothing. A level call that runs on the host operator (a kind under
+//! `host_fallback`; a leaf call above the kernels' degree; a translation the device does not take;
+//! Classes; a diagonal level's other pairs above the RCR kernels') works on the expansions' mirror,
+//! host buffers in the evaluator's layout allocated at attach only where such a call has work:
+//! Laplace's "Host fallback" table (`crate::device`) gives what each kind downloads before and
+//! uploads after, every download one sync; a call without work runs on the batch as given and
+//! moves nothing. `HelmholtzDeviceCounters::host_calls` counts them per kind (review 2026-12-16,
+//! B44). The evaluator's own host stores of the expansions hold only what the exchanges send
+//! ("Several ranks"). An M2L call the device does not take reaches the host operator, with no
+//! early return here.
 //!
 //! A host-fallback call of L2P, M2P or P2P downloads its leaves' region of the device target
 //! output into a host mirror (one sync), runs the host operator on the mirror, and uploads the
@@ -212,22 +217,51 @@
 //! the device operator downloads the whole target output into the mirror, and the FMM's output
 //! pass reads it there: the host output pass, unchanged.
 //!
-//! An upload of a region copies it (`Device::write`), an allocation inside the level call that
-//! the crate's rules otherwise forbid: the host-fallback calls and the expansions' regions are
-//! the transitional path, which resident expansions (CH7.8) and the device kernels replace. With
-//! [`Backend::Cpu`](crate::fmm::Backend::Cpu) the FMM keeps its rayon pool, unlike Laplace's
+//! An upload copies its values (`Device::write`), an allocation inside the level call that the
+//! crate's rules otherwise forbid: the host-fallback calls are the one transitional path left.
+//! With [`Backend::Cpu`](crate::fmm::Backend::Cpu) the FMM keeps its rayon pool, unlike Laplace's
 //! device path, since the M2L of the levels the device does not take runs on the host: the CPU
 //! runtime and the pool then share the cores.
 //!
-//! **Per evaluation** (the default placement): one upload of the local source store (its
-//! coordinates and strengths), the zeroing launch, one download of the target output, and per
-//! level with work one upload, one launch and one download for each of P2M and P2L, one upload
-//! and one launch for each of L2P and M2P, one P2P launch, and two uploads, one launch and one
-//! download for each translation call on the device (M2M per pass, L2L, M2L; a diagonal level's
-//! M2L the same, its launches several, `HelmholtzDeviceCounters::diagonal_launches`, and a matrix
-//! level's, `matrix_launches`, and a level with waves', `plane_wave_launches`); on several ranks one
-//! upload of the ghost tail. One sync per download. A kind on the host fallback instead moves, for L2P, M2P
-//! and P2P, its leaves' region of the target output down and up, and for P2M and P2L nothing.
+//! **Per evaluation** (the default placement, every level call on the device), on one rank:
+//! Laplace's minimum, one upload of the local source store (its coordinates and strengths), the
+//! zeroing launches (the target output's, and each level's multipoles and locals), one download of
+//! the target output, one sync; per level with work one launch for each leaf kind and P2P, and one
+//! per translation call (M2M per pass, L2L, M2L; a diagonal level's M2L several,
+//! `HelmholtzDeviceCounters::diagonal_launches`, a matrix level's `matrix_launches`, a level with
+//! waves' `plane_wave_launches`). On several ranks the exchanges' transfers besides ("Several
+//! ranks"). A level call on the host instead moves its regions (above), counted by data kind in
+//! `HelmholtzDeviceCounters::evaluation_traffic` (`FallbackMultipoles`, `FallbackLocals`,
+//! `FallbackTargetOutput`). Before CH7.8 each leaf call and translation moved its regions, up to
+//! 14.5 GB up and 7.7 GB down per evaluation on CH7.6's largest rows.
+//!
+//! # Several ranks (Helmholtz CH7.8)
+//!
+//! Each exchange of the expansions is mirrored on the device at its `HostData` event, as Laplace's
+//! device operator mirrors its own (`crate::device`, "Several ranks"), with each level's column
+//! size (its values per box) and the assigned `Global` locals' exchange besides (Helmholtz CH8.6b,
+//! the default): the boxes an exchange sends are gathered on the device into a packed buffer
+//! (`tetraleaf_kernels::movement::gather_columns`), downloaded (one sync) and written into their
+//! slots of the host store the exchange reads; the boxes it received are uploaded from its receive
+//! buffer and scattered into their slots (`scatter_columns`, which assigns, so a received −0.0
+//! stays). The private module `exchange`:
+//!
+//! | Event | On the device | Transfers (`DataKind`) |
+//! | --- | --- | --- |
+//! | `SendReduction(l)` | a gather of level l's sent boxes, one download | `SentReduction` |
+//! | `ReceivedReduction(l)` | one upload of the receive buffer, a scatter into level l | `ReceivedReduction` |
+//! | `SendMultipoles` | per level a gather of this rank's boxes of the replicated top and the exchange's sent boxes, one download for all | `SentMultipoles` |
+//! | `ReceivedTop` | one upload of the held boxes (packed on the host from the gathered buffer), a scatter per level | `TopMultipoles` |
+//! | `ReceivedMultipoles(l)` | one upload of the receive buffer, a scatter into level l | `ReceivedMultipoles` |
+//! | `SendGlobalLocals(l)` | a gather of the window's sent locals, one download | `SentLocals` |
+//! | `ReceivedGlobalLocals(l)` | one upload of the receive buffer, a scatter into the window | `ReceivedLocals` |
+//!
+//! A level with nothing to move does nothing. Each exchange moves exactly its values
+//! (`HelmholtzReport::exchange_values`, the oracle of `tests/helmholtz_device.rs`' transfer
+//! check). Transfers are copies and the kernels' inputs and orders are those of the per-call
+//! regions, so the output is that of the device path before CH7.8 bit for bit (A/B on the CPU
+//! runtime and CUDA, docs/helmholtz/tasks/group-b.md), and P ranks give the one-rank device FMM's
+//! bits.
 //!
 //! # Device errors
 //!
