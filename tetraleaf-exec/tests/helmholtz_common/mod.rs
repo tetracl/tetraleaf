@@ -26,8 +26,8 @@ use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal,
-    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output, PointsPerThread, Pruning,
-    VNear, Wavenumber, WorkPerThread, WxNear,
+    HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PointsPerThread, Pruning, VNear,
+    Wavenumber, WorkPerThread, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
@@ -324,9 +324,7 @@ pub fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real k the default's
 /// degrees, complex k those before Helmholtz CH5.1b's default, at Re(k) a), and on Yukawa Auto without waves, as before Helmholtz CH2.1d3b's
 /// default (real and complex k keep D8's), and the form's classes at the FMM's ε
-/// (`DiagonalTolerance::Fmm`, before Helmholtz CH5.4b2's default), and the tables per rank
-/// (`NodeTables::PerRank`, before Helmholtz CH8.0d's `Auto`, which takes them per node on more than
-/// one rank per node; `helmholtz_node` checks both), and the pool of every thread asked for
+/// (`DiagonalTolerance::Fmm`, before Helmholtz CH5.4b2's default), and the pool of every thread asked for
 /// (`PointsPerThread::Off`, before Helmholtz CH4.7a's cap by the points, which a small scenario's
 /// pool would otherwise shrink below the threads a check counts on, by the machine class;
 /// `check_thread_cap` checks the cap), which the checks name where they vary them;
@@ -346,10 +344,20 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
                 .pruning(Pruning::Off)
                 .degree_rule(DegreeRule::CH4_8B)
                 .auto_plane_wave(scenario.k.0 != 0.0)
-                .node_tables(NodeTables::PerRank)
                 .points_per_thread(PointsPerThread::Off)
                 .work_per_thread(WorkPerThread::Off)
         })
+}
+
+/// The library's defaults with only the tree named (review 2026-12-08, T10; Helmholtz group H):
+/// `HelmholtzFmmBuilder::new` with the scenario's wavenumber and degrees, its charges and gradients
+/// (the problem) and the unit cube as the domain; every setting the library's.
+pub fn shipped_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
 }
 
 /// Builds and evaluates; panics on an error.

@@ -36,7 +36,8 @@
 //!
 //! The empty-box rule (Helmholtz CH4.0d1, `check_empty_boxes`), the leaf size and c_leaf
 //! (Helmholtz CH4.0d3, `check_leaf_sizes`), the library's defaults (Helmholtz CH4.0d3,
-//! `check_defaults`, with the build's timings) and complex k's pruning and regimes (Helmholtz
+//! `check_defaults`, with the build's timings; `check`'s guarantees under them on complex k,
+//! `check_shipped`, group H) and complex k's pruning and regimes (Helmholtz
 //! CH5.1a: `check_pruning` of `helmholtz_common/checks.rs` at θ_D = 1, and
 //! `check_complex_pruning_default`), the multipole exchange's routing by node (Helmholtz CHA.7b,
 //! `check_routing`) and the work counts per level and kind (Helmholtz CHA.7d1, `check_level_counts`,
@@ -2023,6 +2024,9 @@ fn helmholtz_fmm() {
     // The library's defaults (CH4.0d3): a tolerance and named degrees.
     check_defaults(&sphere_scenario(), &comm);
     check_defaults(&scenarios()[2], &comm);
+    // `check`'s guarantees under the library's defaults, only the tree named (review 2026-12-08,
+    // T10; group H): complex k with rank 0 empty (real k's are `check_defaults`').
+    check_shipped(&scenarios()[0], &comm);
     // Two vectors of complex and of real charges.
     check_vectors(&scenarios()[1], &comm);
     check_vectors(&scenarios()[2], &comm);
