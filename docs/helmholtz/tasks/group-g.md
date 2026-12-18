@@ -147,6 +147,8 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   144.9 against 126.8 ms (on's spread 29.8). The rule's plan is the rule off's on the cube (asserted since b5bef315 in
   `check_empty_boxes` where nothing is left out), so the same work runs: a placement effect of the rank over two sockets is
   the suspicion (CH4.3f); job 4 runs the cube and the sphere at 2 × 20.
+- Kathleen job 693840 (22:37–22:50), p = 6 at 2 × 20 (one rank per socket): the cube 119.6 against 118.2 ms (off's spread
+  4.5: within), build 0.85×; the sphere 0.624×, build 0.60×. The 1 × 40 cube row is placement of one rank over two sockets.
 
 ## Pending runs
 - Kathleen job 693838 (`small`, 2 nodes, 3 h, c11b-004/013 excluded; running from 22:04) from the branch at ed7d70fb:
