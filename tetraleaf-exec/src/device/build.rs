@@ -1053,10 +1053,11 @@ impl<T: DeviceScalar> DeviceOperator<T> {
                 Some(*end)
             }))
             .collect();
+        // Both hold nlevels + 1 offsets, the last the total.
         debug_assert!(
             mirrors
                 .as_ref()
-                .is_none_or(|m| m.multipoles.offsets() == &level_offsets[..nlevels])
+                .is_none_or(|m| m.multipoles.offsets() == level_offsets.as_slice())
         );
         let stage_timing = match options.stage_timing {
             StageTiming::DeviceTimestamps if !link.device.times_on_device() => StageTiming::Enqueue,

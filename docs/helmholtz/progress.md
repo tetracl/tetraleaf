@@ -10275,3 +10275,10 @@ request, using this template:
 - **Laplace:** untouched: `DeviceFloat` gains `LaunchArg<RuntimeArg = Self>`, `round_from` and `widen`, which Laplace's
   kernels do not call; no Laplace kernel, path or output changes (the crates' Laplace tests unchanged and passing).
 - **Follow-ups:** none.
+
+## 2026-12-18: CHA.19 fix: Laplace's device debug assertions under several vectors
+- **Done**: three debug assertions of Laplace's device operator (`tetraleaf-exec/src/device/calls.rs` M2M, L2L, M2L;
+  `device/build.rs` the mirrors' offsets) corrected; `mpi_exec --features cuda` failed on `main` since #419 (bisected on
+  dps31), found by CH7.7's device check. Record `docs/helmholtz/tasks/CHA.19.md`, "Fix after the merge".
+- **Checks:** Clippy with `cuda`; dps31: `mpi_exec` with `cuda` at opt-level 1 at 1, 2 and 4 ranks.
+- **Laplace:** release code unchanged (debug assertions only): bit for bit, no D9.
