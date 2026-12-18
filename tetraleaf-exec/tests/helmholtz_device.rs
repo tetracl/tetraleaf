@@ -85,8 +85,8 @@ use tetraleaf_exec::device::DataKind;
 use tetraleaf_exec::fmm::Placement;
 use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
-    HelmholtzM2l, Output, PlaneWaveRaise, SourceType, Wavenumber,
+    ChargeKind, DegreeRule, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
+    HelmholtzFmmError, HelmholtzM2l, Output, PlaneWaveRaise, SourceType, Wavenumber,
 };
 #[cfg(feature = "gpu")]
 use tetraleaf_exec::helmholtz::{GlobalAssignment, MultipoleBuffers};
@@ -1664,7 +1664,10 @@ fn helmholtz_device() {
                 (scenarios()[4].clone(), builder.clone()),
                 (
                     diagonal_scenarios()[2].clone(),
-                    library_defaults(&diagonal_scenarios()[2]),
+                    // CH5.4b2's rule (group D's default drops CH5.1b's ramp, which loosens the level's
+                    // classes until the form takes all of them): level 2 mixed.
+                    library_defaults(&diagonal_scenarios()[2])
+                        .tune(|t| t.degree_rule(DegreeRule::CH5_4B)),
                 ),
             ] {
                 let on_host = builder.tune(|t| t.diagonal_rcr_on_host(true));
