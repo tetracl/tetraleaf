@@ -409,8 +409,8 @@ pub struct Case {
     pub backend: Backend,
     /// How Batched's level call splits a level of few blocks by rows
     /// (`HelmholtzTuning::batched_rows`; Helmholtz CH4.0f): [`BatchedRows::Off`] in [`Case::new`]
-    /// (CH4.0's blocks, as before), `None`, the library's ([`BatchedRows::Auto`]), in
-    /// [`Case::defaults`]. No bit depends on it.
+    /// (CH4.0's blocks, as before), `None`, the library's (also `Off`), in [`Case::defaults`]. No
+    /// bit depends on it.
     pub batched_rows: Option<BatchedRows>,
 }
 

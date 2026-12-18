@@ -193,11 +193,10 @@
 //! fewer blocks than threads ([`batched_block_targets`]; or a width named by
 //! [`with_m2l_block_targets`](HelmholtzOperator::with_m2l_block_targets)), so that every thread
 //! has a block: a split of the execution only, since the call is the pair chain bit for bit
-//! at every width. Since Helmholtz CH4.0f such a level keeps full blocks of
-//! [`M2L_BLOCK_TARGETS`] and cuts each into row slices instead ([`BatchedRows::Auto`],
-//! [`batched_row_slices`]; `MatrixKernel::accumulate_rows`), so that a table read serves a whole
-//! block's columns: each (block, slice) a task, every element the same chain, so again no bit
-//! moves. The term cannot read the thread count (Batched's bits are not Rotation's).
+//! at every width. Under [`BatchedRows::Auto`] (Helmholtz CH4.0f; opt-in, measured neutral) such a
+//! level keeps full blocks of [`M2L_BLOCK_TARGETS`] and cuts each into row slices instead
+//! ([`batched_row_slices`]; `MatrixKernel::accumulate_rows`): each (block, slice) a task, every
+//! element the same chain, so again no bit moves. The term cannot read the thread count (Batched's bits are not Rotation's).
 //!
 //! By default (Helmholtz CH6.2h, decision D8, signed off 2026-11-08;
 //! [`with_auto_plane_wave`](HelmholtzOperator::with_auto_plane_wave) turns it off) Auto takes
@@ -1246,15 +1245,18 @@ pub fn batched_block_targets(rows: usize, threads: usize) -> usize {
 }
 
 /// How Batched's level call splits a level of few blocks over the pool (Helmholtz CH4.0f;
-/// module documentation, "M2L"). The output is the same bit for bit under every setting.
+/// module documentation, "M2L"). The output is the same bit for bit under every setting. `Off`
+/// is the default: group F's campaign measured the row slices neutral (Kathleen 1 × 40, locust
+/// 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md), so the others are measurement
+/// settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BatchedRows {
     /// Blocks of [`M2L_BLOCK_TARGETS`] cut into [`batched_row_slices`] row slices where a
     /// level has fewer such blocks than the pool has threads; elsewhere CH4.0's blocks
     /// ([`batched_block_targets`]).
-    #[default]
     Auto,
     /// CH4.0's blocks on every level: narrower blocks, no row slices.
+    #[default]
     Off,
     /// Every Batched level call cut into this many row slices (at most one per row, at least
     /// one), also serially, with the blocks' width as under `Off`: for the tests.
@@ -1856,7 +1858,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             shapes: None,
             min_columns: None,
             block_targets: None,
-            batched_rows: BatchedRows::Auto,
+            batched_rows: BatchedRows::Off,
             mul_add: None,
             dense: None,
             classes: None,
@@ -2245,7 +2247,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     }
 
     /// Splits Batched's level calls by rows on the levels of few blocks under `rows` (default
-    /// [`BatchedRows::Auto`]; Helmholtz CH4.0f; module documentation, "M2L"). The output is
+    /// [`BatchedRows::Off`]; Helmholtz CH4.0f; module documentation, "M2L"). The output is
     /// the same bit for bit under every setting.
     pub fn with_batched_rows(mut self, rows: BatchedRows) -> Self {
         self.kernel.batched_rows = rows;

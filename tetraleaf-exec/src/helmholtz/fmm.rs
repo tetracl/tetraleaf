@@ -1566,7 +1566,7 @@ impl Default for HelmholtzTuning {
             m2l_max_degree: None,
             batched_term: true,
             m2l_block_targets: None,
-            batched_rows: BatchedRows::Auto,
+            batched_rows: BatchedRows::Off,
             auto_plane_wave: true,
             m2l_plane_wave_min_degree: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
@@ -1825,7 +1825,8 @@ impl HelmholtzTuning {
     }
 
     /// How Batched's level call splits a level of fewer blocks than threads (default
-    /// [`BatchedRows::Auto`]: full blocks cut by rows, `batched_row_slices`;
+    /// [`BatchedRows::Off`], CH4.0's narrower blocks; `Auto`, full blocks cut by rows,
+    /// `batched_row_slices`, measured neutral;
     /// `HelmholtzOperator::with_batched_rows`; Helmholtz CH4.0f). Every setting gives the same
     /// output bit for bit.
     pub fn batched_rows(mut self, rows: BatchedRows) -> Self {
