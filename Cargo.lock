@@ -4363,6 +4363,7 @@ dependencies = [
  "rand_chacha 0.10.0",
  "rlst",
  "tetraleaf-octree",
+ "tetraleaf-test-support",
 ]
 
 [[package]]

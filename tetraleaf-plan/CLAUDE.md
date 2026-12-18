@@ -198,7 +198,8 @@ exchanges", are the contract.
   `distributed_tools::{GhostCommunicator, GhostCommunicatorBuilder, ChunkSizes}` in
   `exchange.rs`, `distributed_tools::SparseRoutes` in `redistribute.rs`, `distributed_tools::sparse_all_to_allv` in `exchange_tree.rs`, and
   `distributed_tools::{all_to_allv, array_tools::gather_to_all}` in the tests. Tests and examples also use `rlst_dynamic_array` and `println_mpi`;
-  `rand_chacha` is a dev-dependency.
+  `rand_chacha` and tetraleaf-test-support (the tests' generator, Helmholtz CHA.4) are
+  dev-dependencies.
 
 ## Crate checks
 
