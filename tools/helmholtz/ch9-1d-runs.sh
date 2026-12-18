@@ -1,0 +1,88 @@
+#!/bin/bash
+# tools/helmholtz/ch9-1d-runs.sh: the campaign of Helmholtz CH9.1d1 (docs/helmholtz/tasks/CH9.1d.md), the rows of
+# tools/helmholtz/ch9-1-matrix.txt that the two-hour campaigns left out, at real k and Laplace's, as steps of
+# tools/helmholtz/ch9-1-runs.sh. From the repository root, after ch9-1-runs.sh's builds:
+#
+#     tools/helmholtz/ch9-1d-runs.sh <root> <step…>
+#
+# Each step is one launch of ch9-1-runs.sh into <root>/<step> with its rows (ROWS), ε (EPS) and stages; `grid` writes
+# FMM3D's grid tables that every other step reads (GRID_DIR, default <root>/grid; on locust Kathleen's, copied).
+# Steps (the plan's "Machine runs"; hours from `ch9-1-tables.py matrix`, Kathleen's dry runs, two splits):
+#   grid   problems and grid of every `node` row (resumable: the store skips what it holds); Kathleen only
+#   t1a    tier 1 at D1: W1 at kD = 100, 500, W2 at 500, W3 at 100, W3 at 10⁶ and kD = 500, and the `levels` rows (G9;
+#          their problems' ours in the same directory)
+#   t1b    tier 1 at D1: the other `node` rows
+#   a      T3: the `t1` rows (B6), `memory`, real charges, the dipoles, the rustfft φ step (A20)
+#   b      T3: potentials only, B11, the accuracy rows M16, M22, M26 (real k), M18
+#   c      T3: 8 vectors, M21 (with B24)
+#   d      Laplace (B14, B15, and B15's sphere under Batched, T9's strategy), B16, W1 at kD = 1000
+#   e      the plane wave at kD = 1000
+#   nodes2, nodes4   CH9.1b's multi-node rows at the closing defaults, ours only (Kathleen, a 4-node `small` job)
+# Ours at two splits, the node's (CH9.1c2: 4 × 10 on Kathleen, 4 × 18 on locust) and one rank of every core; the
+# crosscheck at the node's split. FMM3D's timed launches at REPEAT 1 (A and B). Other settings pass through (GATE=1 on
+# locust).
+set -u
+root=$1
+shift
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+runs=$here/ch9-1-runs.sh
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    node=4x10 whole=1x40
+else
+    node=4x18 whole=1x72
+fi
+GRID_DIR=${GRID_DIR:-$root/grid}
+ALL='1 2 3 4 5 6'
+T1A='w1-100|w1-500|w2-500|w3-100|w3u-500|lv-w1-100|lv-w1-500|lv-w3-100'
+T1B='w1-(10|30|250)|w2-(10|30|100|250)|w3-(10|30)|w3u-200|(cube|sphere|plum|clus)-(1|10|100)'
+A='t1-w1-100|t1-w3-30|t1-cube-10|t1-w2-100|mem-w1-500|mem-w2-500|mem-w3-100|mem-w3u|re-w1-100|re-w1-500|re-w3-100'
+A=$A'|dp-w1-100|dp-w3-100|cd-w1-100|fft-w1-500|fft-w3-100'
+B='pot-w1-100|pot-w1-500|pot-w3-100|b11-w1-10|b11-w1-30|b11-w1-100|b11-w2-10|b11-w2-30|b11-w2-100|b11-w3-10|b11-w3-30'
+B=$B'|b11-pw-500|m16-350|m16-700|m22-100|m22-500|m26-re-30|m26-re-100|m18-30|m18-40|m18-250'
+C='v8-w1-100|v8-w1-500|v8-w3-100|m21-750|m21-1000'
+D='b14-cube|b14-sphere|b15-const|b16-w1-500|b16-w2-500|w1-1000'
+E='pw-1000'
+# The rows with `node` (their grid); v8-w1-500 apart (decision 7: no 3e-3 on Kathleen, killed at 188 GB in CH9.1a2a).
+NODE_ROWS="$T1A|$T1B|re-w1-100|re-w1-500|re-w3-100|dp-w1-100|dp-w3-100|cd-w1-100|pot-w1-100|pot-w1-500|pot-w3-100"
+NODE_ROWS=$NODE_ROWS'|b11-w1-10|b11-w1-30|b11-w1-100|b11-w2-10|b11-w2-30|b11-w2-100|b11-w3-10|b11-w3-30|b11-pw-500'
+NODE_ROWS=$NODE_ROWS'|v8-w1-100|v8-w3-100|w1-1000|pw-1000'
+MULTI='w1-500|w2-500|w3-100|w3u-200'
+
+# `step <name> <eps> <rows> <stages…>`
+step() {
+    local name=$1 eps=$2 rows=$3
+    shift 3
+    echo "== $(date '+%Y-%m-%d %H:%M:%S') ch9-1d step $name: EPS=$eps rows ^($rows)\$, stages $*"
+    EPS=$eps TIER=$ALL ROWS="^($rows)\$" REPEAT=1 SPLITS=${SPLITS:-"$node $whole"} CROSS_SPLIT=${CROSS_SPLIT:-$node} \
+        GRID_DIR=$GRID_DIR "$runs" "$root/$name" "$@"
+}
+
+for s in "$@"; do
+    case "$s" in
+    grid)
+        EPS=D1 TIER=$ALL ROWS="^($NODE_ROWS)\$" IMPORT=${IMPORT:-} "$runs" "$root/grid" problems grid
+        EPS=T3 TIER=$ALL ROWS='^(v8-w1-500)$' GRID=1e-3,3e-4,1e-4,3e-5,1e-5,3e-6,1e-6,3e-7,1e-7,3e-8,1e-8,3e-9,1e-9 \
+            "$runs" "$root/grid" problems grid
+        ;;
+    t1a) step t1a D1 "$T1A" problems ours eps time levels ;;
+    t1b) step t1b D1 "$T1B" problems ours eps time ;;
+    a) step a T3 "$A" problems ours eps time t1 ;;
+    b) step b T3 "$B" problems ours eps time cross ;;
+    c) step c T3 "$C" problems ours eps time cross ;;
+    d)
+        step d T3 "$D" problems ours eps time boxes laplace
+        # B15's comparison under Laplace's previous default (Batched, T9's): ours alone, its errors beside PlaneWave's.
+        mkdir -p "$root/d"
+        T9_DISTS=sphere T9_NS=1000000 T9_PS="8 12" T9_DENSITY=constant T9_STRATEGY=batched \
+            OUT="$root/d/laplace-b15-const-batched" bash "$here/../scaling/run.sh" t9-fmm3d \
+            > "$root/d/laplace-b15-const-batched.log" 2>&1
+        ;;
+    e) step e T3 "$E" problems ours eps time ;;
+    nodes2) NODES=2 SPLITS='80x1 8x10' step nodes2 T3 "$MULTI" problems ours ;;
+    nodes4) NODES=4 SPLITS='160x1 16x10' step nodes4 T3 "$MULTI" problems ours ;;
+    *)
+        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1b a b c d e nodes2 nodes4)" >&2
+        exit 2
+        ;;
+    esac
+done

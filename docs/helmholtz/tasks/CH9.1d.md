@@ -71,6 +71,10 @@ AVX-512), one `helmholtz_boxes --levels` run with the form off and on; the `form
   §2–§5 read it: each level's worst box and its class; no pass threshold beyond §9.1's 100 ε.
 - **B14, B15** (`laplace`): Laplace at p = 8 and 12 (`T9_STRATEGY=auto`, the library's defaults) beside `lfmm3d` at
   matched accuracy, `tools/fmm3d/run.sh`'s reading (CH9.1a2b2); B15's p = 8 named off matched where FMM3D plateaus.
+  B15's own question (PlaneWave on a constant density, "against Rotation"): ours on the same sphere under Batched (T9's
+  strategy, Laplace's default before T11) at p = 8 and 12, the errors at the samples side by side; PlaneWave holds if its
+  φ and ∇φ are within 1.5× of Batched's at each p (the factor T9 read between Laplace's strategies' errors). Every point
+  and box is not measured for Laplace (no box measure in `scaling`): named in the report.
 - **G9** (`levels`): FMM3D's timed builds' per-level lines at the matched eps of 10⁻⁷ and 10⁻⁸ beside ours' "Levels"
   table at the same ε (the split read), per level the M2L seconds of each.
 - **memory**: ours' memory per node (`--node-memory`, the ranks' `Pss` summed over the node, the peak over the run) beside
@@ -82,7 +86,7 @@ AVX-512), one `helmholtz_boxes --levels` run with the form off and on; the `form
 ## Protocol (decisions 2–5)
 - **2. The campaign protocol of #344's question 3** (REPEAT 1 with launches A and B, matches as CH9.1a1, locust's matches
   from Kathleen's grid), but each row at **its own ε from the matrix** (D1 on tier 1's `node` rows, T3 elsewhere) and the
-  `levels` rows at 10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸ (G9's 10⁻⁷).
+  `levels` rows at D1 (G9's 10⁻⁷ among them; they share the directory of their problems' `node` rows).
 - **3. Ours at two splits**: the node's split (`splits`, CH9.1c2: Kathleen 4 × 10, locust 4 × 18) and one rank of every
   core (1 × 40, 1 × 72; the best split on CH9.1c2's small flagged trees); `CROSS_SPLIT` the node's split. Recommended over
   four splits (the four were measured in CH9.1b and CH9.1c2 on the core rows: the node's split is within 1.04–1.08 of each
@@ -130,9 +134,11 @@ about 15 h (tier 6's closed rows out).
   excluded (c11b-004, c11b-013, c11a-011), into `/scratch/scratch/ucahtbe/fmm/runs/ch9-1d/<job>`:
   - `k-grid`: `problems grid` for every d1 `node` row (resumable: the store skips what it holds); its directory is every
     later job's `GRID_DIR` and locust's.
-  - `k-t1`: tier 1's `node` rows at D1. `k-a`: `lv-*` (4 ε), `t1-*`, `mem-*`, `re-*`, `dp-w3-100`, `cd-w1-100`,
-    `dp-w1-100`, `fft-w3-100`, `pot-*` at T3. `k-b`: `v8-*`, `b11-*`. `k-c`: the `cross` rows (M16, M21, M22, M26 real
-    k, M18) and `b14-*`, `b15-const`. `k-d`: `b16-*`, `w1-1000`. `k-e`: `pw-1000`.
+  - Then the steps of `tools/helmholtz/ch9-1d-runs.sh`, one job each (or two where short), into `runs/ch9-1d/<step>`:
+    `t1a` (tier 1 at D1: W1 at kD = 100, 500, W2 at 500, W3 at 100, W3 at 10⁶ and kD = 500, and `lv-*`, whose problems' ours
+    must share the directory), `t1b` (the other tier-1 `node` rows at D1), `a` (the `t1`, `memory`, real-k, dipole and
+    rustfft rows), `b` (`pot-*`, `b11-*`, M16, M22, M26 at real k, M18), `c` (`v8-*`, M21), `d` (Laplace's rows with B15
+    under Batched, `b16-*`, `w1-1000`), `e` (`pw-1000`). The `lv-*` rows at D1 (10⁻⁷ among them, G9).
   - `k-nodes`: one `small` job, 4 nodes: CH9.1b's multi-node rows (W1, W2 at kD = 500, W3 at 100, W3 at 10⁶ and kD = 200)
     with `NODES=2` and `NODES=4`, `problems ours`, T3, after group D frees its nodes.
 - **locust**, detached, `GATE=1`, after Kathleen's `k-grid` (the grid tables copied to `GRID_DIR`) and the locust queue:
@@ -158,12 +164,18 @@ about 15 h (tier 6's closed rows out).
 7. Kathleen's `v8-w1-500` grid without 3·10⁻³.
 
 ## Members (checkpoint)
-- CH9.1d1: in progress. Plan committed; Kathleen build job submitted 2026-12-18 08:20.
-- CH9.1d2: next, after group D merges.
+- CH9.1d1: in progress. Plan (d563d8e8); the campaign script `tools/helmholtz/ch9-1d-runs.sh` and `ch9-1c-tables.py`'s
+  `levels`, `memory`, `laplace`, potentials only in `compare`, the `notrun` outputs (and `main`'s stale `vec8` fixture of the
+  selftest fixed). Kathleen: build 693679 done (07:24); grid 693682 running.
+- CH9.1d2: next, after group D merges. Note (fmm-8a, 2026-12-18): on `main` `helmholtz_accuracy` ignores the shared flags
+  its loop does not copy (`--wave-sources`, group D's new ones) until group D's 4d27b913 merges; d2's CH6.1i runs through
+  `helmholtz_accuracy` after that merge.
 
 ## Pending runs
-- Kathleen: build (`run.sbatch`, release examples and the `rustfft` build) at d0cf1ae0, tree
-  `src/tbetcke_h-ch9-1d`.
+- Kathleen 693682 (`singlenode`, 6 h limit, after 693679): `ch9-1d-runs.sh <R>/runs/ch9-1d grid`, R =
+  /scratch/scratch/ucahtbe/fmm, tree `src/tbetcke_h-ch9-1d`; its `grid/` is every later step's `GRID_DIR` and locust's
+  (copied). Next: `t1a`, then `t1b` + `a`, …, one job at a time.
+- locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
 
 ## Open questions
 None (each taken as recommended above).

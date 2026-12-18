@@ -14,6 +14,9 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
         [--valid 1.01] [--matrix M]
     python3 tools/helmholtz/ch9-1c-tables.py kinds <out-dir> [--rows <regex>] [--eps e,…] [--host-split 1x72]
     python3 tools/helmholtz/ch9-1c-tables.py versus <old out-dir> <new out-dir>
+    python3 tools/helmholtz/ch9-1c-tables.py levels <out-dir> --machine K|L [--grid-dir D] [--eps 1e-7,1e-8] [--matrix M]
+    python3 tools/helmholtz/ch9-1c-tables.py memory <mem out-dir> --machine K|L [--node-dirs D,…] [--grid-dir D]
+    python3 tools/helmholtz/ch9-1c-tables.py laplace <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py selftest
 
 Helmholtz CH9.1c2 (docs/helmholtz/tasks/CH9.1c2.md, review 2026-12-16 B34, B38–B40; fixed before its reruns): seconds
@@ -75,6 +78,15 @@ error line. `kinds`: per row, ε, level and kind with work, the device's and the
 one with the smaller build + evaluation) side by side: the count (compare's "Work"), the seconds ("Levels") and the
 nanoseconds per unit of work, then per kind summed over every case of the out-dir; the device's seconds include each
 call's transfers.
+
+Helmholtz CH9.1d (docs/helmholtz/tasks/CH9.1d.md): `compare` takes the potentials-only rows (`pot`, matched on φ
+alone). `levels` (the H9 gate's G9): per `levels` row and ε (10⁻⁷ and 10⁻⁸), ours' best launch of the problem's plain
+`node` row beside each build's timed log at that build's closest eps, the `trace` tables, then the far field summed over
+the levels per case. `memory` (CH9.1a2a's Also): ours' memory per node (`mem-<id>-<ε>-<split>.md`, the Pss summed over
+the node's ranks, and the ranks' Σ VmHWM) beside FMM3D's launch peak at the closest match of the problem's `node` row
+(`--node-dirs`, the directories holding it), two measures. `laplace` (B14, B15; CH9.1a2b2's rows): per row, p and build,
+`tools/fmm3d/run.sh`'s match (`laplace-<id>-fmm3d/matched.txt`), ours' build and evaluation (`scaling`'s summary) beside
+FMM3D's fastest call and tree, with 8 vectors and on one thread. `notrun` knows the `memory` and `laplace` outputs.
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -313,7 +325,9 @@ def cases(out_dir, opts) -> List[Case]:
         calls = {"node": fmm3d_calls(Path(out_dir) / f"time-{row.id}.md"),
                  "t1": fmm3d_calls(Path(out_dir) / f"t1-{row.id}.md")}
         for (code, e, kind), o in sorted(best.items(), key=lambda kv: (kv[0][0], -float(kv[0][1]), kv[0][2])):
-            if o.phi is None or o.grad is None or (kind == "node") != ("node" in row.runs):
+            # Potentials only (the `pot` rows, CH9.1a2a): no ∇φ, matched on φ alone (`ch9-1-tables.py`'s distance).
+            no_grad = o.grad is None and "pot" not in row.runs
+            if o.phi is None or no_grad or (kind == "node") != ("node" in row.runs):
                 continue
             found.append(Case(row, code, kind, e, o, match_rules(row, machine, grid, calls[kind], o.phi, o.grad)))
     return found
@@ -478,33 +492,37 @@ def cmd_trace(args):
             print("Not traced: " + "; ".join(why) + ".")
             print()
             continue
-        t = trace_case(ours_path, ours_eps, timed)
-        print(f"FMM3D's call {f(timed.seconds)} s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed "
-              "over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' "
-              "imbalance (the rest then 0):")
-        print()
-        print("| stage | FMM3D s | ours s | ours − FMM3D s |")
-        print("| --- | ---: | ---: | ---: |")
-        for name, theirs, ours in t.stages:
-            # 0.1 ms: ours per kind comes from "Levels" at that resolution (CH9.1c2's self-review); the build to the µs.
-            d = None if name.startswith("FMM3D's tree") else 4
-            print(f"| {name} | {f(theirs, d)} | {f(ours, d)} | {f(None if ours is None else ours - theirs, d)} |")
-        print()
-        print("By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):")
-        print()
-        print("| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode "
-              "| M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |")
-        print("| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
-        for lv, theirs, ours_s, fm, ex in t.levels:
-            mine = ([str(lv.level), f(lv.kw, 2), str(lv.p), lv.m2l] if lv else ["–", "–", "–", "–"])
-            fl = [", ".join(str(int(x["ilev"])) for x in theirs) or "–",
-                  ", ".join(f(x["zkre"], 2) for x in theirs) or "–",
-                  ", ".join(str(int(x["nterms"])) for x in theirs) or "–",
-                  ", ".join(common_mode(x) for x in theirs) or "–"]
-            print("| " + " | ".join(mine + [f(x, 4) for x in ours_s] + fl + [f(x, 4) for x in fm] + [f(ex, 4)]) + " |")
-        print()
-        print(excess_line(t))
-        print()
+        print_trace(trace_case(ours_path, ours_eps, timed), timed)
+
+
+def print_trace(t: Trace, timed: common.Fmm3dTimed):
+    """A traced case's stage and level tables and its largest excess (`trace`, `levels`)."""
+    print(f"FMM3D's call {f(timed.seconds)} s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed "
+          "over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' "
+          "imbalance (the rest then 0):")
+    print()
+    print("| stage | FMM3D s | ours s | ours − FMM3D s |")
+    print("| --- | ---: | ---: | ---: |")
+    for name, theirs, ours in t.stages:
+        # 0.1 ms: ours per kind comes from "Levels" at that resolution (CH9.1c2's self-review); the build to the µs.
+        d = None if name.startswith("FMM3D's tree") else 4
+        print(f"| {name} | {f(theirs, d)} | {f(ours, d)} | {f(None if ours is None else ours - theirs, d)} |")
+    print()
+    print("By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):")
+    print()
+    print("| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode "
+          "| M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |")
+    print("| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
+    for lv, theirs, ours_s, fm, ex in t.levels:
+        mine = ([str(lv.level), f(lv.kw, 2), str(lv.p), lv.m2l] if lv else ["–", "–", "–", "–"])
+        fl = [", ".join(str(int(x["ilev"])) for x in theirs) or "–",
+              ", ".join(f(x["zkre"], 2) for x in theirs) or "–",
+              ", ".join(str(int(x["nterms"])) for x in theirs) or "–",
+              ", ".join(common_mode(x) for x in theirs) or "–"]
+        print("| " + " | ".join(mine + [f(x, 4) for x in ours_s] + fl + [f(x, 4) for x in fm] + [f(ex, 4)]) + " |")
+    print()
+    print(excess_line(t))
+    print()
 
 
 def excess_line(t: Trace) -> str:
@@ -545,19 +563,27 @@ def expected_outputs(row) -> List[str]:
                  "cross": [f"cross-{row.id}.md"],
                  "levels": [f"levels-{row.id}.md"],
                  "rustfft": [f"fft-{row.id}-1e-*.md"],
-                 "boxes": [f"boxes-{row.id}-1e-*.md"]}.get(run, [f"<{run}: CH9.1a2>"])
+                 "boxes": [f"boxes-{row.id}-1e-*.md"],
+                 # CH9.1d: the memory launches, Laplace's two (CH9.1a2b2's Also); vec8 and pot modify the row's
+                 # other runs and leave nothing of their own.
+                 "memory": [f"mem-{row.id}-1e-*.md"],
+                 "laplace": [f"laplace-{row.id}/t9-fmm3d-*.txt", f"laplace-{row.id}-fmm3d/matched.txt"],
+                 "vec8": [], "pot": []}.get(run, [f"<{run}: CH9.1a2>"])
     return pats
 
 
 def present(directory, pattern) -> bool:
     """Whether an output of the pattern exists and holds what it should: FMM3D's tables (`time-`, `t1-`, `levels-`)
-    at least one call, `cross-` a row of ours."""
+    at least one call, `cross-` a row of ours, Laplace's `matched.txt` a match."""
     for path in Path(directory).glob(pattern):
         if path.name.startswith(("time-", "t1-", "levels-")):
             if fmm3d_calls(path):
                 return True
         elif path.name.startswith("cross-"):
             if any(r.code.startswith("ours") for r in common.compare_rows(path)):
+                return True
+        elif path.name == "matched.txt":
+            if laplace_matches(path):
                 return True
         else:
             return True
@@ -1142,7 +1168,7 @@ def selftest():
         matrix.write_text("1 w1-10 w1@10 complex charges 1e-3,1e-6 node,cross K,L - CH9.1\n"
                           "1 t1-w1-10 w1@10 complex charges 1e-3 t1 K - CH9.1\n"
                           "3 m16-x w1@350/constant complex charges T3 cross K,L - H4 gate M16\n"
-                          "2 v8-w1 w1@100 complex charges T3 vec8 K,L a2 CH9.1\n")
+                          "2 v8-w1 w1@100 complex charges T3 node,vec8 K,L a2 CH9.1\n")
         # The grid: default at 1e-3 and 1e-5 (closest to ours at 1e-3 and 1e-6), at 3e-3 within 5 % of 1e-3's
         # errors; fastker's 1e-3 50× off ours (beyond the factor 10), its 1e-5 within it.
         (d / "grid-w1-10.md").write_text(
@@ -1359,8 +1385,107 @@ def selftest():
         assert "| w1-10 | ours (neon) | 1e-3 | 4 | – | – | – | – | – | – |" in text, text
         assert "| w1-30 | ours (neon) | 1e-3 | 1 | – |" in text and "| w1-30 | ours (neon) | 1e-3 | 2 | – |" in text
         assert "| w1-30 | ours (neon) | 1e-3 | 4 | 160x1 | 0.200 | – | 160x1 | 0.100 | – |" in text, text
+    selftest_ch9_1d()
     selftest_device()
     print("ch9-1c-tables.py selftest: ok")
+
+
+def selftest_ch9_1d():
+    """CH9.1d's commands: potentials only in `compare`, `levels` (G9), `memory`, `laplace`, the rows' outputs."""
+    import contextlib
+    import io
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        matrix = d / "matrix.txt"
+        matrix.write_text("1 w1-10 w1@10 complex charges 1e-7 node K,L - CH9.1\n"
+                          "1 lv-w1-10 w1@10 complex charges 1e-7 levels K,L - CH9.1\n"
+                          "1 mem-w1-10 w1@10 complex charges 1e-7 memory K,L - CH9.1\n"
+                          "2 pot-w1-10 w1@10 complex charges 1e-7 node,pot K,L - CH9.1\n"
+                          "3 b15-x laplace:sphere:1000/constant real charges p8 laplace K,L - B15\n")
+        rows = ch9_1.read_matrix(matrix)
+        opts = {"--matrix": str(matrix), "--machine": "K"}
+        # The grid: default's 1e-7 closest to ours' errors; potentials only on their own grid (∇φ "–").
+        (d / "grid-w1-10.md").write_text(
+            ERRORS_HEAD + "| W1 | 100 | 10 | 1e-7 | default | 4 | 1.0 | 1.0e-7 | 2.0e-7 | 1 | 1 | 0.1 | 1.0 |\n"
+            + "| W1 | 100 | 10 | 1e-9 | default | 4 | 2.0 | 1.0e-9 | 2.0e-9 | 1 | 1 | 0.1 | 1.0 |\n")
+        (d / "grid-pot-w1-10.md").write_text(
+            ERRORS_HEAD + "| W1 | 100 | 10 | 1e-7 | default | 4 | 0.6 | 1.1e-7 | – | 1 | 1 | 0.1 | 1.0 |\n")
+        levels = ("\n## Levels\n\n| ε | level | abs(k) w | p | V pairs | M2L | P2M | M2M | M2L s | L2L | L2P | P2P | P2L "
+                  "| M2P |\n| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: "
+                  "| ---: |\n"
+                  "| 1e-7 | 2 | 25.00 | 28 | 10 | waves | 0.0 | 0.1 | 0.30 | 0.1 | 0.0 | 0.0 | 0.0 | 0.0 |\n")
+        (d / "ours-w1-10-1e-7-4x10-a.md").write_text(_ours("1e-7", "0.500", "0.700", "1.0e-7", "2.0e-7", levels=levels))
+        (d / "ours-pot-w1-10-1e-7-4x10-a.md").write_text(_ours("1e-7", "0.400", "0.300", "1.0e-7", "–"))
+        (d / "time-w1-10.md").write_text(
+            ERRORS_HEAD + "| W1 | 100 | 10 | 1e-7 | default-a | 4 | 1.50 | 1e-7 | 2e-7 | 1 | 1 | 0.2 | 2.5 |\n")
+        (d / "time-pot-w1-10.md").write_text(
+            ERRORS_HEAD + "| W1 | 100 | 10 | 1e-7 | default-a | 4 | 1.00 | 1.1e-7 | – | 1 | 1 | 0.2 | 2.0 |\n")
+        # Potentials only: a case, matched on φ alone; the node row's case unchanged.
+        found = {c.row.id: c for c in cases(d, opts)}
+        assert set(found) == {"w1-10", "pot-w1-10"}, found
+        assert found["pot-w1-10"].rules["closest"].eps == "1e-7"
+        assert abs(found["pot-w1-10"].ratio("closest") - 0.7) < 1e-12
+        # levels: the timed build's log at the closest eps; ours' level 2 (0.30 s) against FMM3D's (0.1 + 0.05 setup).
+        (d / "levels").mkdir()
+        lv = (" hfmm3d-level: ilev= 2 zkre= 25.0 zkim= 0.0 nterms= 20 mode= 1 nlams= 1 nwaves= 1 nboxes= 8 setup= 0.05 "
+              "list4= 0.0 m2e= 0.05 gather= 0.05 pw_ts= 1.0 list3_ts= 0.0 ps= 0.0 ps_list3= 0.0 hf_list4= 0.0\n")
+        (d / "levels" / "lv-w1-10-timed.log").write_text(
+            "helmholtz: problem n=100\n hfmm3d-steps: pwlevel= -2 t1= 0.1 t2= 0.1 t3= 0.2 t4= 0.1 t5= 0.1 t6= 0.3\n"
+            + lv + "helmholtz: token=1e-7 threads=4 repeat=1 seconds= 1.2\n")
+        opts["--eps"] = "1e-7"
+        found = level_cases(d, opts)
+        assert [(r.id, e, b, eps, why) for r, e, b, eps, _, _, why in found] == [
+            ("lv-w1-10", "1e-7", "default", "1e-7", None),
+            ("lv-w1-10", "1e-7", "fastker", None, "no grid of fastker")], found
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_levels([str(d), "--matrix", str(matrix), "--machine", "K", "--eps", "1e-7"])
+        text = out.getvalue()
+        assert "| lv-w1-10 | 1e-7 | default | 1e-7 | 0.3000 | 0.1500 | 2.00 |" in text, text
+        assert "Not traced: no grid of fastker." in text
+        # memory: ours' Pss beside FMM3D's peak at the closest match of the problem's node row.
+        (d / "mem-mem-w1-10-1e-7-4x10.md").write_text(
+            "# x\n\n## Node memory\n\nOurs.\n\n| ε | nodes | ranks | samples | Pss before GB | Pss peak GB | Pss end GB "
+            "| peak growth GB | end growth GB | Σ VmHWM GB | used peak growth GB | used end growth GB | shared |\n"
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |\n"
+            "| 1e-7 | 1 | 4 | 100 | 0.372 | 3.061 | 3.061 | 2.690 | 2.690 | 3.412 | 2.760 | 2.760 | – |\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_memory([str(d), "--matrix", str(matrix), "--machine", "K"])
+        assert "| mem-w1-10 | 1e-7 | 4x10 | 3.061 | 2.690 | 3.412 | default, 1e-7 | 2.50 |" in out.getvalue(), \
+            out.getvalue()
+        # laplace: matched.txt, ours' three summaries, FMM3D's node, vec and one-thread files.
+        lo, lf = d / "laplace-b15-x", d / "laplace-b15-x-fmm3d"
+        lo.mkdir()
+        lf.mkdir()
+        (lf / "matched.txt").write_text(
+            "matched: variant=default dist=sphere n=1000 p=8 ours_phi_l2=4.5e-7 ours_grad_l2=1.3e-6 ours_split=4x10 "
+            "eps=2e-3 fmm3d_phi_l2=3.8e-6 fmm3d_grad_l2=9.6e-6 nterms=11 ndiv=100\n")
+        stem = "t9-fmm3d-sphere-n1000-f64-p8-auto"
+        (lo / f"{stem}-N1-4x10.txt").write_text("summary: p=8 wall_ms=150.0 build_ms=750.0\n")
+        (lo / f"{stem}-N1-4x10-rhs8.txt").write_text("summary: p=8 wall_ms=900.0 rhs=8 build_ms=700.0\n")
+        (lo / f"{stem}-r1x1.txt").write_text("summary: p=8 wall_ms=3000.0 build_ms=2000.0\n")
+        (lf / "time-default-sphere-n1000-t40.txt").write_text(
+            "fmm3d: eps=2e-3 n=1000 threads=40 tree_s=.2 calls=8 call_min_s=.8 call_median_s=.9\n")
+        (lf / "time-default-sphere-n1000-t40-vec-eps2e-3.txt").write_text(
+            "fmm3d: eps=2e-3 n=1000 threads=40 tree_s=.2 calls=0 vec_nd=8 vec_s=1.8\n")
+        (lf / "time-default-sphere-n1000-t1.txt").write_text(
+            "fmm3d: eps=2e-3 n=1000 threads=1 tree_s=.4 calls=3 call_min_s=10.0 vec_s=29.0\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_laplace([str(d)])
+        # (0.75 + 0.15) ÷ 0.8; 0.15 ÷ 0.6; 0.9 ÷ 1.8; (2 + 3) ÷ 10.
+        assert ("| b15-x | 8 | default | 4.5e-7, 1.3e-6 | 2e-3: 3.8e-6, 9.6e-6 | 0.750 | 0.150 | 0.800 | 0.200 | 1.12 "
+                "| 0.25 | 0.50 | 0.50 |") in out.getvalue(), out.getvalue()
+        # The rows' outputs: memory and laplace are run; vec8 and pot add none of their own.
+        # mem-w1-10's output is `mem-<id>-…` (`ch9-1-runs.sh`'s `memory`): mem-mem-w1-10-1e-7-4x10.md.
+        assert row_status(rows[2], d, True) == ("run", "")
+        assert row_status(rows[4], d, True) == ("run", ""), row_status(rows[4], d, True)
+        assert expected_outputs(rows[3]) == ["ours-pot-w1-10-1e-*-*-a.md", "time-pot-w1-10.md"]
+        (lf / "matched.txt").write_text("")
+        assert row_status(rows[4], d, True)[0] == "partly run"
 
 
 def _device_output(eps, code, build, run, phi, grad, first, seconds, counts, device=None):
@@ -1512,6 +1637,205 @@ def selftest_device():
         assert "| P2P |" not in text.split("Per kind")[1], text
 
 
+# --- CH9.1d: the M2L per level (G9), the memory per node, Laplace's rows --------------------------------------------
+
+
+def m2l_totals(t: Trace) -> tuple:
+    """(ours M2L + P2L + M2P, FMM3D M2L + list 3 + list 4 + setup) summed over a traced case's levels."""
+    return (sum(sum(o) for _, _, o, _, _ in t.levels), sum(sum(x) for _, _, _, x, _ in t.levels))
+
+
+def level_cases(out_dir, opts):
+    """Per `levels` row of the out-dir, ε of `--eps` (default 10⁻⁷ and 10⁻⁸, G9) and build of the machine: (row, ε,
+    build, FMM3D's closest eps, our output, its timed call or None, a reason when not traced). Ours is the best
+    launch (`ours_best`) of a `node` row of the same problem at ε; FMM3D's eps the build's closest on the grid at our
+    errors, its call the timed build's log (`levels/<id>-<timed build>.log`)."""
+    out_dir = Path(out_dir)
+    rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
+    machine = opts.get("--machine", "K")
+    grid_dir = opts.get("--grid-dir", str(out_dir))
+    found = []
+    for row in rows:
+        if "levels" not in row.runs or machine not in row.machines:
+            continue
+        grid = grid_of(row, rows, grid_dir)
+        for e in opts.get("--eps", "1e-7,1e-8").split(","):
+            ours = None
+            # The problem's plain `node` rows (not those with 8 vectors or potentials only, whose runs differ).
+            for nr in (r for r in rows if r.name == row.name and "node" in r.runs and not ch9_1.MODIFIERS & set(r.runs)):
+                for (code, eps, kind), o in ours_best(out_dir, nr.id).items():
+                    if eps == e and kind == "node" and (ours is None or o.total < ours[1].total):
+                        ours = (nr.id, o)
+            for build in row.machines[machine]:
+                if ours is None:
+                    found.append((row, e, build, None, None, None, f"no ours at {e} of {row.name}"))
+                    continue
+                nid, o = ours
+                path = out_dir / f"ours-{nid}-{e}-{o.split}-{o.launch}.md"
+                c = ch9_1.closest(grid.get(build, {}), o.phi, o.grad)
+                if c is None:
+                    found.append((row, e, build, None, path, None, f"no grid of {build}"))
+                    continue
+                log = out_dir / "levels" / f"{row.id}-{TIMED.get(build, build)}.log"
+                timed = common.fmm3d_timed(log).get(c[0]) if log.is_file() else None
+                found.append((row, e, build, c[0], path, timed, None if timed else f"no call at {c[0]} in {log}"))
+    return found
+
+
+def cmd_levels(args):
+    """G9 (review 2026-12-16; the H9 gate): proposal §9.2's H6 row per level, FMM3D's timed builds at the closest
+    match beside ours' "Levels" at the same ε."""
+    out_dir, opts = args[0], dict(zip(args[1::2], args[2::2]))
+    summary = []
+    for row, e, build, eps, path, timed, why in level_cases(out_dir, opts):
+        print(f"### {row.id}, ε = {e}: FMM3D {build} (timed: {TIMED.get(build, build)}) at eps = {eps or '–'}")
+        print()
+        if why or not path or not common.compare_levels(path):
+            print(f"Not traced: {why or f'no Levels table in {path}'}.")
+            print()
+            continue
+        t = trace_case(path, e, timed)
+        print_trace(t, timed)
+        ours_m2l, theirs = m2l_totals(t)
+        summary.append((row.id, e, build, eps, ours_m2l, theirs))
+    if summary:
+        print("The far field summed over the levels: ours M2L + P2L + M2P against FMM3D's M2L + list 3 + list 4 + setup "
+              "(CH6.2d's reading), seconds:")
+        print()
+        print("| row | ε | build | eps | ours s | FMM3D s | ours ÷ FMM3D |")
+        print("| --- | --- | --- | --- | ---: | ---: | ---: |")
+        for rid, e, build, eps, o, t in summary:
+            print(f"| {rid} | {e} | {build} | {eps} | {f(o, 4)} | {f(t, 4)} | {f(o / t if t > 0 else None, 2)} |")
+
+
+def node_memory(path) -> Dict[str, Dict[str, str]]:
+    """{ε: row} of a `mem-` output's table "Node memory" (`helmholtz_fmm3d --node-memory`, CH9.1a2a)."""
+    t = common.find_table(common.tables(path), first="ε")
+    for table in common.tables(path):
+        if table.rows and "Pss peak GB" in table.rows[0]:
+            t = table
+    return {r["ε"]: r for r in (t.rows if t else []) if "Pss peak GB" in r}
+
+
+MEM_FILE = re.compile(r"mem-(.+)-(1e-\d+)-(\d+x\d+)\.md$")
+
+
+def cmd_memory(args):
+    """CH9.1a2a's Also: ours' memory per node beside FMM3D's launch peak at the closest match of the problem's `node`
+    row, two measures named."""
+    mem_dir, opts = Path(args[0]), dict(zip(args[1::2], args[2::2]))
+    rows = ch9_1.read_matrix(opts.get("--matrix", ch9_1.DEFAULT_MATRIX))
+    by_name = {}
+    for d in opts.get("--node-dirs", str(mem_dir)).split(","):
+        for c in cases(d, opts):
+            if c.kind == "node":
+                by_name.setdefault((c.row.name, c.eps), c)
+    print("Ours: the node's proportional set sizes summed over its ranks (`--node-memory`, shared pages once), at "
+          "their peak, and the ranks' VmHWM summed (shared pages once per rank), GB; FMM3D: the launch's peak "
+          "resident size (`maxrss.py`) of its call at the closest match of the problem's `node` row, GB. Two "
+          "measures, not one ratio.")
+    print()
+    print("| row | ε | split | ours Pss peak GB | ours peak growth GB | ours Σ VmHWM GB | FMM3D build, eps "
+          "| FMM3D peak GB |")
+    print("| --- | --- | --- | ---: | ---: | ---: | --- | ---: |")
+    for path in sorted(mem_dir.glob("mem-*.md")):
+        m = MEM_FILE.match(path.name)
+        if not m:
+            continue
+        row = next((r for r in rows if r.id == m.group(1)), None)
+        cell = node_memory(path).get(m.group(2))
+        if row is None or cell is None:
+            continue
+        c = by_name.get((row.name, m.group(2)))
+        cl = c.rules.get("closest") if c else None
+        print(f"| {row.id} | {m.group(2)} | {m.group(3)} | {cell.get('Pss peak GB', '–')} "
+              f"| {cell.get('peak growth GB', '–')} | {cell.get('Σ VmHWM GB', '–')} "
+              f"| {f'{cl.build}, {cl.eps}' if cl else '–'} "
+              f"| {f(cl.call.memory, 2) if cl and cl.call else '–'} |")
+
+
+MATCHED = re.compile(r"^matched: (.*)$")
+
+
+def laplace_matches(path) -> List[Dict[str, str]]:
+    """The `matched:` lines of `tools/fmm3d/run.sh match` (variant, dist, n, p, ours' and FMM3D's errors, eps)."""
+    out = []
+    for line in Path(path).read_text(errors="replace").splitlines() if Path(path).is_file() else []:
+        m = MATCHED.match(line.strip())
+        if m:
+            out.append(dict(kv.split("=", 1) for kv in m.group(1).split() if "=" in kv))
+    return out
+
+
+def scaling_summary(path) -> Dict[str, str]:
+    """The last `summary:` line of a `scaling` report, as {key: value}."""
+    found = {}
+    for line in Path(path).read_text(errors="replace").splitlines() if Path(path).is_file() else []:
+        if line.startswith("summary: "):
+            found = dict(kv.split("=", 1) for kv in line[len("summary: "):].split() if "=" in kv)
+    return found
+
+
+def fmm3d_laplace_calls(path) -> Dict[str, Dict[str, float]]:
+    """{eps: {"call", "tree", "vec"}} of a `tools/fmm3d/run.sh time` file (the `fmm3d: eps=…` lines; seconds)."""
+    out: Dict[str, Dict[str, float]] = {}
+    for line in Path(path).read_text(errors="replace").splitlines() if Path(path).is_file() else []:
+        if not line.startswith("fmm3d: eps="):
+            continue
+        kv = dict(w.split("=", 1) for w in line.split()[1:] if "=" in w)
+        cell = out.setdefault(kv["eps"], {})
+        for key, name in (("call_min_s", "call"), ("tree_s", "tree"), ("vec_s", "vec")):
+            if key in kv and common.number(kv[key]) is not None:
+                cell[name] = float(kv[key])
+    return out
+
+
+def cmd_laplace(args):
+    """B14 and B15 (Helmholtz CH9.1a2b2's rows): ours under Laplace's defaults (`t9-fmm3d`, T9_STRATEGY=auto) beside
+    `lfmm3d` at T9's match (FMM3D's φ error closest to ours), per p and build: the node (ours' split, FMM3D every core),
+    8 vectors in one call, one thread. Ours: build and evaluation apart (`scaling`'s build_ms, wall_ms); FMM3D: the
+    fastest of its calls, its tree apart."""
+    out_dir = Path(args[0])
+    print("| row | p | build | ours φ, ∇φ | FMM3D eps: φ, ∇φ | ours build s | ours evaluate s | FMM3D call s "
+          "| tree s | (build + evaluate) ÷ call | evaluate ÷ (call − tree) | 8 vectors: ours ÷ FMM3D "
+          "| one thread: (build + evaluate) ÷ call |")
+    print("| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for matched in sorted(out_dir.glob("laplace-*-fmm3d/matched.txt")):
+        rid = matched.parent.name[len("laplace-"):-len("-fmm3d")]
+        ours_dir = out_dir / f"laplace-{rid}"
+        for m in laplace_matches(matched):
+            dist, n, p, split, eps, variant = m["dist"], m["n"], m["p"], m["ours_split"], m["eps"], m["variant"]
+            stem = f"t9-fmm3d-{dist}-n{n}-f64-p{p}-auto"
+            node = scaling_summary(ours_dir / f"{stem}-N1-{split}.txt")
+            rhs8 = scaling_summary(ours_dir / f"{stem}-N1-{split}-rhs8.txt")
+            one = scaling_summary(ours_dir / f"{stem}-r1x1.txt")
+            times = {}
+            for path in sorted(matched.parent.glob(f"time-{variant}-{dist}-n{n}-t*.txt")):
+                for e, cell in fmm3d_laplace_calls(path).items():
+                    kind = "t1" if path.stem.endswith("-t1") else "node"
+                    for k, v in cell.items():
+                        times.setdefault((kind, e), {})[k] = v
+            call = times.get(("node", eps), {})
+            t1 = times.get(("t1", eps), {})
+
+            def sec(summary, key):
+                v = common.number(summary.get(key))
+                return None if v is None else v / 1000
+
+            b, r = sec(node, "build_ms"), sec(node, "wall_ms")
+            ratio = (b + r) / call["call"] if b is not None and r is not None and call.get("call") else None
+            over = (r / (call["call"] - call["tree"]) if r is not None and call.get("call") and
+                    call.get("tree") is not None and call["call"] > call["tree"] else None)
+            vec = (sec(rhs8, "wall_ms") / call["vec"] if sec(rhs8, "wall_ms") is not None and call.get("vec")
+                   else None)
+            b1, r1 = sec(one, "build_ms"), sec(one, "wall_ms")
+            solo = (b1 + r1) / t1["call"] if b1 is not None and r1 is not None and t1.get("call") else None
+            print(f"| {rid} | {p} | {variant} | {m.get('ours_phi_l2', '–')}, {m.get('ours_grad_l2', '–')} "
+                  f"| {eps}: {m.get('fmm3d_phi_l2', '–')}, {m.get('fmm3d_grad_l2', '–')} | {f(b)} | {f(r)} "
+                  f"| {f(call.get('call'))} | {f(call.get('tree'))} | {f(ratio, 2)} | {f(over, 2)} | {f(vec, 2)} "
+                  f"| {f(solo, 2)} |")
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -1519,7 +1843,8 @@ def main():
     command, args = sys.argv[1], sys.argv[2:]
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
                 "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes, "device": cmd_device,
-                "kinds": cmd_kinds, "versus": cmd_versus}
+                "kinds": cmd_kinds, "versus": cmd_versus, "levels": cmd_levels, "memory": cmd_memory,
+                "laplace": cmd_laplace}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):
