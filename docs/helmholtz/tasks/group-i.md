@@ -166,8 +166,10 @@ path check. I10 changes `.github/`: every CI job runs.
 - Kathleen job 693675: **done** (1,707 s, node-c11a-023; A `main` 311ebdae, B 167bfc60): D9 passes on every row of the
   normal set, errors equal; aligned set f64 p = 8 B +4.10 ms against A's spread 3.59 (ranges overlap), recorded as group
   H's; the report §1; raw outputs `~/projects/fmm-archive/kathleen/group-i/d9/`; the ledger hold removed.
-- locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`, A `main` at the merge base, B the branch
-  with every member): first in the ledger's locust queue, behind group D's hold (to about 15:00). The only pending run.
+- locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`): **running** since 2026-12-18 13:16
+  under the ledger's hold, PID 2823230 (`/data/ucahtbe/logs/group-i/group-i-d9-locust.sh`, log `d9.log`, done-file
+  `d9.done`), A `main` b258393d (tree `/data/ucahtbe/fmm/detached-b258393d`), B the branch at 90146907 (after merging
+  #413, #416, #415); output `/data/ucahtbe/runs/group-i/d9`. The one pending run.
 - `/verify` on the M6: **done**, every step passed: fmt, Clippy (default, examples, workspace, octree `strict`, validate
   and exec `rustfft`, exec and kernels `cpu,metal`, x86 SIMD), the CUDA checks, docs (also exec with `cpu`), `cargo deny`
   (no fftw-sys or rustfft by default), `repo-checks.py`, `common.py selftest`; at opt-level 1 CI's `cargo test`, the
