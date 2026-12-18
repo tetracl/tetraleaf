@@ -118,16 +118,23 @@ loaded (`check.sbatch`).
   row 6.5–15.5 % faster, ranges apart, errors equal; "other" 52 → 33 ms (f64), 36 → 25 ms (f32). Superseded by 693688.
 - Mac checks at 4ed12855: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1 (91 executables), the
   MPI list at 2 and 4 ranks (every launch passed); `mpi_regressions` at 1, 2, 4 at cbed1e42.
-- Next: 693688's results, locust, the report, the roadmap and the log.
+- Kathleen job 693688 (cbed1e42): the gather by origin forward 8.7–9.0 ms, no better: each chunk a slice copy of runtime
+  length (a `memcpy` call per item). 5328e3ee moves chunks of 1–4 values as arrays.
+- Kathleen job 693690 (node-c11a-002, at 5328e3ee, the final code): one rank forward 9.0 → 6.3 ms, backward 33.8–35.2 →
+  10.5–15.4 ms; 2 ranks on the owners 4.8 → 3.2, 17.5 → 7.7 ms; ranks that exchange unchanged. D9 normal and aligned:
+  every host row 10.7–19.7 % faster, ranges apart, errors equal; "other" f64 52–54 → 27–33 ms, f32 35–36 → 19 ms. Report
+  `tetraleaf-validate/results/helmholtz-cha-22.md` (§2, §3); follow-up CHA.22a on the roadmap (§5).
+- Mac: `mpi_exec` at 8 ranks passed (at 4ed12855); `multi_rank` (ignored, release) at 1 rank passed, 2, 4, 8 running.
+- Next: locust (queued), the final Mac checks, the roadmap tick and the log.
 
 ## Decisions taken as recommended (standing rule, 2026-12-17), added at the runs
-5. The local forward a gather by origin rather than the planned scatter by slot: the measured option (Kathleen 693677:
-   the scatter 8.4 ms against the in-place cycles' 6.1 at N = 10⁶, w = 1); recommended; standing rule, 2026-12-17.
+5. The local forward a gather by origin rather than the planned scatter by slot, and every local chunk of 1–4 values moved
+   as an array: the measured option (Kathleen 693677: the scatter 8.4 ms against the in-place cycles' 6.1 at N = 10⁶,
+   w = 1; 693688: the gather by slices 8.7–9.0; 693690: by arrays 6.3); standing rule, 2026-12-17.
+6. The multi-rank pack and unpack left in place (decision 1) with a roadmap line, CHA.22a, as the measurement asks for one
+   (2 ranks of a random share: 25 of backward's 31 ms in the two reorders); recommended; standing rule, 2026-12-17.
 
 ## Pending runs
-- Kathleen job 693688 (`singlenode`, 2026-12-18 07:45, at cbed1e42; A `src/cha-22-main` at 311ebdae): the parts at 1,
-  2, 40 into `runs/cha-22/kathleen-parts-2`; D9 (`anchor aligned`) into `runs/cha-22/kathleen-d9-2`. Decides: the parts
-  and Kathleen's D9 on the final code. Log `logs/cha-22-693688.out`.
 - locust: queued in the ledger after group I's D9 (holder group D until about 15:00): `group-a-anchor.sh` main vs the
   branch (host, CUDA; GATE=1) and `cha-22-parts.sh` 1 2 40. Decides: locust's D9 and CUDA f64 p = 8's "other".
 

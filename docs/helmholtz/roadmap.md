@@ -1800,3 +1800,11 @@ item is removed only where the task names it.
   in place) a path without it, every output bit for bit; Laplace within D9 on locust and Kathleen (constraint 1:
   `tetraleaf-plan`'s `redistribute.rs` and `tetraleaf-exec`'s `fmm`). *Needs:* none. *Machines:* locust, Kathleen. Off the
   lanes.
+- [ ] **CHA.22a The redistribution's pack and unpack out of place on ranks that exchange.** Added at CHA.22 (its §5,
+  `results/helmholtz-cha-22.md`). Where items move, `forward` and `backward` still copy, reorder in place by cycles,
+  exchange and reorder again: 2 ranks of a random share at N = 10⁶ spend 13.4 ms packing and 11.3 ms unpacking of
+  backward's 31 ms, rank 0 holding every item at 40 ranks 24.5 ms unpacking (Kathleen job 693690). *Done when:* a gather
+  into the send buffer and out of a receive scratch (CHA.22's array moves) measured against the cycles by part at 2 and
+  40 ranks on the inputs that move items, the memory per call stated, adopted where faster with every output bit for bit
+  (`with_full_paths` the oracle), Laplace within D9 on locust and Kathleen. *Needs:* CHA.22. *Machines:* Kathleen,
+  locust. Off the lanes.
