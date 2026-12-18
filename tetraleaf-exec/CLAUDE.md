@@ -134,7 +134,9 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
 - The builder's defaults differ from the operator's own: the builder takes `HelmholtzM2l::Auto` with
   D8's waves, `HelmholtzDiagonal::Auto` with its classes at the complex-k term's ε_l
   (`DiagonalTolerance::Level`, CH5.4b2), `DegreeRule::CALIBRATED` with Yukawa's term and complex k's
-  (CH5.1b; `CH5_4B_COMPLEX` since CH5.4b2; the waves at its ε_l), pruning on Yukawa and complex k, the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
+  (CH5.1b; `CH5_4B_COMPLEX` from CH5.4b2, `CH2_3H_COMPLEX` since group D; the waves at its ε_l) with gradients and no term
+  without (`PotentialDegrees::Plateau`, group D), pruning on Yukawa and complex k with the spacing clause (`pruning_spacing`,
+  group D), Yukawa's waves halved on the host (`wave_halving`, group D), the empty-box rule, `VNear::CostModel`, `WxNear::CostModel`, `VRaisedPrice::PerBox`,
   `DEFAULT_C_LEAF` (4), `default_max_points_per_leaf(tolerance, isa)`, `FormChoice::Machine` (CH4.7b2b: the class's,
   `default_form_choice`; `default_builder` names `Rules`), `GlobalAssignment::Assigned` (CH8.6b; the output
   `Shared`'s bit for bit, so `default_builder` keeps it) and `NodeTables::Auto` (CH8.0d: per node where a
@@ -142,8 +144,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   (CH9.0c2b: dipoles priced as charges; `Measured` opt-in); the operator's own defaults
   before a setter are `Rotation`, the form `Off` and `DiagonalTolerance::Fmm`, on purpose (CHA.5a; the enum's
   `Default` is the builder's `Level`). `tests/helmholtz_common/`'s `default_builder` names
-  the settings before most default changes (the tree, the near rules, the form, pruning, the degree rule,
-  Yukawa's waves), so that every check keeps its reference; other checks name the old setting where they
+  the settings before most default changes (the tree, the near rules, the form, pruning (with its first clause alone),
+  the degree rule, Yukawa's waves (Auto's on Yukawa, the full waves)), so that every check keeps its reference; other checks name the old setting where they
   need it (`check_plane_wave` the empty-box rule off, `check_v_after_plan` `PerPair`). `check_defaults`
   (and the feature's own check) tests the default; `check_shipped` runs `check`'s guarantees under
   `HelmholtzFmmBuilder::new` with only the tree named (complex k, Yukawa; group H). A new default names its old value in
@@ -371,8 +373,10 @@ module docs `helmholtz::operator` unless named):
   `the_level_tolerance_against_the_removed_derivation`, `check_complex_pruning_default`, `check_yukawa_term_waves`.
 - Degree rule (CH3.3, CH4.3c3, CH4.8b, CH2.3d1–d2; complex k's `ComplexDegrees`, the default's
   `CH5_1B_COMPLEX` and the waves' complex-k term CH5.1b; `CH5_4B_COMPLEX`, the model's field norm, the default's
-  since CH5.4b2, `DegreeRule::CH5_1B` the rule before): `helmholtz::degree`; `tests/helmholtz/degree.rs`,
-  `check_complex_pruning_default`.
+  from CH5.4b2, `DegreeRule::CH5_1B` the rule before; `CH2_3H_COMPLEX`, the field-norm part alone, and
+  `PotentialDegrees` read through `DegreeRule::for_outputs`, the default's since group D's CH2.3h, `DegreeRule::CH5_4B` the
+  rule before, the superseded rules derived from it): `helmholtz::degree`; `tests/helmholtz/degree.rs` (with
+  `the_degrees_without_gradients`), `check_complex_pruning_default`, `helmholtz_yukawa`'s `check_potentials_degrees`.
 - P2P kernel (CH3.4c): "P2P kernel"; `tests/helmholtz/p2p.rs`, `check_kernels`.
 - Empty boxes, V and W/X near rules, defaults (CH4.0d1, d1b, d2, d3): `helmholtz::fmm`;
   `check_empty_boxes`, `check_near_v`, `check_near_wx`, `check_leaf_sizes`, `check_defaults`.
@@ -396,15 +400,27 @@ module docs `helmholtz::operator` unless named):
 - Yukawa, its M2L families, waves and costs (CH2.1b, d1, d2, d2b, d3a, d3b, d3c1, d3c2): "Yukawa";
   `operator_yukawa.rs`; `check_yukawa`, `check_yukawa_auto_levels`, `check_yukawa_term_waves`,
   `check_yukawa_auto_waves`, `check_yukawa_near_costs`, `check_yukawa_v_chosen`.
+- Yukawa's waves halved by their conjugate symmetry (group D's CH2.1d3d; `HelmholtzTuning::wave_halving`, on by default on the
+  host, off under a device backend; the tables' halved layout, `PlaneWaveM2l::build`'s `halved`; every rule prices the full
+  count, so the choices are the full waves'; the full waves the trusted path): `check_wave_halving`, `check_wave_halving_real`,
+  tetraleaf-tables' `halved_yukawa_waves_are_the_full_ones`.
+- The V rule on Yukawa predicted before one plan (group D's CH2.1d3c3; `YukawaVPrice::Predicted`, an opt-in, `Chosen` its oracle:
+  `near::predicted_v_shapes` counts every computed box's V rows from the keys, a probe operator chooses, the operator keeps the
+  predicted shapes; `HelmholtzReport::yukawa_predicted_differs`): `check_yukawa_v_predicted`.
+- Yukawa's cost model per class (group D's CHA.7d4; `YUKAWA_COSTS_X86`, `_AVX2`, `_NEON`, read by k's kind through
+  `helmholtz_costs_for`, `MachineConstants::yukawa_model`; refitted by `tools/helmholtz/group-d-fit.py`):
+  `tests/helmholtz/machine.rs`' `the_cost_tables_by_class`.
 - Table store (CH2.2a, b1, b2, b3a, CH2.2c; per node measured at CH8.4): "The table store"; `tests/helmholtz/build.rs`,
   `check_table_store`, `check_m2l_tables`, `check_diagonal_store`, `check_m2l_store`, `check_octave_per_node`.
 - Tables per node (CH8.0b; the diagonal form's CH8.0c1, filled in parallel CH8.0c2b; its source signatures CH8.0c2a; the RCR tables CH8.0c3): `helmholtz::fmm`,
   "Tables per node"; `node_tables.rs`, `node_signatures.rs`; `tests/helmholtz_node.rs` (its own MPI
   executable, `check_signatures`), `tests/helmholtz/diagonal.rs`' `the_conversions_once_per_node` and
   `the_signatures_once_per_node`.
-- Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a): "Pruning"; `helmholtz::pruning`;
-  `tests/helmholtz/pruning.rs`, `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
-  `check_complex_pruning_default`.
+- Pruning and the regimes D, L, H (CH2.3a, CH2.3c; complex k CH5.1a; the second clause by the points' spacing, group D's
+  CH2.3g: `pruned_levels_by_spacing`, `HelmholtzTuning::pruning_spacing` on by default, a pruned level may hold leaves, M2P
+  skipped by its W sources' level): "Pruning"; `helmholtz::pruning`; `tests/helmholtz/pruning.rs` (with
+  `the_spacing_clause_by_hand`), `check_pruning` (`helmholtz_common/checks.rs`: Yukawa's and complex k's),
+  `check_complex_pruning_default`, `helmholtz_yukawa`'s `check_pruning_spacing`.
 - Dipoles (CH9.0b1; `HelmholtzFmmBuilder::sources`, `HelmholtzFmm::evaluate_sources`, the reference's dipole
   operators in P2M, P2L and P2P after the charges'; P2P on `tetraleaf-simd`'s dipole kernels under every `P2pChoice`
   but `Reference` since CH9.0c2a): `helmholtz::fmm`, `densities`, `operator`, "Dipoles";
