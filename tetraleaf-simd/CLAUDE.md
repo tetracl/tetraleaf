@@ -12,6 +12,10 @@ Map (kernel: task, contract, tests):
   (§4.8, `tests/p2p/dipoles.rs`); AVX-512 Phase 6 T6 (`tetraleaf-validate/results/phase6-avx512.md`).
 - `MatrixKernel`: Phase 6 T2; `accumulate_rows` (the row slices, CH4.0f; `tests/matrix.rs`). `WaveKernel`,
   `WaveTables` (`arch::waves`): Phase 6 T13, `tests/waves.rs`.
+- `LeafKernel`, `LeafScratch` (`arch::leaf`): CH4.9c, Laplace's P2M (charges, dipoles) and L2P over a leaf's
+  points as lanes: the harmonics and L2P `tetraleaf_ref::leaf`'s operations per lane (L2P its bits), P2M into
+  16 fixed partials (`PARTIALS`; every ISA the same bits, the reference's to the order of the sums),
+  `tests/leaf.rs`. The layer's `div` is theirs.
 - `DiagonalKernel` (`arch::diagonal`, `ComplexSimd` per vector ISA): CH4.2d, the diagonal form's product
   (`gemm_acc`'s chain) and pair (num-complex's `g + w * f`), bit for bit the scalar loops, `tests/diagonal.rs`.
 - `exp::exp_slice` (`arch::exp`): CH2.4a, §4.9, `tests/exp`. `sincos::sincos_slice`: CH3.4a, §4.11.

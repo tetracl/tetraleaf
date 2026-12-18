@@ -62,6 +62,7 @@ pub(crate) mod diagonal;
 pub(crate) mod dipoles;
 pub(crate) mod entries;
 pub(crate) mod exp;
+pub(crate) mod leaf;
 pub(crate) mod matrix;
 #[cfg(target_arch = "aarch64")]
 pub(crate) mod neon;
@@ -1035,6 +1036,148 @@ macro_rules! diagonal_dispatch {
 
 diagonal_dispatch!(diagonal_product_f32, diagonal_pair_f32, f32);
 diagonal_dispatch!(diagonal_product_f64, diagonal_pair_f64, f64);
+
+/// Generates the dispatch of Laplace's leaf entry points for one precision (Helmholtz CH4.9c).
+macro_rules! leaf_dispatch {
+    ($p2m:ident, $dipoles:ident, $l2p:ident, $l2p_gradient:ident, $t:ty) => {
+        /// Laplace's P2M of charges on `isa` ([`LeafKernel::p2m`](crate::LeafKernel::p2m)), with
+        /// shapes already checked by the caller.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::p2m`, plus the ISA"
+        )]
+        pub(crate) fn $p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            sources: &[[$t; 3]],
+            charges: &[$t],
+            buffers: leaf::Buffers<'_, $t>,
+            out: &mut [$t],
+        ) {
+            let (c, r, x, q, b) = (centre, radius, sources, charges, buffers);
+            match isa.0 {
+                Isa::Scalar => leaf::p2m_body::<$t, _>(scalar::Scalar, p, c, r, x, q, b, out),
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has NEON, the
+                // feature the entry point enables.
+                Isa::Neon => unsafe { neon::$p2m(p, c, r, x, q, b, out) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available, so the CPU has AVX2 and FMA, the features the
+                // entry point enables.
+                Isa::Avx2 => unsafe { avx2::$p2m(p, c, r, x, q, b, out) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available, so the CPU has AVX-512F, AVX2 and FMA, the
+                // features the entry point enables or implies.
+                Isa::Avx512 => unsafe { avx512::$p2m(p, c, r, x, q, b, out) },
+                // The ISAs of other architectures, which are never available.
+                isa => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+
+        /// Laplace's P2M of dipoles on `isa`
+        /// ([`LeafKernel::p2m_dipoles`](crate::LeafKernel::p2m_dipoles)), with shapes already
+        /// checked by the caller.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::p2m_dipoles`, plus the ISA"
+        )]
+        pub(crate) fn $dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            sources: &[[$t; 3]],
+            dipoles: &[[$t; 3]],
+            buffers: leaf::Buffers<'_, $t>,
+            out: &mut [$t],
+        ) {
+            let (c, r, x, d, b) = (centre, radius, sources, dipoles, buffers);
+            match isa.0 {
+                Isa::Scalar => {
+                    leaf::p2m_dipoles_body::<$t, _>(scalar::Scalar, p, c, r, x, d, b, out)
+                }
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: as in the charges' dispatch.
+                Isa::Neon => unsafe { neon::$dipoles(p, c, r, x, d, b, out) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the charges' dispatch.
+                Isa::Avx2 => unsafe { avx2::$dipoles(p, c, r, x, d, b, out) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the charges' dispatch.
+                Isa::Avx512 => unsafe { avx512::$dipoles(p, c, r, x, d, b, out) },
+                // The ISAs of other architectures, which are never available.
+                isa => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+
+        /// Laplace's L2P on `isa` ([`LeafKernel::l2p`](crate::LeafKernel::l2p)), with gradients
+        /// where `gradient` is given, with shapes already checked by the caller.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::l2p`, plus the ISA"
+        )]
+        pub(crate) fn $l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            locals: &[$t],
+            targets: &[[$t; 3]],
+            buffers: leaf::Buffers<'_, $t>,
+            potential: &mut [$t],
+            gradient: Option<&mut [[$t; 3]]>,
+        ) {
+            let (c, r, l, y, b, phi) = (centre, radius, locals, targets, buffers, potential);
+            match (isa.0, gradient) {
+                (Isa::Scalar, None) => {
+                    leaf::l2p_body::<$t, _, false>(scalar::Scalar, p, c, r, l, y, b, phi, &mut [])
+                }
+                (Isa::Scalar, Some(g)) => {
+                    leaf::l2p_body::<$t, _, true>(scalar::Scalar, p, c, r, l, y, b, phi, g)
+                }
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: as in the charges' dispatch.
+                (Isa::Neon, None) => unsafe { neon::$l2p(p, c, r, l, y, b, phi) },
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: as in the charges' dispatch.
+                (Isa::Neon, Some(g)) => unsafe { neon::$l2p_gradient(p, c, r, l, y, b, phi, g) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the charges' dispatch.
+                (Isa::Avx2, None) => unsafe { avx2::$l2p(p, c, r, l, y, b, phi) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the charges' dispatch.
+                (Isa::Avx2, Some(g)) => unsafe { avx2::$l2p_gradient(p, c, r, l, y, b, phi, g) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the charges' dispatch.
+                (Isa::Avx512, None) => unsafe { avx512::$l2p(p, c, r, l, y, b, phi) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the charges' dispatch.
+                (Isa::Avx512, Some(g)) => unsafe {
+                    avx512::$l2p_gradient(p, c, r, l, y, b, phi, g)
+                },
+                // The ISAs of other architectures, which are never available.
+                (isa, _) => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+    };
+}
+
+leaf_dispatch!(
+    leaf_p2m_f32,
+    leaf_p2m_dipoles_f32,
+    leaf_l2p_f32,
+    leaf_l2p_f32_gradient,
+    f32
+);
+leaf_dispatch!(
+    leaf_p2m_f64,
+    leaf_p2m_dipoles_f64,
+    leaf_l2p_f64,
+    leaf_l2p_f64_gradient,
+    f64
+);
 
 /// Generates the dispatch of the plane-wave entry points for one precision (Phase 6 T13):
 /// the scalar layer runs the generic bodies of [`waves`], the other ISAs their entry points.

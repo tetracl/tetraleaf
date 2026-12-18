@@ -279,6 +279,7 @@ mod diagonal;
 pub mod exp;
 mod isa;
 mod kernel;
+mod leaf;
 mod matrix;
 pub mod rsqrt;
 pub mod sincos;
@@ -289,6 +290,7 @@ mod waves;
 pub use diagonal::DiagonalKernel;
 pub use isa::{Isa, IsaUnavailable};
 pub use kernel::{HelmholtzCharges, HelmholtzMoments, P2pKernel};
+pub use leaf::{LeafKernel, LeafScratch};
 pub use matrix::{MatrixKernel, MulAdd, UnknownMulAdd};
 pub use waves::{WaveBlock, WaveKernel, WaveTables};
 
@@ -496,6 +498,58 @@ mod sealed {
             f: &[Complex<Self>],
             w: &[Complex<Self>],
             reverse: bool,
+        );
+
+        /// [`LeafKernel::p2m`](crate::LeafKernel::p2m) in this precision, with shapes already
+        /// checked (Helmholtz CH4.9c).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::p2m`, plus the ISA"
+        )]
+        fn leaf_p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [Self; 3],
+            radius: Self,
+            sources: &[[Self; 3]],
+            charges: &[Self],
+            buffers: arch::leaf::Buffers<'_, Self>,
+            multipoles: &mut [Self],
+        );
+
+        /// [`LeafKernel::p2m_dipoles`](crate::LeafKernel::p2m_dipoles) in this precision, with
+        /// shapes already checked (Helmholtz CH4.9c).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::p2m_dipoles`, plus the ISA"
+        )]
+        fn leaf_p2m_dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [Self; 3],
+            radius: Self,
+            sources: &[[Self; 3]],
+            dipoles: &[[Self; 3]],
+            buffers: arch::leaf::Buffers<'_, Self>,
+            multipole: &mut [Self],
+        );
+
+        /// [`LeafKernel::l2p`](crate::LeafKernel::l2p) in this precision, with shapes already
+        /// checked (Helmholtz CH4.9c).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::l2p`, plus the ISA"
+        )]
+        fn leaf_l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [Self; 3],
+            radius: Self,
+            locals: &[Self],
+            targets: &[[Self; 3]],
+            buffers: arch::leaf::Buffers<'_, Self>,
+            potential: &mut [Self],
+            gradient: Option<&mut [[Self; 3]]>,
         );
 
         /// [`WaveKernel::merge`](crate::WaveKernel::merge) in this precision, with shapes
@@ -711,6 +765,49 @@ mod sealed {
             reverse: bool,
         ) {
             arch::diagonal_pair_f32(isa, g, f, w, reverse);
+        }
+        fn leaf_p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f32; 3],
+            radius: f32,
+            sources: &[[f32; 3]],
+            charges: &[f32],
+            buffers: arch::leaf::Buffers<'_, f32>,
+            multipoles: &mut [f32],
+        ) {
+            arch::leaf_p2m_f32(
+                isa, p, centre, radius, sources, charges, buffers, multipoles,
+            );
+        }
+        fn leaf_p2m_dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f32; 3],
+            radius: f32,
+            sources: &[[f32; 3]],
+            dipoles: &[[f32; 3]],
+            buffers: arch::leaf::Buffers<'_, f32>,
+            multipole: &mut [f32],
+        ) {
+            arch::leaf_p2m_dipoles_f32(
+                isa, p, centre, radius, sources, dipoles, buffers, multipole,
+            );
+        }
+        fn leaf_l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f32; 3],
+            radius: f32,
+            locals: &[f32],
+            targets: &[[f32; 3]],
+            buffers: arch::leaf::Buffers<'_, f32>,
+            potential: &mut [f32],
+            gradient: Option<&mut [[f32; 3]]>,
+        ) {
+            arch::leaf_l2p_f32(
+                isa, p, centre, radius, locals, targets, buffers, potential, gradient,
+            );
         }
 
         #[inline]
@@ -930,6 +1027,49 @@ mod sealed {
             reverse: bool,
         ) {
             arch::diagonal_pair_f64(isa, g, f, w, reverse);
+        }
+        fn leaf_p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f64; 3],
+            radius: f64,
+            sources: &[[f64; 3]],
+            charges: &[f64],
+            buffers: arch::leaf::Buffers<'_, f64>,
+            multipoles: &mut [f64],
+        ) {
+            arch::leaf_p2m_f64(
+                isa, p, centre, radius, sources, charges, buffers, multipoles,
+            );
+        }
+        fn leaf_p2m_dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f64; 3],
+            radius: f64,
+            sources: &[[f64; 3]],
+            dipoles: &[[f64; 3]],
+            buffers: arch::leaf::Buffers<'_, f64>,
+            multipole: &mut [f64],
+        ) {
+            arch::leaf_p2m_dipoles_f64(
+                isa, p, centre, radius, sources, dipoles, buffers, multipole,
+            );
+        }
+        fn leaf_l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f64; 3],
+            radius: f64,
+            locals: &[f64],
+            targets: &[[f64; 3]],
+            buffers: arch::leaf::Buffers<'_, f64>,
+            potential: &mut [f64],
+            gradient: Option<&mut [[f64; 3]]>,
+        ) {
+            arch::leaf_l2p_f64(
+                isa, p, centre, radius, locals, targets, buffers, potential, gradient,
+            );
         }
 
         #[inline]

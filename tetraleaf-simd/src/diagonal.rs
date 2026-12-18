@@ -110,8 +110,8 @@ impl<T: SimdScalar> DiagonalKernel<T> {
         T::diagonal_product(self.isa, m, n, k, a, lda, x, ldx, c, ldc);
     }
 
-    /// The diagonal pair step along a run of samples: g[j] += w[j] · f[j] for every j, or with
-    /// `reverse` g[j] += w[L − 1 − j] · f[j] (L = `g.len()`), each value num-complex's
+    /// The diagonal pair step along a run of samples: `g[j] += w[j] · f[j]` for every j, or with
+    /// `reverse` `g[j] += w[L − 1 − j] · f[j]` (L = `g.len()`), each value num-complex's
     /// `g + w * f`: re = wr fr − wi fi and im = wr fi + wi fr, each product and sum rounded apart,
     /// then the sums; bit for bit on every ISA.
     ///

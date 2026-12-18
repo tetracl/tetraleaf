@@ -630,6 +630,130 @@ macro_rules! diagonal_entries {
 
 pub(crate) use diagonal_entries;
 
+/// Laplace's leaf entry points of one precision (Helmholtz CH4.9c; `arch::leaf`): P2M of charges
+/// and of dipoles, L2P with and without gradients.
+macro_rules! leaf_entries {
+    (
+        $feature:literal,
+        $token:ident,
+        $isa:literal,
+        $p2m:ident,
+        $dipoles:ident,
+        $l2p:ident,
+        $l2p_gradient:ident,
+        $t:ty
+    ) => {
+        #[doc = concat!(
+            "Laplace's P2M of charges on ", $isa, " (`arch::leaf::p2m_body`), in the precision \
+             of its name, with shapes checked by the caller."
+        )]
+        ///
+        /// Not inlined, so that the dispatch stays one call and the inlining check
+        /// finds the function by name.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        pub(crate) fn $p2m(
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            sources: &[[$t; 3]],
+            charges: &[$t],
+            buffers: $crate::arch::leaf::Buffers<'_, $t>,
+            multipoles: &mut [$t],
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::leaf::p2m_body::<$t, $token>(
+                s, p, centre, radius, sources, charges, buffers, multipoles,
+            );
+        }
+
+        #[doc = concat!(
+            "Laplace's P2M of dipoles on ", $isa, " (`arch::leaf::p2m_dipoles_body`), in the \
+             precision of its name, with shapes checked by the caller."
+        )]
+        ///
+        /// Not inlined, as the charges' entry point.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        pub(crate) fn $dipoles(
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            sources: &[[$t; 3]],
+            dipoles: &[[$t; 3]],
+            buffers: $crate::arch::leaf::Buffers<'_, $t>,
+            multipole: &mut [$t],
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::leaf::p2m_dipoles_body::<$t, $token>(
+                s, p, centre, radius, sources, dipoles, buffers, multipole,
+            );
+        }
+
+        #[doc = concat!(
+            "Laplace's L2P, potential only, on ", $isa, " (`arch::leaf::l2p_body`), in the \
+             precision of its name, with shapes checked by the caller."
+        )]
+        ///
+        /// Not inlined, as the charges' entry point.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        pub(crate) fn $l2p(
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            locals: &[$t],
+            targets: &[[$t; 3]],
+            buffers: $crate::arch::leaf::Buffers<'_, $t>,
+            potential: &mut [$t],
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::leaf::l2p_body::<$t, $token, false>(
+                s,
+                p,
+                centre,
+                radius,
+                locals,
+                targets,
+                buffers,
+                potential,
+                &mut [],
+            );
+        }
+
+        #[doc = concat!(
+            "Laplace's L2P with gradients on ", $isa, " (`arch::leaf::l2p_body`), in the \
+             precision of its name, with shapes checked by the caller."
+        )]
+        ///
+        /// Not inlined, as the charges' entry point.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        #[expect(clippy::too_many_arguments, reason = "the shape of `LeafKernel::l2p`")]
+        pub(crate) fn $l2p_gradient(
+            p: usize,
+            centre: [$t; 3],
+            radius: $t,
+            locals: &[$t],
+            targets: &[[$t; 3]],
+            buffers: $crate::arch::leaf::Buffers<'_, $t>,
+            potential: &mut [$t],
+            gradient: &mut [[$t; 3]],
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::leaf::l2p_body::<$t, $token, true>(
+                s, p, centre, radius, locals, targets, buffers, potential, gradient,
+            );
+        }
+    };
+}
+
+pub(crate) use leaf_entries;
+
 /// The plane-wave entry points of one precision (Phase 6 T13; the bodies of `arch::waves`),
 /// `waves` with `WAVES_BLOCK` register blocks.
 macro_rules! waves_entries {
@@ -970,6 +1094,26 @@ macro_rules! isa_entries {
             $isa,
             diagonal_product_f64,
             diagonal_pair_f64,
+            f64
+        );
+        $crate::arch::entries::leaf_entries!(
+            $feature,
+            $token,
+            $isa,
+            leaf_p2m_f32,
+            leaf_p2m_dipoles_f32,
+            leaf_l2p_f32,
+            leaf_l2p_f32_gradient,
+            f32
+        );
+        $crate::arch::entries::leaf_entries!(
+            $feature,
+            $token,
+            $isa,
+            leaf_p2m_f64,
+            leaf_p2m_dipoles_f64,
+            leaf_l2p_f64,
+            leaf_l2p_f64_gradient,
             f64
         );
     };
