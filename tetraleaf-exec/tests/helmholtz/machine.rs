@@ -13,8 +13,8 @@ use tetraleaf_exec::helmholtz::rules::{
     YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
     build_load_factor, capped_threads, default_max_points_per_leaf, default_points_per_thread,
-    diagonal_costs, dipole_prices_for, helmholtz_costs, table_build_costs, v_costs, v_costs_for,
-    wx_costs, wx_costs_for, yukawa_m2l_costs,
+    default_work_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs, table_build_costs,
+    v_costs, v_costs_for, work_capped_threads, wx_costs, wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
     DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, Machine, TableBuildCosts, WavenumberKind,
@@ -54,6 +54,11 @@ fn the_device_class() {
             assert_eq!(
                 default_points_per_thread(machine),
                 default_points_per_thread(of),
+                "{what}"
+            );
+            assert_eq!(
+                default_work_per_thread(machine),
+                default_work_per_thread(of),
                 "{what}"
             );
             for kind in kinds {
@@ -348,6 +353,25 @@ fn the_points_per_thread_by_class() {
     assert_eq!(capped_threads(72, 1025, Some(1024)), 2);
     assert_eq!(capped_threads(1, 1_000_000, Some(1024)), 1);
     assert_eq!(capped_threads(8, 0, None), 8);
+}
+
+/// The modelled seconds per thread of the pool's work cap by class (Helmholtz CH4.7b2d1): 8 ms on
+/// AVX-512 and the scalar kernel (x86's), none on AVX2 (its adoption failed) and NEON (the points
+/// cap holds); the rule's edges.
+#[test]
+fn the_work_per_thread_by_class() {
+    for isa in ISAS {
+        let want = match isa {
+            Neon | Avx2 => None,
+            _ => Some(8e-3),
+        };
+        assert_eq!(default_work_per_thread(isa), want, "{isa:?}");
+    }
+    assert_eq!(work_capped_threads(72, 0.0125, 0.004), 4);
+    assert_eq!(work_capped_threads(72, 0.012, 0.004), 3);
+    assert_eq!(work_capped_threads(72, 1e3, 0.004), 72);
+    assert_eq!(work_capped_threads(72, 0.0, 0.004), 1);
+    assert_eq!(work_capped_threads(1, 1e3, 0.004), 1);
 }
 
 /// The tables' build costs by class (Helmholtz CH4.7b1b): x86's for AVX-512, AVX2 and the scalar

@@ -624,6 +624,8 @@ use crate::fmm::OperatorKind;
 use crate::geometry::{Domain, radius, relative_frame};
 use crate::operator::{M2L_BLOCK_TARGETS, P2pChoice};
 
+#[path = "operator_buffers.rs"]
+mod buffers;
 #[path = "operator_diagonal.rs"]
 pub(super) mod diagonal;
 #[path = "operator_phi.rs"]
@@ -1996,6 +1998,18 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self
     }
 
+    /// The pool `pool` in place of the one set before, or none (Helmholtz CH4.7b2d1: the builder's
+    /// pool of the work cap replaces the early one), before the tables only.
+    ///
+    /// # Panics
+    ///
+    /// On a built operator.
+    pub(crate) fn replace_pool(mut self, pool: Option<Arc<ThreadPool>>) -> Self {
+        assert!(!S::BUILT, "the pool is replaced before the tables only");
+        self.execution.pool = pool;
+        self
+    }
+
     /// Runs M2L by `choice` (module documentation, "M2L"): under [`HelmholtzM2l::Dense`]
     /// builds the dense tables of the levels that fit in `dense_budget` bytes from the
     /// finest level up (`DenseM2l::select`; [`DEFAULT_DENSE_BUDGET`] is a default), under
@@ -2331,7 +2345,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// `HelmholtzFmmBuilder` sets it from its node budget
     /// (`HelmholtzTuning::plane_wave_budget`).
     pub fn with_plane_wave_buffer(mut self, bytes: Option<usize>) -> Self {
-        self.plane_buffer.bound = bytes;
+        self.plane_buffer.budget.bound = bytes;
         self.plane_buffer.size(self.kernel.plane_waves.as_ref());
         self
     }
@@ -2352,7 +2366,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// The waves buffer's byte bound ([`with_plane_wave_buffer`](Self::with_plane_wave_buffer)).
     pub fn plane_wave_buffer(&self) -> Option<usize> {
-        self.plane_buffer.bound
+        self.plane_buffer.budget.bound
     }
 
     /// The bytes of the waves buffer as sized (part of
@@ -2366,7 +2380,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// [`plane_wave_buffer_bytes`](Self::plane_wave_buffer_bytes), more if it was sized for
     /// the plan's boxes before its bound was set (Helmholtz CH4.0c).
     pub fn plane_wave_buffer_peak_bytes(&self) -> usize {
-        self.plane_buffer.peak
+        self.plane_buffer.budget.peak
     }
 
     /// The counts of the exponential M2L's level calls since its tables were last chosen:
@@ -2733,14 +2747,14 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// ([`with_rcr_levels`](Self::with_rcr_levels)); without the plan's levels the first level
     /// call by pairs of a level grows it, up to the bound.
     pub fn with_rcr_buffer(mut self, bytes: Option<usize>) -> Self {
-        self.rcr_buffer.bound = bytes;
+        self.rcr_buffer.budget.bound = bytes;
         self.size_rcr_buffer();
         self
     }
 
     /// The byte bound of the Rotation M2L's buffer ([`with_rcr_buffer`](Self::with_rcr_buffer)).
     pub fn rcr_buffer(&self) -> Option<usize> {
-        self.rcr_buffer.bound
+        self.rcr_buffer.budget.bound
     }
 
     /// Sizes the Rotation M2L's buffer for levels of `levels[l]` = (V pairs, targets with a
@@ -2759,7 +2773,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// The most bytes the Rotation M2L's buffer held since the operator was built.
     pub fn rcr_buffer_peak_bytes(&self) -> usize {
-        self.rcr_buffer.peak
+        self.rcr_buffer.budget.peak
     }
 
     /// The counts of the Rotation M2L's level calls by pairs since its M2L was last chosen
@@ -3206,7 +3220,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The most bytes the diagonal form's buffer of source signatures held since the operator
     /// was built.
     pub fn diagonal_buffer_peak_bytes(&self) -> usize {
-        self.diagonal_buffer.peak
+        self.diagonal_buffer.budget.peak
     }
 
     /// The counts of the diagonal level calls since the operator's M2L was last chosen
@@ -3750,6 +3764,60 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .collect()
     }
 
+    /// The modelled seconds of each level's M2L tables at one thread from `costs`, from the settings
+    /// alone, before the tables (Helmholtz CH4.7b2d1, the pool's cap by the planned work): on a
+    /// level whose planned M2L ([`planned_m2l`](Self::planned_m2l)) is the waves their quadrature and
+    /// tables at the level's degree and precision; Batched's matrices on a matrix level (Dense and
+    /// Classes priced as Batched); the diagonal form's tables at its planned classes; RCR's M2L
+    /// tables on the levels from 2 that run RCR or the diagonal form. Whether a level holds a V pair
+    /// is the caller's: the tables are built only there (CH8.5, CH4.7a).
+    pub(crate) fn planned_table_builds(&self, costs: &TableBuildCosts) -> Vec<f64> {
+        let kernel = &self.kernel;
+        let parts = PoolParts(self.execution.pool.as_deref());
+        let (
+            LevelDegrees {
+                forced_rcr,
+                mut classes_off,
+                precisions,
+                degrees,
+                ..
+            },
+            m2l,
+        ) = self.planned(&parts);
+        let rcr: Vec<bool> = (0..degrees.len())
+            .map(|l| l >= 2 && m2l[l] == HelmholtzM2l::Rotation)
+            .collect();
+        let chosen = kernel.choose_diagonal(&degrees, &rcr, &forced_rcr, &mut classes_off);
+        let k_root = kernel.tables.k_hat(0);
+        (0..degrees.len())
+            .map(|l| {
+                let p = degrees[l];
+                match m2l[l] {
+                    HelmholtzM2l::PlaneWave => {
+                        match precisions.as_ref().and_then(|levels| levels[l]) {
+                            Some(precision) => {
+                                let kappa = level_kappa(k_root, l).norm();
+                                costs.quadrature(kappa, precision)
+                                    + costs.plane_wave(p, kappa, precision)
+                            }
+                            None => 0.0,
+                        }
+                    }
+                    HelmholtzM2l::Batched | HelmholtzM2l::Dense | HelmholtzM2l::Classes => {
+                        costs.batched(p)
+                    }
+                    _ if l < 2 => 0.0,
+                    _ => {
+                        let diagonal = chosen[l]
+                            .as_ref()
+                            .map_or(0.0, |c| costs.diagonal(c.p, c.classes.len()));
+                        diagonal + costs.rcr_m2l(p)
+                    }
+                }
+            })
+            .collect()
+    }
+
     /// The modelled build of the tables built per level (Helmholtz CH4.7b1b; [`ModelledTableBuilds`]),
     /// from `costs` at the built degrees, precisions and classes: a measurement getter, beside the
     /// reports of the families' builds ([`plane_wave_table_build`](Self::plane_wave_table_build),
@@ -4028,7 +4096,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             kernel.densities.vectors(),
             on_host,
         );
-        self.diagonal_buffer.peak = self.diagonal_buffer.bytes();
+        self.diagonal_buffer.budget.peak = self.diagonal_buffer.bytes();
     }
 
     /// The exponential M2L's tables of `level` and the merge's geometry where

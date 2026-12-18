@@ -1948,6 +1948,13 @@ unless marked:
 On the host at 72 threads load and output went from 3.2–78.7 and 5.0–207.8 ms to
 0.13–2.4 and 0.95–13.0 ms.
 
+*Today's numbers (Helmholtz group A, CHA.6d, 2026-12-18; review 2026-12-16, B42):* CUDA f64 p = 8 at N = 10⁶ (Dense)
+reads 53.4–60.4 ms (medians of five runs; 54.9–58.3 ms at CHR.2's baseline `f4a2c71`), and 44.9–48.8 ms under today's
+CUDA default, PlaneWave (Helmholtz CH7.5e). The doubling against the 25.79 ms above is Phase 5 T6 (#83): every evaluation
+moves the charges into leaf order and the output back through `Redistribution`, on one rank too, which the bench counts as
+"other" (0.03 → 34.7 ms; 22.8 ms at #83's parent, 55.0–58.9 ms at #83; `tetraleaf-validate/results/helmholtz-group-a.md`
+§4). Roadmap CHA.22 measures and trims it.
+
 - **The host part (load, output and other) is 2.7–8.3× smaller on CUDA**: at N = 10⁷ it
   went from 183 to 22 ms (f32) and from 297 to 42–46 ms (f64), and an evaluation from
   221–524 to 60–269 ms (1.9–3.7× faster). At N = 10⁶ it went from 8.4–8.5 to 3.1 ms (f32)

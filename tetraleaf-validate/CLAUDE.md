@@ -215,6 +215,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.
+- The pool capped by the planned work (CH4.7b2d1; `docs/helmholtz/tasks/CH4.7b2d1.md`): `Case::work_per_thread` (`Off` in
+  `Case::new`, the library's in `Case::defaults`), `--work-per-thread`, `Row::pool_work` and the "Build" table's last
+  column "pool work s"; `tools/helmholtz/ch4-7b2d1-runs.sh`, `ch4-7b2d1-tables.py`.
 - The tables' build per family and level (CH4.7b1b; `docs/helmholtz/tasks/CH4.7b1b.md`): the MPI-free example
   `helmholtz_table_build` (one level's tables at one thread, one point per launch), `TableLevel::modelled` and "M2L tables
   by level"'s last column "modelled s"; `tools/helmholtz/ch4-7b1b-runs.sh`, `ch4-7b1b-fit.py`.

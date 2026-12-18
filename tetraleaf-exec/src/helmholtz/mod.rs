@@ -77,7 +77,7 @@ pub use fmm::{
     HelmholtzBuildTimings, HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     HelmholtzReport, HelmholtzTuning, LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork,
     MultipoleBuffers, PointsPerThread, TableBuildCosts, TableStores, TopBytes, TopCap, VAfterPlan,
-    VCosts, VNear, VRaisedPrice, WxCosts, WxNear, YukawaVPrice,
+    VCosts, VNear, VRaisedPrice, WorkPerThread, WxCosts, WxNear, YukawaVPrice,
 };
 pub use names::UnknownSetting;
 pub use node_tables::NodeTables;
