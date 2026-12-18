@@ -147,8 +147,8 @@ Checkpoint 2026-12-17 23:35 (the rules of #407):
   `form` stage (jobs 693574, superseded, and 693575 after the fix; outputs in `~/projects/fmm-archive/kathleen/runs/
   ch4-7b2a/`); the self-review and its notes; the report draft; the roadmap tick; the progress entry. The branch is pushed
   (8b99c805).
-- **Not submitted yet:** locust's NEON `form` stage, queued in `/Volumes/data/agentt/projects/fmm-slots.md` behind
-  fmm-lane-mac-35's CHA.6b hold. When locust is free:
+- **Running (2026-12-18 00:01):** locust's NEON `form` stage, PID 1363274 (the build and the stage), held in
+  `/Volumes/data/agentt/projects/fmm-slots.md`. Started as:
   `tools/gh200/sync.sh`, then on locust `GATE=1 tools/helmholtz/ch4-7a-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2a/neon form
   target/release/examples/helmholtz_accuracy` (after a release build of `helmholtz_accuracy`), detached, log
   `/data/ucahtbe/fmm/runs/ch4-7b2a/locust.log`; then fill the report's NEON_PENDING and the errors table with
