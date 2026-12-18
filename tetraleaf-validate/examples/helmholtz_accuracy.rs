@@ -1292,9 +1292,10 @@ fn main() {
     for (kd, kim) in pairs {
         let workload = Workload::from_name(&arguments.workload, kd).expect("checked");
         for degrees in &arguments.degrees {
-            let mut case = arguments
-                .flags
-                .base_case(workload, (kd, kim), degrees.clone());
+            // Every named setting applied (`HarnessFlags::case`), then this example's own and swept
+            // fields: a shared flag this loop does not set reaches the run too (Helmholtz group D:
+            // `--pruning-spacing`, `--wave-halving` and `--wave-sources` were parsed and dropped before).
+            let mut case = arguments.flags.case(workload, (kd, kim), degrees.clone());
             case.table_store = stores.clone();
             case.charges = arguments.charges;
             case.degree_rule = arguments.degree_rule;

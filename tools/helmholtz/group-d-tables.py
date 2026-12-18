@@ -16,8 +16,10 @@
 - `halve`: per directory the `halve-on-*` launch against its `halve-off-*` twin, run by run (the same ε): the ratio of
   the errors at the samples (φ and ∇φ), the worst ratio and the runs above 1.01 (D-4).
 - `time`: one directory and prefix of a time stage, its settings in order (the first the reference): per case the
-  median over its launches (`-a`, `-b`, `-c`) of the build, of one evaluation (the mean of the run's evaluations) and of
-  build plus one evaluation, each setting over the reference; the geometric means and the largest (D-4, D-5).
+  median over its launches (`-a`, `-b`, `-c`) of the build (the "Build" table), of one evaluation (the mean of the run's
+  evaluations, the "M2L per level" Σ row) and of build plus one evaluation, each setting over the reference, and each
+  setting's levels with waves; the geometric means and the largest, over every case and over the cases where some
+  setting runs waves (D-4, D-5).
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py.
 """
@@ -139,15 +141,25 @@ LAUNCH = re.compile(r"^(?P<case>.+)-(?P<setting>[a-z]+)-(?P<order>[abc])$")
 
 
 def seconds(path):
-    """A time launch's build and one evaluation (the mean of its evaluations), from its first table."""
-    rows = common.accuracy_rows(path)
-    if not rows:
-        return None
-    r = rows[0]
-    build, evaluate = common.number(r.get("build s")), common.number(r.get("evaluate s"))
+    """A time launch's build (the "Build" table's `build s`, to the millisecond and below) and one evaluation (the
+    "M2L per level" table's Σ row, `evaluate <s> s (of n; …)`, the mean of its evaluations, to 0.1 ms), and its
+    levels whose M2L ran the waves (the `ran` cells holding `planewave`)."""
+    build = None
+    for r in common.build_rows(path):
+        build = common.number(r.get("build s"))
+        break
+    t = common.find_table(common.tables(path), heading="M2L per level")
+    evaluate, waves = None, 0
+    for r in t.rows if t else []:
+        ran = r.get("ran", "")
+        m = re.match(r"evaluate ([0-9.e+-]+) s", ran)
+        if r.get("level") == "Σ" and m:
+            evaluate = float(m.group(1))
+        elif "planewave" in ran:
+            waves += 1
     if build is None or evaluate is None:
         return None
-    return build, evaluate
+    return build, evaluate, waves
 
 
 def time(d, prefix, settings):
@@ -165,27 +177,31 @@ def time(d, prefix, settings):
     print(f"| case | {ref} build, eval s | {head} |")
     print("| --- | --- |" + " --- |" * (len(settings) - 1))
     ratios = defaultdict(list)
+    with_waves = defaultdict(list)
     for case in sorted(data):
         if any(len(data[case][s]) == 0 for s in settings):
             continue
-        med = {s: (statistics.median(b for b, _ in data[case][s]), statistics.median(e for _, e in data[case][s]))
+        med = {s: (statistics.median(x[0] for x in data[case][s]), statistics.median(x[1] for x in data[case][s]))
                for s in settings}
+        waves = {s: max(x[2] for x in data[case][s]) for s in settings}
         b0, e0 = med[ref]
-        out = [f"{b0:.4g}, {e0:.4g}"]
+        out = [f"{b0:.4g}, {e0:.4g} ({'/'.join(str(waves[s]) for s in settings)} waves levels)"]
         for s in settings[1:]:
             b, e = med[s]
             r = (b / b0, e / e0, (b + e) / (b0 + e0))
             ratios[s].append(r)
+            if any(waves[x] for x in settings):
+                with_waves[s].append(r)
             out.append(f"{r[0]:.3f}, {r[1]:.3f}, {r[2]:.3f}")
         print(f"| {case} | " + " | ".join(out) + " |")
     for s in settings[1:]:
-        rs = ratios[s]
-        if not rs:
-            continue
-        g = [common.gmean(x[i] for x in rs) for i in range(3)]
-        mx = [max(x[i] for x in rs) for i in range(3)]
-        print(f"| **{s} ÷ {ref}, {len(rs)} cases: geometric mean** | build {g[0]:.3f}, eval {g[1]:.3f}, sum "
-              f"{g[2]:.3f}; largest {mx[0]:.3f}, {mx[1]:.3f}, {mx[2]:.3f} |")
+        for label, rs in (("every case", ratios[s]), ("cases with waves", with_waves[s])):
+            if not rs:
+                continue
+            g = [common.gmean(x[i] for x in rs) for i in range(3)]
+            mx = [max(x[i] for x in rs) for i in range(3)]
+            print(f"| **{s} ÷ {ref}, {label} ({len(rs)}): geometric mean** | build {g[0]:.3f}, eval {g[1]:.3f}, "
+                  f"sum {g[2]:.3f}; largest {mx[0]:.3f}, {mx[1]:.3f}, {mx[2]:.3f} |")
 
 
 def selftest():
