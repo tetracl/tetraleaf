@@ -216,21 +216,13 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
   (CH4.0g, CH4.0k, in flight): a pointer in the report, no Also (the locust lane, 2026-12-18).
 
 ## Pending runs
-- Kathleen: **done** (`e` 693813 done 17:15–18:20, 38 launches exit 0; the plane wave at kD = 1000 ours ÷ FMM3D 0.05–0.06;
-  `t1-cross` 693820 done 18:58–19:26, 200 launches exit 0).
-  Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
-  `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
-- locust: built at 15b13de1 (tree `/data/ucahtbe/fmm/tbetcke/h-ch9-1d`, 2026-12-18 15:00; the release examples and the
-  `rustfft` build), Kathleen's grid tables copied to `/data/ucahtbe/runs/ch9-1d/k/grid`. After group F's hold (agreed with
-  fmm-lane-mac, 15:00; ended 16:08) running from 16:09: `t1a` done 16:09–17:01 (217 launches, exit 0, ours at 4 × 18 and
-  1 × 72). **Cut by the user on 2026-12-18** (relayed by fmm-8a, to free locust for CH7.7): ours at the node's split 4 × 18
-  alone, and on locust closed the accuracy-only rows of steps b and c (`m16-*`, `m22-*`, `m26-*`, `m18-*`, `m21-*`) and the
-  one-thread `t1-*` rows of step a, each "covered on Kathleen; locust cut by the user, 2026-12-18". The run was stopped at
-  17:13 in `t1b`'s `ours` stage (its partial outputs kept apart in `l/t1b-stopped`, not read) and **relaunched at 17:14**
-  with `SPLITS=4x18 SKIP='^(t1|m16|m18|m21|m22|m26)-'` (`ch9-1d-runs.sh`'s SKIP, 207115ae) on `t1b a b c d e`, expected
-  to end about 23:00 (01:00 at the latest), then locust is CH7.7's. The first launch's log `l-1.log`, this one's
-  `/data/ucahtbe/runs/ch9-1d/l.log`, each step's `runs.log` under `/data/ucahtbe/runs/ch9-1d/l/<step>/`; the first launch:
-  `cd /data/ucahtbe/fmm/tbetcke/h-ch9-1d && GATE=1 GRID_DIR=/data/ucahtbe/runs/ch9-1d/k/grid nohup
-  tools/helmholtz/tasks/ch9-1d-runs.sh /data/ucahtbe/runs/ch9-1d/l t1a t1b a b c d e > /data/ucahtbe/runs/ch9-1d/l.log 2>&1 &`
+- Kathleen: done (every step; the last, `t1-cross` 693820, 19:26). Its hold removed from the ledger.
+- locust: the campaign done (16:09–22:48; its history in "Members" above and the report's "What ran"). Pending: the trace
+  of its 5 flagged cases (`ch9-1d`'s list uploaded to `/data/ucahtbe/runs/ch9-1d/l/trace/trace.txt`; run
+  `GATE=1 tools/helmholtz/ch9-1-runs.sh /data/ucahtbe/runs/ch9-1d/l/trace trace` from the locust tree, ~10 min), queued in
+  the ledger behind groups G and E.
+- The M6 (accuracy only): `ch9-1d-runs.sh m6` running since 17:21 (into `fmm-archive/m6/runs/ch9-1d/m6`; at 23:00 in
+  `m21-750`'s reference), then `m6-t1` (tier 1's 14 new rows) with the same watchdog.
+
 ## Open questions
 None (each taken as recommended above).
