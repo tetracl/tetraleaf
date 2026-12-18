@@ -174,12 +174,20 @@ lane's machine).
 2. The per-call regions removed, the trusted paths the host fallback, `main`'s device output and the one-rank device FMM
    (recommended; standing rule, 2026-12-17), over keeping them selectable (a second residency path to maintain).
 3. The host fallback's mirror is the evaluator's host store the batch hands in (recommended; standing rule, 2026-12-17),
-   over a separate mirror (Laplace's; doubles the host memory of the expansions).
+   over a separate mirror (Laplace's; doubles the host memory of the expansions). **Deviation (found in the build,
+   recorded at the self-review):** the batches hand their inputs as read-only slices (`M2l::multipoles`, `L2p::locals`,
+   …), so a host call cannot download its inputs into them; the code takes the separate mirror (Laplace's), allocated at
+   attach only where some level call with work runs on the host (`host_level_calls`). With every level on the device
+   (the CUDA defaults on CH7.6's rows), no mirror; with a Classes level or one above a kernel's degree, a second host
+   copy of the expansions.
 4. The exchanges' columns by `gather_columns`/`scatter_columns` with n the level's per-box size, one compile per distinct
    size (recommended; standing rule, 2026-12-17), over a unit column with per-value indices (8× the index bytes) or host
    copies per box (one sync per box).
 5. `MachineClass::Cuda` a table of its own, first NEON's (recommended; standing rule, 2026-12-17), over "the host's class
-   with overrides" (a device class that depends on the host CPU; dps31's AVX2 would price the H100's work).
+   with overrides" (a device class that depends on the host CPU; dps31's AVX2 would price the H100's work). Its scope
+   (the self-review): bit for bit `main`'s choices on a NEON host (locust); on dps31 (AVX2) and under
+   `P2pChoice::Reference` (`Isa::Scalar`) a CUDA build now takes NEON's table instead of AVX2's or the scalar
+   kernel's, so those choices may change (correctness only there; dps31's A/B lines are not bit for bit claims).
 6. The campaign's decision rule above (recommended; standing rule, 2026-12-17).
 
 ## Constraints and risks

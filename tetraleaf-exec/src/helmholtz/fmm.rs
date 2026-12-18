@@ -3107,10 +3107,11 @@ where
     /// locals of the
     /// level's local window only, from box [`local_window`](HelmholtzReport::local_window)`(level).start`
     /// (Helmholtz CH8.1d).
-    #[doc(hidden)]
     ///
     /// With a device backend the expansions live on the device (Helmholtz CH7.8): this downloads
-    /// the level (two syncs), counted with the next evaluation's transfers.
+    /// the level (two syncs), counted in no evaluation's transfers (the next one starts its counts
+    /// afresh).
+    #[doc(hidden)]
     pub fn expansions(&mut self, level: usize) -> (Vec<T>, Vec<T>) {
         #[cfg(feature = "gpu")]
         if let Calls::Device(driver) = &mut self.evaluator.operator_mut().inner {

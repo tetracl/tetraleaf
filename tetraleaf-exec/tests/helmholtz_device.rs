@@ -88,6 +88,8 @@ use tetraleaf_exec::helmholtz::{
     ChargeKind, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     HelmholtzM2l, Output, PlaneWaveRaise, SourceType, Wavenumber,
 };
+#[cfg(feature = "gpu")]
+use tetraleaf_exec::helmholtz::{GlobalAssignment, MultipoleBuffers};
 
 #[allow(
     dead_code,
@@ -309,15 +311,17 @@ fn check_transfers(
     let output_kinds = 3 - count(&[OperatorKind::L2p, OperatorKind::M2p, OperatorKind::P2p]);
     let host_calls: u64 = counters.host_calls.iter().sum();
     let expansion_calls = host_calls - counters.host_calls[OperatorKind::P2p as usize];
-    // A diagonal level's other pairs on the host: its two regions down, its locals up.
-    let diagonal_host = u64::from(counters.diagonal_host_pairs > 0) * nlevels;
     let x = fmm.report().exchange_values();
     let bytes = |values: usize| 8 * values as u64;
     let get = |data: DataKind| traffic.get(data);
+    // The zeroing launches (the output's, each level's multipoles and locals), a launch per level
+    // and kind on the device (M2M's two passes), and per level at most one gather or scatter for each
+    // of the seven exchange events (the reduction's send and receive, the sent multipoles, the top,
+    // the received multipoles, the locals' send and receive).
     let launches = 1
         + 2 * nlevels
         + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels
-        + 9 * nlevels;
+        + 7 * nlevels;
     let fallback = [DataKind::FallbackMultipoles, DataKind::FallbackLocals]
         .map(get)
         .iter()
@@ -387,8 +391,7 @@ fn check_transfers(
             "the assigned Global locals' values",
         ),
         (
-            fallback.0 <= 2 * (expansion_calls + diagonal_host)
-                && fallback.1 <= expansion_calls + diagonal_host,
+            fallback.0 <= 2 * expansion_calls && fallback.1 <= expansion_calls,
             "the expansions move only for host-fallback level calls",
         ),
         (
@@ -424,6 +427,7 @@ fn check_transfers(
             evaluation.uploads <= 1 && evaluation.downloads == 1 && evaluation.syncs == 1,
             "one rank, every kind on the device: one upload, one download, one sync",
         ));
+        MINIMUM_CHECKED.with(|checked| checked.set(checked.get() + 1));
     }
     if comm.rank() == 0 {
         println!(
@@ -443,6 +447,83 @@ fn check_transfers(
         );
     }
     assert!(everywhere(failed.is_empty(), comm), "{what}: the transfers");
+}
+
+#[cfg(feature = "gpu")]
+thread_local! {
+    /// The evaluations whose transfers `check_transfers` held to Laplace's minimum (one rank, every
+    /// kind on the device, no host call): at least one per backend on one rank.
+    static MINIMUM_CHECKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The exchanges of the expansions on the device (Helmholtz CH7.8), on several ranks: the defaults
+/// (`library_defaults`) on the cube at kD = 20 + 2i (rank 0 empty) and the clusters at kD = 100 under the
+/// assigned `Global` locals with
+/// the multipole buffers shared (the library's), and under `GlobalAssignment::Shared` with
+/// `MultipoleBuffers::PerLevel`, every kind on the device: the transfers ([`check_transfers`]), each case's
+/// exchanges moving multipoles on some rank, locals under `Assigned` only and on some rank in one of the
+/// cases, the one-rank device FMM bit for bit, and `device_kind_sync` (a measurement setting) the same
+/// bits.
+#[cfg(feature = "gpu")]
+fn check_exchanges(backend: Backend, comm: &SimpleCommunicator) {
+    if comm.size() == 1 {
+        if comm.rank() == 0 {
+            println!("{backend}: the exchanges on the device: several ranks only");
+        }
+        return;
+    }
+    let mut assigned_locals = 0.0;
+    for scenario in [&scenarios()[0], &scenarios()[5]] {
+        let inputs = Inputs::new(scenario, 1, comm);
+        let kind = scenario.charges;
+        for (global, buffers) in [
+            (GlobalAssignment::Assigned, MultipoleBuffers::Shared),
+            (GlobalAssignment::Shared, MultipoleBuffers::PerLevel),
+        ] {
+            let what = format!(
+                "{backend}: exchanges, {global:?} locals, {buffers:?} buffers: {}",
+                scenario.name
+            );
+            let builder = library_defaults(scenario)
+                .tune(|t| t.global_assignment(global).multipole_buffers(buffers))
+                .backend(backend);
+            let (fmm, device) = run(&builder, &inputs, kind, comm);
+            check_transfers(&fmm, &what, &DEVICE_KINDS, comm);
+            let x = fmm.report().exchange_values();
+            let multipoles = global_sum(
+                (x.sent_reduction + x.sent_multipoles + x.received_top + x.received_multipoles)
+                    as f64,
+                comm,
+            );
+            let locals = global_sum((x.sent_locals + x.received_locals) as f64, comm);
+            assert!(multipoles > 0.0, "{what}: no multipole exchanged");
+            assert!(
+                global == GlobalAssignment::Assigned || locals == 0.0,
+                "{what}: locals exchanged without the assigned Global locals"
+            );
+            if global == GlobalAssignment::Assigned {
+                assigned_locals += locals;
+            }
+            if comm.rank() == 0 {
+                println!(
+                    "{what}: {multipoles} multipole and {locals} local values exchanged (all ranks)"
+                );
+            }
+            drop(fmm);
+            let (_, synced) = run(
+                &builder.clone().tune(|t| t.device_kind_sync(true)),
+                &inputs,
+                kind,
+                comm,
+            );
+            assert_same(&format!("{what}: device_kind_sync"), &synced, &device, comm);
+            check_one_rank(&what, &builder, &inputs, kind, &device, comm);
+        }
+    }
+    assert!(
+        assigned_locals > 0.0,
+        "{backend}: no assigned Global local exchanged in any case"
+    );
 }
 
 /// On `backend`, every kind on the host: the device FMM against the host FMM of `builder`, bit
@@ -1658,6 +1739,18 @@ fn helmholtz_device() {
         }
         check_dipoles(backend, &comm);
         check_device_error(backend, &comm);
+        #[cfg(feature = "gpu")]
+        {
+            check_exchanges(backend, &comm);
+            let minimum = MINIMUM_CHECKED.with(std::cell::Cell::take);
+            assert!(
+                comm.size() > 1 || minimum > 0,
+                "{backend}: no evaluation held to the one-rank minimum"
+            );
+            if comm.rank() == 0 {
+                println!("{backend}: {minimum} evaluations at the one-rank minimum");
+            }
+        }
     }
     if comm.rank() == 0 {
         let names: Vec<String> = backends.iter().map(ToString::to_string).collect();

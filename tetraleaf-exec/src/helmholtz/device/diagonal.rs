@@ -379,8 +379,10 @@ impl HelmholtzDevice {
     /// The other pairs of diagonal `level` that the device does not take (its degree above the RCR
     /// kernels'), on the host after the device's: the level's multipoles and window's locals
     /// downloaded into the expansions' mirror, `HelmholtzTables::m2l` per pair in row order
-    /// (serial), the locals uploaded.
+    /// (serial), the locals uploaded; counted as a host M2L call (`host_calls`).
     fn diagonal_host_rcr(&mut self, level: usize) {
+        // A host M2L level call with work (review 2026-12-16, B44: `host_calls`).
+        self.host_calls[OperatorKind::M2l as usize] += 1;
         self.fetch(Expansion::Multipoles, level);
         self.fetch(Expansion::Locals, level);
         let Stores {
