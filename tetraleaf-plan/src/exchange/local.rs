@@ -3,10 +3,14 @@
 use std::ops::Range;
 
 use mpi::traits::{CommunicatorCollectives, Equivalence};
-use rlst::distributed_tools::{ChunkSizes, GhostCommunicator, GhostCommunicatorBuilder};
+use rlst::distributed_tools::GhostCommunicator;
 use tetraleaf_octree::MortonKey;
 
-use super::{ExchangeError, Traffic, agree, agree_valid, level_sizes, traffic};
+use super::{
+    ExchangeError, Traffic, agree, agree_valid,
+    level::{LevelExchange, Sends},
+    level_sizes, traffic,
+};
 use crate::{plan::Plan, store::LevelBuffers};
 
 /// The copies of the assigned `Global` locals (Helmholtz CH8.6a; the
@@ -25,19 +29,7 @@ pub struct LocalExchange<T> {
     /// The first level, 2.
     first: usize,
     /// The levels `first..first + levels.len()`.
-    levels: Vec<LocalLevel<T>>,
-}
-
-/// The copies of one level's assigned `Global` locals ([`LocalExchange`]).
-struct LocalLevel<T> {
-    communicator: GhostCommunicator<MortonKey>,
-    level: usize,
-    size: usize,
-    send_boxes: Vec<u32>,
-    /// In the order of the receive buffer (by assignee, then box order).
-    receive_boxes: Vec<u32>,
-    send_buffer: Vec<T>,
-    receive_buffer: Vec<T>,
+    levels: Vec<LevelExchange<T>>,
 }
 
 /// The ghosts of the local exchange of `level`: the parents that this rank's L2L rows of
@@ -53,89 +45,6 @@ fn local_ghosts(plan: &Plan, level: usize) -> Vec<(u32, usize)> {
             (assignee != plan.rank()).then_some((i, assignee))
         })
         .collect()
-}
-
-impl<T: Equivalence + Copy + Default> LocalLevel<T> {
-    /// Build the copies of `level` for `ghosts` (box index, assignee): one rlst build on
-    /// `comm`. A key requested from this rank whose local it does not form sets `layout` to
-    /// the first error, to be agreed by the caller.
-    fn new<C: CommunicatorCollectives>(
-        plan: &Plan,
-        comm: &C,
-        level: usize,
-        size: usize,
-        ghosts: &[(u32, usize)],
-        layout: &mut Result<(), ExchangeError>,
-    ) -> Self {
-        let index = plan.index();
-        let keys = index.keys(level);
-        let communicator = GhostCommunicatorBuilder::<MortonKey>::new()
-            .add_ghosts(ghosts.iter().map(|&(i, owner)| (keys[i as usize], owner)))
-            .chunk_sizes(ChunkSizes::Uniform(size))
-            .build(comm);
-        let mut boxes = |keys: &[MortonKey], sent: bool| {
-            let mut boxes = Vec::with_capacity(keys.len());
-            for &key in keys {
-                match index.find(key) {
-                    Some((l, i))
-                        if l == level
-                            && (!sent
-                                || plan.global_assignee(l, i as usize) == Some(plan.rank())) =>
-                    {
-                        boxes.push(i);
-                    }
-                    _ if layout.is_ok() => *layout = Err(ExchangeError::UnheldKey { key }),
-                    _ => {}
-                }
-            }
-            boxes
-        };
-        let send_boxes = boxes(communicator.send_indices(), true);
-        let receive_boxes = boxes(communicator.receive_indices(), false);
-        Self {
-            send_buffer: vec![T::default(); communicator.send_buffer_len()],
-            receive_buffer: vec![T::default(); communicator.receive_buffer_len()],
-            communicator,
-            level,
-            size,
-            send_boxes,
-            receive_boxes,
-        }
-    }
-
-    /// The blocking exchange: pack the send boxes' locals, one neighbour all-to-all, write
-    /// the received ones into their slots. Panics, after taking part, if `locals` does not
-    /// hold this exchange's boxes with its size.
-    fn forward(&mut self, locals: &mut LevelBuffers<T>) {
-        let window = locals.boxes(self.level);
-        let layout = locals.size(self.level) == self.size
-            && self
-                .send_boxes
-                .iter()
-                .chain(&self.receive_boxes)
-                .all(|&i| window.contains(&(i as usize)));
-        if layout {
-            for (chunk, &i) in self
-                .send_buffer
-                .chunks_exact_mut(self.size)
-                .zip(&self.send_boxes)
-            {
-                chunk.copy_from_slice(locals.chunk(self.level, i as usize));
-            }
-        }
-        self.communicator
-            .forward_send_values(&self.send_buffer, &mut self.receive_buffer);
-        assert!(layout, "the local buffers do not have the exchange layout");
-        for (chunk, &i) in self
-            .receive_buffer
-            .chunks_exact(self.size)
-            .zip(&self.receive_boxes)
-        {
-            locals
-                .chunk_mut(self.level, i as usize)
-                .copy_from_slice(chunk);
-        }
-    }
 }
 
 impl<T: Equivalence + Copy + Default> LocalExchange<T> {
@@ -172,7 +81,14 @@ impl<T: Equivalence + Copy + Default> LocalExchange<T> {
             .clone()
             .map(|level| {
                 let ghosts = local_ghosts(plan, level);
-                LocalLevel::new(plan, comm, level, sizes[level], &ghosts, &mut layout)
+                LevelExchange::new(
+                    plan,
+                    comm,
+                    (level, sizes[level]),
+                    &ghosts,
+                    Sends::Assigned,
+                    &mut layout,
+                )
             })
             .collect();
         agree_valid(comm, layout)?;
@@ -245,6 +161,6 @@ impl<T: Equivalence + Copy + Default> LocalExchange<T> {
     /// boxes of `level` with its size.
     pub fn forward(&mut self, level: usize, locals: &mut LevelBuffers<T>) {
         let k = self.position(level);
-        self.levels[k].forward(locals);
+        self.levels[k].forward(locals, None);
     }
 }

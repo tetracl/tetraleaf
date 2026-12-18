@@ -8,7 +8,7 @@ use mpi::{
 use super::{
     ExchangeError, ExchangeTimes, Traffic, agree, agree_valid,
     flight::{Flight, InFlight, MultipolesInFlight, Posted},
-    level::{LevelExchange, take_staging},
+    level::{LevelExchange, Sends, take_staging},
     level_sizes, multipole_ghosts, receives,
     reduction::ReductionExchange,
     sends,
@@ -197,7 +197,14 @@ impl<T: Equivalence + Copy + Default> MultipoleExchange<T> {
                     .zip(&ghosts)
                     .enumerate()
                     .map(|(level, (&size, ghosts))| {
-                        LevelExchange::new(plan, comm, level, size, ghosts, &mut layout)
+                        LevelExchange::new(
+                            plan,
+                            comm,
+                            (level, size),
+                            ghosts,
+                            Sends::Computed,
+                            &mut layout,
+                        )
                     })
                     .collect(),
             ),

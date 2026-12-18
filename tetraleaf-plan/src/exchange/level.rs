@@ -4,18 +4,45 @@ use mpi::traits::{CommunicatorCollectives, Equivalence};
 use rlst::distributed_tools::{ChunkSizes, GhostCommunicator, GhostCommunicatorBuilder};
 use tetraleaf_octree::MortonKey;
 
+use std::ops::Range;
+
 use super::{ExchangeError, multipole::SharedBuffers};
 use crate::{plan::Plan, store::LevelBuffers};
 
-/// The exchange of one level's multipoles: one level of the [`MultipoleExchange`] or of
-/// the [`ReductionExchange`].
+/// What a [`LevelExchange`] sends, and the order in which its ghosts arrive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Sends {
+    /// The multipoles this rank computes ([`Plan::computes`]), of the [`MultipoleExchange`]
+    /// and the [`ReductionExchange`]: the ghosts arrive in box order, in the level's every
+    /// box.
+    ///
+    /// [`MultipoleExchange`]: super::MultipoleExchange
+    /// [`ReductionExchange`]: super::ReductionExchange
+    Computed,
+    /// The locals this rank is the assignee of ([`Plan::global_assignee`]), of the
+    /// [`LocalExchange`](super::LocalExchange): the ghosts arrive by assignee, then in box
+    /// order, in the level's local window ([`Plan::local_window`]).
+    Assigned,
+}
+
+/// The exchange of one level's expansions: one level of the [`MultipoleExchange`], of the
+/// [`ReductionExchange`] or of the [`LocalExchange`], by what it [`Sends`].
+///
+/// [`MultipoleExchange`]: super::MultipoleExchange
+/// [`ReductionExchange`]: super::ReductionExchange
+/// [`LocalExchange`]: super::LocalExchange
 pub(super) struct LevelExchange<T> {
     pub(super) communicator: GhostCommunicator<MortonKey>,
     pub(super) level: usize,
     pub(super) nlevels: usize,
     pub(super) size: usize,
-    pub(super) len: usize,
+    /// What the exchange sends.
+    pub(super) sends: Sends,
+    /// The boxes of `level` the buffers it is handed hold: every box, or the local window.
+    pub(super) window: Range<usize>,
     pub(super) send_boxes: Vec<u32>,
+    /// In the order of the receive buffer: ascending under [`Sends::Computed`], by assignee
+    /// then ascending under [`Sends::Assigned`].
     pub(super) receive_boxes: Vec<u32>,
     pub(super) send_buffer: Vec<T>,
     pub(super) receive_buffer: Vec<T>,
@@ -24,16 +51,16 @@ pub(super) struct LevelExchange<T> {
 }
 
 impl<T: Equivalence + Copy + Default> LevelExchange<T> {
-    /// Build the exchange of `level` for `ghosts` (box index, owner), ascending: one rlst
-    /// build on `comm`. A key requested from this rank that is not one of its boxes of
-    /// `level` whose multipole it computes ([`Plan::computes`]), or ghosts that do not
-    /// arrive in box order, set `layout` to the first error, to be agreed by the caller.
+    /// Build the exchange of `level` for `ghosts` (box index, the rank that sends it),
+    /// ascending: one rlst build on `comm`. A key requested from this rank that is not one of
+    /// its boxes of `level` that `sends` names, or (under [`Sends::Computed`]) ghosts that do
+    /// not arrive in box order, set `layout` to the first error, to be agreed by the caller.
     pub(super) fn new<C: CommunicatorCollectives>(
         plan: &Plan,
         comm: &C,
-        level: usize,
-        size: usize,
+        (level, size): (usize, usize),
         ghosts: &[(u32, usize)],
+        sends: Sends,
         layout: &mut Result<(), ExchangeError>,
     ) -> Self {
         let index = plan.index();
@@ -43,20 +70,25 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
             .chunk_sizes(ChunkSizes::Uniform(size))
             .build(comm);
 
-        let mut send_boxes = Vec::with_capacity(communicator.total_send_count());
-        for &key in communicator.send_indices() {
-            match index.find(key) {
-                Some((l, i)) if l == level && plan.computes(l, i as usize) => send_boxes.push(i),
-                _ if layout.is_ok() => *layout = Err(ExchangeError::UnheldKey { key }),
-                _ => {}
+        let sent = |i: u32| match sends {
+            Sends::Computed => plan.computes(level, i as usize),
+            Sends::Assigned => plan.global_assignee(level, i as usize) == Some(plan.rank()),
+        };
+        let mut boxes = |keys: &[MortonKey], sending: bool| {
+            let mut boxes = Vec::with_capacity(keys.len());
+            for &key in keys {
+                match index.find(key) {
+                    Some((l, i)) if l == level && (!sending || sent(i)) => boxes.push(i),
+                    _ if layout.is_ok() => *layout = Err(ExchangeError::UnheldKey { key }),
+                    _ => {}
+                }
             }
-        }
-        let receive_boxes: Vec<u32> = ghosts.iter().map(|&(i, _)| i).collect();
-        let in_order = communicator
-            .receive_indices()
-            .iter()
-            .eq(receive_boxes.iter().map(|&i| &keys[i as usize]));
-        if !in_order && layout.is_ok() {
+            boxes
+        };
+        let send_boxes = boxes(communicator.send_indices(), true);
+        let receive_boxes = boxes(communicator.receive_indices(), false);
+        let in_order = receive_boxes.iter().eq(ghosts.iter().map(|(i, _)| i));
+        if sends == Sends::Computed && !in_order && layout.is_ok() {
             *layout = Err(ExchangeError::ReceiveOrder);
         }
         Self {
@@ -67,18 +99,30 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
             level,
             nlevels: index.nlevels(),
             size,
-            len: index.len(level),
+            sends,
+            window: match sends {
+                Sends::Computed => 0..index.len(level),
+                Sends::Assigned => plan.local_window(level),
+            },
             send_boxes,
             receive_boxes,
         }
     }
 
-    /// Whether `multipoles` has the plan's number of levels, and on this level its number
-    /// of boxes and this exchange's size.
-    pub(super) fn has_layout(&self, multipoles: &LevelBuffers<T>) -> bool {
-        multipoles.nlevels() == self.nlevels
-            && multipoles.len(self.level) == self.len
-            && multipoles.size(self.level) == self.size
+    /// Whether `buffers` has the plan's number of levels, and on this level the exchange's
+    /// window of boxes and its size.
+    pub(super) fn has_layout(&self, buffers: &LevelBuffers<T>) -> bool {
+        buffers.nlevels() == self.nlevels
+            && buffers.boxes(self.level) == self.window
+            && buffers.size(self.level) == self.size
+    }
+
+    /// The panic of a buffer without the layout.
+    fn refuse(&self) -> ! {
+        match self.sends {
+            Sends::Computed => panic!("the multipole buffers do not have the exchange layout"),
+            Sends::Assigned => panic!("the local buffers do not have the exchange layout"),
+        }
     }
 
     /// Gather the multipoles of the send boxes into `buffer`, laid out as the send buffer.
@@ -125,10 +169,9 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
             }
             self.communicator
                 .forward_send_values(&self.send_buffer, &mut self.receive_buffer);
-            assert!(
-                layout,
-                "the multipole buffers do not have the exchange layout"
-            );
+            if !layout {
+                self.refuse();
+            }
             self.scatter(multipoles);
             return;
         };
@@ -141,14 +184,13 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
             self.pack_into(multipoles, send);
         }
         self.communicator.forward_send_values(send, receive);
-        assert!(
-            layout,
-            "the multipole buffers do not have the exchange layout"
-        );
+        if !layout {
+            self.refuse();
+        }
         self.scatter_from(receive, multipoles);
     }
 
-    /// Give up the level's buffers for [`MultipoleBuffers::Shared`]: returns the values of
+    /// Give up the level's buffers for [`MultipoleBuffers::Shared`](super::MultipoleBuffers::Shared): returns the values of
     /// its scratch (the send buffer) and of its receive buffer.
     pub(super) fn release(&mut self) -> (usize, usize) {
         self.send_buffer = Vec::new();
@@ -164,7 +206,8 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
         self.send_buffer.len() + self.receive_buffer.len() + self.staging.len()
     }
 
-    /// Whether box `i` is one this exchange writes.
+    /// Whether box `i` is one this exchange writes (under [`Sends::Computed`], whose receive
+    /// boxes ascend).
     pub(super) fn receives(&self, i: u32) -> bool {
         self.receive_boxes.binary_search(&i).is_ok()
     }

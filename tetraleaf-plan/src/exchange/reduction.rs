@@ -12,7 +12,7 @@ use tetraleaf_octree::MortonKey;
 use super::{
     ExchangeError, ExchangeTimes, Traffic, agree, agree_valid,
     flight::{Flight, InFlight, Posted, ReductionInFlight},
-    level::{LevelExchange, take_staging},
+    level::{LevelExchange, Sends, take_staging},
     level_sizes, reduction_ghosts, traffic,
 };
 use crate::{plan::Plan, store::LevelBuffers};
@@ -67,7 +67,14 @@ impl<T: Equivalence + Copy + Default> ReductionExchange<T> {
             .clone()
             .map(|level| {
                 let ghosts = reduction_ghosts(plan, level);
-                LevelExchange::new(plan, comm, level, sizes[level], &ghosts, &mut layout)
+                LevelExchange::new(
+                    plan,
+                    comm,
+                    (level, sizes[level]),
+                    &ghosts,
+                    Sends::Computed,
+                    &mut layout,
+                )
             })
             .collect();
         agree_valid(comm, layout)?;
