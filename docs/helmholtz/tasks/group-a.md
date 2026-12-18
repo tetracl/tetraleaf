@@ -9,7 +9,7 @@ are HA tasks: no proposal §10 row, no issue, no `Part of`; acceptance is each l
 | Member | State | Commits |
 | --- | --- | --- |
 | CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers | code done (031e2ead); the M6's A/B 15/15 lines the same as `main`'s (e6ab258e); `/verify` and Kathleen's A/B next | 031e2ead |
-| CHA.6d B42's anchor | the records search done (below); the script `tools/helmholtz/group-a-anchor.sh`; locust queued (slot ledger), Kathleen next | – |
+| CHA.6d B42's anchor | the records search done (below); the scripts; runs pending on locust and Kathleen | d84c805c, f09228d0 |
 
 ### The records search (CHA.6d; a subagent, 2026-12-18; verified where marked)
 - CUDA f64 p = 8 at N = 10⁶: 25.72 ms median at Phase 4S T9 (#72), 23.21 ms at T11 (#74, `phase4s-t11-download-path.md`);
@@ -142,7 +142,15 @@ by CHA.6c (constraint 1: no Laplace path), so its D9 is CHA.6d's anchor, not a D
    against its parent, five launches a side (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
-None yet.
+- Kathleen job 693610 (`singlenode`, node-c11a-037, from 2026-12-18 00:40): `tools/helmholtz/group-a-kathleen.sh` (stages ab,
+  anchor, aligned), outputs `/scratch/scratch/ucahtbe/fmm/runs/group-a/{ab,anchor,anchor-aligned}`, the log
+  `logs/tetraleaf-run-693610.out`. Decides: CHA.6c's bits on AVX-512; CHA.6d's Kathleen anchor.
+- locust (held in the slot ledger from 00:42): one detached chain from the branch's tree, `GATE=1 group-a-anchor.sh
+  detached-f4a2c71b tbetcke/h-group-a` into `/data/ucahtbe/runs/group-a/anchor` (log `anchor.out`), then `GATE=1
+  BACKENDS=cuda PARTS=point group-a-anchor.sh detached-04850724 detached-8a225ef0` into `…/point` (log `point.out`);
+  each `runs.log` holds the gate's lines. Decides: CHA.6d's locust anchor (host, CUDA) and the #83 check.
+- The M6: `/verify` (scratchpad script; fmt, Clippy, docs, tests at opt-level 1, the MPI list at 2 and 4, `rustfft`'s
+  `helmholtz_m2l` at 1 and 2, `helmholtz_device` on the CPU runtime).
 
 ## Open questions
 None (the lanes take the recommended option).
