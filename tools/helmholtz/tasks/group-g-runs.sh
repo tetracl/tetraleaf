@@ -14,6 +14,9 @@
 #               trees of TREES (default "."; e.g. TREES="<main tree> ." for main against the branch) alternating
 #               within each round; the table "Build" is the measurement (each part the slowest rank's), one
 #               evaluation of 100 samples (untimed here)
+#   empty-time  CH4.0g: tetraleaf-validate's example scaling (Laplace, f64, one rank of C threads, N = 10^6, ten
+#               evaluations) on the sphere, the clusters and the cube at p = 3, 6, 8, `--empty-boxes off` and `on`
+#               alternating, three rounds (a b c); the summary's eval median and build, and empty_left_out
 #   empty       CH4.0g: tetraleaf-plan's example empty_box_counts at N = EMPTY_N (default 10^6), leaf sizes 64,128
 #               (counts; no timing)
 # Each tree builds its release examples first (CARGO_TARGET_DIR per tree: <tree>/target). Every launch writes
@@ -137,12 +140,27 @@ for stage in "$@"; do
             done
         done
         ;;
+    empty-time)
+        build_examples "$here" tetraleaf-validate scaling
+        S=$here/target/release/examples/scaling
+        for round in a b c; do
+            for d in ${EMPTY_DISTS:-sphere clusters cube}; do
+                for p in ${EMPTY_DEGREES:-3 6 8}; do
+                    for setting in off on; do
+                        # shellcheck disable=SC2046
+                        launch "empty-$d-p$p-$setting-$round" $(mpi 1 "$cores") "$S" --dist "$d" --n 1000000 \
+                            --p "$p" --threads "$cores" --empty-boxes "$setting" --evals 10
+                    done
+                done
+            done
+        done
+        ;;
     empty)
         build_examples "$here" tetraleaf-plan empty_box_counts
         launch "empty-${EMPTY_N:-1000000}" "$here/target/release/examples/empty_box_counts" "${EMPTY_N:-1000000}" 64,128
         ;;
     *)
-        echo "group-g-runs.sh: unknown stage $stage (map, build or empty)" >&2
+        echo "group-g-runs.sh: unknown stage $stage (map, build, empty-time or empty)" >&2
         exit 2
         ;;
     esac
