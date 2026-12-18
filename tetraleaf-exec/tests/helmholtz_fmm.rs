@@ -1078,7 +1078,8 @@ fn pool_work_model(fmm: &HelmholtzFmm<'_, f64>) -> f64 {
 /// or the root's children, which all touch) the build counts no box's subtree and prices no near
 /// rule, and the output is that of the build with the far field's steps (`far_steps_everywhere`,
 /// the trusted path) bit for bit, under the library's near rules and empty-box rule, at every rank
-/// count and against the one-rank FMM: one leaf by a leaf size of every point, and the root's
+/// count and against the one-rank FMM, and within the scenario's bound of the direct sum: one leaf by
+/// a leaf size of every point, and the root's
 /// children by a quarter of them (a cube's octant holds about an eighth).
 fn check_one_leaf(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
@@ -1111,6 +1112,13 @@ fn check_one_leaf(scenario: &Scenario, comm: &SimpleCommunicator) {
         let (_, got) = run(&builder(false), &inputs, kind, comm);
         assert_same(name, &got, &reference, comm);
         check_one_rank(name, &builder(false), &inputs, kind, &got, comm);
+        // Against the direct sum (relative ℓ2 of φ and ∇φ over every target): the P2P alone.
+        let (phi, grad) = errors(scenario, &inputs, &got, 0, comm);
+        assert!(
+            phi <= scenario.bound && grad <= scenario.bound,
+            "{name}: errors {phi:e}, {grad:e} against the bound {:e}",
+            scenario.bound
+        );
         if comm.rank() == 0 {
             println!("{name}: the build without a far field bit for bit the far field's steps");
         }

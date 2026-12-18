@@ -17,6 +17,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
 use tetraleaf_tables::helmholtz::plane_wave::pair::shift_add;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+use tetraleaf_tables::helmholtz::store::TableStore;
 use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::geometry::{
     CHILDREN, Direction, MergeGeometry, child_bits, slot_coordinates,
@@ -388,6 +389,45 @@ fn build_with_counted_quadratures_is_the_build_without() {
         let taken: Vec<bool> = (0..5).map(|l| mixed.took_counted_quadrature(l)).collect();
         assert_eq!(taken, [false, false, false, true, false]);
     }
+}
+
+/// A level the store holds ignores its counted quadrature (Helmholtz CH4.7b2c): taken from the store,
+/// not built, bit for bit the plain build, and not reported as taking the count.
+#[test]
+fn a_stored_level_ignores_its_counted_quadrature() {
+    let k_root = C::new(60.0, 0.5);
+    let degrees = [8, 8, 9, 10];
+    let named = [None, None, Some(Precision::Iprec2), Some(Precision::Iprec2)];
+    let plain = PlaneWaveM2l::<f64>::build(k_root, &degrees, &named, RHO_MAX, &[], &Serial, None);
+    let counted: Vec<Option<Quadrature>> = named
+        .iter()
+        .enumerate()
+        .map(|(l, q)| q.and_then(|q| Quadrature::new(k_root * (0.5f64).powi(l as i32) * 2.0, q)))
+        .collect();
+    let store = TableStore::<f64>::unbounded();
+    let cold = PlaneWaveM2l::build(
+        k_root,
+        &degrees,
+        &named,
+        RHO_MAX,
+        &counted,
+        &Serial,
+        Some(&store),
+    );
+    let warm = PlaneWaveM2l::build(
+        k_root,
+        &degrees,
+        &named,
+        RHO_MAX,
+        &counted,
+        &Serial,
+        Some(&store),
+    );
+    assert_eq!(format!("{cold:?}"), format!("{plain:?}"));
+    assert_eq!(format!("{warm:?}"), format!("{plain:?}"));
+    assert!((2..4).all(|l| cold.took_counted_quadrature(l)));
+    assert!((0..4).all(|l| !warm.took_counted_quadrature(l)));
+    assert_eq!(warm.build_report().reused(), 2);
 }
 
 /// A counted quadrature of another reach (or κ, or precision) than the level's is refused.

@@ -153,8 +153,8 @@ fn the_node_and_pruning_settings_parse_their_display() {
     refused::<WorkPerThread>(&["", "0", "-1e-3", "inf", "NaN", "default"]);
 }
 
-/// The form choice (Helmholtz CH4.7b2a, CH4.7b2b): `rules`, `build:<n>` and `decided:<n>` round trip,
-/// `build` and `decided` are one evaluation,
+/// The form choice (Helmholtz CH4.7b2a, CH4.7b2b): `machine`, `rules`, `build:<n>`, `decided:<n>` and
+/// `matrices:<n>` round trip, `build`, `decided` and `matrices` are one evaluation,
 /// and no evaluations or a word it does not take are refused.
 #[test]
 fn the_form_choice_parses_its_display() {
