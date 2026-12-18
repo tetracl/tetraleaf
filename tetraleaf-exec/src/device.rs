@@ -632,7 +632,6 @@
 //! println!("{report}\nlast evaluation: {:?}", counters.evaluation);
 //! ```
 
-use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::{Deref, Range};
@@ -690,6 +689,7 @@ use tetraleaf_tables::{
     PlaneWaveTables as HostPlaneWaveTables, RotationTables as HostRotationTables, TableCache,
 };
 
+use crate::device_shared::{Link, point_offsets, same_type, source_kind};
 use crate::driver::BoxCall;
 use crate::driver::plane::{self, Part, PlaneKernel, Slots};
 use crate::fmm::{
@@ -797,11 +797,17 @@ pub enum DataKind {
     FallbackLocals,
     /// Target output moved by host-fallback calls.
     FallbackTargetOutput,
+    /// The assigned `Global` locals the local exchange sends, packed (Helmholtz CH7.8; the
+    /// Helmholtz device operator alone): one download per level at which the rank sends.
+    SentLocals,
+    /// The assigned `Global` locals the local exchange received, packed (Helmholtz CH7.8; the
+    /// Helmholtz device operator alone): one upload per level at which the rank receives.
+    ReceivedLocals,
 }
 
 impl DataKind {
     /// Every kind, in report order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Points,
         Self::Indices,
         Self::Geometry,
@@ -817,6 +823,8 @@ impl DataKind {
         Self::FallbackMultipoles,
         Self::FallbackLocals,
         Self::FallbackTargetOutput,
+        Self::SentLocals,
+        Self::ReceivedLocals,
     ];
 
     /// A short name for reports.
@@ -837,6 +845,8 @@ impl DataKind {
             Self::FallbackMultipoles => "fallback multipoles",
             Self::FallbackLocals => "fallback locals",
             Self::FallbackTargetOutput => "fallback target output",
+            Self::SentLocals => "sent locals",
+            Self::ReceivedLocals => "received locals",
         }
     }
 }
@@ -862,7 +872,7 @@ pub struct Traffic {
 
 impl Traffic {
     /// The transfers between two readings of a device's counters.
-    fn between(before: Counters, after: Counters) -> Self {
+    pub(crate) fn between(before: Counters, after: Counters) -> Self {
         Self {
             uploads: after.uploads - before.uploads,
             upload_bytes: after.upload_bytes - before.upload_bytes,
@@ -872,7 +882,7 @@ impl Traffic {
     }
 
     /// The sum of two.
-    fn plus(self, other: Self) -> Self {
+    pub(crate) fn plus(self, other: Self) -> Self {
         Self {
             uploads: self.uploads + other.uploads,
             upload_bytes: self.upload_bytes + other.upload_bytes,
@@ -897,7 +907,7 @@ impl TrafficByData {
         self.0.iter().fold(Traffic::default(), |a, &b| a.plus(b))
     }
 
-    fn add(&mut self, data: DataKind, traffic: Traffic) {
+    pub(crate) fn add(&mut self, data: DataKind, traffic: Traffic) {
         self.0[data as usize] = self.0[data as usize].plus(traffic);
     }
 }
@@ -916,16 +926,6 @@ const DEVICE_KINDS: [OperatorKind; 8] = [
     OperatorKind::P2p,
 ];
 
-/// The strengths of the device's source store for the host's source type (Phase 6 T8d;
-/// module documentation, "Dipoles").
-fn source_kind(sources: SourceType) -> SourceKind {
-    match sources {
-        SourceType::Charges => SourceKind::Charges,
-        SourceType::Dipoles => SourceKind::Dipoles,
-        SourceType::ChargesAndDipoles => SourceKind::ChargesAndDipoles,
-    }
-}
-
 /// The leaf operators among them (T7).
 const LEAF_KINDS: [OperatorKind; 4] = [
     OperatorKind::P2m,
@@ -942,50 +942,6 @@ struct Mirrors<T> {
     /// The target output, with L2P, M2P or P2P on the host: the kinds that write it
     /// (Phase 4S T11; before, the operator always held it, as the download target).
     target_output: Option<LeafStore<T>>,
-}
-
-/// The device with the accounting of its transfers and the first failure of an
-/// evaluation.
-#[derive(Debug)]
-struct Link {
-    device: Device,
-    traffic: TrafficByData,
-    error: Option<KernelError>,
-}
-
-impl Link {
-    /// Runs `op` on the device unless an earlier operation failed, counts its transfers
-    /// as `data`, and keeps its failure.
-    fn run<R>(
-        &mut self,
-        data: DataKind,
-        op: impl FnOnce(&mut Device) -> Result<R, KernelError>,
-    ) -> Option<R> {
-        if self.error.is_some() {
-            return None;
-        }
-        let before = self.device.counters();
-        let result = op(&mut self.device);
-        self.traffic
-            .add(data, Traffic::between(before, self.device.counters()));
-        result.map_err(|error| self.error = Some(error)).ok()
-    }
-
-    /// [`run`](Self::run) at build, where a failure ends the build.
-    fn build<R>(
-        &mut self,
-        data: DataKind,
-        op: impl FnOnce(&mut Device) -> Result<R, KernelError>,
-    ) -> Result<R, FmmError> {
-        match self.run(data, op) {
-            Some(value) => Ok(value),
-            None => Err(FmmError::Device(
-                self.error
-                    .take()
-                    .map_or_else(String::new, |error| error.to_string()),
-            )),
-        }
-    }
 }
 
 /// Which level store a host-fallback transfer moves.
@@ -1086,21 +1042,6 @@ fn view_bytes(plan: &Plan, columns: &ColumnViews) -> u64 {
                 + csr(lists.l2p())
         })
         .sum()
-}
-
-/// CSR point offsets of `counts`, as `u32`.
-fn point_offsets(counts: &[usize]) -> Result<Vec<u32>, KernelError> {
-    let mut offsets = Vec::with_capacity(counts.len() + 1);
-    let mut total = 0usize;
-    offsets.push(0);
-    for &n in counts {
-        total += n;
-        offsets.push(u32::try_from(total).map_err(|_| KernelError::TooLarge {
-            what: "leaf store",
-            len: total,
-        })?);
-    }
-    Ok(offsets)
 }
 
 /// The position of every strength in a source store with `counts` points per leaf and the
@@ -1240,15 +1181,6 @@ impl<T: DeviceScalar> DeviceDriver<T> for DeviceOperator<T> {
     fn inject_error(&mut self) {
         DeviceOperator::inject_error(self);
     }
-}
-
-/// `value` as a `U`, where `T` and `U` are one type: `SimdScalar` is implemented for f32
-/// and f64 only, so generic code that has checked the type may convert between `T` and
-/// the concrete type it names.
-fn same_type<T: 'static, U: 'static>(value: T) -> U {
-    *(Box::new(value) as Box<dyn Any>)
-        .downcast::<U>()
-        .unwrap_or_else(|_| panic!("the two types are one"))
 }
 
 /// Creates the device operator of `host` for the precision of `T` ([`DeviceOperator::new`]).
@@ -1555,19 +1487,12 @@ mod tests {
         by.add(DataKind::Output, t);
         assert_eq!(by.get(DataKind::Output).downloads, 4);
         assert_eq!(by.total().upload_bytes, 24);
-        assert_eq!(DataKind::ALL.len(), 15);
+        assert_eq!(DataKind::ALL.len(), 17);
         assert!(
             DataKind::ALL
                 .iter()
                 .enumerate()
                 .all(|(i, &k)| k as usize == i)
         );
-    }
-
-    #[test]
-    fn same_type_converts_only_between_equal_types() {
-        let x: f32 = same_type::<f32, f32>(1.5);
-        assert_eq!(x, 1.5);
-        assert!(std::panic::catch_unwind(|| same_type::<f32, f64>(1.5)).is_err());
     }
 }

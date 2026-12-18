@@ -97,7 +97,8 @@ use tetraleaf_tables::parts::Parts;
 
 use super::buffers::{ChunkBudget, SlotMap};
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
-use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
+use super::{Execution, HelmholtzOperator, Kernel, Scratch, SimdScalar};
+use crate::helmholtz::machine::Machine;
 
 /// The diagonal M2L of the high-frequency levels (Helmholtz CH4.2b1; module documentation of
 /// [`operator`](super), "M2L"). [`Auto`](Self::Auto) is the default of the enum and of
@@ -448,8 +449,8 @@ pub const DIAGONAL_COSTS_NEON: DiagonalCosts = DiagonalCosts {
 
 /// The [`DiagonalCosts`] of the machine class of `isa`: NEON's on NEON, x86's on AVX-512, AVX2 and the
 /// scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn diagonal_costs(isa: Isa) -> DiagonalCosts {
-    crate::helmholtz::machine::MachineClass::of(isa)
+pub fn diagonal_costs(machine: impl Into<Machine>) -> DiagonalCosts {
+    crate::helmholtz::machine::MachineClass::of(machine)
         .constants()
         .diagonal
 }
@@ -1184,9 +1185,28 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
             self.budget.record(self.bytes());
             return;
         }
+        self.size_signatures(levels, settings, vectors, |_| true);
+        self.budget.record(self.bytes());
+    }
+
+    /// Sizes the store of signatures for the levels `keep` names alone, as [`size`](Self::size)
+    /// does for all (Helmholtz CH7.8: with a device backend, the levels whose M2L the host
+    /// operator runs); the counts and the budget's peak are left as they are.
+    pub(super) fn size_signatures(
+        &mut self,
+        levels: &[Option<DiagonalLevel<T>>],
+        settings: &DiagonalSettings,
+        vectors: usize,
+        keep: impl Fn(usize) -> bool,
+    ) {
+        self.signatures = None;
+        if settings.signatures_per_node {
+            return;
+        }
         if let Some(sources) = &settings.sources {
             let layouts = levels.iter().enumerate().filter_map(|(l, d)| {
                 d.as_ref()
+                    .filter(|_| keep(l))
                     .map(|d| (d.samples(), sources.get(l).copied().unwrap_or(0) * vectors))
             });
             let store = store_for(layouts);
@@ -1194,7 +1214,6 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
                 self.signatures = Some(store);
             }
         }
-        self.budget.record(self.bytes());
     }
 
     /// Drops the store of signatures (the level calls read the node's, Helmholtz CH8.0c2a).
@@ -1651,6 +1670,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::operator::Isa;
 
     /// The uniform level: 189 V offsets per child, every class present, and each class's
     /// pairs over the 8 children by position: an offset with |d_k| = 3 along an axis lies in

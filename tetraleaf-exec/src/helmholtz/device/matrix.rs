@@ -22,10 +22,20 @@
 
 use std::ops::Range;
 
+use tetraleaf_kernels::Precision;
+use tetraleaf_kernels::translate::{
+    Accumulate, GemmPolicy, GroupedPlan, Operands, PlanSettings, Tables, TranslationScratch,
+    default_scratch_bytes, grouped,
+};
+use tetraleaf_kernels::view::GroupedView;
+use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 
-use super::GroupedHost;
+use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores, Translations};
+use crate::device::DataKind;
+use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::helmholtz::operator::MatrixTables;
+use crate::tune::{static_gather, static_layout};
 
 /// The largest order n of the grouped GEMM (`tetraleaf_kernels::translate`: 1 to 441, p ≤ 20): a
 /// matrix level of a larger order runs its M2L on the host.
@@ -210,6 +220,135 @@ pub(super) fn view(v: &GroupedHost, form: Form, vectors: usize) -> GroupedHost {
         batch_offsets,
         batch_targets,
         batch_sources,
+    }
+}
+
+/// One matrix level's M2L on the device (Helmholtz CH7.1c; module documentation, "The matrix
+/// levels on the device"): Laplace's grouped GEMM over the level's planes as columns of n values.
+pub(super) struct MatrixCall {
+    pub(super) tables: Tables<f64>,
+    pub(super) view: GroupedView,
+    pub(super) plan: GroupedPlan,
+    /// The order n = (p + 1)² of the tables and the planes' columns.
+    pub(super) n: usize,
+}
+
+impl HelmholtzDevice {
+    /// One matrix level's M2L on the device, or `None` where it runs on the host (module
+    /// documentation, "The matrix levels on the device"): M2L on the host, a level whose M2L is
+    /// not Batched's or Dense's (`HelmholtzOperator::matrix_device_level`), one of an order above
+    /// the grouped GEMM's ([`matrix::within_order`]) or without a V pair. `v` is the level's V
+    /// view re-based to its local window; the sources address `nboxes` boxes from box 0. The
+    /// tables in the groups of the level's form, the view over its planes' columns and its plan
+    /// under Laplace's static rule for f64 (`tune::static_layout`, `static_gather`, the
+    /// hand-written GEMM, `default_scratch_bytes`).
+    pub(super) fn matrix_call(
+        &mut self,
+        level: usize,
+        v: &GroupedHost,
+        nboxes: usize,
+    ) -> Result<Option<MatrixCall>, FmmError> {
+        if self.placement(OperatorKind::M2l) != Placement::Device || v.is_empty() {
+            return Ok(None);
+        }
+        let Some(tables) = self.host.matrix_device_level(level) else {
+            return Ok(None);
+        };
+        let p = match tables {
+            MatrixTables::Batched(batched) => batched.degree(level),
+            MatrixTables::Dense(dense) => dense.degree(level),
+        };
+        if !within_order(p) {
+            return Ok(None);
+        }
+        let n = (p + 1) * (p + 1);
+        let (planes, vectors) = self.host.multipole_columns();
+        let form = Form::of(planes, self.host.local_columns().0);
+        assert_eq!(
+            self.host.multipole_size(level),
+            vectors * planes * n,
+            "a matrix level's multipoles are of its tables' degree"
+        );
+        assert_eq!(
+            self.host.local_size(level),
+            vectors * form.local_planes() * n,
+            "a matrix level's locals are of its tables' degree"
+        );
+        let values = self::tables(tables, level, n, form);
+        let host_view = view(v, form, vectors);
+        let arrays = host_view.arrays();
+        let bound = nboxes * vectors * planes;
+        let info = self.link.device.info().clone();
+        let settings = PlanSettings {
+            gather: static_gather(info.backend, Precision::F64, n),
+            ..PlanSettings::new(
+                n,
+                static_layout(&info, Precision::F64, n),
+                GemmPolicy::HandWritten,
+                default_scratch_bytes(&info),
+            )
+        };
+        let link = &mut self.link;
+        let device_tables =
+            link.build(DataKind::Tables, |d| Tables::upload(d, &values, n, false))?;
+        let view = link.build(DataKind::Indices, |d| {
+            GroupedView::upload(d, &arrays, bound)
+        })?;
+        // The hand-written GEMM probes nothing: an empty scratch for the plan's build.
+        let mut probe = link.build(DataKind::Output, |d| TranslationScratch::new(d, 0))?;
+        let plan = link.build(DataKind::Indices, |d| {
+            GroupedPlan::new(d, &arrays, bound, &settings, &device_tables, &mut probe)
+        })?;
+        Ok(Some(MatrixCall {
+            tables: device_tables,
+            view,
+            plan,
+            n,
+        }))
+    }
+
+    /// The device's M2L on a matrix level (module documentation, "The matrix levels on the
+    /// device") from the level's multipoles into its window's locals, on the device's stores:
+    /// Laplace's grouped GEMM (three launches per chunk, two with the fused gather). False, and
+    /// nothing done, where the level's M2L runs on the host.
+    pub(super) fn matrix_on_device(&mut self, level: usize) -> bool {
+        let Stores {
+            multipoles,
+            locals,
+            translations,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let Translations {
+            matrix,
+            matrix_scratch,
+            ..
+        } = translations;
+        let Some(call) = matrix[level].as_ref() else {
+            return false;
+        };
+        if call.plan.is_empty() {
+            return true;
+        }
+        let scratch = matrix_scratch
+            .as_mut()
+            .expect("a chunk scratch with a matrix level");
+        let before = self.link.device.counters().launches;
+        self.link.run(DataKind::Output, |d| {
+            grouped(
+                d,
+                &call.plan,
+                &call.view,
+                Accumulate::Rows,
+                &call.tables,
+                Operands::Separate {
+                    input: multipoles.slice(level),
+                    output: locals.slice_mut(level),
+                },
+                scratch,
+            )
+        });
+        self.matrix_launches += self.link.device.counters().launches - before;
+        true
     }
 }
 

@@ -242,6 +242,8 @@
 pub mod cost;
 #[cfg(feature = "gpu")]
 pub mod device;
+#[cfg(feature = "gpu")]
+mod device_shared;
 mod driver;
 pub mod fmm;
 pub mod geometry;

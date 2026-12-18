@@ -12,7 +12,7 @@
 //! degrees, ε, the machine class and the global tree (proposal §2, constraint 9).
 
 use super::HelmholtzM2l;
-use tetraleaf_simd::Isa;
+use crate::helmholtz::machine::Machine;
 
 /// The number of constants of [`YukawaM2lCosts`] ([`YukawaM2lCosts::to_array`]).
 pub const YUKAWA_M2L_COST_CONSTANTS: usize = 10;
@@ -120,8 +120,8 @@ pub const YUKAWA_M2L_COSTS_NEON: YukawaM2lCosts = YukawaM2lCosts {
 
 /// The [`YukawaM2lCosts`] of the machine class of `isa` (the column kernel's): AVX-512's,
 /// AVX2's, NEON's for NEON and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn yukawa_m2l_costs(isa: Isa) -> YukawaM2lCosts {
-    crate::helmholtz::machine::MachineClass::of(isa)
+pub fn yukawa_m2l_costs(machine: impl Into<Machine>) -> YukawaM2lCosts {
+    crate::helmholtz::machine::MachineClass::of(machine)
         .constants()
         .yukawa_m2l
 }
@@ -178,6 +178,7 @@ pub fn yukawa_wave_choice(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tetraleaf_simd::Isa;
 
     fn shape() -> YukawaLevelShape {
         YukawaLevelShape {

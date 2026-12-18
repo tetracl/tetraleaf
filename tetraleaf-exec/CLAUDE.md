@@ -139,7 +139,9 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   would change.
 - Defaults that read the machine class (`Isa`; constraint 9) live in one table per class in
   `helmholtz/machine.rs`, read through `MachineClass::of` (CHA.13), never in a `match isa` of their own;
-  `tests/helmholtz/machine.rs` pins the partitions. The builder agrees each over the ranks. A test whose
+  `tests/helmholtz/machine.rs` pins the partitions. The rule functions take `impl Into<Machine>` (the ISA and the
+  backend; the builder passes `Agreed::machine`), and CUDA is a class of its own, NEON's table until measured (CH7.9).
+  The builder agrees each over the ranks. A test whose
   plan or levels must not depend on the machine names what reads it (`v_costs`, `wx_costs`,
   `diagonal_costs`, `yukawa_m2l_costs`, `m2l_max_degree`, `m2l_min_columns` or `batched_term(false)`,
   `m2l_plane_wave_min_degree`).
@@ -266,7 +268,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - Yukawa (CH2.1b–d3c2): "Yukawa"; `check_yukawa`. Pruning (CH2.3a, c, CH5.1a): "Pruning"; `check_pruning`.
 - Table store (CH2.2a–c, CH8.4): "The table store"; `check_table_store`. Per node (CH8.0b–c3): `helmholtz_node`.
 - Dipoles (CH9.0b1, c2a, c2b, c3): "Dipoles"; `helmholtz_common/dipoles.rs`, `check_dipole_prices`.
-- Device path (CH7.2a–c, CH7.3d, CH7.1b–c, CH7.4b, CH7.5d2): `helmholtz::device`; `tests/helmholtz_device.rs`.
+- Device path (CH7.2a–c, CH7.3d, CH7.1b–c, CH7.4b, CH7.5d2, CH7.8, CH7.9): `helmholtz::device`; `tests/helmholtz_device.rs`.
 - f64 range, strong damping (CH2.3b, CH5.5): `tests/helmholtz/range.rs`, `check_diagonal_range`.
 
 ## Threads and BLAS
@@ -333,7 +335,9 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 `device` and `tune` module docs.
 - Residency (Laplace's device path): plan views, geometry and tables uploaded once per `Fmm`, points once
   per build, charges and output once per evaluation, one sync per evaluation (at the download); every other
-  launch is queued. A new launch belongs in `tests/device_common`'s transfer formula. On several ranks each
+  launch is queued; the Helmholtz device path the same (its expansions resident, CH7.8), a host-fallback level call
+  its one exception (below). A new launch belongs in `tests/device_common`'s transfer formula (Helmholtz:
+  `tests/helmholtz_device.rs`' `check_transfers`). On several ranks each
   exchange event moves exactly what the exchange sends and receives (the `device` module docs,
   "Several ranks"; 1 + [anything sent] + r_s syncs per evaluation, at most 2 + r_s).
 - Accumulation, no atomics, determinism: tetraleaf-kernels/CLAUDE.md; every launch and transfer from the
@@ -367,10 +371,15 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   the diagonal, the matrix (not Classes) and the waves levels; a level beyond a kernel's degree or one
   the host skips stays on the host operator. Checks: against the host FMM of the same settings, errors
   against the direct sum within 0.1 % of the host's, P ranks bit for bit the one-rank device FMM.
-- The multipoles and locals stay in the evaluator's host stores (CH7.3's decision): each device call
-  uploads the regions it reads or adds into and downloads what it added (a sync each, and at each
-  host-fallback call), so every exchange runs on the host stores; `host_data` lists each event with its
-  reason; resident expansions (CH7.8) decide each anew.
+- The multipoles and locals are resident on the device (CH7.8): a buffer per level in the evaluator's
+  stores' layout, zeroed at `Reset`; a device level call moves nothing. A level call with work on the host
+  operator runs on the expansions' mirror (allocated at attach only where such a call has work), its
+  regions down before and its output up after, counted in `HelmholtzDeviceCounters::host_calls` (a
+  host-fallback L2P, M2P or P2P also moves its leaves' region of the target output). Every `HostData`
+  event of the exchanges is mirrored (the private module `exchange`), the assigned `Global` locals' too;
+  `check_transfers` holds every data kind to `HelmholtzReport::exchange_values`; a new exchange or event is
+  mirrored there. `HelmholtzTuning::device_kind_sync` (a measurement) syncs after each device level call,
+  so `kind_timings` are a breakdown on CUDA.
 - Never return early from a host-placed level call before it reaches the host operator. An M2L level
   the device does not take reaches the host operator on every rank. With a device backend the diagonal
   form's source signatures are per rank, so no diagonal level call is a collective over the node.
