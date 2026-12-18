@@ -1580,6 +1580,8 @@ struct Kernel<T: SimdScalar> {
     batched: Option<BatchedM2l<T>>,
     /// The quadratures' precisions under [`HelmholtzM2l::PlaneWave`].
     plane_wave_precision: PlaneWavePrecision,
+    /// Whether Yukawa's waves are halved by their conjugate symmetry (Helmholtz CH2.1d3d).
+    wave_halving: bool,
     /// The FMM's tolerance, which [`PlaneWavePrecision::Rule`] reads, and its levels' ε_l, which
     /// the waves' tolerance ([`wave_tolerance`]; Helmholtz CH2.1d2b, CH5.1b) and the diagonal
     /// form's under `DiagonalTolerance::Level` read, if it has one (Helmholtz CHA.7f).
@@ -1797,6 +1799,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             classes: None,
             batched: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
+            wave_halving: false,
             tolerances: None,
             plane_wave_raise: PlaneWaveRaise::Rule,
             plane_waves: None,
@@ -2235,6 +2238,29 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self
     }
 
+    /// Halves Yukawa's waves by their conjugate symmetry (default off, the full waves: the trusted
+    /// path; Helmholtz CH2.1d3d; `tetraleaf_tables::helmholtz::plane_wave::pair`'s module
+    /// documentation, "Yukawa"): each level's nodes with an even α count keep half their values, so
+    /// the outgoing waves, merge and shift and the sums run on about half, the local the full waves'
+    /// up to rounding. Real and complex k are unchanged. The wave counts every rule reads on Yukawa
+    /// ([`plane_wave_waves`](Self::plane_wave_waves), Auto's choice, the V rule's price) are the
+    /// halved ones. Under PlaneWave and Auto the levels' tables are built again.
+    pub fn with_wave_halving(mut self, on: bool) -> Self {
+        self.kernel.wave_halving = on;
+        if matches!(
+            self.kernel.m2l,
+            HelmholtzM2l::PlaneWave | HelmholtzM2l::Auto
+        ) {
+            self.select_tables();
+        }
+        self
+    }
+
+    /// Whether Yukawa's waves are halved ([`with_wave_halving`](Self::with_wave_halving)).
+    pub fn wave_halving(&self) -> bool {
+        self.kernel.wave_halving
+    }
+
     /// Gives the operator the FMM's tolerance ε and each level's ε_l (`None`, the default, for named
     /// degrees, when the rules read each level's degree; Helmholtz CHA.7f: the one setter, the
     /// tolerances derived once, by `Degrees::resolve_levels`), before or after
@@ -2553,7 +2579,14 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         kernel.plane_waves = built.as_ref().map(|precisions| {
             let counted = kernel.counted_quadratures(k_root, precisions);
             PlaneWaveM2l::build(
-                k_root, &degrees, precisions, RHO_MAX, &counted, &parts, store,
+                k_root,
+                &degrees,
+                precisions,
+                RHO_MAX,
+                &counted,
+                kernel.wave_halving,
+                &parts,
+                store,
             )
         });
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
@@ -4596,7 +4629,8 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// The wave count per direction of each level's quadrature at its precision (0 where it has
-    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b).
+    /// none), from the cache, the missing ones computed on `parts` and kept (Helmholtz CH2.1d3b);
+    /// on Yukawa with the waves halved the halved count (Helmholtz CH2.1d3d).
     fn wave_counts(
         &self,
         k_root: Complex<f64>,
@@ -4625,7 +4659,17 @@ impl<T: SimdScalar> Kernel<T> {
         precisions
             .iter()
             .enumerate()
-            .map(|(l, q)| q.map_or(0, |q| cache[&key(l, q).1].wave_count()))
+            .map(|(l, q)| {
+                q.map_or(0, |q| {
+                    let quadrature = &cache[&key(l, q).1];
+                    // The values a halved Yukawa level runs (Helmholtz CH2.1d3d).
+                    if self.wave_halving && self.yukawa() {
+                        quadrature.halved_wave_count()
+                    } else {
+                        quadrature.wave_count()
+                    }
+                })
+            })
             .collect()
     }
 

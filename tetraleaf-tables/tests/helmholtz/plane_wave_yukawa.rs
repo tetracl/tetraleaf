@@ -392,3 +392,99 @@ fn a_zero_k_is_refused() {
     };
     let _ = PlaneWaveLevel::<f64>::from_nodes(C::new(0.0, 0.0), 4, nodes);
 }
+
+/// Helmholtz CH2.1d3d: a halved Yukawa level (each node with Nₖ even keeps Nₖ/2 values) gives the
+/// full level's local up to rounding on every V offset along every direction merge and shift gives
+/// it (in this file's measure, both locals evaluated at the 27 target points, the largest 2|Δ| at
+/// most 10⁻³ of the quadrature's stated error), and its waves
+/// evaluate to the full waves' values; it holds half the values of the even nodes; on real and
+/// complex k `halved` is `new` bit for bit.
+#[test]
+fn halved_yukawa_waves_are_the_full_ones() {
+    for (kappa, precision) in [
+        (0.5, Precision::Iprec1),
+        (1.3, Precision::Iprec2),
+        (6.0, Precision::Iprec2),
+        (20.0, Precision::Iprec3),
+    ] {
+        let k_hat = C::new(0.0, kappa / 2.0);
+        let q = Quadrature::new(2.0 * k_hat, precision).expect("κ in the tables");
+        let p = 12;
+        let full = PlaneWaveLevel::<f64>::new(k_hat, p, &q);
+        let half = PlaneWaveLevel::<f64>::halved(k_hat, p, &q);
+        let even: usize = q.alpha_counts().iter().filter(|n| *n % 2 == 0).count();
+        assert_eq!(half.is_halved(), even > 0, "κ {kappa}");
+        assert!(!full.is_halved());
+        assert_eq!(half.wave_len(), 2 * q.halved_wave_count(), "κ {kappa}");
+        assert_eq!(full.wave_len(), 2 * q.wave_count(), "κ {kappa}");
+        for (b, &n) in half.blocks().iter().zip(q.alpha_counts()) {
+            assert_eq!(b.full, n);
+            assert_eq!(b.len, if n % 2 == 0 { n / 2 } else { n });
+        }
+        let len = Layout::new(p).len();
+        let level = Level::new(k_hat, 1.0);
+        let mut ws = Workspace::new(p);
+        let (points, charges) = sources(true, 2);
+        let charges: Vec<f64> = charges.iter().map(|q| q.re).collect();
+        let mut multipole = vec![0.0; len];
+        leaf::p2m_yukawa(
+            p,
+            &level,
+            &Frame::new([0.0; 3], 1.0),
+            &points,
+            &charges,
+            &mut ws,
+            &mut multipole,
+        );
+        let (mut full_scratch, mut half_scratch) = (full.scratch(), half.scratch());
+        let mut worst = 0.0f64;
+        for index in 0..M2L_OFFSET_COUNT {
+            let d = m2l_offsets()[index];
+            let to = Frame::new(d.map(|x| 2.0 * x as f64), 1.0);
+            let targets = targets(d);
+            for direction in directions(index) {
+                let (mut a, mut b) = (vec![0.0; len], vec![0.0; len]);
+                full.m2l(index, direction, &multipole, 1, &mut a, &mut full_scratch);
+                half.m2l(index, direction, &multipole, 1, &mut b, &mut half_scratch);
+                let (mut x, mut y) = (vec![0.0; targets.len()], vec![0.0; targets.len()]);
+                leaf::l2p_yukawa(p, &level, &to, &a, &targets, &mut ws, &mut x, None);
+                leaf::l2p_yukawa(p, &level, &to, &b, &targets, &mut ws, &mut y, None);
+                for (x, y) in x.iter().zip(&y) {
+                    worst = worst.max(2.0 * (x - y).abs());
+                }
+            }
+        }
+        let worst = worst / q.stated_error();
+        assert!(worst <= 1e-3, "κ {kappa}: {worst:e} of the stated error");
+        // The waves' values at a few points: the halved waves with their conjugates.
+        let (fw, hw) = (full.wave_len(), half.wave_len());
+        let (mut fu, mut fd) = (vec![0.0; fw], vec![0.0; fw]);
+        let (mut hu, mut hd) = (vec![0.0; hw], vec![0.0; hw]);
+        full.waves_of(0, &multipole, 1, &mut fu, &mut fd, &mut full_scratch);
+        half.waves_of(0, &multipole, 1, &mut hu, &mut hd, &mut half_scratch);
+        for u in [[0.3, -0.2, 2.0], [1.5, 2.5, 3.0]] {
+            for (up, f, h) in [(true, &fu, &hu), (false, &fd, &hd)] {
+                let at = [u[0], u[1], if up { u[2] } else { -u[2] }];
+                let (x, y) = (full.evaluate(f, at, up), half.evaluate(h, at, up));
+                assert!(
+                    (x - y).norm() <= 1e-12 * x.norm().max(1e-300),
+                    "κ {kappa}, u {u:?}, up {up}: {x} against {y}"
+                );
+            }
+        }
+        println!(
+            "κ = {kappa}i, {precision:?}: halved within {worst:.1e} of the stated error from the full"
+        );
+    }
+    // Real and complex k: `halved` changes nothing.
+    for k_hat in [C::new(1.5, 0.0), C::new(1.5, 0.3)] {
+        let q = Quadrature::new(2.0 * k_hat, Precision::Iprec2).expect("κ in the tables");
+        let full = PlaneWaveLevel::<f64>::new(k_hat, 10, &q);
+        let half = PlaneWaveLevel::<f64>::halved(k_hat, 10, &q);
+        assert!(!half.is_halved());
+        assert_eq!(half.blocks(), full.blocks());
+        assert_eq!(half.cos_table(), full.cos_table());
+        assert_eq!(half.outgoing_factors(), full.outgoing_factors());
+        assert_eq!(half.incoming_factors(), full.incoming_factors());
+    }
+}

@@ -1448,6 +1448,7 @@ pub struct HelmholtzTuning {
     plane_wave_precision: PlaneWavePrecision,
     plane_wave_budget: usize,
     plane_wave_split: PlaneWaveSplit,
+    wave_halving: bool,
     plane_wave_raise: PlaneWaveRaise,
     rcr_split: RcrSplit,
     rcr_budget: usize,
@@ -1517,6 +1518,7 @@ impl Default for HelmholtzTuning {
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
             plane_wave_split: PlaneWaveSplit::Auto,
+            wave_halving: false,
             plane_wave_raise: PlaneWaveRaise::Rule,
             rcr_split: RcrSplit::Auto,
             rcr_budget: DEFAULT_RCR_NODE_BUDGET,
@@ -1827,6 +1829,15 @@ impl HelmholtzTuning {
     /// measurements (Helmholtz CH6.2f). Every setting gives the same output bit for bit.
     pub fn plane_wave_split(mut self, split: PlaneWaveSplit) -> Self {
         self.plane_wave_split = split;
+        self
+    }
+
+    /// Halves Yukawa's waves by their conjugate symmetry on the host (Helmholtz CH2.1d3d;
+    /// `HelmholtzOperator::with_wave_halving`; default off, the full waves, its trusted path). A
+    /// device backend keeps the full waves, which its kernels read. The output differs from the
+    /// full waves' by rounding alone; real and complex k are unchanged.
+    pub fn wave_halving(mut self, on: bool) -> Self {
+        self.wave_halving = on;
         self
     }
 

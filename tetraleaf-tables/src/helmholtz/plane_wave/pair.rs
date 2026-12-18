@@ -53,8 +53,14 @@
 //! keeps the real part of the local ([`PlaneWaveLevel::local_planes`] is 1). One real
 //! multipole plane in (each real charge column its own), one real local plane out; the
 //! modes, waves, shifts and sums stay complex. The waves of a real multipole are
-//! conjugate-symmetric in α (X(α + π) = X̄(α)), which could halve them where Nₖ is even, as
-//! §3.14 halves Laplace's; they are not halved here.
+//! conjugate-symmetric in α (X(α + π) = X̄(α)), as §3.14's are, and so is every shift factor at a
+//! real offset (λₖ and tₖ real), so the incoming waves are too. A level built **halved**
+//! ([`LevelLayout::new`]'s `halved`, Helmholtz CH2.1d3d) keeps of a node with Nₖ even only the
+//! values j < Nₖ/2 ([`NodeBlock::len`] Nₖ/2, [`NodeBlock::full`] Nₖ): its waves, shifts and merge
+//! run on half the values, and [`PlaneWaveLevel::sums_from_waves`] forms each order's half sum
+//! S'ₘ and then Sₘ = S'ₘ + (−1)ᵐ S̄'ₘ (2 Re S'ₘ for m even, 2i Im S'ₘ for m odd), the sum over
+//! every value up to rounding. A node with Nₖ odd keeps all its values. Halving is Yukawa's
+//! alone; elsewhere `halved` changes nothing.
 //!
 //! # Directions and frames
 //!
@@ -127,8 +133,11 @@ pub struct Nodes<'a> {
 pub struct NodeBlock {
     /// Its first value among the W complex wave values of a direction.
     pub start: usize,
-    /// Its values, Nₖ.
+    /// Its values: Nₖ, or Nₖ/2 on a halved level where Nₖ is even (the module documentation,
+    /// "Yukawa").
     pub len: usize,
+    /// Its α count Nₖ: the angles are αⱼ = 2πj/Nₖ for j < `len`.
+    pub full: usize,
     /// Its orders m = 0..`orders`, Fₖ' + 1 = min(Fₖ, p) + 1.
     pub orders: usize,
     /// Its first order among all the nodes' orders, Σ_{l<k} (F_l' + 1).
@@ -166,6 +175,8 @@ pub struct PlaneWaveLevel<T: RealScalar> {
     in_im: Vec<T>,
     /// Oⁿ(Q) of frames 1 and 2, per degree row-major at Σ_{i<n} (2i + 1)².
     frames: [Vec<T>; 2],
+    /// Whether some node keeps half its values (Helmholtz CH2.1d3d).
+    halved: bool,
 }
 
 /// The scratch of [`PlaneWaveLevel::m2l`] and [`PlaneWaveLevel::waves_of`], made by
@@ -296,6 +307,7 @@ pub(crate) struct LevelLayout<'a> {
     orders: usize,
     trig: usize,
     factor: usize,
+    halved: bool,
 }
 
 /// One part of a [`LevelLayout`]: a node's values, or a frame's rotation blocks.
@@ -309,12 +321,14 @@ pub(crate) enum LevelPart<T> {
 }
 
 impl<'a> LevelLayout<'a> {
-    /// The layout of the level with k̂ = k r_l at degree p with `nodes`.
+    /// The layout of the level with k̂ = k r_l at degree p with `nodes`, `halved` on Yukawa's
+    /// real path: each node with Nₖ even keeps Nₖ/2 values (the module documentation, "Yukawa";
+    /// Helmholtz CH2.1d3d). `halved` changes nothing for real and complex k.
     ///
     /// # Panics
     ///
     /// As [`PlaneWaveLevel::from_nodes`].
-    pub(crate) fn new(k_hat: Complex<f64>, p: usize, nodes: Nodes<'a>) -> Self {
+    pub(crate) fn new(k_hat: Complex<f64>, p: usize, nodes: Nodes<'a>, halved: bool) -> Self {
         assert!(
             served(k_hat),
             "k̂ must be finite with Re > 0 and Im ≥ 0, or Yukawa's Re = 0 and Im > 0"
@@ -334,10 +348,16 @@ impl<'a> LevelLayout<'a> {
         assert!(nodes.alpha.iter().all(|&n| n >= 1), "an α count of 0");
         let mut blocks = Vec::with_capacity(s);
         let (mut waves, mut orders, mut trig, mut factor) = (0, 0, 0, 0);
+        let halve = halved && is_yukawa(k_hat);
+        let mut any_halved = false;
         for k in 0..s {
+            let full = nodes.alpha[k];
+            let half = halve && full.is_multiple_of(2);
+            any_halved |= half;
             let block = NodeBlock {
                 start: waves,
-                len: nodes.alpha[k],
+                len: if half { full / 2 } else { full },
+                full,
                 orders: nodes.fourier[k].min(p) + 1,
                 mode_start: orders,
                 trig,
@@ -358,15 +378,22 @@ impl<'a> LevelLayout<'a> {
             orders,
             trig,
             factor,
+            halved: any_halved,
         }
     }
 
-    /// The layout of [`PlaneWaveLevel::new`]: CH6.1a's quadrature of κ = 2k̂.
+    /// The layout of [`PlaneWaveLevel::new`]: CH6.1a's quadrature of κ = 2k̂, halved as
+    /// [`new`](Self::new).
     ///
     /// # Panics
     ///
     /// As [`PlaneWaveLevel::new`].
-    pub(crate) fn of_quadrature(k_hat: Complex<f64>, p: usize, quadrature: &'a Quadrature) -> Self {
+    pub(crate) fn of_quadrature(
+        k_hat: Complex<f64>,
+        p: usize,
+        quadrature: &'a Quadrature,
+        halved: bool,
+    ) -> Self {
         assert!(
             quadrature.kappa() == k_hat * 2.0,
             "the quadrature's κ = {} is not 2k̂ = {}",
@@ -383,6 +410,7 @@ impl<'a> LevelLayout<'a> {
                 alpha: quadrature.alpha_counts(),
                 fourier: quadrature.fourier_counts(),
             },
+            halved,
         )
     }
 
@@ -405,10 +433,11 @@ impl<'a> LevelLayout<'a> {
             );
         };
         let k = i;
-        let n = b.len;
+        // The values kept, and the α count of the angles (Nₖ; Nₖ/2 values on a halved node).
+        let (n, full) = (b.len, b.full);
         let (mut alpha_cos, mut alpha_sin) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for j in 0..n {
-            let (sa, ca) = (TAU * j as f64 / n as f64).sin_cos();
+            let (sa, ca) = (TAU * j as f64 / full as f64).sin_cos();
             alpha_cos.push(ca);
             alpha_sin.push(sa);
         }
@@ -419,7 +448,7 @@ impl<'a> LevelLayout<'a> {
         for m in 0..b.orders {
             for j in 0..n {
                 // mαⱼ reduced exactly: m j mod N of the N equal steps.
-                let (sa, ca) = (TAU * ((m * j) % n) as f64 / n as f64).sin_cos();
+                let (sa, ca) = (TAU * ((m * j) % full) as f64 / full as f64).sin_cos();
                 cos.push(cast(ca));
                 sin.push(cast(sa));
             }
@@ -438,7 +467,7 @@ impl<'a> LevelLayout<'a> {
         let z = sk * C::i() * self.nodes.lambda[k];
         let rho = sk * self.nodes.t[k];
         harmonic_factors(p, z, rho, r2, &mut harmonic);
-        let outgoing = self.nodes.weights[k] * (TAU * growth / b.len as f64);
+        let outgoing = self.nodes.weights[k] * (TAU * growth / b.full as f64);
         let incoming = 4.0 * PI * growth;
         // Yukawa's real form (CONVENTIONS §3.15) stores M̂^Y = i⁻ⁿ M̂ and L̂^Y = iⁿ L̂: iⁿ folded
         // into both factors cancels Pₖ's i⁻ⁿ exactly (the module documentation, "Yukawa").
@@ -526,6 +555,7 @@ impl<'a> LevelLayout<'a> {
             in_re,
             in_im,
             frames,
+            halved: self.halved,
         }
     }
 }
@@ -538,7 +568,19 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     ///
     /// If the quadrature's κ is not 2k̂, and as [`from_nodes`](Self::from_nodes).
     pub fn new(k_hat: Complex<f64>, p: usize, quadrature: &Quadrature) -> Self {
-        let layout = LevelLayout::of_quadrature(k_hat, p, quadrature);
+        let layout = LevelLayout::of_quadrature(k_hat, p, quadrature, false);
+        let parts = (0..layout.parts()).map(|i| layout.part::<T>(i)).collect();
+        layout.with_parts(parts)
+    }
+
+    /// [`new`](Self::new) with Yukawa's waves halved by their conjugate symmetry (the [module
+    /// documentation](self), "Yukawa"; Helmholtz CH2.1d3d): on real and complex k `new` bit for bit.
+    ///
+    /// # Panics
+    ///
+    /// As [`new`](Self::new).
+    pub fn halved(k_hat: Complex<f64>, p: usize, quadrature: &Quadrature) -> Self {
+        let layout = LevelLayout::of_quadrature(k_hat, p, quadrature, true);
         let parts = (0..layout.parts()).map(|i| layout.part::<T>(i)).collect();
         layout.with_parts(parts)
     }
@@ -552,7 +594,7 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     /// Unless k̂ is finite with Re k̂ > 0 and Im k̂ ≥ 0, or Yukawa's k̂ = iκ̂ with κ̂ > 0, the node
     /// slices have one length, and every Nₖ ≥ 1.
     pub fn from_nodes(k_hat: Complex<f64>, p: usize, nodes: Nodes<'_>) -> Self {
-        let layout = LevelLayout::new(k_hat, p, nodes);
+        let layout = LevelLayout::new(k_hat, p, nodes, false);
         let parts = (0..layout.parts()).map(|i| layout.part::<T>(i)).collect();
         layout.with_parts(parts)
     }
@@ -571,6 +613,12 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     /// "Yukawa"): one real multipole plane in, one real local plane out.
     pub fn is_yukawa(&self) -> bool {
         is_yukawa(self.k_hat)
+    }
+
+    /// Whether some node keeps half its values (the [module documentation](self), "Yukawa"; Helmholtz
+    /// CH2.1d3d): a halved Yukawa level with a node of even Nₖ.
+    pub fn is_halved(&self) -> bool {
+        self.halved
     }
 
     /// The planes of a local, 1 on Yukawa's real path, else 2.
@@ -600,7 +648,8 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         4 * self.orders
     }
 
-    /// cos mαⱼ per node, order and value, row m of node k at [`NodeBlock::trig`] + m Nₖ: the
+    /// cos mαⱼ per node, order and value, row m of node k at [`NodeBlock::trig`] + m
+    /// [`NodeBlock::len`]: the
     /// table [`waves_from_modes`](Self::waves_from_modes) and
     /// [`sums_from_waves`](Self::sums_from_waves) read (Helmholtz CH7.5d1, for a device).
     pub fn cos_table(&self) -> &[T] {
@@ -854,7 +903,8 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
 
     /// Writes the sums of incoming waves `waves` (2W reals): per node k and order m (at
     /// [`NodeBlock::mode_start`] + m, 4 reals each) Σⱼ V cos mαⱼ then Σⱼ V sin mαⱼ,
-    /// complex (re, im), over the values j ascending.
+    /// complex (re, im), over the values j ascending; on a halved node the half sums S'ₘ folded to
+    /// S'ₘ + (−1)ᵐ S̄'ₘ (the [module documentation](self), "Yukawa").
     ///
     /// # Panics
     ///
@@ -876,6 +926,15 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
                     g[1] = g[1] + (vi * c);
                     g[2] = g[2] + (vr * s);
                     g[3] = g[3] + (vi * s);
+                }
+                if b.len < b.full {
+                    // A halved node (Helmholtz CH2.1d3d): S'ₘ + (−1)ᵐ S̄'ₘ, exact.
+                    let two = T::one() + T::one();
+                    g = if m % 2 == 0 {
+                        [two * g[0], T::zero(), two * g[2], T::zero()]
+                    } else {
+                        [T::zero(), two * g[1], T::zero(), two * g[3]]
+                    };
                 }
                 sums[4 * (b.mode_start + m)..4 * (b.mode_start + m + 1)].copy_from_slice(&g);
             }
@@ -1000,7 +1059,13 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             for j in b.start..b.start + b.len {
                 let lateral = u[0] * self.alpha_cos[j] + u[1] * self.alpha_sin[j];
                 let e = (self.lambda[k] * (sign * u[2]) + C::i() * self.t[k] * lateral).exp();
-                sum += C::new(waves[j].to_f64(), waves[w + j].to_f64()) * e;
+                let term = C::new(waves[j].to_f64(), waves[w + j].to_f64()) * e;
+                // A halved node: the value at αⱼ + π is the conjugate (Helmholtz CH2.1d3d).
+                sum += if b.len < b.full {
+                    term + term.conj()
+                } else {
+                    term
+                };
             }
         }
         sum

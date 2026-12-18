@@ -782,6 +782,83 @@ fn check_potentials_degrees(scenario: &Scenario, comm: &SimpleCommunicator) -> b
     fell
 }
 
+/// Yukawa's waves halved by their conjugate symmetry (Helmholtz CH2.1d3d) on `scenario` under named
+/// PlaneWave and the default rule: every level with waves halved where a node's α count is even, its
+/// wave count per direction the halved one (`plane_wave_waves`); the errors against the direct sum
+/// within the bound and within 1.01× of the full waves' (φ and ∇φ); 2 threads and on P ranks the
+/// one-rank FMM bit for bit. On real k (the cube at kD = 1 of `scenarios()`, Auto's waves) the setting
+/// changes no bit. Returns whether a level was halved.
+fn check_wave_halving(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    let name = format!("{}: the waves halved", scenario.name);
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let full = builder(scenario)
+        .m2l(HelmholtzM2l::PlaneWave)
+        .tune(|t| t.degree_rule(DegreeRule::CALIBRATED));
+    let halved = full.clone().tune(|t| t.wave_halving(true));
+    let (fmm, full_output) = run(&full, &inputs, kind, comm);
+    let full_waves: Vec<usize> = (0..fmm.nlevels())
+        .map(|l| fmm.report().operator().plane_wave_waves(l))
+        .collect();
+    let degrees = fmm.degrees().to_vec();
+    drop(fmm);
+    let (fmm, output) = run(&halved, &inputs, kind, comm);
+    let op = fmm.report().operator();
+    assert!(op.wave_halving(), "{name}: the setting");
+    assert_eq!(fmm.degrees(), &degrees[..], "{name}: the degrees");
+    let mut any = false;
+    for (l, &full) in full_waves.iter().enumerate() {
+        let waves = op.plane_wave_waves(l);
+        assert!(
+            waves <= full && 2 * waves >= full,
+            "{name}, level {l}: {waves} of {full} waves"
+        );
+        any |= waves < full;
+    }
+    drop(fmm);
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    let (full_phi, full_grad) = errors(scenario, &inputs, &full_output, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: waves {full_waves:?} full, φ {phi:.3e} ({full_phi:.3e} full), ∇φ {grad:.3e} \
+             ({full_grad:.3e} full)"
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
+    );
+    assert!(
+        phi <= 1.01 * full_phi && grad <= 1.01 * full_grad,
+        "{name}: φ {phi:.3e}, ∇φ {grad:.3e} against the full waves' {full_phi:.3e}, {full_grad:.3e}"
+    );
+    let (_, threaded) = run(&halved.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&name, &halved, &inputs, kind, &output, comm);
+    any
+}
+
+/// Real k under Auto's waves (D8) with the halving on: the full waves' output bit for bit (the setting
+/// is Yukawa's alone; Helmholtz CH2.1d3d).
+fn check_wave_halving_real(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let base = default_builder(scenario).m2l(HelmholtzM2l::PlaneWave);
+    let (_, full) = run(&base, &inputs, kind, comm);
+    let (_, halved) = run(
+        &base.clone().tune(|t| t.wave_halving(true)),
+        &inputs,
+        kind,
+        comm,
+    );
+    assert_same(
+        &format!("{}: the halving on real or complex k", scenario.name),
+        &halved,
+        &full,
+        comm,
+    );
+}
+
 /// Yukawa's scenarios of `check_plane_wave` (Helmholtz CH2.1d2): [`yukawa_scenarios`], a strongly
 /// damped cube at κD = 150 and ε = 10⁻⁶ (κ₂ = 37.5i in FMM3D's last row of domains, κ₃ = 18.75i;
 /// pruning off as `default_builder` names it; 0.33× Rotation's errors on the M6), and the clusters
@@ -1651,6 +1728,18 @@ fn helmholtz_yukawa() {
         fell |= check_potentials_degrees(&scenario, &comm);
     }
     assert!(fell, "no level's degree fell without gradients");
+    // Yukawa's waves halved (CH2.1d3d): the term's scenarios and the strongly damped cube at κD = 150;
+    // real and complex k unchanged.
+    let mut halved = false;
+    for scenario in yukawa_term_scenarios()
+        .into_iter()
+        .chain([yukawa_plane_wave_scenarios()[3].clone()])
+    {
+        halved |= check_wave_halving(&scenario, &comm);
+    }
+    assert!(halved, "no level's waves were halved");
+    check_wave_halving_real(&scenarios()[0], &comm);
+    check_wave_halving_real(&scenarios()[1], &comm);
     if comm.rank() == 0 {
         println!(
             "helmholtz_yukawa on {} ranks: {:.1?}",

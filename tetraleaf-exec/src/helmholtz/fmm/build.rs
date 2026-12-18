@@ -89,7 +89,7 @@ use super::{
 use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, global_weight};
 use crate::cost::level_counts;
 use crate::fmm::OperatorKind;
-use crate::fmm::{FmmError, PointSet};
+use crate::fmm::{Backend, FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{
@@ -200,6 +200,9 @@ pub(super) struct Levels {
     /// The quadratures [`wave_counts`](Self::wave_counts) counted, handed to the operator so that
     /// its build counts none of them again (Helmholtz CH4.7b2c).
     pub(super) counted: Mutex<Vec<Arc<Quadrature>>>,
+    /// Whether the operator halves Yukawa's waves (Helmholtz CH2.1d3d): the counts are then the
+    /// halved ones.
+    pub(super) wave_halving: bool,
 }
 
 /// The near rules' prices before the plan.
@@ -491,9 +494,18 @@ impl Levels {
             Some(pool) => pool.install(|| (0..mask.len()).into_par_iter().map(count).collect()),
             None => (0..mask.len()).map(count).collect(),
         };
+        // The values a halved level runs (Helmholtz CH2.1d3d), as the operator counts them.
         let waves = counted
             .iter()
-            .map(|q| q.as_ref().map_or(0, |q| q.wave_count()))
+            .map(|q| {
+                q.as_ref().map_or(0, |q| {
+                    if self.wave_halving {
+                        q.halved_wave_count()
+                    } else {
+                        q.wave_count()
+                    }
+                })
+            })
             .collect();
         self.counted
             .lock()
@@ -1027,6 +1039,7 @@ impl HelmholtzFmmBuilder {
             waves,
             wave_degrees,
             counted: Mutex::new(Vec::new()),
+            wave_halving: yukawa && self.tuning.wave_halving && self.backend == Backend::Host,
         })
     }
 
@@ -1499,6 +1512,9 @@ impl HelmholtzFmmBuilder {
                 .expect("the counted quadratures' lock"),
         )
         .with_plane_wave_split(self.tuning.plane_wave_split)
+        // Yukawa's waves halved on the host alone: the device kernels read the full waves
+        // (Helmholtz CH2.1d3d).
+        .with_wave_halving(self.tuning.wave_halving && self.backend == Backend::Host)
         .with_plane_wave_raise(self.tuning.plane_wave_raise)
         .with_m2l_min_columns(Some(shapes.min_columns))
         .with_level_shapes(shapes.shapes)
