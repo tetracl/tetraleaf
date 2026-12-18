@@ -9777,6 +9777,40 @@ request, using this template:
 - **Coordination:** locust's dry run after CHA.6a's D9 (its "done" at 15:09), with fmm-lane-locust's OK.
 - **Follow-ups:** CH9.1a2b2 (Laplace's rows, the cut over all 19); M26's and M33's rows in CH9.1d (its line names them).
 
+
+## 2026-12-17: CH9.1a2b2 Laplace's rows
+- **Done** (`/next-task CH9.1a2b2`, item 6 of the priority list after H9, its last part; CH9.1a2b and CH9.1a2 done with it):
+  `tetraleaf_validate::scaling::ChargeDensity { Random, Constant }` and `Workload::density` (`Random` in `Workload::new`),
+  `scaling --density` (`density=` at the summary's end), `tetraleaf-bench --write-problem --density` (the distribution code
+  + 16 for constant, an older file read as random), `tools/scaling/run.sh t9-fmm3d`'s `T9_DISTS`, `T9_STRATEGY`,
+  `T9_DENSITY`, `tools/fmm3d/run.sh`'s `DENSITY` and its match of `auto` runs, `ch9-1-runs.sh`'s stage `laplace` and the
+  tables' pricing of it. Report `tetraleaf-validate/results/helmholtz-ch9-1a2b2.md`, record `docs/helmholtz/tasks/CH9.1a2b2.md`.
+- **Findings:**
+  - T9 under Laplace's defaults runs PlaneWave at f64 p = 8 and 12 on both classes (AVX-512, NEON); on the cube at 10⁶
+    its φ equals T9's under Batched (1.9e-5 and 6.9e-7), ∇φ within 2 %, so the matched eps stay T9's; on the constant
+    density's sphere both codes' errors are lower, the matched eps move at p = 12 (2e-5), and at p = 8 FMM3D's plateau
+    (3.84e-6 from eps 1e-2 to 5e-4) leaves its match 8.6× less accurate than ours. B14's and B15's comparisons are CH9.1d's.
+  - The three rows take 0.28, 0.42, 0.44 h on Kathleen and 0.31–0.33 h on locust (estimated 0.62 h each), FMM3D's launch
+    86–92 % of each; the 19 rows of CH9.1a2 6.33 h and 3.08 h at 12 h; no row moves in or out of either cut.
+  - The locust gate counted Laplace's `scaling` ranks as another user's load (Open MPI 5's own process groups); it now
+    leaves them out, as `helmholtz_*`.
+- **Checks:** fmt; Clippy of `tetraleaf-bench` (and with `cpu,metal`), `cargo check -p tetraleaf-bench --features cuda`,
+  its tests at opt-level 1, `tests/scaling.rs` at 1 and 2 ranks on the M6; `check.sbatch root strict` on Kathleen (job
+  693527: workspace Clippy, tests, rustdoc); the tables' selftest; `shellcheck` of the three scripts (counts as on `main`);
+  `DRY_RUN=1` of both T9 scripts identical before and after; the dry runs (Kathleen 693528, locust).
+- **Decisions:** none.
+- **Deviations:** ours' errors from T9's one-vector launch (its 8-vector launch prints none); locust's first start
+  stopped and rerun after the gate's fix.
+- **Laplace:** the harness (`scaling`) and the benchmark tool only; no library path or default; every existing workload,
+  charge, problem file and T9 launch unchanged at the defaults.
+- **Coordination:** locust's dry run announced to fmm-lane-locust and fmm-lane-mac (both idle), "done" sent at its end.
+- **Self-review** (a subagent): no correctness finding; fixed: `--density` in `tetraleaf-bench`'s usage and help and its
+  crate docs, the `scaling` module docs, the tables' 1,800 s fallback for a Laplace row without a dry run (the plan's,
+  missing), the report's ∇φ wording and the p = 8 match on B15's plateau, the M6 smoke's splits, `match`'s one strategy
+  and density per `OURS` and `t9-device`'s use of `T9_DISTS`/`T9_DENSITY` documented.
+- **Follow-ups:** CH9.1d: `ch9-1c-tables.py`'s `expected_outputs` knows no `laplace` run (it would report a run Laplace row
+  missing `<laplace: CH9.1a2>`); B15's p = 8 not at matched accuracy (above).
+
 ## 2026-12-17: CH4.7b2a The form choice on the build, opt-in
 - **Done** (`/next-task CH4.7b2`; CH4.7b2 split at the plan into CH4.7b2a–d, all on the list, the user: "b2a–b2d, all on
   list (Recommended)"; CH4.7b2d taken by fmm-lane-kathleen; CH4.7b2b–c to group C under the lane rules of #405):
@@ -9803,4 +9837,3 @@ request, using this template:
   stage of CH4.7a's script.
 - **Laplace:** not touched.
 - **Follow-ups:** CH4.7b2b (the campaign and the default; group C), CH4.7b2c (group C).
-

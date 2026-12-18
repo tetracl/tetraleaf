@@ -73,8 +73,9 @@ use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::scaling::{
-    COMPUTE, DOWNWARD, HarnessError, Input, OVERLAP_PARTS, Overlap, REFERENCE_MAX_POINTS, Report,
-    STAGES, Settings, SlurmJob, TOTAL, Workload, input_by_index, invariance, run,
+    COMPUTE, ChargeDensity, DOWNWARD, HarnessError, Input, OVERLAP_PARTS, Overlap,
+    REFERENCE_MAX_POINTS, Report, STAGES, Settings, SlurmJob, TOTAL, Workload, input_by_index,
+    invariance, run,
 };
 
 /// The tiny problem: 1,500 points of the cube.
@@ -168,6 +169,7 @@ fn smoke_run_of_the_scaling_core() {
     rank_count_invariance(&comm);
     p2p_kernels(&comm);
     near_rule(&comm);
+    constant_density(&comm);
 }
 
 /// Every point and charge depends on its index and the seed only; the sample is distinct.
@@ -843,6 +845,41 @@ fn near_rule(comm: &SimpleCommunicator) {
                 }
                 assert!(text.contains("- the near rule: cost"), "{text}");
             }
+        }
+    }
+}
+
+/// Helmholtz CH9.1a2b2 (the H4 gate's B15): a sphere's surface with the constant density under the
+/// defaults (`auto`: PlaneWave at f64 p = 8) beside random charges, both within the error p = 8
+/// gives on the cube, the density in the summary, the charges 1.
+fn constant_density(comm: &SimpleCommunicator) {
+    let random = Workload::new(Distribution::Sphere, 4000);
+    let constant = Workload {
+        density: ChargeDensity::Constant,
+        ..random
+    };
+    assert_eq!(constant.charge(1, 7), 1.0);
+    let settings = Settings {
+        overlap: Overlap::Off,
+        reference: false,
+        evaluations: 1,
+        vectors: 2,
+        sampled: 200,
+        ..Settings::new(8)
+    };
+    for workload in [random, constant] {
+        let report = run::<f64>(&workload, &settings, comm).expect("a run on the sphere");
+        let e = report.errors.expect("errors");
+        assert!(
+            e.potential.l2 > 0.0 && e.potential.l2 < 1e-5 && e.gradient.l2 < 1e-4,
+            "{}: {e:?}",
+            workload.density.name()
+        );
+        for summary in report.summaries() {
+            assert!(
+                summary.contains(&format!(" density={}", workload.density.name())),
+                "{summary}"
+            );
         }
     }
 }
