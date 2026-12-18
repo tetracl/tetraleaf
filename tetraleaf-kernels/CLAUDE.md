@@ -216,7 +216,10 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form
   contributions in the plan's order; tests run every layout on every backend. Bit
   identity with the host does not apply (contraction, T3 rule 6): tests use the operator
   bounds.
-- Grouped translations (T8, T9, `translate`): structure (B) of device-path.md §6.4, for
+- Grouped translations (T8, T9, `translate`; its files since Helmholtz CHA.8: `translate.rs` the root with the
+  module docs, the constants and the re-exports; `translate/options.rs` the layouts and choices,
+  `translate/plan.rs` the schedules, tables and plans, `translate/call.rs` the level call and the GEMM dispatch,
+  `translate/kernels.rs` the `#[cube]` kernels, `translate/tests.rs` the unit tests): structure (B) of device-path.md §6.4, for
   M2M and L2L (8 octant groups) and dense M2L (the 316 offsets in index order, `u16`
   groups, multipoles and locals in separate buffers). Tables are uploaded once as
   `Tables` (matrix g at g n²; with `library` also the library copy at 256-byte aligned
@@ -499,7 +502,7 @@ Measured on locust's H100 (GH200) on 2026-10-06 (Phase 4S T2; docs/design/device
   0.11.0 (Phase 5S T1s): the probe succeeds and computes f32 at TF32 precision while
   reporting F32 types (`docs/design/cubecl-upstream.md` entry 4). The input-precision
   guard's second part (the device must register a CMMA form with T operands;
-  `registers_cmma` in `src/translate.rs`) rejects it, since CUDA registers none for f32,
+  `registers_cmma` in `src/translate/call.rs`) rejects it, since CUDA registers none for f32,
   so the hand-written kernel still runs.
 - Compiler path: LLVM to NVPTX (`client.name()` is `"cuda"`; it does not name the
   path). `PLANE_POS` is not lowered for NVPTX: compiling a kernel that reads it panics on

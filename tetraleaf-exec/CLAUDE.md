@@ -23,7 +23,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `TimedCalls` hooks, `KindRecorder`, `EventClock`) and `operator_enum!` (Laplace's `Engine`, the
   Helmholtz `Calls`; Helmholtz CHA.7c).
 - `fmm`: `FmmBuilder`, `Fmm`, `ExecOperator` (`Timed<Engine<T>>`), the settings, errors and
-  reports. `cost`: the cost model, the work counts by block and by level (`level_counts`, Helmholtz
+  reports (with the private `fmm/options.rs`, the builder's setting enums, and `fmm/report.rs`, the report
+  types, each re-exported at its `fmm::` path; CHA.8). `cost`: the cost model, the work counts by block and by level (`level_counts`, Helmholtz
   CHA.7d1) and the work-weighted cut; its crate-private `cost/helmholtz.rs` the Helmholtz near rules' costs and
   crossovers (CHA.7d1) and the Helmholtz cost model per level and kind (`HelmholtzCosts`, `LevelCosts`, CHA.7d2, CHA.7d3),
   all re-exported from `helmholtz::fmm`. `tables`: `M2lStrategy` and
