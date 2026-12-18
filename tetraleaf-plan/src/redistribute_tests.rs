@@ -97,8 +97,8 @@ fn max_per_item_keeps_every_count_in_i32() {
 
 #[test]
 fn a_local_receiver_reorders_between_slices_as_the_cycles_in_place() {
-    // Helmholtz CHA.22: one pass from the caller's slice (scatter forward, gather
-    // backward) gives the bits of a copy reordered in place by the cycles.
+    // Helmholtz CHA.22: one pass from the caller's slice (a gather by origin forward,
+    // by slot backward) gives the bits of a copy reordered in place by the cycles.
     let mut rng = SplitMix64::new(13);
     for n in 0..60 {
         let nleaves = 1 + rng.below(8);
@@ -123,14 +123,14 @@ fn a_local_receiver_reorders_between_slices_as_the_cycles_in_place() {
             let mut unpacked = values.clone();
             in_place.unpack(&mut unpacked, size);
             let mut scattered = vec![f64::NAN; n * size];
-            local.scatter(&values, &mut scattered, size);
+            local.forward_local(&values, &mut scattered, size);
             let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
             assert_eq!(bits(&scattered), bits(&unpacked), "n = {n}, size = {size}");
 
             let mut packed = values.clone();
             in_place.pack(&mut packed, size);
             let mut gathered = vec![f64::NAN; n * size];
-            local.gather(&values, &mut gathered, size);
+            local.backward_local(&values, &mut gathered, size);
             assert_eq!(bits(&gathered), bits(&packed), "n = {n}, size = {size}");
         }
         let mut converted = local.clone();

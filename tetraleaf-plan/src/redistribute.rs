@@ -38,8 +38,9 @@
 //! - A rank that [stays local](Redistribution::stays_local) (every item it sends stays on it,
 //!   every item it receives comes from it: one rank, or the items on their owners) shares no
 //!   route with another rank, so no rank sends to it or waits for it. Its `forward` moves the
-//!   caller's values into the received order in one pass (a scatter by each arrival's slot),
-//!   its `backward` back in one pass (a gather): no send buffer, no reorder in place, no
+//!   caller's values into the received order in one pass, and its `backward` back in one
+//!   pass, each reading at random and writing in order (a gather by each received item's
+//!   origin, and by each item's received slot): no send buffer, no reorder in place, no
 //!   exchange. Where the received order is the caller's, one `copy_from_slice`.
 //! - Elsewhere, values already in send order (a `forward` whose items are grouped by
 //!   destination rank, a `backward` whose received order is the arrival order) are sent
@@ -226,7 +227,7 @@ pub struct RedistributionTimes {
     pub exchange: Duration,
     /// The reorder of what arrived (forward: into the received order; backward: into the
     /// caller's order), in place; on a [local](Redistribution::stays_local) rank,
-    /// forward's one scatter from the caller's values into the received order.
+    /// forward's one gather from the caller's values into the received order.
     pub unpack: Duration,
 }
 
@@ -545,7 +546,7 @@ impl Redistribution {
                 payload.len(),
                 received.len()
             );
-            self.receiver.scatter(payload, received, per_item);
+            self.receiver.forward_local(payload, received, per_item);
             times.unpack = lap(&mut clock);
             return times;
         }
@@ -656,7 +657,7 @@ impl Redistribution {
                 results.len(),
                 returned.len()
             );
-            self.receiver.gather(results, returned, per_item);
+            self.receiver.backward_local(results, returned, per_item);
             times.pack = lap(&mut clock);
             return times;
         }
@@ -943,38 +944,43 @@ impl Receiver {
         self.cycles().apply_inverse(values, per_item);
     }
 
-    /// Chunk a of `arrived` (in arrival order) to chunk `slot[a]` of `received`, for every
-    /// a: [`unpack`](Self::unpack) of a copy, in one pass (a local receiver).
-    fn scatter<T: Copy>(&self, arrived: &[T], received: &mut [T], per_item: usize) {
+    /// Chunk `origins[r].1` of `payload` (in the caller's order) to chunk r of `received`,
+    /// for every r: [`unpack`](Self::unpack) of a copy, in one pass, reading at random and
+    /// writing in order (a local receiver, whose arrivals are the caller's items in order,
+    /// so an arrival's index is its origin position).
+    fn forward_local<T: Copy>(&self, payload: &[T], received: &mut [T], per_item: usize) {
         if per_item == 0 {
             return;
         }
         match &self.order {
             Order::Slots(slots) if !slots.is_empty() => {
-                for (chunk, &slot) in arrived.chunks_exact(per_item).zip(slots) {
-                    let slot = slot as usize * per_item;
-                    received[slot..slot + per_item].copy_from_slice(chunk);
+                for (chunk, &(_, position)) in
+                    received.chunks_exact_mut(per_item).zip(&self.origins)
+                {
+                    let position = position as usize * per_item;
+                    chunk.copy_from_slice(&payload[position..position + per_item]);
                 }
             }
-            Order::Slots(_) => received.copy_from_slice(arrived),
+            Order::Slots(_) => received.copy_from_slice(payload),
             Order::Cycles(_) => unreachable!("a receiver of several ranks reorders in place"),
         }
     }
 
-    /// Chunk `slot[a]` of `received` to chunk a of `arrived` (in arrival order), for every
-    /// a: [`pack`](Self::pack) of a copy, in one pass (a local receiver).
-    fn gather<T: Copy>(&self, received: &[T], arrived: &mut [T], per_item: usize) {
+    /// Chunk `slot[a]` of `received` to chunk a of `returned` (in arrival order, the
+    /// caller's), for every a: [`pack`](Self::pack) of a copy, in one pass, reading at random
+    /// and writing in order (a local receiver).
+    fn backward_local<T: Copy>(&self, received: &[T], returned: &mut [T], per_item: usize) {
         if per_item == 0 {
             return;
         }
         match &self.order {
             Order::Slots(slots) if !slots.is_empty() => {
-                for (chunk, &slot) in arrived.chunks_exact_mut(per_item).zip(slots) {
+                for (chunk, &slot) in returned.chunks_exact_mut(per_item).zip(slots) {
                     let slot = slot as usize * per_item;
                     chunk.copy_from_slice(&received[slot..slot + per_item]);
                 }
             }
-            Order::Slots(_) => arrived.copy_from_slice(received),
+            Order::Slots(_) => returned.copy_from_slice(received),
             Order::Cycles(_) => unreachable!("a receiver of several ranks reorders in place"),
         }
     }
