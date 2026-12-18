@@ -677,14 +677,10 @@ impl TableStores {
 
     /// The store of the precision T.
     pub fn of<T: SimdScalar>(&self) -> &Arc<TableStore<T>> {
-        let any: &dyn std::any::Any =
-            if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f32>() {
-                &self.f32
-            } else {
-                &self.f64
-            };
-        any.downcast_ref()
-            .expect("SimdScalar is f32 or f64, each with its store")
+        match crate::precision::of::<T>() {
+            crate::precision::Width::F32 => crate::precision::cast_ref(&self.f32),
+            crate::precision::Width::F64 => crate::precision::cast_ref(&self.f64),
+        }
     }
 }
 
@@ -2628,7 +2624,7 @@ fn open_device<T: 'static>(
             FmmError::InvalidSettings(SettingsError::BackendNotCompiled { backend }).into(),
         );
     }
-    if backend == Backend::Metal || std::any::TypeId::of::<T>() != std::any::TypeId::of::<f64>() {
+    if backend == Backend::Metal || crate::precision::of::<T>() != crate::precision::Width::F64 {
         return Err(HelmholtzFmmError::DevicePrecision(backend));
     }
     if pair_calls {

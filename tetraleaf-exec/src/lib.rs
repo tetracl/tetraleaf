@@ -249,6 +249,7 @@ pub mod helmholtz;
 mod kinds;
 pub mod operator;
 mod pipeline;
+mod precision;
 pub mod tables;
 pub mod threading;
 #[cfg(feature = "gpu")]
