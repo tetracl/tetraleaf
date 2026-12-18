@@ -40,17 +40,44 @@ const NO_SLOT: u8 = u8::MAX;
 /// A slot the parent's computed children do not name.
 const NO_BOX: u32 = u32::MAX;
 
+/// An offset index of a V row as a `usize` (a widening cast).
+pub(crate) trait OffsetIndex: Copy {
+    /// The index.
+    fn index(self) -> usize;
+}
+
+impl OffsetIndex for u16 {
+    #[inline]
+    fn index(self) -> usize {
+        usize::from(self)
+    }
+}
+
+impl OffsetIndex for u32 {
+    #[inline]
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// The boxes of a level call as the traversal reads them: each box's key and V row (its
-/// sources and their offset indices), boxes by index.
+/// sources and their offset indices), boxes by index. The host's level calls read the plan's
+/// `VList` (offsets `u16`); the Helmholtz device's lists its grouped view (`u32`; Helmholtz
+/// CHA.6b).
 pub(crate) trait PlaneLevel {
+    /// An offset index of a V row.
+    type Offset: OffsetIndex;
+
     /// The key of box `t`.
     fn key(&self, t: usize) -> MortonKey;
 
     /// The V row of box `t`: its sources and their offset indices.
-    fn row(&self, t: usize) -> (&[u32], &[u16]);
+    fn row(&self, t: usize) -> (&[u32], &[Self::Offset]);
 }
 
 impl<I> PlaneLevel for BoxCall<'_, VList, I> {
+    type Offset = u16;
+
     #[inline]
     fn key(&self, t: usize) -> MortonKey {
         self.index.key(self.level, t)
@@ -234,7 +261,7 @@ fn sources_by_slot(
         }
         let (sources, offsets) = level.row(t);
         for (&source, &d) in sources.iter().zip(offsets) {
-            let slot = slot_of[8 * d as usize + o];
+            let slot = slot_of[8 * d.index() + o];
             assert_ne!(slot, NO_SLOT, "a V pair lies in the parent's slots");
             debug_assert!(geometry.direction(slot as usize, o).is_some(), "a V pair");
             slots.sources[slot as usize] = source;
@@ -243,12 +270,13 @@ fn sources_by_slot(
     (boxes, computed)
 }
 
-/// Merge and shift of one parent into its children `serve` (`boxes` by child index; its
-/// computed children, or one of them under the split by child), the sources by slot in the
+/// Merge and shift of `frame` of one parent into its children `serve` (`boxes` by child index;
+/// its computed children, or one of them under the split by child), the sources by slot in the
 /// scratch, whose locals are `locals` from box `first`, `size` values per box (module
 /// documentation).
 fn parent_call<T, K: PlaneKernel<T>>(
     kernel: &K,
+    frame: usize,
     (boxes, serve): ([usize; CHILDREN], u8),
     (first, size): (usize, usize),
     locals: &mut [T],
@@ -258,7 +286,6 @@ fn parent_call<T, K: PlaneKernel<T>>(
         return;
     }
     let geometry = kernel.geometry();
-    let frame = kernel.frame();
     // Per child, whether it received up waves (0) and down waves (1).
     let mut has = [[false; 2]; CHILDREN];
     for half in 0..2 {
@@ -332,7 +359,7 @@ fn parents<T, K: PlaneKernel<T>>(
         let end = parent_end(level, t, boxes.end);
         let run = &mut locals[(t - boxes.start) * size..(end - boxes.start) * size];
         let children = sources_by_slot(level, kernel.geometry(), t..end, K::slots(plane));
-        parent_call(kernel, children, (t, size), run, plane);
+        parent_call(kernel, kernel.frame(), children, (t, size), run, plane);
         t = end;
     }
 }
@@ -360,7 +387,33 @@ fn child<T, K: PlaneKernel<T>>(
     let (boxes, computed) = sources_by_slot(level, kernel.geometry(), run, K::slots(plane));
     let o = morton::child_index(level.key(t));
     debug_assert!(computed & (1 << o) != 0, "a box with a V row is computed");
-    parent_call(kernel, (boxes, 1 << o), (t, local.len()), local, plane);
+    parent_call(
+        kernel,
+        kernel.frame(),
+        (boxes, 1 << o),
+        (t, local.len()),
+        local,
+        plane,
+    );
+}
+
+/// One parent's whole traversal for lists (the devices' plane-wave lists, Helmholtz CHA.6b): the
+/// run `run` of boxes of `level` (one parent's, [`parent_end`]) and their sources by slot, then
+/// the parent call of frames 0, 1 and 2 in turn, every computed child served, the directions in
+/// `Direction::ALL` order; no local is written (the kernel's [`PlaneKernel::convert`] sees an
+/// empty block). Returns the run's boxes by child index and the computed children as a mask.
+#[cfg(feature = "gpu")]
+pub(crate) fn parent_frames<T, K: PlaneKernel<T>>(
+    level: &impl PlaneLevel,
+    kernel: &K,
+    run: Range<usize>,
+    plane: &mut K::Plane,
+) -> ([usize; CHILDREN], u8) {
+    let (boxes, computed) = sources_by_slot(level, kernel.geometry(), run, K::slots(plane));
+    for frame in 0..3 {
+        parent_call(kernel, frame, (boxes, computed), (0, 0), &mut [], plane);
+    }
+    (boxes, computed)
 }
 
 /// Merge and shift of one pass into the locals `locals` of the boxes `boxes` of `level`
@@ -423,6 +476,8 @@ mod tests {
     }
 
     impl PlaneLevel for Level {
+        type Offset = u16;
+
         fn key(&self, t: usize) -> MortonKey {
             self.keys[t]
         }

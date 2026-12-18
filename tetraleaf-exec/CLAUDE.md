@@ -328,6 +328,11 @@ module docs `helmholtz::operator` unless named):
   per machine class, `HelmholtzOperator::modelled_table_builds`; fixed constants, read by no default, refitted by
   `tools/helmholtz/ch4-7b1b-runs.sh` and `ch4-7b1b-fit.py`): `the_table_build_costs_by_class`, `the_table_build_formulas`,
   `the_modelled_table_builds`.
+- The form choice on the build (CH4.7b2a; `HelmholtzTuning::form_choice`, `FormChoice`, default `Rules`; under `Build { n }`
+  a level with V pairs in the agreed shapes moves to RCR where λ × the build plus n × the evaluation is the lower, builds by
+  `TableBuildCosts`, evaluations by `HelmholtzCosts`, λ `rules::build_load_factor`; the moved levels join the override's
+  `forced_rcr`, so the override's RCR there, bit for bit with the near rules off; no waves counted on a level without V
+  pairs; `HelmholtzReport::form_choices`): `helmholtz_m2l`'s `check_form_choice`, `check_wave_tables`.
 - The translations from the first far level alone (CH8.3; `with_first_far_level`, the coarsest level whose expansions a
   V, W or X pair reads, counted by `PlanBuffers::of` and agreed; no M2M into or L2L out of a level above it or a pruned
   one, no table between them; `translations_everywhere` the trusted path): `the_translations_from_the_first_far_level`,

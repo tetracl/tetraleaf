@@ -6,7 +6,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 
 use tetraleaf_exec::helmholtz::{
-    DipolePrices, DipolePricing, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l,
+    DipolePrices, DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l,
     HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, UnknownSetting, VAfterPlan,
     VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
 };
@@ -151,4 +151,20 @@ fn the_node_and_pruning_settings_parse_their_display() {
         WorkPerThread::Seconds(2.5e-4),
     ]);
     refused::<WorkPerThread>(&["", "0", "-1e-3", "inf", "NaN", "default"]);
+}
+
+/// The form choice (Helmholtz CH4.7b2a): `rules` and `build:<n>` round trip, `build` is one evaluation,
+/// and no evaluations or a word it does not take are refused.
+#[test]
+fn the_form_choice_parses_its_display() {
+    round_trip(&[
+        FormChoice::Rules,
+        FormChoice::Build { evaluations: 1 },
+        FormChoice::Build { evaluations: 25 },
+    ]);
+    words(&[
+        ("build", FormChoice::Build { evaluations: 1 }),
+        ("rules", FormChoice::Rules),
+    ]);
+    refused::<FormChoice>(&["", "build:0", "build:", "build:x", "time"]);
 }

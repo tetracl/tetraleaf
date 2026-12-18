@@ -9811,6 +9811,64 @@ request, using this template:
 - **Follow-ups:** CH9.1d: `ch9-1c-tables.py`'s `expected_outputs` knows no `laplace` run (it would report a run Laplace row
   missing `<laplace: CH9.1a2>`); B15's p = 8 not at matched accuracy (above).
 
+## 2026-12-17: CHA.6b The device lists on the same traversal
+- **Done** (`/next-task CHA.6b`, item 3 of the priority list after H9, CHA.6's second part): the two device builders of the
+  plane-wave M2L's lists run each parent through `driver::plane`'s new `parent_frames` (the run's sources by slot, then the
+  parent call of frames 0–2, every computed child served): Laplace's `plane_wave_parents` (`device.rs`, `ParentLists`) and
+  the Helmholtz device's `chunk_lists` (`helmholtz/device/plane_wave.rs`, `ListKernel`, the parent runs from the boxes'
+  Morton keys through a `Window`); `PlaneLevel` takes an offset type (`OffsetIndex`: `u16`, `u32`), `parent_call` the frame
+  as an argument. The old builders kept as `#[cfg(test)]` oracles. Report `tetraleaf-validate/results/helmholtz-cha-6b.md`,
+  record `docs/helmholtz/tasks/CHA.6b.md`.
+- **Findings:**
+  - The lists equal the old builders' (Helmholtz 96 cases; Laplace every level of a uniform and an adaptive tree).
+  - Every output bit for bit `main`'s: Laplace's host (216 files on the M6 and Kathleen), its device (18 files on the CPU
+    runtime, locust's H100 and dps31's A4000), the Helmholtz device (8 lines on the CPU runtime and dps31, 4 on locust).
+  - The first four Helmholtz device lines took the diagonal form (0 plane-wave launches); the four with `--diagonal off`
+    ran the device's waves (4–24 launches on the CPU runtime, 4 and 16 on dps31).
+  - D9: CUDA within noise (f32 +0.2 %, f64 −6.4 %, overlapping); locust's host within noise but two kind-timed rows the
+    change does not run (+1.6 %, +2.2 %); Kathleen's normal builds placement both ways, aligned all 25 rows within noise.
+  - CUDA f64 p = 8 at N = 10⁶ 44.5–48.8 ms today (CHA.6d's B42).
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace, `cpu,metal`, `rustfft`), the CUDA check, docs (also with
+  `cpu`), `cargo test` and `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks, the device tests on the CPU runtime
+  (release and ignored); locust: Clippy `cpu,cuda`, the CUDA tests and ignored ones.
+- **Decisions:** constraint 1 and D9's scope, the user, 2026-12-17: "Go: CUDA + host D9 (Recommended)". Taken as
+  recommended under the lane rules of 2026-12-17 (#405): D9's placement rows; the device A/B lines with the diagonal form
+  off.
+- **Self-review** (a subagent): no blocking finding; field docs, the plan's wording; the Helmholtz A/B checked for
+  plane-wave launches (none at first, hence the added lines).
+- **Deviations:** no separate `parent_frames` test (the oracle tests run every parent through it); the shared scratchpad's
+  verify script was overwritten by CHA.21's subagent, so `/verify` ran twice; an unquoted heredoc ran a local CUDA test
+  build on the M6 (stopped, no effect).
+- **Laplace:** touched (`driver/plane.rs`'s types and argument, `device.rs`' lists): bit for bit, D9 as above.
+- **Follow-ups:** CHA.6c, CHA.6d (Also: the CUDA number above).
+
+## 2026-12-17: CH4.7b2a The form choice on the build, opt-in
+- **Done** (`/next-task CH4.7b2`; CH4.7b2 split at the plan into CH4.7b2a–d, all on the list, the user: "b2a–b2d, all on
+  list (Recommended)"; CH4.7b2d taken by fmm-lane-kathleen; CH4.7b2b–c to group C under the lane rules of #405):
+  `FormChoice` (`HelmholtzTuning::form_choice`, `Rules` the default), the rule on the operator (`with_form_choice`,
+  `planned_form_builds`, the moved levels joined to an override's `forced_rcr`), λ per class (`BUILD_LOAD_X86` 1.37,
+  `BUILD_LOAD_NEON` 1.05, `rules::build_load_factor`), `HelmholtzOperator::form_choices`; the harness's `--form-choice`
+  and table "Form choice"; `ch4-7a-runs.sh form`, `ch4-7b2a-tables.py`. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b2a.md`, record `docs/helmholtz/tasks/CH4.7b2a.md`.
+- **Findings:**
+  - At one evaluation the rule moves Batched's levels of the flagged small trees to RCR (Kathleen's W3 at kD = 10, 10⁻³
+    build 27.7 → 5.4 ms, W4's sphere 142 → 39 ms, one launch each), and on CH4.5's large cases the form's levels and a
+    waves level, where the cost model prices RCR's evaluation lower than the time rule does.
+  - The errors stay within ε on every case whose choice changes, on every class.
+  - The rule's planned work first counted V-free levels' waves (CH4.7b1a's 40 ms back); fixed.
+  - On NEON a moved waves level wastes the quadrature its pricing built (W2, W3 at kD = 10, 10⁻⁶: build doubled), and the
+    evaluation-decided moves were slower on every large case: Alsos on CH4.7b2b.
+  - CH4.7b1c's misses at n = 1: the forced form no better on 16 of 18 case–class pairs.
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test --workspace` 1,813, the MPI list at 2 and 4 ranks, the
+  debug time of `helmholtz_m2l`).
+- **Decisions:** the split, the evaluations by `HelmholtzCosts`, CH4.7b2b's adoption rule (the user, 2026-12-17,
+  "(Recommended)" each); none left, under #405's rule.
+- **Self-review** (a subagent): see the PR.
+- **Deviations:** λ from data that predates the reading; the large-n test reworded; the waves' recount fixed; the runs as a
+  stage of CH4.7a's script.
+- **Laplace:** not touched.
+- **Follow-ups:** CH4.7b2b (the campaign and the default; group C), CH4.7b2c (group C).
+
 ## 2026-12-18: CH4.7b2d1 The pool capped by the planned work
 - **Done** (`/next-task CH4.7b2`, item 2 of the priority list after H9, the Kathleen lane; CH4.7b2 split into a–d at
   CH4.7b2a's plan, CH4.7b2d into d1 and d2 at this one): `HelmholtzTuning::work_per_thread` (`WorkPerThread`:
