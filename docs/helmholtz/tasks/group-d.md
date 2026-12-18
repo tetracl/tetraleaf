@@ -218,7 +218,7 @@ Risks: the group is large; each member is its own commits and its own checkpoint
 4. CH2.1d3d: a halved layout in the tables, the full waves kept as the trusted path and on the device (recommended),
    rather than halving inside exec's loops.
 5. CH2.1d3c3: `Predicted` a new `YukawaVPrice` (recommended), `Chosen` kept as its oracle.
-6. The Kathleen time stages split over two more jobs (the user, 2026-12-18, relayed by fmm-8a: "splitting group D's timing
+6. (Superseded by the rerun: the time stages fit one stream.) The Kathleen time stages split over two more jobs (the user, 2026-12-18, relayed by fmm-8a: "splitting group D's timing
    stages over extra Kathleen jobs so the Kathleen runs finish by about midday today"; about 10 nodes at peak, each job ≤ 4
    nodes, the decision rules and case lists unchanged): `small` jobs, since `singlenode` runs two jobs per user.
 7. NEON's time stages at ε 10⁻⁶ only (the user, 2026-12-18, relayed by fmm-8a: "approves cutting group D's NEON timing runs
@@ -226,22 +226,22 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    and the full stages finish this afternoon too; NEON runs every ε, the plan as written (fmm-8a told).
 
 ## Pending runs
-- **Kathleen job 693670** (4 nodes, `small`, 36 h limit, c11b-004/013 excluded; tree `src/tbetcke_h-group-d`, its release
-  binary built in the job at b200700c, which every Kathleen time stage runs): `group-d-campaign.sh
-  /scratch/scratch/ucahtbe/fmm/runs/group-d/k1` with streams `auto:deg-y,prune`, `auto:deg-c,norm,halve`,
-  `avx2:deg-y,deg-c,norm,halve`, `auto:prune-boxes,time-deg,time-prune,time-halve,time-pred` (`DEG_C_RULES=ch2-3h-plateau`: the
-  field-norm candidate only if the plateau fails D-1). Its stream 3 is stopped when it reaches `time-halve` (a watcher from the
-  M6 kills PID 22748 and its launch, and removes the partial `thalve-*` files): its time-halve and time-pred run in the two jobs
-  below (decision 6).
-- **Kathleen jobs 693673** (4 nodes) **and 693674** (2 nodes), `small`, no build (693670's binary): time-pred and time-halve
-  split by tree, one stream per node, each case's six launches on its node: `k2/a` streams time-pred on W1, W3 (with W3 at
-  10⁶), W4's cube, W4's clusters; `k2/b` time-pred on W4's sphere and Plummer sphere, and time-halve. **Done** (COMPLETED in
-  10 min 19 s and 7 min 56 s, all 2,106 launches exit 0: a launch at 10⁵ takes about a second).
-- **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at b200700c-dirty, the same code): NEON accuracy
-  `group-d-runs.sh /data/ucahtbe/runs/group-d/neon deg-y deg-c norm halve` (log `stream.log`, `runs.log`). Then NEON's
-  `time-halve` and `time-pred` at every ε (2,106 launches, GATE=1), chained behind the accuracy stream's PID 1860111
-  (`neon-time/`): decision 7's cut was not needed (the launches take seconds), so no deviation. Ledger lines until
-  2026-12-18 13:00 (Kathleen) and 17:00 (locust).
+- **Discarded, 07:15** (outputs kept aside as `runs/group-d/k1-bad`, `k2-bad` on Kathleen, `neon-bad` on locust): job 693670
+  (cancelled), the finished split jobs 693673 and 693674, and the first NEON stream. `helmholtz_accuracy` built each run's
+  case from `base_case` plus the fields its loop copies, so `--pruning-spacing` and `--wave-halving` were parsed and dropped:
+  its launches ran neither candidate (`prune`, `halve`, `time-prune` and `time-halve` measured nothing; the others ran
+  without the candidates). `helmholtz_boxes` applies every flag, so its runs were right; all are rerun anyway, on one
+  binary. Fixed in 4d27b913 (each case from `HarnessFlags::case`); checked on the M6 (W1 at κD = 30: level 2's waves 2555 →
+  1864 halved; W3 at κD = 1000: 3 → 4 levels pruned with the clause). The same drop hit `--wave-sources ranks`; group C's
+  quoted gain was measured while the price was its branch's default (its decision 11).
+- **Kathleen job 693680** (4 nodes, `small`, 12 h limit, c11b-004/013 excluded; tree `src/tbetcke_h-group-d` at 4d27b913,
+  built in the job): `group-d-campaign.sh /scratch/scratch/ucahtbe/fmm/runs/group-d/k3` with streams
+  `auto:deg-y,prune,prune-boxes`, `auto:deg-c,norm,halve`, `avx2:deg-y,deg-c,norm,halve`,
+  `auto:time-deg,time-prune,time-halve,time-pred` (`DEG_C_RULES=ch2-3h-plateau`: the field-norm candidate only if the plateau
+  fails D-1). A launch at 10⁵ takes seconds, so the time stages fit one stream (decision 6's split jobs not needed again).
+- **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at 4d27b913): NEON accuracy `group-d-runs.sh
+  /data/ucahtbe/runs/group-d/neon deg-y deg-c norm halve`, then in the same chain `time-halve` and `time-pred` at every ε with
+  GATE=1 into `neon-time/` (decision 7 not taken).
 - After both: the defaults per D-1 to D-5, then the fits (5, and 4's Rotation) on the final code, Kathleen and locust.
 
 ## Open questions
