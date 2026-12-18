@@ -887,13 +887,13 @@ for sweep in "$@"; do
         esac
         ;;
     *)
-        # A finished task's sweep (tools/scaling/records.sh), or none.
-        status=0
-        record_sweep "$sweep" || status=$?
-        if [ "$status" -eq 2 ]; then
+        # A finished task's sweep (tools/scaling/records.sh), or none. Called plainly, so that
+        # `set -e` holds inside it as it did before the split.
+        if ! is_record_sweep "$sweep"; then
             echo "unknown sweep $sweep" >&2
             exit 2
         fi
+        record_sweep "$sweep"
         ;;
     esac
 done

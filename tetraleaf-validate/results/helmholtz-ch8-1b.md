@@ -6,7 +6,7 @@ buffers at most 1 GiB per node, each rank's 1 GiB over the ranks per node, the m
 multipole exchange. The plan's sign-off (2026-12-12): questions 1–4 as recommended (`TopCap` with
 `TopExchange::with_cap` and `Evaluator::with_options`; every integer threshold under a byte cap; the gathered buffer
 counted alone; no D9). Runs by `tools/helmholtz/tasks/ch8-1b-runs.sh`, tables by `tools/helmholtz/tasks/ch8-1b-tables.py` (on
-`tools/helmholtz/common.py` and `ch8-1a-tables.py`); raw outputs in `~/projects/fmm-archive/kathleen/ch8-1b/`.
+`tools/helmholtz/common.py` and `tools/helmholtz/tasks/ch8-1a-tables.py`); raw outputs in `~/projects/fmm-archive/kathleen/ch8-1b/`.
 Reproduce (`<R>` an out-dir, `<B>` `target/release/examples/helmholtz_accuracy`):
 
 ```sh

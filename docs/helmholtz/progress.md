@@ -4007,7 +4007,7 @@ request, using this template:
     `HelmholtzOperator::{with_diagonal_costs, diagonal_costs, with_diagonal_shapes,
     diagonal_shapes}`, `HelmholtzFmmBuilder::diagonal_costs`.
   - `nd-fmm-validate`: `--diagonal auto`, `Case::diagonal_costs`, `Row::diagonal_model`, the table
-    "Time rule". `tools/helmholtz/tasks/ch4-3b1-runs.sh` and `ch4-3b1-fit.py` (`fit`, `check`,
+    "Time rule". `tools/helmholtz/tasks/ch4-3b1-runs.sh` and `tools/helmholtz/ch4-3b1-fit.py` (`fit`, `check`,
     `summary`). Report `fmm-validate/results/helmholtz-ch4-3b1.md`; record
     `docs/helmholtz/tasks/CH4.3b1.md`.
   - The plan decided the order against the waves before the plan on a uniform level, the waves per
@@ -7668,7 +7668,7 @@ request, using this template:
   W (a q² + b) per box, Batched and Dense b q⁴), `LevelCosts`, `LevelWork`, `LevelM2l`, `helmholtz_costs(isa)`,
   `HelmholtzFmm::level_costs` (from the degrees, `m2l_on`, the diagonal share, `skips`). The harness: `Row::work_costs`,
   `Row::work_model` (per rank net of the diagonal barriers), `--work`'s model columns and table "Work model per rank".
-  `tools/helmholtz/tasks/cha-7d2-runs.sh`, `cha-7d2-fit.py`, `cha-7d2-tables.py`. Record `docs/helmholtz/tasks/CHA.7d2.md`;
+  `tools/helmholtz/tasks/cha-7d2-runs.sh`, `tools/helmholtz/cha-7d2-fit.py`, `tools/helmholtz/cha-7d2-tables.py`. Record `docs/helmholtz/tasks/CHA.7d2.md`;
   report `tetraleaf-validate/results/helmholtz-cha-7d2.md`.
 - Tests: `cost::helmholtz`'s four unit tests (the forms, the translations' cases, skipped kinds, Σ α c);
   `check_level_counts` (the constants per level finite, the same bits on every rank, M2L per box exactly on the levels

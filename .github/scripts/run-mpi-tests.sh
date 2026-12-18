@@ -123,8 +123,8 @@ selected() {
 check_list_path() {
     local list=$1 top dir
     top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-    mkdir -p "$(dirname "$list")"
-    dir=$(cd "$(dirname "$list")" && pwd -P)
+    # The list's directory, resolved without creating it (a refused list leaves nothing behind).
+    dir=$(python3 -c 'import os, sys; print(os.path.realpath(os.path.dirname(os.path.abspath(sys.argv[1]))))' "$list")
     top=$(cd "$top" && pwd -P)
     case "$dir/" in
     "$top/target/"*) return 0 ;;

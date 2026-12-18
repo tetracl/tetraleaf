@@ -68,7 +68,7 @@ whose D1 is κD 10⁻²–10³: beyond 500 reported, as for real k at kD = 1000)
   k's degrees bit for bit, tested).
 
 **Scripts:** `tools/helmholtz/tasks/ch2-3d2-runs.sh` (stages below), `ch2-3d2-tables.py` (on
-`tools/helmholtz/common.py`; what it shares with `ch2-3d1-tables.py` moved into `common.py` with a
+`tools/helmholtz/common.py`; what it shares with `tools/helmholtz/tasks/ch2-3d1-tables.py` moved into `common.py` with a
 selftest case). Report `tetraleaf-validate/results/helmholtz-ch2-3d2.md`.
 
 ## Tests that prove it

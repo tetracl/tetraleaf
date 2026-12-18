@@ -178,10 +178,6 @@ jobs:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --no-deps
 
-  # The licences of the default members' dependency graph, with their default features
-  # (deny.toml; Helmholtz CHR.2, proposal §6.7): a GPL crate entering it, such as fftw-sys
-  # through rlst's `fftw` features, fails the job. Reads `cargo metadata` only, so it needs
-  # no native packages. cargo-deny is built once per version and runner and cached.
   # The repository's own checks, without a build (Helmholtz CHA.10): every MPI test executable listed
   # in run-mpi-tests.sh or named one-rank, the spikes' CubeCL pins equal the root's, each crate's
   # CLAUDE.md within the harness's size, every tools/helmholtz/ and tools/scaling/ path a record names
@@ -197,6 +193,10 @@ jobs:
       - name: Repository checks
         run: python3 .github/scripts/repo-checks.py
 
+  # The licences of the default members' dependency graph, with their default features
+  # (deny.toml; Helmholtz CHR.2, proposal §6.7): a GPL crate entering it, such as fftw-sys
+  # through rlst's `fftw` features, fails the job. Reads `cargo metadata` only, so it needs
+  # no native packages. cargo-deny is built once per version and runner and cached.
   run-licence-check:
     name: run-licence-check
     needs: changes

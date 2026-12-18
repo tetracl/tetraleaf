@@ -56,7 +56,7 @@ Read as:
 - `fmm-exec/src/helmholtz/operator.rs` (`select_tables`, `with_plane_wave_precision`),
   `fmm.rs` (the builder's plane-wave settings).
 - `fmm-validate/src/helmholtz_accuracy.rs` (`Case`, `Row`), `examples/helmholtz_accuracy.rs`
-  (`--m2l planewave-scan`, `--levels`); `tools/helmholtz/ch6-1e-runs.sh`, `ch6-2b-runs.sh`,
+  (`--m2l planewave-scan`, `--levels`); `tools/helmholtz/ch6-1e-runs.sh`, `tools/helmholtz/tasks/ch6-2b-runs.sh`,
   `ch6-2b-tables.py`.
 
 ## Changes

@@ -136,6 +136,8 @@ def tracked_text(root):
 def check_tool_paths(root):
     errors = []
     for name, text in tracked_text(root):
+        if name == ".github/scripts/repo-checks.py":
+            continue  # NEVER_WRITTEN names the missing paths
         for number, line in enumerate(text.splitlines(), 1):
             for m in TOOL_PATH.finditer(line):
                 target = m.group(0)

@@ -14,7 +14,7 @@ done.
 | I2 | CHA.9: public rustdoc says what is (K1), bounded (decision 1) | done by two subagents: comments only (checked: no code line in the diff); exec's public `///` with an ID 1,314 → 1,250, narration 188 → 63 (the rest private, tests or a plain "before"); validate 34 → 4, the other crates to 0–7 | 23397a11 |
 | I3 | CHA.9: CLAUDE.md files cut to their rules (K13, K15, C4, C15, the time rule) and the size check | done by a subagent: ref 10.5 → 6.1 KB, kernels 46.7 → 14.8, plan 44.8 → 20.2, simd 21.9 → 20.4, octree 16.6 → 15.6, exec 59.1 → 38.6, math; traced in `group-i-claude-md.md` | b9f2b5d0 |
 | I4 | CHA.9/CHA.10: design documents and records: `workspace-structure.md` as built (C16, K1, K14 §5.2 and §6), `laplace-fmm-plan.md` §2.5 (M10), the proposal's §3.6 table (M17, M31), the census's level 2 (M37), the reports' stale figures (M34) | done by a subagent: as listed; Appendix A line | af895020 |
-| I5 | CHA.9: the precision dispatch in one place (C9, C17) | in progress |  |
+| I5 | CHA.9: the precision dispatch in one place (C9, C17) | host part done (`precision.rs`; the φ step, `TableStores::of`, the f64 check, node signatures, four node-table chains); the device part (`device.rs`' and `helmholtz/device.rs`' `same_type`, `is_f64`) after group B's #413, which moves them: until then `precision.rs`' and exec's CLAUDE.md's "no other `TypeId` chain" hold on the host only, and the PR stays a draft | 167bfc60 |
 | I6 | CHA.10: `tools/helmholtz/`'s one-off scripts apart from the living tools, every reproduction line valid (K2) | done: 19 living, 208 moved to `tasks/`, 1,612 paths in 443 files; every script imports from /tmp under `python3 -I`, every `.sh` parses | a326bb23 |
 | I7 | CHA.10: `tools/scaling/run.sh`'s task-named sweeps apart (K2) | done: `records.sh` (24 sweeps, their helpers and docs), the 32 sweeps' dry runs on macOS identical | a326bb23 |
 | I8 | CHA.10: manifests: tetraleaf-octree on `[workspace.dependencies]` (U3; itertools 0.16, main's weekly check of 2026-12-18), its unused feature, module, files and `tools` (C11, K16), `approx` (K5), plan's `mpi` features (K7), validate's `[[example]]` list (U6), the truncation CSVs (K14) | done: octree on the workspace (itertools 0.16), `tools` test-only, the examples' generator their own, `types`/`battleship`/vtk/py removed, `approx` out, plan's `mpi`, validate's 11 examples | b74c1e69 |
@@ -72,7 +72,7 @@ CHA.10: the repository's tools, manifests and CI tidied as the reviews list, eve
   line); `spikes/census/SPIKE_REPORT.md` level 2's `Tables MiB` every family; `helmholtz-ch5-4b2.md` :46, :233 (five cases
   with CH5.4b1 §7), `helmholtz-ch2-2b1.md` :27 (0.26×).
 - **I5** decision 3: `tetraleaf-exec/src/precision.rs` (crate-private): `Width { F32, F64 }`, `of::<T>()` (the one `TypeId`
-  test, the one `unreachable!`), `cast`/`cast_ref`/`cast_mut`; the chains of `device.rs` (`same_type`), `helmholtz/device.rs`
+  test, the one `unreachable!`), `cast`/`cast_ref`; the chains of `device.rs` (`same_type`), `helmholtz/device.rs`
   (`same_type`, `is_f64`), `operator_phi.rs` (`plans`), `fmm.rs` (`TableStores::of`, the f64 check), `node_signatures.rs`,
   `node_tables.rs` on it. Exec's CLAUDE.md names it the one place.
 - **I6** decision 5: `git mv` every one-off of `tools/helmholtz/` into `tools/helmholtz/tasks/`; living at the top:
@@ -159,6 +159,10 @@ path check. I10 changes `.github/`: every CI job runs.
     `run-tests` and pass the required check.
 
 ## Pending runs
+- Self-review (a subagent): done; fixed B1 (the path check scanned its own exemptions), N1 (`records.sh`'s hand-off
+  read `launch`'s global `status` and suspended `set -e`: now `is_record_sweep`, then a plain call; dry runs identical
+  again), N2 (17 short sibling names qualified), N3, N4, N5; B2 (the ticks before I5's device part and D9) is the draft
+  state recorded here.
 - Kathleen job 693675 (`singlenode`, c11b-004 and c11b-013 excluded): `STAGES='anchor aligned'
   tools/helmholtz/tasks/group-a-kathleen.sh` with A = `src/detached-311ebdae` (`main`, the merge base) and B =
   `src/tbetcke_h-group-i` at 167bfc60; output `/scratch/scratch/ucahtbe/fmm/runs/group-i/d9`. Decides D9 on AVX-512.

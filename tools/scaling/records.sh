@@ -262,7 +262,18 @@ t11_launch() {
         --mul-add "$mul_add" --near "$T11_NEAR" --p2p "$isa" --kinds --overlap off "$@"
 }
 
-# Runs one of the sweeps above; returns 2 if `$1` is none of them.
+# The sweeps of this file, for run.sh's dispatch.
+RECORD_SWEEPS="t11-host t11-leaf t11-calibrate t11-device t12-near t12-weak t6-fmm t6-m2l t9-device t5-host t5-threads t5-device t7-device t5-nodes t2-host t13-host ch6-2i t13-calibrate t13-cut t13-node t2-node t9-strong t9-weak t9-model t9-counts"
+
+# Whether `$1` is one of RECORD_SWEEPS.
+is_record_sweep() {
+    case " $RECORD_SWEEPS " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
+# Runs one of the sweeps above (run.sh calls it only for a name of RECORD_SWEEPS).
 record_sweep() {
     case "$1" in
     t11-host)

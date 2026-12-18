@@ -35,7 +35,7 @@ of bounds, item sizes, floors and items), the slot orders are the old ones, and 
 
 | check | where | result |
 | --- | --- | --- |
-| `tools/helmholtz/cha-5d-ab.py` on `group-a-lines.txt` (waves at every split, budgets 1 MB to whole; the diagonal form at budgets 1 MB to max, per rank and per node; RCR by pairs, boxes, auto at 2–4 threads; 1 and 2 ranks; W1–W3 at 2·10⁴ points; FMM3D's compare; the box study) | the M6 (NEON) | 15 lines, 0 differ |
+| `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/group-a-lines.txt` (waves at every split, budgets 1 MB to whole; the diagonal form at budgets 1 MB to max, per rank and per node; RCR by pairs, boxes, auto at 2–4 threads; 1 and 2 ranks; W1–W3 at 2·10⁴ points; FMM3D's compare; the box study) | the M6 (NEON) | 15 lines, 0 differ |
 | the same | Kathleen (AVX-512), job 693610 | 15 lines, 0 differ |
 | `SlotMap`, `ChunkBudget` unit tests | the M6 | passed |
 | `tests/helmholtz` (189), the MPI list at 2 and 4 ranks (`helmholtz_m2l`'s buffer checks, `helmholtz_yukawa`'s buffer report) | the M6 | passed |

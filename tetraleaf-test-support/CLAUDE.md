@@ -9,8 +9,8 @@ old paths (`tetraleaf_validate::SplitMix64`, `tetraleaf_validate::points::{cube,
 ## Rules
 - No dependencies at all, not even dev-dependencies: every crate of the workspace may dev-depend on
   it, tetraleaf-math and the other crates below tetraleaf-validate included, without a cycle.
-  tetraleaf-octree would name it by path (it declares its own dependencies; it has no copy today); the others through
-  `[workspace.dependencies]`, as a dev-dependency (a library's own code never depends on it, but
+  Every crate names it through `[workspace.dependencies]` (tetraleaf-octree too since Helmholtz CHA.10; it has no
+  copy today), as a dev-dependency (a library's own code never depends on it, but
   tetraleaf-validate, which re-exports it).
 - Every value stays bit for bit: tests across the workspace hold fixed values drawn from this
   generator and these point sets, so never change a draw, the order of the draws, a float map or a

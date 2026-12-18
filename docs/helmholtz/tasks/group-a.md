@@ -94,7 +94,7 @@ Kathleen) and the cause of CUDA f64 p = 8's "other" in `device-path.md` §18.
     bytes asserts), `rcr_split.rs`, `diagonal.rs`; `helmholtz_m2l`'s `check_plane_wave`, `check_rcr_split`, `check_diagonal`
     (the diagonal peak unchanged across chunk widths), `helmholtz_yukawa`'s buffer report; 1 and 2 threads, 1, 2, 4 ranks
     (one-rank FMM bit for bit).
-  - An A/B of `main`'s and the branch's harness: `tools/helmholtz/cha-5d-ab.py` on `cha-6a-lines.txt` (the waves,
+  - An A/B of `main`'s and the branch's harness: `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/cha-6a-lines.txt` (the waves,
     diagonal, RCR by pairs at small and large bounds; checksums and byte reports equal), on the M6 (untimed) and, for
     x86's classes, in the Kathleen job.
   - The device's waves (it reads `plane_wave_buffer()`): `helmholtz_device` on the CPU runtime.

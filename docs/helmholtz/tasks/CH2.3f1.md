@@ -36,7 +36,7 @@ range for Yukawa); reported beyond.
 - `tetraleaf-exec/src/helmholtz/operator.rs`: `M2lOverride`, `OverrideM2l`, `level_degrees`, the level
   calls' pruning checks; `pruning.rs` (`pruned_levels`: levels below the coarsest occupied leaf level only).
 - `tetraleaf-validate/examples/helmholtz_boxes.rs` (`--m2l`, `--rule`, `--raise-by`, `--raise-levels`,
-  `--study levels`, `--pruning`); `tools/helmholtz/tasks/ch2-3d2-runs.sh` (`boxes`), `ch2-1d3c2-runs.sh` (the
+  `--study levels`, `--pruning`); `tools/helmholtz/tasks/ch2-3d2-runs.sh` (`boxes`), `tools/helmholtz/ch2-1d3c2-runs.sh` (the
   quiet gate to copy).
 
 ## Probe (the M6, 2026-12-04, before the plan)

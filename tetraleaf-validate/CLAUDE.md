@@ -215,7 +215,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cpu`, any rank count).
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
-  `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.
+  `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `tools/helmholtz/tasks/ch4-7a-tables.py`.
 - The pool capped by the planned work (CH4.7b2d1; `docs/helmholtz/tasks/CH4.7b2d1.md`): `Case::work_per_thread` (`Off` in
   `Case::new`, the library's in `Case::defaults`), `--work-per-thread`, `Row::pool_work` and the "Build" table's last
   column "pool work s"; `tools/helmholtz/tasks/ch4-7b2d1-runs.sh`, `ch4-7b2d1-tables.py`.

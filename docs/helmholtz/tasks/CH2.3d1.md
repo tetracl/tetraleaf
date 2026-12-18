@@ -104,7 +104,7 @@ W1's constant density, leaves of κ w_leaf of order one).
 
 **Docs:** `tetraleaf-exec/CLAUDE.md`, `tetraleaf-validate/CLAUDE.md`; the module docs of `degree`; the
 report `tetraleaf-validate/results/helmholtz-ch2-3d1.md`; `tools/helmholtz/tasks/ch2-3d1-runs.sh` and
-`ch2-3d1-tables.py` (on `tools/helmholtz/common.py`).
+`tools/helmholtz/tasks/ch2-3d1-tables.py` (on `tools/helmholtz/common.py`).
 
 ## Tests that prove it
 

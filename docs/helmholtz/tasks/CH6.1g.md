@@ -47,7 +47,7 @@ at kD = 1, 100 at 10⁻⁷. 26 cases.
 - `fmm-exec/tests/helmholtz/plane_wave.rs` (the precisions per level, Auto's rule),
   `fmm-exec/tests/helmholtz_fmm.rs` (`check_plane_wave`, the scenarios),
   `fmm-validate/tests/helmholtz_accuracy.rs` (`check_plane_wave`, W1 at 10⁻⁸).
-- `tools/helmholtz/ch6-1e-runs.sh` and `ch6-2h-runs.sh` (the cases, ABBA, the launcher).
+- `tools/helmholtz/ch6-1e-runs.sh` and `tools/helmholtz/tasks/ch6-2h-runs.sh` (the cases, ABBA, the launcher).
 
 ## Changes
 

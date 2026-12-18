@@ -56,7 +56,7 @@ tetraleaf-exec (`cost/helmholtz.rs` and `helmholtz/fmm.rs`, both Helmholtz's pat
    measured compute net of the barriers, `WorkModel` with `error_max`, both max over mean); `Row::rank_work` gains per
    level the model's constants (`RankWork::model`, filled from `level_costs`); `--work`'s table "Work model" gains the
    columns "deviation, model", "modelled max / mean, model" and "compute net of barriers max s" after the existing ones.
-4. **Scripts**: `tools/helmholtz/tasks/cha-7d2-runs.sh` (stages below, as `ch8-0d-runs.sh`), `cha-7d2-fit.py` (reads the fit
+4. **Scripts**: `tools/helmholtz/tasks/cha-7d2-runs.sh` (stages below, as `ch8-0d-runs.sh`), `tools/helmholtz/cha-7d2-fit.py` (reads the fit
    stages' tables "Work per level and kind", "M2L per level" and "Diagonal M2L", fits each class's constants by
    weighted least squares on the per-level times, prints them as Rust and the residuals per level and kind),
    `cha-7d2-tables.py` (the report's tables); all on `tools/helmholtz/common.py`.
