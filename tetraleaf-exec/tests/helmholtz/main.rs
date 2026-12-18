@@ -10,6 +10,7 @@
 //! None of these tests initialises MPI. The trees of the reference workloads under the
 //! rule are tested in `tetraleaf-validate` (`tests/helmholtz_leaves.rs`).
 
+mod batched_rows;
 mod build;
 mod common;
 mod degree;

@@ -256,6 +256,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - Routing (CHA.7b), top cap (CH8.1b), buffers (CH8.8): `check_routing`, `check_top_cap`, `check_multipole_buffers`.
 - Assigned `Global` locals (CH8.6b, CH8.7), local windows (CH8.1d): `check_global_locals`, `check_level_memory`.
 - Dense, Classes, Batched, Auto (CH3.2a–d, CH4.0): "M2L"; `check_tables`, `check_auto`.
+- Batched's row slices (CH4.0f): "M2L"; `check_batched_term`, `tests/helmholtz/batched_rows.rs`.
 - Exponential M2L (CH6.1d–h, CH6.2a–i): "M2L"; `tests/helmholtz/plane_wave.rs`, `check_plane_wave`.
 - Waves only where V pairs (CH8.5, CH4.7b1a, CH4.7b2c): `check_wave_tables`, `check_v_free_after_plan`.
 - Pool caps (CH4.7a, CH4.7b2d1): `check_thread_cap`, `check_work_cap`, `check_early_pool`.

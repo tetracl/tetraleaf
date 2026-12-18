@@ -380,3 +380,143 @@ fn panics_on_descending_columns_of_c() {
 fn panics_on_a_short_packing_buffer() {
     call(4, &[0], &[0], 2, 7);
 }
+
+/// `problem` by `accumulate_rows` (Helmholtz CH4.0f): C's columns cut into the row slices
+/// between consecutive `cuts` (0 = first, n = last), each slice run as its own call on copies of
+/// its rows, with a spare slice between every two columns of C (so the column indices skip
+/// some), then written back.
+fn run_rows<T: SimdScalar>(
+    problem: &Problem<T>,
+    kernel: &MatrixKernel<T>,
+    cuts: &[usize],
+) -> Vec<T> {
+    let n = problem.n;
+    let mut c = problem.c.clone();
+    let mut pack = vec![T::zero(); MatrixKernel::<T>::pack_len(n)];
+    for range in cuts.windows(2) {
+        let rows = range[0]..range[1];
+        // Slice 2j holds column j's rows; slice 2j + 1 is a spare the call must not touch.
+        let mut slices: Vec<Vec<T>> = Vec::new();
+        for &co in &problem.c_offsets {
+            slices.push(c[co + rows.start..co + rows.end].to_vec());
+            slices.push(vec![T::from_f64(7.0); rows.len()]);
+        }
+        let columns: Vec<usize> = (0..problem.c_offsets.len()).map(|j| 2 * j).collect();
+        let mut views: Vec<&mut [T]> = slices.iter_mut().map(Vec::as_mut_slice).collect();
+        kernel.accumulate_rows(
+            n,
+            rows.clone(),
+            &problem.a,
+            &problem.b,
+            &problem.b_offsets,
+            &mut views,
+            &columns,
+            &mut pack,
+        );
+        for (j, &co) in problem.c_offsets.iter().enumerate() {
+            c[co + rows.start..co + rows.end].copy_from_slice(&slices[2 * j]);
+            assert!(
+                slices[2 * j + 1].iter().all(|&v| v == T::from_f64(7.0)),
+                "a spare slice changed"
+            );
+        }
+    }
+    c
+}
+
+/// Every ISA's row slices against the naive loop, bit for bit: the whole range, cuts at every
+/// row for small n, at the vector widths ± 1, and drawn cuts.
+fn row_slices_bit_for_bit<T: SimdScalar>(test: &str) {
+    for mul_add in [MulAdd::Separate, MulAdd::Fused] {
+        let kernels = kernels::<T>(test, mul_add);
+        for &p in &DEBUG_DEGREES {
+            for &m in &[1, 3, 4, 5, 9] {
+                let problem = Problem::<T>::new(p, m, (p * 1000 + m + 17) as u64);
+                let n = problem.n;
+                let expected = bits(&naive(&problem, mul_add));
+                let mut rng = SplitMix64::new((p * 31 + m) as u64);
+                let mut cut_sets: Vec<Vec<usize>> = vec![vec![0, n], (0..=n).collect()];
+                for width in [2, 4, 8, 16, 32] {
+                    let mut cuts: Vec<usize> = [width - 1, width, width + 1, 2 * width + 1]
+                        .into_iter()
+                        .filter(|&r| r < n)
+                        .collect();
+                    cuts.insert(0, 0);
+                    cuts.push(n);
+                    cut_sets.push(cuts);
+                }
+                let mut drawn: Vec<usize> = (0..4).map(|_| rng.below(n + 1)).collect();
+                drawn.extend([0, n]);
+                drawn.sort_unstable();
+                cut_sets.push(drawn);
+                for kernel in &kernels {
+                    for cuts in &cut_sets {
+                        assert_eq!(
+                            bits(&run_rows(&problem, kernel, cuts)),
+                            expected,
+                            "{} {mul_add} p = {p}, {m} columns, cuts {cuts:?}",
+                            kernel.isa()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn row_slices_equal_the_matrix_vector_loop_f32() {
+    row_slices_bit_for_bit::<f32>("row_slices_equal_the_matrix_vector_loop_f32");
+}
+
+#[test]
+fn row_slices_equal_the_matrix_vector_loop_f64() {
+    row_slices_bit_for_bit::<f64>("row_slices_equal_the_matrix_vector_loop_f64");
+}
+
+/// Runs `accumulate_rows` with order 2, rows `rows`, and the given lists and slices.
+fn call_rows(rows: std::ops::Range<usize>, b_offsets: &[usize], columns: &[usize], lens: &[usize]) {
+    let kernel = MatrixKernel::<f64>::detect(MulAdd::Separate);
+    let mut slices: Vec<Vec<f64>> = lens.iter().map(|&len| vec![0.0; len]).collect();
+    let mut views: Vec<&mut [f64]> = slices.iter_mut().map(Vec::as_mut_slice).collect();
+    kernel.accumulate_rows(
+        2,
+        rows,
+        &[1.0; 4],
+        &[1.0; 6],
+        b_offsets,
+        &mut views,
+        columns,
+        &mut [0.0; 8],
+    );
+}
+
+#[test]
+fn row_slices_of_no_rows_or_columns_are_no_ops() {
+    call_rows(1..1, &[0], &[0], &[0]);
+    call_rows(0..2, &[], &[], &[2]);
+}
+
+#[test]
+#[should_panic(expected = "the rows 1..3 must lie in 0..2")]
+fn row_slices_panic_on_rows_beyond_the_order() {
+    call_rows(1..3, &[0], &[0], &[2]);
+}
+
+#[test]
+#[should_panic(expected = "the slice of C column 0 must hold the 2 rows")]
+fn row_slices_panic_on_a_slice_of_the_wrong_length() {
+    call_rows(0..2, &[0], &[0], &[1]);
+}
+
+#[test]
+#[should_panic(expected = "the columns of `c` must be strictly ascending below 2: 1 after 2")]
+fn row_slices_panic_on_a_repeated_column() {
+    call_rows(0..2, &[0, 2], &[1, 1], &[2, 2]);
+}
+
+#[test]
+#[should_panic(expected = "the columns of `c` must be strictly ascending below 1: 1 after 0")]
+fn row_slices_panic_on_a_column_beyond_the_slices() {
+    call_rows(0..2, &[0], &[1], &[2]);
+}

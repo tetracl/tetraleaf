@@ -446,6 +446,25 @@ mod sealed {
             pack: &mut [Self],
         );
 
+        /// [`MatrixKernel::accumulate_rows`](crate::MatrixKernel::accumulate_rows) in this
+        /// precision, with shapes already checked (Helmholtz CH4.0f).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `MatrixKernel::accumulate_rows`, plus the ISA and mode"
+        )]
+        fn accumulate_rows(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[Self],
+            b: &[Self],
+            b_offsets: &[usize],
+            c: &mut [&mut [Self]],
+            c_columns: &[usize],
+            pack: &mut [Self],
+        );
+
         /// [`WaveKernel::merge`](crate::WaveKernel::merge) in this precision, with shapes
         /// already checked.
         fn merge(
@@ -622,6 +641,20 @@ mod sealed {
             pack: &mut [f32],
         ) {
             arch::accumulate_f32(isa, mul_add, n, a, b, b_offsets, c, c_offsets, pack);
+        }
+        fn accumulate_rows(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[f32],
+            b: &[f32],
+            b_offsets: &[usize],
+            c: &mut [&mut [f32]],
+            c_columns: &[usize],
+            pack: &mut [f32],
+        ) {
+            arch::accumulate_rows_f32(isa, mul_add, n, rows, a, b, b_offsets, c, c_columns, pack);
         }
 
         #[inline]
@@ -804,6 +837,20 @@ mod sealed {
             pack: &mut [f64],
         ) {
             arch::accumulate_f64(isa, mul_add, n, a, b, b_offsets, c, c_offsets, pack);
+        }
+        fn accumulate_rows(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[f64],
+            b: &[f64],
+            b_offsets: &[usize],
+            c: &mut [&mut [f64]],
+            c_columns: &[usize],
+            pack: &mut [f64],
+        ) {
+            arch::accumulate_rows_f64(isa, mul_add, n, rows, a, b, b_offsets, c, c_columns, pack);
         }
 
         #[inline]

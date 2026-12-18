@@ -836,6 +836,105 @@ macro_rules! accumulate_dispatch {
 accumulate_dispatch!(accumulate_f32, f32, accumulate_f32, accumulate_f32_fused);
 accumulate_dispatch!(accumulate_f64, f64, accumulate_f64, accumulate_f64_fused);
 
+/// Generates the dispatch of the row-slice column-accumulation entry points for one precision
+/// (Helmholtz CH4.0f).
+macro_rules! accumulate_rows_dispatch {
+    ($name:ident, $t:ty, $separate:ident, $fused:ident) => {
+        /// Rows `rows` of C[:, c_j] += A · B[:, b_j] on `isa`
+        /// ([`MatrixKernel::accumulate_rows`](crate::MatrixKernel::accumulate_rows)) in the
+        /// precision of its name, with shapes already checked by the caller.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `MatrixKernel::accumulate_rows`, plus the ISA and mode"
+        )]
+        pub(crate) fn $name(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[$t],
+            b: &[$t],
+            b_offsets: &[usize],
+            c: &mut [&mut [$t]],
+            c_columns: &[usize],
+            pack: &mut [$t],
+        ) {
+            use matrix::{SCALAR_ROWS, accumulate_rows_body};
+            let (r, bo, cc) = (rows, b_offsets, c_columns);
+            match (isa.0, mul_add) {
+                (Isa::Scalar, MulAdd::Separate) => {
+                    accumulate_rows_body::<$t, _, SCALAR_ROWS, false>(
+                        scalar::Scalar,
+                        n,
+                        r,
+                        a,
+                        b,
+                        bo,
+                        c,
+                        cc,
+                        pack,
+                    )
+                }
+                (Isa::Scalar, MulAdd::Fused) => accumulate_rows_body::<$t, _, SCALAR_ROWS, true>(
+                    scalar::Scalar,
+                    n,
+                    r,
+                    a,
+                    b,
+                    bo,
+                    c,
+                    cc,
+                    pack,
+                ),
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has NEON, the
+                // feature the entry point enables.
+                (Isa::Neon, MulAdd::Separate) => unsafe {
+                    neon::$separate(n, r, a, b, bo, c, cc, pack)
+                },
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: as above.
+                (Isa::Neon, MulAdd::Fused) => unsafe { neon::$fused(n, r, a, b, bo, c, cc, pack) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has AVX2 and
+                // FMA, the features the entry point enables.
+                (Isa::Avx2, MulAdd::Separate) => unsafe {
+                    avx2::$separate(n, r, a, b, bo, c, cc, pack)
+                },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as above.
+                (Isa::Avx2, MulAdd::Fused) => unsafe { avx2::$fused(n, r, a, b, bo, c, cc, pack) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has AVX-512F,
+                // AVX2 and FMA, the features the entry point enables or implies.
+                (Isa::Avx512, MulAdd::Separate) => unsafe {
+                    avx512::$separate(n, r, a, b, bo, c, cc, pack)
+                },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as above.
+                (Isa::Avx512, MulAdd::Fused) => unsafe {
+                    avx512::$fused(n, r, a, b, bo, c, cc, pack)
+                },
+                // The ISAs of other architectures, which are never available.
+                (isa, _) => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+    };
+}
+
+accumulate_rows_dispatch!(
+    accumulate_rows_f32,
+    f32,
+    accumulate_rows_f32,
+    accumulate_rows_f32_fused
+);
+accumulate_rows_dispatch!(
+    accumulate_rows_f64,
+    f64,
+    accumulate_rows_f64,
+    accumulate_rows_f64_fused
+);
+
 /// Generates the dispatch of the plane-wave entry points for one precision (Phase 6 T13):
 /// the scalar layer runs the generic bodies of [`waves`], the other ISAs their entry points.
 macro_rules! waves_dispatch {

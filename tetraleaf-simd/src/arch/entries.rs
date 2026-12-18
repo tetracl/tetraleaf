@@ -40,9 +40,9 @@ pub(crate) use rsqrt_entry;
 macro_rules! exp_entry {
     ($feature:literal, $token:ident, $isa:literal, $name:ident, $t:ty) => {
         #[doc = concat!(
-                    "The exponential (Helmholtz CH2.4a) on ", $isa, " in ", stringify!($t),
-                    ": `out[i] = exp(x[i])`, with lengths checked by the callee."
-                )]
+                            "The exponential (Helmholtz CH2.4a) on ", $isa, " in ", stringify!($t),
+                            ": `out[i] = exp(x[i])`, with lengths checked by the callee."
+                        )]
         ///
         /// Not inlined, so that the dispatch stays one call and the inlining check
         /// finds the function by name.
@@ -511,6 +511,71 @@ macro_rules! accumulate_entries {
 
 pub(crate) use accumulate_entries;
 
+/// The row-slice column-accumulation entry points of one precision, separate and fused, `$r`
+/// row vectors per block (Helmholtz CH4.0f; `arch::matrix::accumulate_rows_body`).
+macro_rules! accumulate_rows_entries {
+    ($feature:literal, $token:ident, $isa:literal, $separate:ident, $fused:ident, $t:ty, $r:expr) => {
+        #[doc = concat!(
+            "Rows `rows` of C[:, c_j] += A · B[:, b_j] on ", $isa, ", multiply and add rounded \
+             apart (`arch::matrix::accumulate_rows_body`), in the precision of its name, with \
+             shapes checked by the caller."
+        )]
+        ///
+        /// Not inlined, so that the dispatch stays one call and the inlining check
+        /// finds the function by name.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `MatrixKernel::accumulate_rows`"
+        )]
+        pub(crate) fn $separate(
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[$t],
+            b: &[$t],
+            b_offsets: &[usize],
+            c: &mut [&mut [$t]],
+            c_columns: &[usize],
+            pack: &mut [$t],
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::matrix::accumulate_rows_body::<$t, $token, { $r }, false>(
+                s, n, rows, a, b, b_offsets, c, c_columns, pack,
+            );
+        }
+
+        /// The fused form of the separate entry point: one fma per step.
+        ///
+        /// Not inlined, as the separate entry point.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `MatrixKernel::accumulate_rows`"
+        )]
+        pub(crate) fn $fused(
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[$t],
+            b: &[$t],
+            b_offsets: &[usize],
+            c: &mut [&mut [$t]],
+            c_columns: &[usize],
+            pack: &mut [$t],
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::matrix::accumulate_rows_body::<$t, $token, { $r }, true>(
+                s, n, rows, a, b, b_offsets, c, c_columns, pack,
+            );
+        }
+    };
+}
+
+pub(crate) use accumulate_rows_entries;
+
 /// The plane-wave entry points of one precision (Phase 6 T13; the bodies of `arch::waves`),
 /// `waves` with `WAVES_BLOCK` register blocks.
 macro_rules! waves_entries {
@@ -818,6 +883,24 @@ macro_rules! isa_entries {
         );
         $crate::arch::entries::waves_entries!(
             $feature, $token, $isa, f64, merge_f64, gather_f64, waves_f64, sums_f64
+        );
+        $crate::arch::entries::accumulate_rows_entries!(
+            $feature,
+            $token,
+            $isa,
+            accumulate_rows_f32,
+            accumulate_rows_f32_fused,
+            f32,
+            MATRIX_ROWS_F32
+        );
+        $crate::arch::entries::accumulate_rows_entries!(
+            $feature,
+            $token,
+            $isa,
+            accumulate_rows_f64,
+            accumulate_rows_f64_fused,
+            f64,
+            MATRIX_ROWS_F64
         );
     };
 }
