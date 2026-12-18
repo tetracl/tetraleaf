@@ -11,14 +11,33 @@ when* with constraint 1. "The rest of CHA.8" is CHA.8 without group B's part (`d
 
 | Member | State | Commits |
 | --- | --- | --- |
-| H1 CHA.4: the crate `tetraleaf-test-support` | in progress (a subagent's worktree, with H2, H3) | |
-| H2 CHA.4: the copies of the generator, `relative_l2`, `cube`, `plummer` replaced | | |
-| H3 CHA.4: the device examples' helpers (K9); the MPI tests' `union`, `share`, `union_points` in one place | | |
+| H1 CHA.4: the crate `tetraleaf-test-support` | done: `src/{lib,rng,points,norms}.rs` (`SplitMix64` moved from validate with its reference-sequence test; `points::{cube, plummer, in_unit_ball, PLUMMER_TRUNCATION}`; `relative_l2` on `&[f64]`), its `CLAUDE.md`, no dependencies, `forbid`; validate re-exports (paths and draws unchanged); root `CLAUDE.md`, `workspace-structure.md` | b7679a77 |
+| H2 CHA.4: the copies of the generator, `relative_l2`, `cube`, `plummer` replaced | done: 39 of the 61 files with the constant replaced (with `fmm.rs`' tests and `mpi_exec`), 22 kept (hashes and seed mixers, xorshift generators the constant only seeds, `redistribution_cost.rs`' other map; list below); `relative_l2` 2 of 3 `&[f64]` copies (`adaptive.rs` divides two roots); `cube` in `device_cuda.rs`, `device_metal.rs`, `device_fmm.rs`, `plummer` in `adaptive.rs` (checked bit for bit over 200,000 draws on 7 seeds); every touched crate's tests pass with their fixed values unedited | b346c68a, bbc56d5e, 004d6c35, a3b2d3e4, c8e64da0, 0de9d6db, 1695ec42 |
+| H3 CHA.4: the device examples' helpers (K9); the MPI tests' `union`, `share`, `union_points` in one place | done: `tetraleaf_validate::device_examples` (gpu: `time`, `warm_up`, the spike constants, `relative_l2<T: RealScalar>`); `tests/ranks_common/` (`share`, `union`, `union_points`, `share_rank(seed, …)` for `multi_rank`'s and `device_ranks`' seeded shares), used by `helmholtz_common`, `multi_rank`, `device_ranks`, `mpi_exec` | 98c5d456, d974c1f2, 1695ec42 |
 | H4 CHA.8: `mpi_exec.rs` and `mpi_regressions.rs` as directories of modules, one `Tally` each | done: `tests/mpi_exec/` (main 737 lines + 14 modules, 161–810), `tests/mpi_regressions/` (main 752 + 10 modules, 80–880); `group-h-check.py moves` 0 problems (mpi_exec 144 items, the `Tally` plumbing allowed and undone by script to the old text; mpi_regressions 137 items, no allow); one-rank output the same lines (162, 46; durations masked); 2 and 4 ranks pass (the M6). `Tally`: mpi_exec's 13 counters; mpi_regressions has no process-global counter (no `Tally`) | a9c3f6f4, 3df193a5, 0803cf18, ef5f2cd8, a58c5969 |
 | H5 CHA.8: `fmm.rs`'s option enums and report types, `translate.rs`, `implementation.rs` into submodules | done: `fmm/options.rs` (462 lines, 12 setting types), `fmm/report.rs` (449, 12 report types), `fmm.rs` 4,010; `translate/{options,plan,call,kernels,tests}.rs` (root 343); `octree/implementation/{routing,coarse,partition,balance,checks,lookup,essential,neighbours,test}.rs` (root 47); every public path the same (rustdoc lists the same items). `group-h-check.py`: 0 problems with three intra-doc links `self#` → `super#` (`OutputPass`, `NearRuleChoice`, `DeviceStage`; rendered to the same anchors) and four rustfmt reflows of a signature or a dedented test allowed (equal but for whitespace and trailing commas). Clippy (workspace, `cpu,metal`, `cpu`, octree `strict`), the CUDA checks, docs, octree's tests and MPI examples at 2 and 4 ranks, exec's lib/operator/doc tests, kernels on the CPU runtime and Metal: pass | 2a42e6d5, 558e356a, 5afbefb0, cf2c7712, 5a49d3f9 |
 | H6 CHA.8: `checks.rs`'s `check` under the defaults; `default_builder` without `NodeTables::PerRank` | done: `check_shipped` on complex k (core) and Yukawa (real k's is `check_defaults`'), pair calls left out (to rounding under the defaults' waves and form); one rank, opt-level 1, the M6: each 75 ms, the core 43.4 s, Yukawa 102.3 s; the MPI list at 2 and 4 ranks with `/verify` | e6260a39 |
 | H7 CHA.8: `device.rs` into modules, `DeviceOperator::new` in two phases | in progress (a subagent's worktree, from 7f0a789c): `device.rs` stays the root and keeps every item group B's branch edits (imports, `DataKind`, `Traffic`, `TrafficByData`, `source_kind`, `Link`, `point_offsets`, `same_type`, the `DeviceDriver` impl, the tests B touches), proved by a trial merge of `origin/tbetcke/h-group-b` (decision 8 refined: B's merge of `main` stays clean, so H7 need not wait for B) | |
 | H8 D9 on locust (host, CUDA) and Kathleen | | |
+
+### CHA.4's copies (H2, by file)
+- **Replaced (39):** exec `examples/overlap_timing.rs`, `src/fmm.rs` (tests), `tests/{dipoles,accuracy,adaptive,multi_rank,
+  device_ranks,device_cuda,device_metal,device_fmm,invariance}.rs`, `tests/{output_common,tune_common,geometry/common,
+  operator/common,helmholtz_common/mod,helmholtz/common,device_common/mod,mpi_exec/common}.rs`; kernels
+  `tests/kernels/common.rs`; math `tests/harmonics/common.rs`; plan `src/{exchange_tree_tests,redistribute_tests}.rs`; ref
+  `tests/{dipoles,direct,helmholtz,leaf,p2p}/common.rs`, `tests/helmholtz/plane_wave.rs`; simd `src/arch/tests.rs`,
+  `tests/{exp,rsqrt,sincos,p2p}/common.rs`, `tests/{matrix,waves}.rs`, `tests/p2p/many.rs`; tables `src/matrix_set.rs`,
+  `tests/support/mod.rs`, `tests/helmholtz/plane_wave_quadrature.rs`; validate `examples/plane_wave_parts.rs`, `src/rng.rs`
+  (moved). A draw the shared type lacks stays as a local trait or function with its formula (`Draws`, `Signed`, …).
+- **Kept (22):** the constant as a hash or seed mixer: plan `src/{empty,evaluator,exchange,near,plan}_tests.rs`,
+  `tests/overlap_stress.rs`, `tests/mpi_regressions/` (`hashed_unit`), node `tests/node_window.rs`, tables
+  `tests/helmholtz/plane_wave_device.rs`, exec `tests/invariance.rs`' `hash`; xorshift generators the constant only seeds:
+  tables `tests/helmholtz/{diagonal_level,diagonal_modes,diagonal_shared,diagonal_transfer,diagonal,main,plane_wave_pair}.rs`,
+  exec `src/helmholtz/operator_diagonal.rs`, kernels `src/helmholtz_diagonal.rs`; another map: plan
+  `examples/redistribution_cost.rs`. Also kept: `mpi_exec`'s `plummer_points` (its rejection tests the norm, not its
+  square), `device_fmm.rs`' Plummer (another rejection), the `relative_l2`s over complex values, `Output<T>` or an MPI
+  reduction, and `adaptive.rs`' (a quotient of two roots).
+- `accuracy.rs`' `relative_l2` now returns ‖a − b‖ where ‖b‖ = 0 (the old copy divided by zero, a case its gates never reach).
 
 ## Goal
 CHA.4: one test-support crate holding the scaffolding the test directories copy, and the copies replaced where their
