@@ -25,9 +25,35 @@ that section's "Order and lanes", after finishing its work in flight as it is. A
 (`tbetcke/h-group-<letter>`), one plan file (`docs/helmholtz/tasks/group-<letter>.md`), one progress
 entry and one PR that ticks every member's line; `/next-task group-<letter>` names one. Its plan takes
 every member's *Done when* and settles every member's questions by the recommended option, before the runs. "One timing
-campaign per milestone" below reads "one per group and machine". **One timing campaign per machine at
-a time**: before a run on another lane's machine, message that lane's session (`SendMessage`; the
-names from `ListAgents`) and wait for its go.
+campaign per milestone" below reads "one per group and machine". **Machine slots** are kept in the
+slot ledger below; locust has one holder at a time, Kathleen's exclusive nodes let several lanes' jobs
+run at once.
+
+Three rules keep a long-running lane safe across context summaries and restarts (the user,
+2026-12-17: "yes, do both and handle the restarts via rex"):
+
+- **Checkpoints in the group's plan.** After each member done, each decision taken and each run
+  submitted or finished, update `docs/helmholtz/tasks/group-<letter>.md`: "Members" (each done, in
+  progress or next, with its commits), "Decisions taken as recommended", and "Pending runs" (machine,
+  Slurm job ID or locust PID, output path, what waits on it). Commit and push it. The plan file and the
+  branch alone must be enough to resume; a session after a summary or a restart resumes from them (step
+  0), never from its memory of the conversation. A lone task (CHA.19, CH7.7, CH9.1d) does the same in
+  its plan file.
+- **The slot ledger** `/Volumes/data/agentt/projects/fmm-slots.md`, outside every worktree and outside
+  git, is the record of who holds a machine; messages are only a courtesy. One line per hold under
+  "Holds": `<machine> | <session name> | <task or group> | <what runs> | <since> | <expected end>`, and
+  a "Queue" for locust. Before a timed run read it. locust: take it only when no line holds it (or the
+  holder hands it over by message), add your line, remove it when the run ends and message the first
+  lane queued. Kathleen: add a line per campaign and remove it at the end; jobs on other nodes may run
+  beside it. Edit only your own lines, in one short read-and-write; date times as
+  `YYYY-MM-DD HH:MM`. A hold past its expected end by more than a few hours: message its holder
+  before taking the machine.
+- **Restarts at group boundaries.** When a group's PR is merged (or a lone task's), the lane writes its
+  handoff memory as before, messages the coordinating session (named in the ledger's header) "group
+  <letter> merged (#<n>), next <group>", and stops: it takes no next group itself. The coordinating
+  session ends it (`/exit` in its Rex pane) and starts a fresh one in the lane's worktree through Rex:
+  `claude -n fmm-lane-<lane> --permission-mode auto "/next-task group-<next>"`. The new session reads
+  the rules, the roadmap and the plan files as any first pass does.
 
 The open milestones ran in three lanes until H9.G (the roadmap's "The plan to H9.G"; the user,
 2026-12-12), and on 2026-12-17 the priority list after H9 ran in one session.
