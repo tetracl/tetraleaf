@@ -282,7 +282,7 @@ M2M, L2L and Rotation M2L, `helmholtz_rcr`); Helmholtz CH7.4a (the diagonal form
     memory checked by `GemmLayout::check_for` (n and the precision), `shared_for` the
     default per device (on the CPU runtime one unit, correctness only: its `sync_cube` is
     a yielding spin barrier, and a multi-unit cube on 4 ranks of the M3 Max made
-    `tests/mpi_exec.rs` 140× slower; the kernel tests name multi-unit layouts). Load loops of
+    `tests/mpi_exec/` 140× slower; the kernel tests name multi-unit layouts). Load loops of
     more than `UNROLLED_LOADS` (32) per unit are not unrolled (a CPU-runtime cube of 8
     units would compile hundreds of loads per step).
   Tested on every layout (the shared one included) in f32 and f64: the GEMM at p ∈ {0, 1,
