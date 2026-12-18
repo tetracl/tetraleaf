@@ -689,7 +689,7 @@ use tetraleaf_tables::{
     PlaneWaveTables as HostPlaneWaveTables, RotationTables as HostRotationTables, TableCache,
 };
 
-use crate::device_shared::{Link, point_offsets, same_type, source_kind};
+use crate::device_shared::{Link, point_offsets, source_kind};
 use crate::driver::BoxCall;
 use crate::driver::plane::{self, Part, PlaneKernel, Slots};
 use crate::fmm::{
@@ -698,6 +698,7 @@ use crate::fmm::{
     OperatorKind, OutputPass, Placement, SettingsError,
 };
 use crate::operator::{LaplaceOperator, SimdScalar, SourceType};
+use crate::precision::cast as same_type;
 use crate::tables::M2lStrategy;
 use crate::tune::{
     Candidate, Decision, GemmChoice, GemmKind, MIN_TUNED_PAIRS, Rejection, Tuner, TuningReport,

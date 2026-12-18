@@ -14,7 +14,7 @@ done.
 | I2 | CHA.9: public rustdoc says what is (K1), bounded (decision 1) | done by two subagents: comments only (checked: no code line in the diff); exec's public `///` with an ID 1,314 → 1,250, narration 188 → 63 (the rest private, tests or a plain "before"); validate 34 → 4, the other crates to 0–7 | 23397a11 |
 | I3 | CHA.9: CLAUDE.md files cut to their rules (K13, K15, C4, C15, the time rule) and the size check | done by a subagent: ref 10.5 → 6.1 KB, kernels 46.7 → 14.8, plan 44.8 → 20.2, simd 21.9 → 20.4, octree 16.6 → 15.6, exec 59.1 → 38.6, math; traced in `group-i-claude-md.md` | b9f2b5d0 |
 | I4 | CHA.9/CHA.10: design documents and records: `workspace-structure.md` as built (C16, K1, K14 §5.2 and §6), `laplace-fmm-plan.md` §2.5 (M10), the proposal's §3.6 table (M17, M31), the census's level 2 (M37), the reports' stale figures (M34) | done by a subagent: as listed; Appendix A line | af895020 |
-| I5 | CHA.9: the precision dispatch in one place (C9, C17) | host part done (`precision.rs`; the φ step, `TableStores::of`, the f64 check, node signatures, four node-table chains); the device part (`device.rs`' and `helmholtz/device.rs`' `same_type`, `is_f64`) after group B's #413, which moves them: until then `precision.rs`' and exec's CLAUDE.md's "no other `TypeId` chain" hold on the host only, and the PR stays a draft | 167bfc60 |
+| I5 | CHA.9: the precision dispatch in one place (C9, C17) | done: `precision.rs` (`Width`, `of`, `cast`, `cast_ref`); the host chains (the φ step, `TableStores::of`, the f64 check, node signatures, four node-table chains) and, after group B's #413, the device's `same_type` (`device_shared.rs`, removed) and `is_f64`: no `TypeId` or downcast in tetraleaf-exec outside `precision.rs`; `helmholtz_device` and the device operator tests on the CPU runtime pass | 167bfc60, the commit after e9025d1a |
 | I6 | CHA.10: `tools/helmholtz/`'s one-off scripts apart from the living tools, every reproduction line valid (K2) | done: 19 living, 208 moved to `tasks/`, 1,612 paths in 443 files; every script imports from /tmp under `python3 -I`, every `.sh` parses | a326bb23 |
 | I7 | CHA.10: `tools/scaling/run.sh`'s task-named sweeps apart (K2) | done: `records.sh` (24 sweeps, their helpers and docs), the 32 sweeps' dry runs on macOS identical | a326bb23 |
 | I8 | CHA.10: manifests: tetraleaf-octree on `[workspace.dependencies]` (U3; itertools 0.16, main's weekly check of 2026-12-18), its unused feature, module, files and `tools` (C11, K16), `approx` (K5), plan's `mpi` features (K7), validate's `[[example]]` list (U6), the truncation CSVs (K14) | done: octree on the workspace (itertools 0.16), `tools` test-only, the examples' generator their own, `types`/`battleship`/vtk/py removed, `approx` out, plan's `mpi`, validate's 11 examples | b74c1e69 |
@@ -170,7 +170,7 @@ path check. I10 changes `.github/`: every CI job runs.
   hold (to 20:00).
 - `/verify` on the M6: fmt, Clippy (default, examples, workspace, octree `strict`, validate `rustfft`, exec `rustfft`,
   `cpu,metal`, x86 SIMD), the CUDA checks, docs, `cargo deny`: pass; the tests at opt-level 1 running.
-- I5's device part (the two `same_type` copies, `is_f64`) after group B's #413 merges (it moves them).
+- I5's device part: **done** after merging `origin/main` with group B (e9025d1a).
 
 ## Open questions
 none (standing rule).
