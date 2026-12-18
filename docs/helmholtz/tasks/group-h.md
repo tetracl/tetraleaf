@@ -18,7 +18,7 @@ when* with constraint 1. "The rest of CHA.8" is CHA.8 without group B's part (`d
 | H5 CHA.8: `fmm.rs`'s option enums and report types, `translate.rs`, `implementation.rs` into submodules | done: `fmm/options.rs` (462 lines, 12 setting types), `fmm/report.rs` (449, 12 report types), `fmm.rs` 4,010; `translate/{options,plan,call,kernels,tests}.rs` (root 343); `octree/implementation/{routing,coarse,partition,balance,checks,lookup,essential,neighbours,test}.rs` (root 47); every public path the same (rustdoc lists the same items). `group-h-check.py`: 0 problems with three intra-doc links `self#` → `super#` (`OutputPass`, `NearRuleChoice`, `DeviceStage`; rendered to the same anchors) and four rustfmt reflows of a signature or a dedented test allowed (equal but for whitespace and trailing commas). Clippy (workspace, `cpu,metal`, `cpu`, octree `strict`), the CUDA checks, docs, octree's tests and MPI examples at 2 and 4 ranks, exec's lib/operator/doc tests, kernels on the CPU runtime and Metal: pass | 2a42e6d5, 558e356a, 5afbefb0, cf2c7712, 5a49d3f9 |
 | H6 CHA.8: `checks.rs`'s `check` under the defaults; `default_builder` without `NodeTables::PerRank` | done: `check_shipped` on complex k (core) and Yukawa (real k's is `check_defaults`'), pair calls left out (to rounding under the defaults' waves and form); one rank, opt-level 1, the M6: each 75 ms, the core 43.4 s, Yukawa 102.3 s; the MPI list at 2 and 4 ranks with `/verify` | e6260a39 |
 | H7 CHA.8: `device.rs` into modules, `DeviceOperator::new` in two phases | in progress (a subagent's worktree, from 7f0a789c): `device.rs` stays the root and keeps every item group B's branch edits (imports, `DataKind`, `Traffic`, `TrafficByData`, `source_kind`, `Link`, `point_offsets`, `same_type`, the `DeviceDriver` impl, the tests B touches), proved by a trial merge of `origin/tbetcke/h-group-b` (decision 8 refined: B's merge of `main` stays clean, so H7 need not wait for B) | |
-| H8 D9 on locust (host, CUDA) and Kathleen | | |
+| H8 D9 on locust (host, CUDA) and Kathleen | Kathleen done (job 693647, pass); locust after H7 | |
 
 ### CHA.4's copies (H2, by file)
 - **Replaced (39):** exec `examples/overlap_timing.rs`, `src/fmm.rs` (tests), `tests/{dipoles,accuracy,adaptive,multi_rank,
@@ -177,11 +177,12 @@ tests); `cargo deny --locked check licenses` (a manifest change); the moves scri
 
 ## Pending runs
 - Draft PR #412 (opened 2026-12-18 02:45 so that CI runs the merged moves early).
-- Kathleen job 693647 (submitted 03:00, `singlenode`, c11b-004 and c11b-013 excluded): D9 host on the branch at e4fd279a
-  (B) against `main` 3e4cce46 (A, tree `src/detached-3e4cce46`), `STAGES='anchor aligned' group-a-kathleen.sh`, out
-  `/scratch/scratch/ucahtbe/fmm/runs/group-h/kathleen-d9/{anchor,anchor-aligned}`. Valid for the final branch: the host
-  build compiles no `device.rs` (H7) and no `translate.rs` (gpu only); a later host change reruns it.
-- `/verify`'s default-feature part on the M6 (started 02:53; logs in the session's scratchpad `verify/`).
+- Kathleen job 693647: **done** (1,703 s, node-c11a-020): D9 passes on every row of the normal set, errors equal; aligned
+  set f64 p = 8 B +4.37 ms against A's spread 3.95 (ranges overlap), recorded; `tetraleaf-validate/results/helmholtz-group-h.md` §1.
+- `/verify`'s default-feature part on the M6 (02:53–03:40): every step passed but the MPI list, where five checks
+  read tables per rank under the default `PerNode` once `default_builder` dropped its pin (also `run-tests-rustfft` on
+  #412); fixed in 80055a32 (each names `PerRank`), `helmholtz_m2l` and `helmholtz_node` then pass at 2 and 4 ranks; the
+  whole list and the `rustfft` build rerun (running).
 - locust D9 (host and CUDA, after H7): queued in the slot ledger behind group C's hold (to 08:30).
 
 ## Open questions
