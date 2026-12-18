@@ -18,7 +18,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 2 | CH2.3g Pruning by the points' spacing | **done** (D-3, decision 9: on by default) | bf1934af, 291c8754 |
 | 3 | CH2.1d3d The waves' halving on Yukawa | **done** (D-4: on, the host; priced at the full count, decision 8) | feac66e4, e9d0b073, 291c8754 |
 | 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | **done** (D-5: `Before` stays, `Predicted` an opt-in; B23's refit x86 800 + 4.29 q³) | 70d5b883, bb394068 |
-| 5 | CHA.7d4 Yukawa's cost model constants | **done**: x86 held out 0.068 against 0.746, AVX2's P2P 0.010 against 0.263, NEON 0.098 against 1.378 | 7b1f00e4, bb394068, the NEON commit |
+| 5 | CHA.7d4 Yukawa's cost model constants | **done**: x86 held out 0.068 against 0.746, AVX2's P2P 0.010 against 0.263, NEON 0.098 against 1.378 | 7b1f00e4, bb394068, 47decd9f |
 
 The code of 1–4 first (each its own commits, tests first), then one accuracy campaign and one timing campaign per
 machine for 1–4, then the fits of 4 (Rotation) and 5 on the final code, then their held-out verification.
