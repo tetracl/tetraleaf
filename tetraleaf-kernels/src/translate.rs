@@ -232,12 +232,9 @@ pub use plan::{
 /// measures). [`default_scratch_bytes`] gives each device's.
 pub const DEFAULT_SCRATCH_BYTES: u64 = 128 << 20;
 
-/// The scratch budget by default on CUDA: 2 GB, at most an eighth of the device's memory
-/// (Phase 4S T7, device-path.md §18.2). On the H100 (the uniform cube at N = 10⁶, f32 and
-/// f64, p = 3 to 8) M2L took 0.57–0.76 of its time under 128 MB: the reduction of
-/// [`Accumulate::Rows`] walks every entry of each target's row once per chunk, so its cost
-/// grows with the chunks (27 under 128 MB on the largest level at p = 8 in f32, 2 under
-/// 2 GB), 1 GB was 0–7% slower than 2 GB and 4 GB at most 3.4% faster.
+/// The scratch budget by default on CUDA: 2 GB, at most an eighth of the device's memory.
+/// The reduction of [`Accumulate::Rows`] walks every entry of each target's row once per
+/// chunk, so its cost grows with the chunks (measured at Phase 4S T7, device-path.md §18.2).
 pub const CUDA_SCRATCH_BYTES: u64 = 2 << 30;
 
 /// The scratch budget of a device by default: [`DEFAULT_SCRATCH_BYTES`] on Metal and the
@@ -280,13 +277,10 @@ pub const CUDA_GEMM_MAX_ROWS: u32 = 128;
 /// The units per cube of the CUDA default: 64, the rows times the columns.
 pub const CUDA_GEMM_UNITS: u32 = 64;
 
-/// The columns per unit of the CUDA default: 8. On the H100 (the uniform cube at N = 10⁶,
-/// every level call of M2M, L2L and dense M2L at p = 3, 6 and 8 in f32 and p = 3, 6, 8 and
-/// 12 in f64, under the 2 GB chunk budget) register blocks of up to 4 rows of 8 columns
-/// were within 8% of the fastest layout measured on every large level call, where the
-/// Metal default (up to 32 rows, 4 columns) was up to 1.45× slower (the largest V level at
-/// p = 6 in f64; 1.27× in f32) and, at n = 169, 2–3.9× slower on M2M and L2L (6 rows per
-/// unit), and at most 6% faster (the largest V level at p = 8 in f64).
+/// The columns per unit of the CUDA default: 8. Register blocks of up to 4 rows of 8
+/// columns are within 8% of the fastest layout on every large level call of M2M, L2L and
+/// dense M2L, where the Metal default is up to 1.45× slower (measured at Phase 4S T7,
+/// device-path.md §18.2).
 pub const CUDA_GEMM_COLUMNS_PER_UNIT: u32 = 8;
 
 /// The rows per block of the [`Cpu`](GemmLayout::Cpu) layout by default (at most n).

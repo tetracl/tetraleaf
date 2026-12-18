@@ -135,7 +135,7 @@ use crate::{SplitMix64, points};
 /// The deepest level of a leaf: that of the C3.3 problems.
 pub const MAX_LEVEL: usize = 16;
 
-/// The refinement target of Phases 3–6 T10, 64 points per leaf; since Phase 6 T11 the
+/// A refinement target of 64 points per leaf (that of the Phase 3 to Phase 6 T10 runs); the
 /// library's default depends on p and the backend (`fmm::default_max_points_per_leaf`),
 /// which the harness takes unless [`Settings::max_points_per_leaf`] names one.
 pub const MAX_POINTS_PER_LEAF: usize = 64;
@@ -498,8 +498,8 @@ pub struct Settings {
     pub device_gather: DeviceGather,
     /// The device's reduction (`FmmBuilder::device_reduction`, Phase 6 T7).
     pub device_reduction: DeviceReduction,
-    /// The near rule (`FmmBuilder::near_rule`, Phase 6 T12, C6.9; from the cost model, as
-    /// the library's default since Phase 6 T11): the W and X pairs between leaves below
+    /// The near rule (`FmmBuilder::near_rule`, Phase 6 T12, C6.9; from the cost model, the
+    /// library's default): the W and X pairs between leaves below
     /// its crossovers run as P2P.
     pub near_rule: NearRuleChoice,
     /// The refinement target (`FmmBuilder::max_points_per_leaf`; Phase 6 T11, the leaf
@@ -569,12 +569,10 @@ impl Settings {
 /// to completion, and its exposed wait. In the blocking path the last two are the
 /// stage itself: a blocking exchange is all exposed. "upward global" is the upward
 /// reduction with the global M2M of the owned `Global` boxes and the all-gather of the
-/// replicated top (Phase 5S T5; the coarse gather and the global M2M of every `Global` box
-/// before); its parts "upward reduction" and "replicated top" (`StageTimings::reduction`
-/// and `replicated_top`, Phase 5S T6) are timed in both paths, and are not added to the
-/// total. Until T6 the harness had a row "top all-gather" in their place, timed only in
-/// the overlapped path (`OverlapTimes::top_gather`, still the all-gather part of
-/// "replicated top" there).
+/// replicated top (Phase 5S T5); its parts "upward reduction" and "replicated top"
+/// (`StageTimings::reduction` and `replicated_top`, Phase 5S T6) are timed in both paths, and
+/// are not added to the total. In the overlapped path `OverlapTimes::top_gather` is the
+/// all-gather part of "replicated top".
 pub const STAGES: [&str; NSTAGES] = [
     "forward charges",
     "load",
@@ -828,7 +826,7 @@ pub struct RankTraffic {
     /// The multipole exchange, summed over the levels.
     pub multipoles: Traffic,
     /// The values of this rank's boxes of the replicated top, which its all-gather sends
-    /// to each other rank (Phase 5S T5; the coarse blocks of the coarse gather before).
+    /// to each other rank (Phase 5S T5).
     pub top_sent: usize,
     /// The values of the other ranks' boxes of the replicated top, which the all-gather
     /// delivers to this rank.
@@ -847,13 +845,13 @@ pub struct RankTraffic {
 /// The memory of one rank by the formula of docs/design/distributed-fmm.md §9.2, as
 /// docs/design/scale-out.md §8.2 updates it for the locally essential, owned top tree
 /// (Phase 5S T6), in bytes: a *model*, not a measurement. The held boxes K are the
-/// plan's, H since Phase 5S T5; the buffers hold every exchange's values, the upward
+/// plan's, H; the buffers hold every exchange's values, the upward
 /// reduction's and the replicated top's all-gathered |R| n_c values included.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MemoryModel {
     /// Multipoles and locals: 2 n_c s K, a slot for every held box (n_c = m (p + 1)² with m
-    /// charge vectors, Phase 6 T5). Since Helmholtz CH8.1d the evaluator holds locals for
-    /// its local windows only (no ghost), so this term is an upper bound on several ranks.
+    /// charge vectors, Phase 6 T5). The evaluator holds locals for its local windows only
+    /// (no ghost; Helmholtz CH8.1d), so this term is an upper bound on several ranks.
     pub coefficients: f64,
     /// Source store, target input and output: ((3 + m) (N_s + G_s) + 3 N_t + 4 m N_t) s.
     pub points: f64,
@@ -866,12 +864,10 @@ pub struct MemoryModel {
     /// The exchange buffers: every value sent and received, the reduction's and the
     /// replicated top's included.
     pub buffers: f64,
-    /// The replicated top's keys, slots and offsets: 24 |R| (Phase 5S T5; the coarse
-    /// gather's keys and blocks, 16 B, before).
+    /// The replicated top's keys, slots and offsets: 24 |R| (Phase 5S T5).
     pub top: f64,
     /// The partition map (Phase 5S T3; scale-out.md §8.2): 8 B for the keys of the B
-    /// blocks, B / 8 for their leaf bits and 8 (P + 1) for the cut; 8 P (the partition
-    /// bounds) before Phase 5S T6.
+    /// blocks, B / 8 for their leaf bits and 8 (P + 1) for the cut.
     pub partition: f64,
     /// Under `M2lStrategy::PlaneWave` (Phase 6 T13): the waves of one frame of the largest
     /// level, 4H s per held box, and each thread's scratch,
@@ -942,8 +938,8 @@ pub struct RankRow {
     pub lists: ListSizes,
     /// The held boxes of the plan ([`HELD_PARTS`]): own, halo, shared ancestors, the
     /// other top-tree keys of the locally essential set H, and the keys held outside H
-    /// (Phase 5S T4's top-tree keys of the coarse gather and the global pass, T ∖ H;
-    /// docs/design/scale-out.md §3.7; none since T5). The first four sum to |H|.
+    /// (T ∖ H, docs/design/scale-out.md §3.7; none, as the plan holds H alone). The first
+    /// four sum to |H|.
     pub held: [usize; 5],
     /// The ghost source points the source exchange receives (G_s).
     pub ghost_sources: usize,

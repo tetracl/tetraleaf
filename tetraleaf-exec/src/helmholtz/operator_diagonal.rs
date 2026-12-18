@@ -101,13 +101,11 @@ use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
 
 /// The diagonal M2L of the high-frequency levels (Helmholtz CH4.2b1; module documentation of
 /// [`operator`](super), "M2L"). [`Auto`](Self::Auto) is the default of the enum and of
-/// `HelmholtzFmmBuilder` since Helmholtz CH4.3b2c (`Off` before; for its sign-off); the
-/// operator's own default before
+/// `HelmholtzFmmBuilder`; the operator's own default before
 /// [`with_diagonal`](super::HelmholtzOperator::with_diagonal) stays [`Off`](Self::Off).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum HelmholtzDiagonal {
-    /// No level takes the diagonal form (the operator's default, and the builder's until
-    /// Helmholtz CH4.3b2c).
+    /// No level takes the diagonal form (the operator's default).
     Off,
     /// The rule at the FMM's tolerance
     /// ([`with_level_tolerances`](super::HelmholtzOperator::with_level_tolerances), which
@@ -125,8 +123,8 @@ pub enum HelmholtzDiagonal {
     /// ([`diagonal_beats_rcr`]); on a level with the exponential M2L under
     /// [`HelmholtzM2l::Auto`](super::HelmholtzM2l::Auto) the waves', then the cheaper of the form
     /// and RCR ([`wave_level_choice`]), at the level's resolving degree, which it keeps whatever
-    /// M2L runs (Helmholtz CH4.3b2a). The default since Helmholtz CH4.3b2c
-    /// (tetraleaf-validate/results/helmholtz-ch4-3b2c.md).
+    /// M2L runs (Helmholtz CH4.3b2a). The default (measured at Helmholtz CH4.3b2c,
+    /// tetraleaf-validate/results/helmholtz-ch4-3b2c.md).
     #[default]
     Auto,
 }
@@ -150,17 +148,16 @@ impl HelmholtzDiagonal {
 /// (Helmholtz CHA.5a); `HelmholtzOperator` before a setter keeps [`Self::Fmm`], its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiagonalTolerance {
-    /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b1; the
-    /// operator's own default before a setter, and `HelmholtzFmmBuilder`'s until Helmholtz CH5.4b2).
-    /// Superseded by [`Self::Level`] as the builder's default; kept for the tests that compare the
-    /// two and the runs before and after CH5.4b2 (`--diagonal fmm`; the user, 2026-12-15). On
+    /// ε_form the FMM's tolerance ε on every level (the operator's own default before a setter;
+    /// the builder's is [`Self::Level`]). Kept for the tests that compare the two and the
+    /// measurements (`--diagonal fmm`). On
     /// complex k the degrees and the waves read the complex-k term's tighter ε_l (Helmholtz
     /// CH5.1b), so the form's error stays at the scale of ε where the truncation's falls below it:
     /// on W1's constant density at 500 + 7i and 10⁻³ the form adds 0.54 ε under CH5.4a's candidate
     /// term (CH5.4b1's report).
     Fmm,
-    /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
-    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::rules::CH5_4B_COMPLEX);
+    /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default,
+    /// Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::rules::CH5_4B_COMPLEX);
     /// `DegreeRule::level_tolerance`, the tolerance the level's degree meets, handed to the
     /// operator by `with_level_tolerances`, Helmholtz CHA.7f): on complex k the complex-k term's
     /// ε_l, without the waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep
@@ -172,9 +169,8 @@ pub enum DiagonalTolerance {
     Level,
 }
 
-/// The diagonal form in f32 runs only at tolerances ε ≥ 10⁻⁴ (decision D3, signed off
-/// 2026-11-06: f32 on the high-frequency levels at ε ≥ 10⁻⁴, each class by the bound in
-/// u = 2⁻²⁴; f64 below).
+/// The diagonal form in f32 runs only at tolerances ε ≥ 10⁻⁴ (decision D3: f32 on the
+/// high-frequency levels at ε ≥ 10⁻⁴, each class by the bound in u = 2⁻²⁴; f64 below).
 pub const DIAGONAL_F32_MIN_TOLERANCE: f64 = 1e-4;
 
 /// The offset classes (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`) that take the
@@ -290,7 +286,7 @@ impl DiagonalShape {
     }
 
     /// The source boxes whose waves the ranks compute: [`sources`](Self::sources), or the
-    /// targets where they were not counted (a shape made before CH4.3f, `uniform`).
+    /// targets where they were not counted (a shape made by `uniform`).
     pub fn wave_sources(&self) -> u64 {
         if self.sources == 0 {
             self.targets
@@ -423,16 +419,14 @@ impl DiagonalCosts {
 
 /// The share of the exponential M2L's cost per box with a V row ([`DiagonalCosts::plane_wave`])
 /// that its source pass takes, the sources' outgoing waves (Helmholtz CH4.3f): the rest is merge
-/// and shift into the targets. Measured on Kathleen at one rank × 40 threads, `helmholtz_accuracy
-/// --levels`' "waves s" over "waves s" plus "merge and shift s", 0.34–0.39 over W1 at kD = 500 at
-/// 10⁻⁶ and 10⁻⁸ and W3 at kD = 500 at 10⁻⁸, levels 4–6 at p_w 17–45
+/// and shift into the targets. Measured as `helmholtz_accuracy --levels`' "waves s" over "waves s"
+/// plus "merge and shift s", 0.34–0.39 over the levels of W1 and W3 at kD = 500
 /// (`tetraleaf-validate/results/helmholtz-group-c.md`). Under `HelmholtzTuning::rank_wave_sources`
 /// the time rule prices the source pass per source box a rank computes, ghosts included: on many
-/// ranks per node the ranks compute several times the level's boxes (W3's level 4 at 40 × 1: 672
-/// sources on the rank of 104 targets).
+/// ranks per node the ranks compute several times the level's boxes.
 pub const PLANE_WAVE_SOURCE_SHARE: f64 = 0.36;
 
-/// [`DiagonalCosts`] of x86 (AVX-512 and AVX2; measured on Kathleen, Xeon Gold 6248, one rank
+/// [`DiagonalCosts`] of x86 (AVX-512 and AVX2; measured on a Xeon Gold 6248 node, one rank
 /// × 40 threads).
 pub const DIAGONAL_COSTS_X86: DiagonalCosts = DiagonalCosts {
     s2f: [383.0, 2.3],
@@ -442,8 +436,8 @@ pub const DIAGONAL_COSTS_X86: DiagonalCosts = DiagonalCosts {
     plane_wave: [3700.0, 129.0],
 };
 
-/// [`DiagonalCosts`] of NEON (measured on locust, Neoverse-V2, one rank × 72 threads; the M6
-/// takes them unmeasured).
+/// [`DiagonalCosts`] of NEON (measured on a Neoverse-V2 node, one rank × 72 threads; other
+/// NEON machines take them unmeasured).
 pub const DIAGONAL_COSTS_NEON: DiagonalCosts = DiagonalCosts {
     s2f: [108.0, 1.58],
     f2r: [92.0, 3.26],
@@ -477,8 +471,8 @@ pub fn diagonal_beats_rcr(
 /// waves'. Decided after the plan, on the agreed shape, since the waves cost per box and the
 /// diagonal form per pair, so their order turns on the pairs per box (W1's surface about 45,
 /// W3's volume about 165). A function of its arguments alone (constraint 9). The time rule
-/// reads it in [`wave_level_choice`], since Helmholtz CH4.3b2a with the form and the waves both
-/// at the resolving degree.
+/// reads it in [`wave_level_choice`], with the form and the waves both at the resolving degree
+/// (Helmholtz CH4.3b2a).
 pub fn diagonal_beats_plane_waves(
     costs: &DiagonalCosts,
     p: usize,
@@ -599,9 +593,9 @@ impl DiagonalTimes {
 }
 
 /// The default build of the diagonal form's transfer functions: interpolated in ŝ · t̂ from a
-/// double-double table (Helmholtz CH4.2c2, its question 1, signed off 2026-11-20 on #241; the
-/// rule's C_T = 0.23). On W1 at kD = 500 and 1000 it gave the direct build's errors and classes
-/// with tables 4.0–6.4× faster to build (tetraleaf-validate/results/helmholtz-ch4-2c2.md).
+/// double-double table (the rule's C_T = 0.23). It gives the direct build's errors and classes
+/// with tables several times faster to build (measured at Helmholtz CH4.2c2,
+/// tetraleaf-validate/results/helmholtz-ch4-2c2.md).
 /// [`TransferBuild::Direct`] stays a named setting and the tests' trusted path.
 pub const DEFAULT_DIAGONAL_BUILD: TransferBuild = TransferBuild::Interpolated;
 

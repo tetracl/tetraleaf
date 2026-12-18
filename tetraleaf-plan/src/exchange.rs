@@ -1424,7 +1424,7 @@ impl<T: Equivalence + Copy + Default> LevelExchange<T> {
 }
 
 /// The most ranks one rank sends a multipole to under the default
-/// [`MultipoleRouting::Tree`], F (Phase 5S T8s, signed off on 2026-10-14;
+/// [`MultipoleRouting::Tree`], F (measured at Phase 5S T8s,
 /// `tetraleaf-validate/results/phase5s-t8s.md` §1.2).
 pub const TREE_FAN_OUT: usize = 8;
 

@@ -785,7 +785,7 @@ pub enum DataKind {
     /// rank that sends.
     SentMultipoles,
     /// The other ranks' boxes of the replicated top that this rank holds, which its
-    /// all-gather received (Phase 5S T5; the coarse blocks of the coarse gather before):
+    /// all-gather received (Phase 5S T5):
     /// one upload per evaluation on a rank that holds one.
     TopMultipoles,
     /// The ghost multipoles the multipole exchange received, packed (Phase 5 T8): one

@@ -1864,8 +1864,8 @@ impl HelmholtzTuning {
 
     /// The build of the diagonal M2L's transfer functions (default [`DEFAULT_DIAGONAL_BUILD`],
     /// [`TransferBuild::Interpolated`]; Helmholtz CH4.2c2; `HelmholtzOperator::with_diagonal_build`):
-    /// interpolated in ŝ · t̂ from a double-double table, faster to build (4.0–6.4× per W1 run on
-    /// Kathleen) with the bound's C_T = 0.23, or [`TransferBuild::Direct`] per sample in
+    /// interpolated in ŝ · t̂ from a double-double table, several times faster to build, with the
+    /// bound's C_T = 0.23, or [`TransferBuild::Direct`] per sample in
     /// double-double with C_T = 0.15, so a class may pass at a tighter tolerance. The rule reads
     /// the build's constants. `Direct` is the interpolated build's oracle, the tests' trusted
     /// path (Helmholtz CHA.5b).

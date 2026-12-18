@@ -68,8 +68,7 @@ pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
 const DEEPEST: usize = DEEPEST_LEVEL as usize;
 
 /// The maximum leaf width in wavelengths, c_leaf = 1: decision D11 of
-/// docs/helmholtz/roadmap.md (signed off on 2026-10-28; spikes/census/SPIKE_REPORT.md
-/// §3), the largest c_leaf with no high-frequency leaf on any reference workload at
+/// docs/helmholtz/roadmap.md (spikes/census/SPIKE_REPORT.md §3), the largest c_leaf with no high-frequency leaf on any reference workload at
 /// tolerances 10⁻⁶ and 10⁻⁸. The leaf rule's constant of the record and the tests; the builder's
 /// c_leaf is [`DEFAULT_C_LEAF`] (4; Helmholtz CH4.3e).
 pub const D11_C_LEAF: f64 = 1.0;

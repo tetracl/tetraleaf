@@ -1,14 +1,16 @@
 //! # `tetraleaf-exec`
 //!
-//! The Laplace kernel of the tetraleaf FMM on top of `tetraleaf-plan`, host path. The
-//! plan supplies the tree, the interaction lists, the data stores and the ghost
-//! exchange, and stays kernel-agnostic; this crate supplies everything that knows about
-//! 1/|x − y|: box geometry from Morton keys, the leaf-scaled point data, the Laplace
+//! The two FMMs of tetraleaf on top of `tetraleaf-plan`: the Laplace FMM (the kernel
+//! 1/|x − y|) and the Helmholtz family's (e^{ik|x − y|}/|x − y| for real and complex k, and
+//! Yukawa, k = iκ). The plan supplies the tree, the interaction lists, the data stores and
+//! the ghost exchange, and stays kernel-agnostic; this crate supplies everything that knows
+//! about a kernel: box geometry from Morton keys, the leaf-scaled point data, each family's
 //! operator on the plan's level-batched interface (from the tables of `tetraleaf-tables`,
-//! the leaf operators of `tetraleaf-ref` and the SIMD P2P kernel of `tetraleaf-simd`), and the
-//! user-facing FMM object. It is generic over f32 and f64 ([`RealScalar`] and
-//! `tetraleaf_simd::SimdScalar`). With the `gpu` feature it also has a device path
-//! (Phase 4): the same FMM with its operators on a device of `tetraleaf-kernels`.
+//! the leaf operators of `tetraleaf-ref` and the SIMD kernels of `tetraleaf-simd`), the shared
+//! host drivers and point pipeline, and the user-facing FMM objects. It is generic over f32
+//! and f64 ([`RealScalar`] and `tetraleaf_simd::SimdScalar`). With the `gpu` feature it also
+//! has a device path for both families: the same FMMs with their operators on a device of
+//! `tetraleaf-kernels` (the Helmholtz family's in f64).
 //!
 //! ## Conventions
 //!
@@ -26,6 +28,12 @@
 //! - Leaf data and relative geometry (§3.13): integer centres, the exact relative
 //!   frames between boxes, leaf-scaled point coordinates, the layout of source and
 //!   target chunks, and the output scaling φ = φ̂ / (4π r_t), ∇φ = ĝ / (4π r_t²).
+//! - The Helmholtz family (§3.15): the kernel G_k = e^{ik|x − y|} / (4π|x − y|) and its three
+//!   kinds of k ("Kernel and factors"; 1/(4π) applied here once, as for Laplace), the basis,
+//!   radial functions and level units, the storage of a complex expansion as two real
+//!   planes, the rotations and coaxial translations, the exponential M2L, the diagonal form
+//!   ("Signatures"), dipole sources, and the inputs and outputs in split planes. It shares §3.2, §3.6's index
+//!   layout, §3.12 and §3.13 with Laplace.
 //!
 //! ## Rules
 //!
@@ -81,11 +89,45 @@
 //! - [`cost`]: the modelled cost of an evaluation by operator kind
 //!   ([`CostModel`](cost::CostModel), [`KindCounts`](cost::KindCounts)), which weighs the
 //!   coarse blocks for the work-weighted cut on several ranks (Phase 5S T7, S3).
-//! - [`helmholtz`]: the Helmholtz family's builder, so far the wavenumber and its kind
-//!   ([`Wavenumber`](helmholtz::Wavenumber), §3.15) and the leaf rule
-//!   ([`min_leaf_level`](helmholtz::rules::min_leaf_level); Helmholtz CH3.0b).
-//! - `device` (feature `gpu`): the device path, `DeviceOperator`, its report and its
+//! - [`helmholtz`]: the Helmholtz family's FMM for real and complex k and Yukawa (§3.15):
+//!   the wavenumber and its kind ([`Wavenumber`](helmholtz::Wavenumber)), the user-facing
+//!   [`HelmholtzFmmBuilder`](helmholtz::HelmholtzFmmBuilder) and
+//!   [`HelmholtzFmm`](helmholtz::HelmholtzFmm), and the plan's operator
+//!   [`HelmholtzOperator`](helmholtz::HelmholtzOperator), whose M2L is chosen per level
+//!   ([`HelmholtzM2l`](helmholtz::HelmholtzM2l)): RCR (rotation, coaxial translation,
+//!   rotation back), the matrices (Batched, Dense, Classes), the exponential (plane-wave) M2L
+//!   and, on high-frequency levels, the diagonal form
+//!   ([`HelmholtzDiagonal`](helmholtz::HelmholtzDiagonal)); the degree rule
+//!   ([`helmholtz::degree`]), the leaf rule and every other rule and default
+//!   ([`helmholtz::rules`]), the pruning of decaying levels ([`helmholtz::pruning`]), charges
+//!   and dipoles ([`helmholtz::densities`]), the near rules (V, W and X pairs converted to
+//!   P2P where cheaper), the tables per node, and with the `gpu` feature the device path
+//!   (`helmholtz::device`).
+//! - `device` (feature `gpu`): Laplace's device path, `DeviceOperator`, its report and its
 //!   accounting of transfers, launches and syncs (C4.1–C4.8).
+//!
+//! ## The two FMMs
+//!
+//! The two user-facing FMMs share the plan, the drivers and the point pipeline, but their
+//! facades have different shapes (review 2026-12-06, P17):
+//!
+//! - **Laplace**: [`FmmBuilder<T>`](fmm::FmmBuilder) is generic in the scalar from
+//!   [`FmmBuilder::new`](fmm::FmmBuilder::new), and [`Fmm`](fmm::Fmm) has several evaluation
+//!   entry points (`evaluate`, `evaluate_into`, `evaluate_many`, `evaluate_many_into`,
+//!   `evaluate_sources`, `evaluate_sources_into`) with two output types,
+//!   [`Output`](fmm::Output) (one vector, with the stage timings) and
+//!   [`OutputMany`](fmm::OutputMany) (m vectors); how the build chose and measured is read
+//!   from getters on `Fmm`.
+//! - **Helmholtz**: [`HelmholtzFmmBuilder`](helmholtz::HelmholtzFmmBuilder) is free of the
+//!   scalar, which [`build::<T>()`](helmholtz::HelmholtzFmmBuilder::build) names;
+//!   [`HelmholtzFmm::evaluate`](helmholtz::HelmholtzFmm::evaluate) takes every charge vector
+//!   in one call and returns one [`Output`](helmholtz::Output) (with its `_into` and
+//!   `evaluate_sources` forms for a caller's buffer and dipoles), and how the build chose,
+//!   counted and measured is on the doc-hidden report of `HelmholtzFmm::report()`.
+//!
+//! Laplace's shape stays as it is: the Helmholtz work leaves Laplace's API untouched under the
+//! proposal's constraint 1, which protects Laplace's code, layouts and outputs
+//! (docs/design/helmholtz-fmm-proposal.md §2). Unifying the two facades is an open decision.
 //!
 //! ## The FFT of the Helmholtz diagonal form (feature `rustfft`)
 //!
@@ -110,8 +152,9 @@
 //! | `cuda` | `gpu` and CUDA ([`Backend::Cuda`](fmm::Backend::Cuda)): f32 and f64; type-checked in CI, run by hand on an H100 (Phase 4S) |
 //!
 //! None is on by default, and [`Backend::Host`](fmm::Backend::Host) stays the default
-//! backend, so the host path builds and runs exactly as without the features. The
-//! `device` module documents:
+//! backend, so the host path builds and runs exactly as without the features. The Helmholtz
+//! family's device path (f64 only, on the CPU runtime and CUDA) is documented in
+//! `helmholtz::device`. The `device` module documents Laplace's:
 //!
 //! - **residency**: views, geometry and tables uploaded once per `Fmm`, the points
 //!   once per build, the charges once and the output once per evaluation; nothing is

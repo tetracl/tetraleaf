@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-exec"
 version = "0.1.0-dev"
-description = "The Laplace FMM of tetraleaf on tetraleaf-plan: box geometry, operators and the user-facing FMM."
+description = "The Laplace and Helmholtz-family (real and complex k, Yukawa) FMMs of tetraleaf on tetraleaf-plan: geometry, operators, host and device paths, and the user-facing FMMs."
 readme = "README.md"
 edition.workspace = true
 license.workspace = true

@@ -99,12 +99,11 @@ pub enum NodeTables {
     /// The default (Helmholtz CH8.0d): resolved at `HelmholtzFmmBuilder::build` to
     /// [`PerNode`](Self::PerNode) where a node holds more than one rank (the largest number of ranks
     /// on one node, agreed over the ranks, above 1), to [`PerRank`](Self::PerRank) otherwise
-    /// (`tetraleaf-validate/results/helmholtz-ch8-0d.md` §4; the user, 2026-12-10, at CH8.0d's
-    /// sign-off). The build resolves it; a built FMM never holds this.
+    /// (measured at Helmholtz CH8.0d, `tetraleaf-validate/results/helmholtz-ch8-0d.md` §4). The
+    /// build resolves it; a built FMM never holds this.
     #[default]
     Auto,
-    /// Every rank builds and holds its own copy (the behaviour before CH8.0b; the default's at one
-    /// rank per node).
+    /// Every rank builds and holds its own copy (the default's at one rank per node).
     PerRank,
     /// One copy per node, in a window of MPI's shared memory that the node's first rank builds
     /// (the diagonal form's tables and the RCR tables by every rank of the node, each a share,

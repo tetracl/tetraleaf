@@ -30,8 +30,8 @@ use crate::helmholtz::leaf::check_frame;
 /// outside the diagonal form's regime, proposal §3.6), the samples are not finite; the
 /// bound E ([`bound`](super::bound)) is then +∞ or far above any tolerance. Under strong damping
 /// they are finite: from Im z = 600 the coefficients e^{Im z} hₗ(z) come from e^{i Re z} without the
-/// factor e^{Im z} (Helmholtz CH5.5; before it e^{iz} underflowed and e^{Im z} overflowed, 0 · ∞ =
-/// NaN from Im z ≈ 745), and below it as before, bit for bit.
+/// factor e^{Im z}, whose product with e^{iz} would be 0 · ∞ = NaN from Im z ≈ 745 (Helmholtz
+/// CH5.5); below it they are formed from e^{iz} whole.
 #[derive(Clone, Debug)]
 pub struct Transfer<T> {
     p: usize,

@@ -2,7 +2,7 @@
 //! docs/design/helmholtz-fmm-proposal.md §9.2, the H3 row). Prints Markdown on stdout.
 //!
 //! Three steps around `tools/fmm3d/driver.f90`'s `helmholtz` mode (`tools/fmm3d/run.sh
-//! helmholtz` runs the first two and the driver; `tools/helmholtz/ch6-2d-runs.sh` the
+//! helmholtz` runs the first two and the driver; `tools/helmholtz/tasks/ch6-2d-runs.sh` the
 //! first and the third):
 //!
 //! ```text
