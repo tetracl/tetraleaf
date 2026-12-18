@@ -333,9 +333,10 @@
 //! ([`PairOperator`]) takes a diagonal offset by S → F, the pair and F → R of the pair alone,
 //! the level call to rounding. Its tables are built in the table store where the operator has
 //! one ("The table store"); their build time is [`TableTimings::diagonal`]. The φ step of its
-//! S → F and F → R is the product by default; with the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
-//! [`HelmholtzPhiStep`] may make it rustfft's FFT per box and ring (Helmholtz CH4.6a1; proposal
-//! §6.7, D7), the product to rounding, with the same guarantees of bits;
+//! S → F and F → R is the product by default; with the feature `rustfft` or `fftw`,
+//! [`with_phi_step`](HelmholtzOperator::with_phi_step)'s [`HelmholtzPhiStep`] may make it rustfft's
+//! FFT per box and ring (Helmholtz CH4.6a1) or FFTW's per box (CH4.6b, GPL-licensed; proposal §6.7,
+//! D7), the product to rounding, with the same guarantees of bits;
 //! [`phi_step_on`](HelmholtzOperator::phi_step_on) reports each level's, and
 //! [`phi_fingerprints`](HelmholtzOperator::phi_fingerprints) and
 //! [`with_phi_product`](HelmholtzOperator::with_phi_product) are the builder's agreement of the
@@ -646,6 +647,8 @@ pub use diagonal::{
     diagonal_rule_classes, offset_class, wave_level_choice,
 };
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
+#[cfg(feature = "fftw")]
+pub use phi::fftw_version;
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
 pub use plane_wave::{MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWaveSplit, PlaneWaveTimes};
 use plane_wave::{PlaneBuffer, PlaneScratch, WavesLeftOut};
@@ -3149,9 +3152,11 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .collect()
     }
 
-    /// Runs the diagonal form's φ step by `step` (Helmholtz CH4.6a1; module documentation,
-    /// "M2L"; default [`HelmholtzPhiStep::Product`]): the product, or with the feature `rustfft`
-    /// rustfft's FFT per box and ring on every diagonal level, the product to rounding. The
+    /// Runs the diagonal form's φ step by `step` (Helmholtz CH4.6a1, CH4.6b; module
+    /// documentation, "M2L"; default [`HelmholtzPhiStep::Product`]): the product, or with the
+    /// feature `rustfft` rustfft's FFT per box and ring, or with the feature `fftw` FFTW's per box
+    /// (GPL-licensed: the crate documentation's warning), on every diagonal level, the product to
+    /// rounding. The
     /// tables are chosen again. The agreement of the ranks is `HelmholtzFmmBuilder::build`'s: an
     /// operator run on several ranks without the builder agrees
     /// [`phi_fingerprints`](Self::phi_fingerprints) over them itself and passes the levels that
@@ -3176,21 +3181,27 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .map(|d| d.phi_step(self.kernel.diagonal_settings.phi))
     }
 
-    /// Each level's fingerprint of its φ step (Helmholtz CH4.6a1; the `phi` module docs): 0 on a
-    /// level without the diagonal form or with the product, else a hash of the FFT back end, its
-    /// version, the architecture, the CPU features it dispatches on, N_φ and the precision, xor
+    /// Each level's fingerprint of its φ step (Helmholtz CH4.6a1, CH4.6b; the `phi` module docs):
+    /// 0 on a level without the diagonal form or with the product, else a hash of the FFT back
+    /// end, its version, the architecture, N_φ and the precision, with rustfft the CPU features
+    /// it dispatches on, with FFTW the rings and its plans' own fingerprints, xor
     /// `salt` (a test hook: 0 in every real build). Ranks whose fingerprints of a level differ
     /// may give a box other bits there; `HelmholtzFmmBuilder` agrees them and puts such a level
     /// on the product ([`with_phi_product`](Self::with_phi_product)).
     pub fn phi_fingerprints(&self, salt: u64) -> Vec<u64> {
         (0..self.kernel.tables.nlevels())
             .map(|l| match self.kernel.diagonal_level(l) {
-                Some(d) if d.phi.is_some() => phi::fingerprint(
-                    self.kernel.diagonal_settings.phi,
-                    d.conversions.azimuths(),
-                    size_of::<T>(),
-                    salt,
-                ),
+                Some(d) => match d.phi.as_deref() {
+                    Some(fft) => phi::fingerprint(
+                        self.kernel.diagonal_settings.phi,
+                        d.conversions.azimuths(),
+                        size_of::<T>(),
+                        fft.plan_fingerprint(),
+                        diagonal::rings_of(&d.conversions),
+                        salt,
+                    ),
+                    None => 0,
+                },
                 _ => 0,
             })
             .collect()

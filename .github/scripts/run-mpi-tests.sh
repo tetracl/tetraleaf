@@ -27,9 +27,9 @@
 # after 30 more) ends such a run, and the workflow bounds the step as well.
 #
 # Two variables narrow `build` for a job with a feature (Helmholtz CH4.6a1's
-# run-tests-rustfft): MPI_TESTS_ONLY names the targets to build (space-separated, by target
-# name; default all), MPI_TESTS_FEATURES is passed to every cargo call as `--features`
-# (default none).
+# run-tests-rustfft, run-tests-fft since CH4.6b): MPI_TESTS_ONLY names the targets to
+# build (space-separated, by target name; default all), MPI_TESTS_FEATURES is passed to
+# every cargo call as `--features` (default none).
 #
 # The environment passes through mpirun to the ranks: the workflow sets RUST_MIN_STACK,
 # the BLAS thread variables and Open MPI's oversubscription there. MPIRUN_FLAGS adds

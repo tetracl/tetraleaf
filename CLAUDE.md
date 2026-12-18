@@ -305,14 +305,18 @@ the root's, each crate's `CLAUDE.md` at most 40,000 bytes with no line over 400 
 every `tools/helmholtz/` and `tools/scaling/` path a tracked file names present. A new MPI test
 executable goes into one of the two lists. Run it before pushing a change to any of these.
 
-A sixth job, `run-tests-rustfft` (Helmholtz CH4.6a1), builds tetraleaf-exec with its optional
-feature `rustfft` (the diagonal form's φ step by rustfft, pinned `=6.4.1`): Clippy with the
-feature (also of tetraleaf-validate, whose feature `rustfft` passes it through for the harness's
-`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz
-FMM executable with a check under the feature (`check_phi_step`), built by `run-mpi-tests.sh` with
-`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the
-fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
-rustfft` finds rustfft in the default graph.
+A sixth job, `run-tests-fft` (`run-tests-rustfft` from Helmholtz CH4.6a1 to CH4.6b), builds
+tetraleaf-exec with its optional features `rustfft` (the diagonal form's φ step by rustfft,
+pinned `=6.4.1`) and `fftw` (the same by FFTW through `rlst/fftw_system`, GPL-licensed; CH4.6b),
+with `pkg-config` and the runner's FFTW version printed: Clippy with each feature and both (also
+of tetraleaf-validate, whose features pass them through for the harness's `--phi-step`, Helmholtz
+CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz FMM executable with a
+check under the features (`check_phi_step`, per back end), built by `run-mpi-tests.sh` with
+`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft,fftw` and run at 1 and 2 ranks (the
+fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo
+tree --workspace -e normal -i` finds rustfft or fftw-sys in the default graph, and unless `cargo
+deny` with `--features tetraleaf-exec/fftw` rejects fftw-sys (GPL-2.0-or-later, `deny.toml`'s
+clarification) and nothing else.
 
 A separate workflow, `fftw-probe` (Helmholtz CHR.4), runs `tools/fftw/probe.sh` (the
 runner's FFTW and RLST's own tests with `fftw_system`) on pull requests that change

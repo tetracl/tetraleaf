@@ -70,7 +70,8 @@
 //! rounding (there a target's diagonal pairs are summed as signatures before one F → R).
 //!
 //! The φ step of S → F and F → R is the product by default; under
-//! [`HelmholtzPhiStep`](super::HelmholtzPhiStep)'s FFT (feature `rustfft`, Helmholtz CH4.6a1;
+//! [`HelmholtzPhiStep`](super::HelmholtzPhiStep)'s FFT (feature `rustfft`, Helmholtz CH4.6a1, or
+//! `fftw`, CH4.6b;
 //! the `phi` module docs) a level holds the plans of its N_φ, S → F writes the Legendre step's
 //! modes into each box's signature and the plan transforms it in place, and F → R transforms each
 //! accumulator in place before the transposed Legendre step. A box's bits depend on its own
@@ -785,7 +786,7 @@ impl<T: SimdScalar> DiagonalLevel<T> {
         build: (Duration, Duration),
         report: LevelBuild,
     ) -> Self {
-        let phi = phi_of::<T>(settings, l, conversions.azimuths());
+        let phi = phi_of::<T>(settings, l, &conversions);
         Self {
             m2l,
             conversions,
@@ -1008,19 +1009,25 @@ pub(super) fn choose<T: SimdScalar>(
         .collect()
 }
 
-/// The φ step level l runs under `settings` with `azimuths` azimuths: the product where the
-/// ranks' fingerprints differ, else the setting's (Helmholtz CH4.6a1).
+/// The φ step level l runs under `settings` on `conversions`' grid (N_φ azimuths, 2p + 1 rings
+/// per box): the product where the ranks' fingerprints differ, else the setting's (Helmholtz
+/// CH4.6a1, CH4.6b).
 fn phi_of<T: SimdScalar>(
     settings: &DiagonalSettings,
     l: usize,
-    azimuths: usize,
+    conversions: &Conversions<T>,
 ) -> Option<Box<dyn PhiTransform<T>>> {
     let step = if settings.phi_product.get(l).copied().unwrap_or(false) {
         HelmholtzPhiStep::Product
     } else {
         settings.phi
     };
-    phi::transform::<T>(step, azimuths)
+    phi::transform::<T>(step, conversions.azimuths(), rings_of(conversions))
+}
+
+/// The rings of one box's signature on `conversions`' grid, 2p + 1.
+pub(super) fn rings_of<T: SimdScalar>(conversions: &Conversions<T>) -> usize {
+    conversions.samples() / conversions.azimuths()
 }
 
 /// The tables of the chosen level l ([`choose`]): the transfer functions of its classes by the
@@ -1049,7 +1056,7 @@ pub(super) fn build_level<T: SimdScalar>(
         seconds: transfer_report.seconds + conversions_report.seconds,
         bytes: transfer_report.bytes + conversions_report.bytes,
     };
-    let phi = phi_of::<T>(settings, l, conversions.azimuths());
+    let phi = phi_of::<T>(settings, l, &conversions);
     DiagonalLevel {
         m2l,
         conversions,
@@ -1845,13 +1852,14 @@ mod tests {
     }
 }
 
-/// The φ step by rustfft against the product, and a box's bits under it (Helmholtz CH4.6a1).
+/// The φ step by FFT (rustfft, Helmholtz CH4.6a1; FFTW, CH4.6b) against the product, and a box's
+/// bits under it: every test runs each back end the build has.
 ///
 /// Error measure: the largest absolute difference of a signature sample (S → F) or local value
 /// (F → R) over the largest absolute value of the product's result, within `PHI_BOUND` u of the
 /// precision. A box in a batch, at any position and on any thread, against the box alone: bit
 /// for bit (`to_bits`).
-#[cfg(all(test, feature = "rustfft"))]
+#[cfg(all(test, any(feature = "rustfft", feature = "fftw")))]
 mod phi_tests {
     use super::*;
     use rayon::prelude::*;
@@ -1878,16 +1886,38 @@ mod phi_tests {
         values.fold(0.0, f64::max)
     }
 
-    fn plans<T: SimdScalar>(conversions: &Conversions<T>) -> Box<dyn PhiTransform<T>> {
-        phi::transform::<T>(HelmholtzPhiStep::RustFft, conversions.azimuths())
-            .expect("rustfft's plans")
+    /// The FFT back ends of this build.
+    #[allow(
+        clippy::vec_init_then_push,
+        reason = "each push is behind its own feature"
+    )]
+    fn steps() -> Vec<HelmholtzPhiStep> {
+        let mut steps = Vec::new();
+        #[cfg(feature = "rustfft")]
+        steps.push(HelmholtzPhiStep::RustFft);
+        #[cfg(feature = "fftw")]
+        steps.push(HelmholtzPhiStep::Fftw);
+        steps
     }
 
-    /// S → F and F → R of `boxes` boxes by rustfft against the product; returns the worst errors
+    fn plans<T: SimdScalar>(
+        step: HelmholtzPhiStep,
+        conversions: &Conversions<T>,
+    ) -> Box<dyn PhiTransform<T>> {
+        phi::transform::<T>(step, conversions.azimuths(), rings_of(conversions))
+            .expect("an FFT back end's plans")
+    }
+
+    /// S → F and F → R of `boxes` boxes by `step` against the product; returns the worst errors
     /// in u.
-    fn against_the_product<T: SimdScalar>(p: usize, scale: f64, boxes: usize) -> (f64, f64) {
+    fn against_the_product<T: SimdScalar>(
+        step: HelmholtzPhiStep,
+        p: usize,
+        scale: f64,
+        boxes: usize,
+    ) -> (f64, f64) {
         let conversions = Conversions::<T>::new(p, scale);
-        let fft = plans(&conversions);
+        let fft = plans(step, &conversions);
         let mut conversion = ConversionScratch::new(&conversions);
         let mut scratch = vec![Complex::new(T::zero(), T::zero()); fft.scratch_len()];
         let (len, samples) = (conversions.expansion_len(), conversions.samples());
@@ -1965,39 +1995,97 @@ mod phi_tests {
     }
 
     fn check<T: SimdScalar>(degrees: &[usize]) {
-        for &p in degrees {
-            for scale in [1.0, 0.61] {
-                let (s2f, f2r) = against_the_product::<T>(p, scale, 5);
-                println!(
-                    "rustfft against the product, {} p = {p} s = {scale}: S → F {s2f:.1} u, F → R {f2r:.1} u",
-                    core::any::type_name::<T>()
-                );
-                assert!(s2f <= PHI_BOUND, "S → F p {p}: {s2f:.1} u");
-                assert!(f2r <= PHI_BOUND, "F → R p {p}: {f2r:.1} u");
+        for step in steps() {
+            for &p in degrees {
+                for scale in [1.0, 0.61] {
+                    let (s2f, f2r) = against_the_product::<T>(step, p, scale, 5);
+                    println!(
+                        "{step} against the product, {} p = {p} s = {scale}: S → F {s2f:.1} u, F → R {f2r:.1} u",
+                        core::any::type_name::<T>()
+                    );
+                    assert!(s2f <= PHI_BOUND, "{step} S → F p {p}: {s2f:.1} u");
+                    assert!(f2r <= PHI_BOUND, "{step} F → R p {p}: {f2r:.1} u");
+                }
             }
         }
     }
 
     #[test]
-    fn rustfft_against_the_product() {
+    fn the_fft_against_the_product() {
         check::<f64>(&[0, 1, 2, 6, 12, 24]);
         check::<f32>(&[6, 12]);
     }
 
     #[test]
     #[ignore = "large degrees: run in release"]
-    fn rustfft_against_the_product_at_large_degrees() {
+    fn the_fft_against_the_product_at_large_degrees() {
         check::<f64>(&[41, 72, 131, 245]);
         check::<f32>(&[41, 72]);
     }
 
-    /// A box's signature and local by rustfft in batches of 1, 2, 7 and 33 at every position and
-    /// on pools of 1, 2 and 4 threads (a scratch per worker), bit for bit the box alone.
+    /// A box's samples at every element offset of a larger buffer (0 to 7: every alignment the
+    /// signature buffer can give a box, f64 and f32), with the thread's scratch at the same offset,
+    /// transform to the same bits: neither buffer's alignment reaches the plan (FFTW runs on the aligned window of the scratch,
+    /// Helmholtz CH4.6b; rustfft has no alignment classes).
+    #[test]
+    fn a_box_has_the_same_bits_at_every_offset() {
+        fn at_offsets<T: SimdScalar>(step: HelmholtzPhiStep) {
+            let conversions = Conversions::<T>::new(7, 1.0);
+            let fft = plans(step, &conversions);
+            let samples = conversions.samples();
+            let input: Vec<Complex<T>> = values::<T>(2 * samples, 3)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[re, im]| Complex::new(re, im))
+                .collect();
+            let zero = Complex::new(T::zero(), T::zero());
+            // The scratch slides too, so FFTW's search for its aligned window takes every branch.
+            let mut scratch = vec![zero; fft.scratch_len() + 8];
+            let bits = |z: &[Complex<T>]| -> Vec<(u64, u64)> {
+                z.iter()
+                    .map(|z| (z.re.to_f64().to_bits(), z.im.to_f64().to_bits()))
+                    .collect()
+            };
+            type Bits = Vec<(u64, u64)>;
+            let mut first: Option<(Bits, Bits)> = None;
+            for offset in 0..8 {
+                let mut buffer = vec![zero; samples + 8];
+                buffer[offset..offset + samples].copy_from_slice(&input);
+                let scratch = &mut scratch[offset..offset + fft.scratch_len()];
+                fft.synthesis(&mut buffer[offset..offset + samples], scratch);
+                let synthesis = bits(&buffer[offset..offset + samples]);
+                fft.analysis(&mut buffer[offset..offset + samples], scratch);
+                let analysis = bits(&buffer[offset..offset + samples]);
+                match &first {
+                    None => first = Some((synthesis, analysis)),
+                    Some((s, a)) => {
+                        assert_eq!(&synthesis, s, "{step} synthesis at offset {offset}");
+                        assert_eq!(&analysis, a, "{step} analysis at offset {offset}");
+                    }
+                }
+            }
+        }
+        for step in steps() {
+            at_offsets::<f64>(step);
+            at_offsets::<f32>(step);
+        }
+    }
+
+    /// A box's signature and local by each FFT back end in batches of 1, 2, 7 and 33 at every
+    /// position and on pools of 1, 2 and 4 threads (a scratch per worker), bit for bit the box
+    /// alone.
     #[test]
     fn a_box_has_the_same_bits_in_every_batch_and_thread() {
+        for step in steps() {
+            same_bits_in_every_batch_and_thread(step);
+        }
+    }
+
+    fn same_bits_in_every_batch_and_thread(step: HelmholtzPhiStep) {
         let p = 11;
         let conversions = Conversions::<f64>::new(p, 1.0);
-        let fft = plans(&conversions);
+        let fft = plans(step, &conversions);
         let (len, samples) = (conversions.expansion_len(), conversions.samples());
         let stride = Signatures::<f64>::stride_for(samples);
         let zero = Complex::new(0.0, 0.0);
@@ -2085,7 +2173,7 @@ mod phi_tests {
                             .iter()
                             .map(|v| v.to_bits())
                             .eq(local.iter().copied()),
-                        "F → R box {b}, batch {batch}, {threads} threads"
+                        "{step} F → R box {b}, batch {batch}, {threads} threads"
                     );
                 }
             }
@@ -2126,7 +2214,7 @@ mod phi_tests {
                     assert_eq!(
                         &bits(&signatures[b * stride..][..samples]),
                         kept,
-                        "S → F box {b}, batch {batch}, {threads} threads"
+                        "{step} S → F box {b}, batch {batch}, {threads} threads"
                     );
                 }
             }
@@ -2135,13 +2223,19 @@ mod phi_tests {
 
     /// The FFT's distance from the product is the diagonal form's own rounding: on a pair of
     /// boxes (P2M of 40 charges, the pair at a V offset, L2P at 40 points of the target box, all
-    /// `tetraleaf_ref`'s), rustfft's potentials lie within `SENSITIVITY_FACTOR` times the larger
+    /// `tetraleaf_ref`'s), each FFT back end's potentials lie within `SENSITIVITY_FACTOR` times the larger
     /// distance of the product's when its signature F or its accumulator G is perturbed by 1 u
     /// of its largest sample (random signs), from k a = 10 down to 0.3, where the form's
     /// low-frequency conditioning turns 1 u into up to 10⁻¹ (pairs the rule never takes; the
     /// product's distance from the direct sum is printed beside).
     #[test]
-    fn rustfft_within_the_forms_own_rounding() {
+    fn the_fft_within_the_forms_own_rounding() {
+        for step in steps() {
+            within_the_forms_own_rounding(step);
+        }
+    }
+
+    fn within_the_forms_own_rounding(step: HelmholtzPhiStep) {
         use tetraleaf_ref::Frame;
         use tetraleaf_ref::helmholtz::{Workspace, leaf};
         use tetraleaf_tables::geometry::m2l_offsets;
@@ -2199,7 +2293,7 @@ mod phi_tests {
             let conversions = Conversions::<f64>::new(p, level.scale());
             let all: Vec<usize> = (0..CLASS_COUNT).collect();
             let m2l = DiagonalM2l::<f64>::build(p, k, &all, TransferBuild::Direct, &Serial, None);
-            let fft = plans(&conversions);
+            let fft = plans(step, &conversions);
             let mut conversion = ConversionScratch::new(&conversions);
             let mut scratch = vec![zero; fft.scratch_len()];
             let (len, samples) = (conversions.expansion_len(), conversions.samples());
@@ -2233,7 +2327,7 @@ mod phi_tests {
                             .sum()
                     })
                     .collect();
-                // 0 the product, 1 rustfft, 2 the product with G perturbed, 3 with F perturbed.
+                // 0 the product, 1 the FFT, 2 the product with G perturbed, 3 with F perturbed.
                 let potentials: Vec<Vec<Complex<f64>>> = (0..4)
                     .map(|variant| {
                         let by = (variant == 1).then_some(&*fft);
@@ -2275,14 +2369,14 @@ mod phi_tests {
                 let sensitivity = distance(&potentials[2], &potentials[0])
                     .max(distance(&potentials[3], &potentials[0]));
                 println!(
-                    "p {p}, k a {ka} (η {eta}), offset {d:?}: rustfft {fft_distance:.2e} from the \
+                    "p {p}, k a {ka} (η {eta}), offset {d:?}: {step} {fft_distance:.2e} from the \
                      product, the product's 1 u sensitivity {sensitivity:.2e}, the product {:.2e} \
                      from the direct sum",
                     distance(&potentials[0], &direct)
                 );
                 assert!(
                     fft_distance <= SENSITIVITY_FACTOR * sensitivity,
-                    "p {p}, k a {ka}, offset {d:?}: rustfft {fft_distance:.2e}, the product's \
+                    "p {p}, k a {ka}, offset {d:?}: {step} {fft_distance:.2e}, the product's \
                      sensitivity {sensitivity:.2e}"
                 );
             }

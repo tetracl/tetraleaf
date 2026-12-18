@@ -139,8 +139,8 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   would change.
 - Defaults that read the machine class (`Isa`; constraint 9) live in one table per class in
   `helmholtz/machine.rs`, read through `MachineClass::of` (CHA.13), never in a `match isa` of their own;
-  `tests/helmholtz/machine.rs` pins the partitions. The rule functions take `impl Into<Machine>` (the ISA and the
-  backend; the builder passes `Agreed::machine`), and CUDA is a class of its own, NEON's table until measured (CH7.9).
+  `tests/helmholtz/machine.rs` pins the partitions. The rule functions take `impl Into<Machine>` (ISA and backend;
+  the builder passes `Agreed::machine`); CUDA is a class of its own, NEON's table until measured (CH7.9).
   The builder agrees each over the ranks. A test whose
   plan or levels must not depend on the machine names what reads it (`v_costs`, `wx_costs`,
   `diagonal_costs`, `yukawa_m2l_costs`, `m2l_max_degree`, `m2l_min_columns` or `batched_term(false)`,
@@ -208,22 +208,23 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   `TransferBuild::Direct` is the interpolated build's oracle, `PlaneWaveRaise::Level` that of `Leaves` and
   `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair` that of `PerBox`; `DampingFactor::RADII`
   is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger, Tightened}` and `YukawaVPrice::Chosen`
-  measurement settings (CHA.5b). A setting removed (CHA.5b: the plane-wave reach,
-  `VAfterPlan::{TakenLevels, AllLevels}`) leaves its guard's check where the guard keeps it without the
-  setting (the reach on `tetraleaf-tables`' `Quadrature::with_reach`).
+  measurement settings (CHA.5b). A removed setting's guard keeps its check where the
+  guard lives (CHA.5b: the reach on `tetraleaf-tables`' `Quadrature::with_reach`).
 - The degree rule: a change of its constants is a recalibration (rerun `tetraleaf-validate`'s
   `helmholtz_calibrate` and the report's verification, update `tests/helmholtz/degree.rs`'s `MEASURED`
   tables). Tests of single pairs or chains take `s7_degree`, tests of the whole FMM the default. The
-  superseded rules (`CH3_3`, `CH4_3C2`, `CH4_3C3`, `CH4_8B`, `CH2_3D1`, `CH2_3D2`, `CH5_1B`) stay for the runs
-  before and after. The free `degree` has no domain: the plateau on Yukawa, Re(k) a at ε on complex k.
+  superseded `DegreeRule` constants stay for the runs before and after. The free `degree` has no domain: the plateau on Yukawa, Re(k) a at ε on complex k.
 - The f64 range of the RCR tables is checked before any table is built (`check_range`, agreed over the
   ranks in `build`); `select_tables` panics on it.
 - Leaf kernels: the batched P2M and L2P (and the dipoles' P2M and P2L) run under every ISA;
   `P2pChoice::Reference` and `reference_leaves` keep the per-point reference, the trusted path
   (`Isa::Scalar` is `Reference`'s output bit for bit only with `reference_leaves`).
 - The φ step: `HelmholtzPhiStep::Product` is the default and the reference, always built; rustfft only
-  with the optional feature `rustfft`; a level whose fingerprints differ over the ranks runs the product
-  on every rank. The time rule's costs are the product's.
+  with the optional feature `rustfft`, FFTW only with `fftw` (`rlst/fftw_system`, GPL-licensed: its warning
+  stays wherever the feature is named; CH4.6b); a level
+  whose fingerprints differ over the ranks runs the product on every rank. An FFTW plan runs only on the
+  aligned window of the thread's scratch, one box at a time (never on a signature buffer of another
+  alignment class). The time rule's costs are the product's.
 - Pruning is Yukawa's and complex k's (κ = Im k), never real k's; the diagonal form takes no pruned
   level; the plan and the exchanges are unchanged (they move the zeros).
 - The level calls' times are `HelmholtzFmm::kind_timings` (Laplace's `KindTimings`, through
@@ -264,7 +265,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - Empty boxes, near rules (CH4.0d1–d3): `helmholtz::fmm`; `check_empty_boxes`, `check_near_v`, `check_near_wx`.
 - RCR by pairs (CH4.0i): "Execution"; `check_rcr_split`. Overrides (CH4.4b, CH2.3f1): `check_m2l_override`.
 - Diagonal form (CH4.2b–c, CH4.3b, CH5.1c2, CH5.4b1–b2): "M2L"; `tests/helmholtz/diagonal.rs`, `check_diagonal`.
-- V rule after the plan (CH4.3b2b, b2d): `check_v_after_plan`. φ step (CH4.6a1–a2): `check_phi_step`.
+- V rule after the plan (CH4.3b2b, b2d): `check_v_after_plan`. φ step (CH4.6a1–a2; FFTW CH4.6b):
+  `check_phi_step` per back end (CI's `run-tests-fft`).
 - Yukawa (CH2.1b–d3c2): "Yukawa"; `check_yukawa`. Pruning (CH2.3a, c, CH5.1a): "Pruning"; `check_pruning`.
 - Table store (CH2.2a–c, CH8.4): "The table store"; `check_table_store`. Per node (CH8.0b–c3): `helmholtz_node`.
 - Dipoles (CH9.0b1, c2a, c2b, c3): "Dipoles"; `helmholtz_common/dipoles.rs`, `check_dipole_prices`.
@@ -299,8 +301,8 @@ The root rules apply ("MPI").
   operators, empty boxes, leaf sizes, defaults, vectors, errors), the M2L families (`helmholtz_m2l.rs`),
   the near rules (`helmholtz_near.rs`), Yukawa (`helmholtz_yukawa.rs`); a check two of them run goes
   into `helmholtz_common/`. A new MPI executable is registered in `.github/scripts/run-mpi-tests.sh`'s
-  list, CI's MPI jobs (and `run-tests-rustfft`'s `MPI_TESTS_ONLY`, now `helmholtz_m2l` alone, when it
-  holds a check under the feature `rustfft`) and the root `CLAUDE.md`.
+  list, CI's MPI jobs (and `run-tests-fft`'s `MPI_TESTS_ONLY`, now `helmholtz_m2l` alone, when it
+  holds a check under the features `rustfft` or `fftw`) and the root `CLAUDE.md`.
 - Every scenario runs on every rank count, each rank passing its share (`share`, `distribute`). A test
   that needs a rank count says so on every rank and returns before any collective. Every error that
   depends on one rank's input is agreed by all ranks before the next collective. Write a multi-rank check
@@ -373,12 +375,11 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   against the direct sum within 0.1 % of the host's, P ranks bit for bit the one-rank device FMM.
 - The multipoles and locals are resident on the device (CH7.8): a buffer per level in the evaluator's
   stores' layout, zeroed at `Reset`; a device level call moves nothing. A level call with work on the host
-  operator runs on the expansions' mirror (allocated at attach only where such a call has work), its
+  operator runs on the expansions' mirror, its
   regions down before and its output up after, counted in `HelmholtzDeviceCounters::host_calls` (a
   host-fallback L2P, M2P or P2P also moves its leaves' region of the target output). Every `HostData`
-  event of the exchanges is mirrored (the private module `exchange`), the assigned `Global` locals' too;
-  `check_transfers` holds every data kind to `HelmholtzReport::exchange_values`; a new exchange or event is
-  mirrored there. `HelmholtzTuning::device_kind_sync` (a measurement) syncs after each device level call,
+  event of the exchanges is mirrored (the private module `exchange`), the assigned `Global` locals' too; a
+  new exchange or event is mirrored there, `check_transfers` holding each to `HelmholtzReport::exchange_values`. `HelmholtzTuning::device_kind_sync` (a measurement) syncs after each device level call,
   so `kind_timings` are a breakdown on CUDA.
 - Never return early from a host-placed level call before it reaches the host operator. An M2L level
   the device does not take reaches the host operator on every rank. With a device backend the diagonal
@@ -392,7 +393,8 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 - A change to `Fmm`, the moves or the evaluator: `tests/mpi_exec/` at 2, 4 and 8 ranks and the
   ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under an external timeout.
 - A change to the Helmholtz FMM: its four MPI executables at 2 and 4 ranks (`run-mpi-tests.sh`), and
-  with `--features rustfft` where the φ step is touched (CI's `run-tests-rustfft`).
+  with `--features rustfft,fftw` where the φ step is touched (CI's `run-tests-fft`), and Clippy with
+  `fftw` alone.
 - A change to the device path also:
   - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`;
   - `cargo check -p tetraleaf-exec --features cuda`;
@@ -431,7 +433,9 @@ Measured on locust's H100 in Phase 4S (docs/design/device-path.md §18; `tetrale
 tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-plan, tetraleaf-simd, tetraleaf-octree,
 tetraleaf-node (the tables per node, CH8.0b: the user at its plan, 2026-12-09), mpi, rlst, thiserror,
 rayon (no other crate gets it), tetraleaf-kernels (optional, feature `gpu`), and rustfft
-(optional, feature `rustfft`, pinned `=6.4.1`), all through [workspace.dependencies]; dev-dependencies:
+(optional, feature `rustfft`, pinned `=6.4.1`), all through [workspace.dependencies]; rlst's
+`fftw_system` only through the optional feature `fftw` (GPL-licensed FFTW, CH4.6b; never in a default
+set or enabled by a workspace crate's default); dev-dependencies:
 proptest, tetraleaf-test-support (the tests' generator, point sets and relative L2 difference, Helmholtz
 CHA.4). Not allowed:
 - CubeCL directly (only through tetraleaf-kernels);

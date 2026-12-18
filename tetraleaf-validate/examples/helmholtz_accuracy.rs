@@ -253,13 +253,14 @@
 //!   (`interpolated`, the rule at C_T = 0.23; the library's default since CH4.2c2's sign-off),
 //!   each `--diagonal` run other than `off` with each build in turn; the column "M2L" ends
 //!   with `/interp` for the interpolated build.
-//! - `--phi-step product|rustfft,…` (Helmholtz CH4.6a2, `HelmholtzFmmBuilder::phi_step`): the φ
-//!   step of the diagonal form's conversions, the product (the default, the library's) or
-//!   rustfft (only in a build with this crate's feature `rustfft`; refused before MPI starts
-//!   otherwise), each `--diagonal` run other than `off` with each in turn, inside
-//!   `--diagonal-build`'s loop; the column "M2L" ends with `/rustfft` for it, a line "φ step:"
-//!   under the machine's names rustfft's version and the CPU features it dispatches on (rank
-//!   0's; the build agrees them over the ranks), and `--levels`' table "Diagonal M2L" has a
+//! - `--phi-step product|rustfft|fftw,…` (Helmholtz CH4.6a2; `fftw` CH4.6b;
+//!   `HelmholtzFmmBuilder::phi_step`): the φ step of the diagonal form's conversions, the product
+//!   (the default, the library's), rustfft or FFTW (each only in a build with this crate's
+//!   feature of its name, FFTW's GPL-licensed; refused before MPI starts otherwise), each
+//!   `--diagonal` run other than `off` with each in turn, inside `--diagonal-build`'s loop; the
+//!   column "M2L" ends with `/rustfft` or `/fftw` for it, a line "φ step:" under the machine's
+//!   names rustfft's version and the CPU features it dispatches on and, with the feature `fftw`,
+//!   FFTW's version (rank 0's; the build agrees the plans over the ranks), and `--levels`' table "Diagonal M2L" has a
 //!   column "φ" with the step each level ran (`Row::phi_steps`: the product where the ranks'
 //!   rustfft builds differ).
 //! - `--diagonal-costs machine|form|rcr,…` (Helmholtz CH4.3b2a,
@@ -614,9 +615,23 @@ fn phi_name(step: HelmholtzPhiStep) -> &'static str {
         HelmholtzPhiStep::Product => "product",
         #[cfg(feature = "rustfft")]
         HelmholtzPhiStep::RustFft => "rustfft",
+        #[cfg(feature = "fftw")]
+        HelmholtzPhiStep::Fftw => "fftw",
         // `HelmholtzPhiStep` is non-exhaustive: a back end of a later task.
         _ => "other",
     }
+}
+
+/// FFTW's version as it names itself, for the header (Helmholtz CH4.6b; proposal §6.7: results
+/// record the back end); empty in a build without the feature `fftw`.
+fn fftw_note() -> String {
+    #[cfg(feature = "fftw")]
+    return format!(
+        "; FFTW {}",
+        tetraleaf_exec::helmholtz::rules::fftw_version()
+    );
+    #[cfg(not(feature = "fftw"))]
+    String::new()
 }
 
 /// This example's own flags; every other is a shared one (`helmholtz_flags`).
@@ -675,7 +690,7 @@ fn arguments() -> Arguments {
              [--plane-wave-budget MB|whole] [--block-budget MB] \
              [--split auto|parents|children,…] [--raise rule|level|leaves|m2l,…] \
              [--rcr-split auto|boxes|pairs,…] [--diagonal off|rule|auto|<ε>,…] \
-             [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft,…] \
+             [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft|fftw,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|raised,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
              [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--yukawa c,c₂] [--complex …]; \
@@ -1198,7 +1213,7 @@ fn main() {
         // end): rustfft's version and the CPU features it dispatches on, this rank's.
         let features = rustfft_cpu_features();
         println!(
-            "φ step: {}{}",
+            "φ step: {}{}{}",
             arguments
                 .phi_steps
                 .iter()
@@ -1208,7 +1223,7 @@ fn main() {
             match arguments
                 .phi_steps
                 .iter()
-                .any(|&s| s != HelmholtzPhiStep::Product)
+                .any(|&s| phi_name(s) == "rustfft")
             {
                 true => format!(
                     "; rustfft {RUSTFFT_VERSION}, {} features {}",
@@ -1218,6 +1233,10 @@ fn main() {
                         false => features.join(", "),
                     }
                 ),
+                false => String::new(),
+            },
+            match arguments.phi_steps.iter().any(|&s| phi_name(s) == "fftw") {
+                true => fftw_note(),
                 false => String::new(),
             }
         );

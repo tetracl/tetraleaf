@@ -250,8 +250,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
   and `device_fmm.rs` (feature `cpu`; its Laplace smoke on one rank, its Helmholtz check on any, CH7.6).
   `tests/accuracy.rs`, `p2p_kernels.rs` and `helmholtz_diagonal_pairs.rs` need no MPI.
-- CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
-  rustfft`; `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
+- CI's `run-tests` runs the default ones at one rank; `run-tests-fft` runs Clippy with `--features
+  rustfft,fftw` (Helmholtz CH4.6b; `fftw` links the GPL-licensed FFTW); `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
   tetraleaf-bench; Helmholtz CHA.15); no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
@@ -264,7 +264,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 ## Before finishing
 - `cargo clippy -p tetraleaf-validate --all-targets -- -D warnings` and
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate`.
-- With `--features rustfft` where the φ step's option is touched (CI's `run-tests-rustfft` runs Clippy
+- With `--features rustfft,fftw` where the φ step's option is touched (CI's `run-tests-fft` runs Clippy
   with it); with `--features cpu` for a `gpu` module or example (`cargo clippy -p tetraleaf-validate
   --all-targets --features cpu -- -D warnings`, `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate
   --features cpu --test device_fmm`).

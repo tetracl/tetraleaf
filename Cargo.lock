@@ -1710,6 +1710,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "fftw-sys"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3303f4a5566afea7d8ec5a2cbec044d61c2573995f1c607902113e974f1c28d"
+dependencies = [
+ "libc",
+ "num-complex",
+]
+
+[[package]]
 name = "filetime"
 version = "0.2.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3719,13 +3729,16 @@ checksum = "533f8a38696f3d864717fcc2ccc97d36e3e09c9a59bc2c9f800dd647c21645e1"
 dependencies = [
  "aligned-vec",
  "blas",
+ "fftw-sys",
  "itertools 0.15.0",
  "lapack",
+ "libc",
  "mpi",
  "mpi-sys",
  "num",
  "num_cpus",
  "paste",
+ "pkg-config",
  "rand 0.10.3",
  "rand_chacha 0.10.0",
  "rand_distr",

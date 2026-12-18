@@ -1726,9 +1726,10 @@ impl HelmholtzFmmBuilder {
         };
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level
         // whose fingerprints differ over the ranks (or that runs the product on some rank) runs
-        // the product on every rank. Without the feature every level runs the product and there
-        // is nothing to agree.
-        #[cfg(feature = "rustfft")]
+        // the product on every rank (an all-gather's decision: the levels whose fingerprints are
+        // not all equal). Without an FFT feature (`rustfft`, `fftw`; Helmholtz CH4.6b) every level
+        // runs the product and there is nothing to agree.
+        #[cfg(any(feature = "rustfft", feature = "fftw"))]
         let operator = {
             let local = operator.phi_fingerprints(self.tuning.phi_salt);
             let low = reduced(comm, &local, SystemOperation::min());
