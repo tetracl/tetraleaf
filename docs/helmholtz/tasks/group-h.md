@@ -11,13 +11,13 @@ when* with constraint 1. "The rest of CHA.8" is CHA.8 without group B's part (`d
 
 | Member | State | Commits |
 | --- | --- | --- |
-| H1 CHA.4: the crate `tetraleaf-test-support` | next | |
+| H1 CHA.4: the crate `tetraleaf-test-support` | in progress (a subagent's worktree, with H2, H3) | |
 | H2 CHA.4: the copies of the generator, `relative_l2`, `cube`, `plummer` replaced | | |
 | H3 CHA.4: the device examples' helpers (K9); the MPI tests' `union`, `share`, `union_points` in one place | | |
-| H4 CHA.8: `mpi_exec.rs` and `mpi_regressions.rs` as directories of modules, one `Tally` each | | |
-| H5 CHA.8: `fmm.rs`'s option enums and report types, `translate.rs`, `implementation.rs` into submodules | | |
-| H6 CHA.8: `checks.rs`'s `check` under the defaults; `default_builder` without `NodeTables::PerRank` | | |
-| H7 CHA.8: `device.rs` into modules, `DeviceOperator::new` in two phases | | |
+| H4 CHA.8: `mpi_exec.rs` and `mpi_regressions.rs` as directories of modules, one `Tally` each | in progress (a subagent's worktree) | |
+| H5 CHA.8: `fmm.rs`'s option enums and report types, `translate.rs`, `implementation.rs` into submodules | in progress (a subagent's worktree) | |
+| H6 CHA.8: `checks.rs`'s `check` under the defaults; `default_builder` without `NodeTables::PerRank` | done: `check_shipped` on complex k (core) and Yukawa (real k's is `check_defaults`'), pair calls left out (to rounding under the defaults' waves and form); one rank, opt-level 1, the M6: each 75 ms, the core 43.4 s, Yukawa 102.3 s; the MPI list at 2 and 4 ranks with `/verify` | e6260a39 |
+| H7 CHA.8: `device.rs` into modules, `DeviceOperator::new` in two phases | waits (decision 8): group B edits `device.rs` across the file (imports, `DataKind`, `Traffic`, `Link`, `view_bytes`, the driver impl, tests); B's locust campaign runs for hours | |
 | H8 D9 on locust (host, CUDA) and Kathleen | | |
 
 ## Goal
