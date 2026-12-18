@@ -10,8 +10,9 @@
 #   build     both trees' helmholtz_accuracy and scaling (each in its own target directory)
 #   rows      CH4.0f, B alone: CH6.2h's matrix (W1 kD 10, 30, 100; W3 kD 10, 30; W4 cube, sphere, plummer, clusters
 #             at N = 1e5 and kD 1, 100; eps 1e-3 and 1e-6), `--levels --evaluations 2`, the settings `--m2l rotation`,
-#             `--m2l batched --batched-rows off|auto` and `--m2l auto --batched-rows off|auto` (the library's
-#             defaults otherwise: `--settings defaults`), REPEATS launches a setting (default 3) in the order
+#             `--m2l batched --batched-rows off|auto` and `--m2l auto --batched-rows off|auto`, the harness's other
+#             settings as CH6.2h ran them (the diagonal form off, so that it takes no level from Batched), REPEATS
+#             launches a setting (default 3) in the order
 #             A B C D E E D C B A A B C ...
 #   diagonal  CH4.2d, A against B: W1 at kD = 500 (eps 1e-6, 1e-8) and kD = 1000 (1e-6) with `--m2l rotation
 #             --diagonal rule`, CH4.2b2's cases, `--levels --evaluations 2` (the table "Diagonal M2L": the level
@@ -122,7 +123,7 @@ for stage in "$@"; do
                     for setting in "${list[@]}"; do
                         # shellcheck disable=SC2086
                         launch rows "${entry%%|*}-${setting%%|*}-$r" "$X" ${entry#*|} --eps 1e-3,1e-6 \
-                            --settings defaults --levels --evaluations 2 --threads "$T" ${setting#*|}
+                            --levels --evaluations 2 --threads "$T" ${setting#*|}
                     done
                 done
             done
