@@ -122,6 +122,15 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
 - Risk: a rayon call outside a pool starting the global pool: decision 3's guard, and a test that the octree and plan built
   outside a pool start no thread pool is not possible to observe portably; the guard is the check.
 
+## Checks so far (correctness; no timing)
+- The M6: workspace Clippy (all targets), docs of plan/octree/exec, `repo-checks.py`; tetraleaf-octree's lib tests (73, the lazy
+  map's check), tetraleaf-plan's lib tests (74, `a_plan_on_a_pool_is_the_serial_plan`); the MPI list at opt-level 1: before the
+  threading (643b890d) 36 of 36 at 2 and 4 ranks; at a697c7df 54 of 54 at 1, 2 and 4 ranks (`mpi_exec`'s `check_empty_boxes`:
+  21/24 checks, 9/12 with entries left out, the rule off's values; `mpi_regressions` with the pooled plan and routes).
+- Metal (the M6, outside the sandbox): `device_metal` with the sphere's-surface scenario (134,926 V entries left out; the rule
+  off's values; 3.3e-7 of the host): passed.
+- dps31 (CUDA, correctness only): `mpi_exec --features cuda` at 1 and 2 ranks, 21 and 24 device comparisons of the rule: passed.
+
 ## Pending runs
 - Kathleen job 693833 (`small`, 2 nodes, 2 h 30, c11b-004/013 excluded; submitted 21:15, pending on resources):
   `TREES="/scratch/scratch/ucahtbe/fmm/src/main ." tools/helmholtz/tasks/group-g-runs.sh
