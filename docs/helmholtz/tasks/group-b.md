@@ -12,8 +12,8 @@ restart resumes from it and the branch alone.
 
 | Member | State | Commits |
 | --- | --- | --- |
-| B1 CHA.8's device part: `device_shared.rs`, `helmholtz/device/{leaf,rcr,diagonal,views}.rs` | next | |
-| B2 CH7.8 the expansions resident on the device, with its Alsos | open | |
+| B1 CHA.8's device part: `device_shared.rs`, `helmholtz/device/{leaf,rcr,diagonal,views}.rs` | done (code); bits and D9 with B4 | 76d38344, 99199571, 949b5206 |
+| B2 CH7.8 the expansions resident on the device, with its Alsos | in progress: residency done (CPU runtime `helmholtz_device` at 1, 2, 4 ranks, the M6); next module docs, the signature store's Also, CUDA and A/B bits | 5045f74e, 2f494cf9 |
 | B3 CH7.9 `MachineClass::of(isa, backend)`, a CUDA table equal to NEON's | open | |
 | B4 the locust campaign (CH7.8's transfers, memory, φ share, build; CH7.9's constants; CH7.5g's crossovers; D9) | open | |
 | B5 the measured device constants adopted (CH7.9, CH7.5g), the errors rerun | open | |
@@ -193,7 +193,15 @@ lane's machine).
 
 ## Pending runs
 
-None yet.
+None yet. locust free since 2026-12-18 01:13 (fmm-lane-mac); its /data at 93 % (133 GB free).
+
+## Notes for a resumed session
+
+- The residency's design as built: per-level device buffers (`Levels`), the host mirror `Mirror` only where
+  `host_level_calls` finds a host level call with work, `exchange.rs`'s `Packed` per exchange and level,
+  `HelmholtzReport::exchange_values` the oracle; `tests/helmholtz_device.rs`' `check_transfers` checks every data
+  kind. `HelmholtzFmm::expansions` now takes `&mut self` and downloads on a device.
+- Two `DataKind`s added to Laplace's enum (`SentLocals`, `ReceivedLocals`, at the end; Laplace never moves them).
 
 ## Open questions
 
