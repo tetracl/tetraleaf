@@ -141,25 +141,16 @@ In `helmholtz_m2l.rs` (the M2L family; 1, 2 and 4 ranks in CI) unless named:
 
 ## Pending runs
 
-Checkpoint 2026-12-17 23:35 (the rules of #407):
-- **Done:** the code (`FormChoice`, the rule on the operator, the report getter, the harness's flag and table); the tests
-  (`check_form_choice`, `check_wave_tables`' addition, machine and names); `/verify` on the M6 (all passed); Kathleen's
-  `form` stage (jobs 693574, superseded, and 693575 after the fix; outputs in `~/projects/fmm-archive/kathleen/runs/
-  ch4-7b2a/`); the self-review and its notes; the report draft; the roadmap tick; the progress entry. The branch is pushed
-  (8b99c805).
-- **Running (2026-12-18 00:01):** locust's NEON `form` stage, PID 1363274 (the build and the stage), held in
-  `/Volumes/data/agentt/projects/fmm-slots.md`. Started as:
-  `tools/gh200/sync.sh`, then on locust `GATE=1 tools/helmholtz/ch4-7a-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2a/neon form
-  target/release/examples/helmholtz_accuracy` (after a release build of `helmholtz_accuracy`), detached, log
-  `/data/ucahtbe/fmm/runs/ch4-7b2a/locust.log`; then fill the report's NEON_PENDING and the errors table with
-  `ch4-7b2a-tables.py errors|moves neon=<dir>/form`.
-- **Then:** merge `origin/main` (keep both sides of `roadmap.md` and `progress.md`), the PR (no question), merge on green,
-  the handoff memory, the message to fmm-8a "CH4.7b2a merged (#n), next group-b", and stop.
+None. Checkpoint 2026-12-18 00:10: locust's NEON `form` stage finished (00:01–00:04, 18 launches, every exit 0; outputs in
+`~/projects/fmm-archive/locust/runs/ch4-7b2a/neon/`); the hold removed from the slot ledger, fmm-lane-kathleen-7a told.
+Next: merge `origin/main`, the PR, merge on green, the handoff, the message to fmm-8a, stop.
 
-## Outcome (Kathleen; NEON pending)
+## Outcome
 
-- The rule moves Batched's levels on the flagged small trees and the form's and a waves level on CH4.5's large cases to
-  RCR. The errors stay within ε on every moved case on AVX-512 and AVX2.
+- The rule moves Batched's levels on the flagged small trees and the form's and waves levels on CH4.5's large cases to
+  RCR (NEON keeps the form's). The errors stay within ε on every moved case on AVX-512, AVX2 and NEON.
+- Two findings for CH4.7b2b (an Also there): moving a waves level wastes the quadrature its pricing built (locust's W2,
+  W3 at kD = 10, 10⁻⁶: the build doubled); the evaluation-decided moves were slower on every large case.
 - One fix from the runs: the rule counted the waves of V-free levels (CH4.7b1a's 40 ms back); now it does not.
 - CH4.7b1c's misses priced at n = 1: forcing the form costs more build plus one evaluation on 16 of 18 case–class pairs
   (within 1 % or worse). The rule moves no waves level to the form.

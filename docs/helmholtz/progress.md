@@ -9791,6 +9791,8 @@ request, using this template:
     waves level, where the cost model prices RCR's evaluation lower than the time rule does.
   - The errors stay within ε on every case whose choice changes, on every class.
   - The rule's planned work first counted V-free levels' waves (CH4.7b1a's 40 ms back); fixed.
+  - On NEON a moved waves level wastes the quadrature its pricing built (W2, W3 at kD = 10, 10⁻⁶: build doubled), and the
+    evaluation-decided moves were slower on every large case: Alsos on CH4.7b2b.
   - CH4.7b1c's misses at n = 1: the forced form no better on 16 of 18 case–class pairs.
 - **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test --workspace` 1,813, the MPI list at 2 and 4 ranks, the
   debug time of `helmholtz_m2l`).

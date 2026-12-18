@@ -2,7 +2,7 @@
 
 Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-17. Machines:
 - Kathleen (Xeon Gold 6248; job 693574, first run, superseded; job 693575, after the fix);
-- locust (Neoverse-V2): NEON_PENDING.
+- locust (Neoverse-V2): 2026-12-18 00:01–00:04 GMT under the quiet gate, the other sessions holding off by the slot ledger.
 
 ## Summary
 
@@ -26,7 +26,7 @@ Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-
   rule follows the model. CH4.7b2b's campaign, with its no-loss guard on the large cases, reads the times; this task acts
   on none.
 - **Errors.** On every case whose choice changes, φ and ∇φ (samples) stay within ε, equal to the rules' to two digits, on
-  AVX-512 and AVX2. NEON: NEON_PENDING.
+  AVX-512, AVX2 and NEON.
 - **A fix found by the runs.** The rule's planned work first counted every waves level's quadrature, which put CH4.7b1a's
   40 ms back on W3 at kD = 10, 10⁻⁸ (47.8 ms against 6.7 ms). It now counts no waves on a level without V pairs: 6.6 ms
   against 6.6 ms. `check_wave_tables` holds it.
@@ -86,8 +86,29 @@ Record `docs/helmholtz/tasks/CH4.7b2a.md`. Branch `tbetcke/h-ch4-7b2a`, 2026-12-
 | avx2 | w3-100-1e-6-1x40 | 1e-6 | 2 | 1.00e-7 | 1.00e-7 | 2.10e-7 | 2.11e-7 | yes | 4.893, 4.62 | 5.11, 5.31 | differ |
 | avx2 | w3-100-1e-6-4x10 | 1e-6 | 2 | 1.00e-7 | 1.00e-7 | 2.10e-7 | 2.11e-7 | yes | 1.418, 1.398 | 4.50, 4.74 | differ |
 | avx2 | w4-sphere-10-1e-3-4x10 | 1e-3 | 3 | 2.68e-5 | 2.68e-5 | 4.77e-7 | 4.77e-7 | yes | 0.142, 0.037999 | 0.06, 0.06 | differ |
+| neon | w1-100-1e-6-1x72 | 1e-6 | 0 | 9.05e-8 | 9.05e-8 | 2.59e-7 | 2.59e-7 | yes | 0.088207, 0.093207 | 0.04, 0.04 | same |
+| neon | w1-100-1e-6-4x18 | 1e-6 | 0 | 9.05e-8 | 9.05e-8 | 2.59e-7 | 2.59e-7 | yes | 0.053173, 0.054893 | 0.04, 0.04 | same |
+| neon | w2-10-1e-3-1x72 | 1e-3 | 0 | 3.70e-5 | 3.70e-5 | 9.48e-5 | 9.48e-5 | yes | 0.002195, 0.002726 | 0.00, 0.00 | same |
+| neon | w2-10-1e-6-1x72 | 1e-6 | 2 | 5.47e-8 | 5.58e-8 | 2.16e-7 | 2.25e-7 | yes | 0.0088, 0.017732 | 0.01, 0.00 | differ |
+| neon | w2-10-1e-8-1x72 | 1e-8 | 0 | 2.43e-15 | 2.43e-15 | 7.14e-15 | 7.14e-15 | yes | 0.00124, 0.001178 | 0.00, 0.00 | same |
+| neon | w3-10-1e-3-1x72 | 1e-3 | 1 | 3.88e-5 | 3.88e-5 | 6.58e-5 | 6.58e-5 | yes | 0.011653, 0.003962 | 0.00, 0.00 | differ |
+| neon | w3-10-1e-6-1x72 | 1e-6 | 1 | 4.01e-8 | 4.05e-8 | 1.24e-7 | 1.30e-7 | yes | 0.009274, 0.019402 | 0.00, 0.00 | differ |
+| neon | w3-100-1e-6-1x72 | 1e-6 | 1 | 1.01e-7 | 1.01e-7 | 2.13e-7 | 2.13e-7 | yes | 4.842, 4.864 | 2.72, 3.09 | differ |
+| neon | w3-100-1e-6-4x18 | 1e-6 | 1 | 1.01e-7 | 1.01e-7 | 2.13e-7 | 2.13e-7 | yes | 1.271, 1.283 | 2.59, 2.96 | differ |
+| neon | w4-cube-10-1e-3-4x18 | 1e-3 | 3 | 5.00e-5 | 5.00e-5 | 9.95e-5 | 9.95e-5 | yes | 0.095845, 0.041015 | 0.03, 0.03 | differ |
 
 One launch per setting: the times are indicative (CH4.7b2b's campaign reads three). The checksums differ wherever a level moves (RCR's rounding against the form's), the same where none does.
+
+**NEON (locust)** moves Batched's levels on the flagged W3 at kD = 10, 10⁻³ and W4's cube (build 11.7 → 4.0 ms,
+95.8 → 41.0 ms), and a waves level on W2 and W3 at kD = 10, 10⁻⁶ and on W3 at kD = 100 (level 6). It keeps the form's levels
+on W1 at kD = 100, where NEON's cost model prices RCR's pairs above the form's. Two findings for CH4.7b2b:
+
+- **Moving a waves level costs its quadrature.** The rule prices a waves level's evaluation by its wave count, which builds
+  the level's quadrature. When the level then runs RCR, that quadrature serves nothing, and on the small trees it is most
+  of the build. W2 at kD = 10, 10⁻⁶ builds in 17.7 ms against the rules' 8.8 ms, and W3 at kD = 10, 10⁻⁶ in 19.4 against
+  9.3 ms (one launch each), though the moves were meant to save build.
+- **The evaluation-decided move is slower again:** W3 at kD = 100, 10⁻⁶, level 6 evaluates 2.72 → 3.09 s (1 × 72) and
+  2.59 → 2.96 s (4 × 18).
 
 ## 4. The waves against the form at n = 1 (CH4.7b1c's misses)
 
