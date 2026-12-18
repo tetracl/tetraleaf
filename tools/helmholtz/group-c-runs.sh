@@ -21,7 +21,8 @@
 #               and W1 at kD = 500, 10⁻⁶ and 10⁻⁸, `--settings defaults --levels`, one setting per launch (the drift
 #               stage: a second build in a 1 × T launch is slower) — the defaults, `--diagonal off` (the waves where the
 #               rules keep them) and `--diagonal-costs form` (the form where a class passes) — at 1 × T, 2 × T/2, 4 × T/4
-#               and T × 1 (L: 1 × 72, 2 × 36, 4 × 18, 72 × 1); ROUNDS rounds (default 1).
+#               and T × 1 (L: 1 × 72, 2 × 36, 4 × 18, 72 × 1); with WAVE_SOURCES=1 also `--wave-sources ranks` (the
+#               time rule's opt-in price per source a rank computes, CH4.3f); ROUNDS rounds (default 1).
 #   isolate <b> CHA.13a (review 2026-12-16, A32): the diagonal pair apart from the box. W1 at kD = 100, 200, 500 and
 #               1000 at 10⁻⁶, W1 at kD = 200 and 500 at 10⁻⁸, W3 at N = 10⁶, kD = 200 and 500 at 10⁻⁶ and 10⁻⁸ (pairs per
 #               box from the cube's interior to the surface's, q from about 20 to 130), `--settings defaults --levels`,
@@ -272,6 +273,9 @@ ranks)
                 case_run "$l-defaults-r$round" "$b" "$problem $split $eps"
                 case_run "$l-off-r$round" "$b" "$problem $split $eps" --diagonal off
                 case_run "$l-form-r$round" "$b" "$problem $split $eps" --diagonal-costs form
+                if [ -n "${WAVE_SOURCES:-}" ]; then
+                    case_run "$l-ranks-r$round" "$b" "$problem $split $eps" --wave-sources ranks
+                fi
             done
         done
     done

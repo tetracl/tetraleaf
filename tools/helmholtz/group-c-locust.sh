@@ -6,7 +6,8 @@
 #
 # Every stage is tools/helmholtz/group-c-runs.sh's with GATE=1 (the quiet gate), in this order unless stages are named:
 #   ab        CH4.7b2c's parts at 4 × 18 and CH4.7b2d2's W2 at kD = 10, 10⁻⁸: main against the branch
-#   ranks     CH4.3f at 1 × 72, 2 × 36, 4 × 18, 72 × 1: main (<out>/ranks-main) and the branch (<out>/ranks-branch)
+#   ranks     CH4.3f at 1 × 72, 2 × 36, 4 × 18, 72 × 1: main (<out>/ranks-main) and the branch (<out>/ranks-branch,
+#             with `--wave-sources ranks` too)
 #   isolate   CHA.13a on NEON, the branch
 #   cache     CHA.7d5's held-out W1 at kD = 250, 350, 400, main (today's constants; the measured times are the input)
 #   campaign  CH4.7b2b's campaign, the branch: `rules`, `build`, `decided` and `matrices` (CHOICES)
@@ -26,7 +27,7 @@ for stage in "${stages[@]}"; do
     ab) "$runs" "$out" ab "$main" "$branch" ;;
     ranks)
         "$runs" "$out/ranks-main" ranks "$main"
-        "$runs" "$out/ranks-branch" ranks "$branch"
+        WAVE_SOURCES=1 "$runs" "$out/ranks-branch" ranks "$branch"
         ;;
     isolate) "$runs" "$out" isolate "$branch" ;;
     cache) "$runs" "$out" cache "$main" ;;

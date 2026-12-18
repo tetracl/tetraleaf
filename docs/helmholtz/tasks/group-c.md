@@ -14,7 +14,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH4.7b2c The counted quadrature handed to the build | **done** (Kathleen measured; locust's 4 × 18 parts in the locust campaign) | 681e3aa0 |
+| 1 | CH4.7b2c The counted quadrature handed to the build | Kathleen done; locust's 4 × 18 parts in the locust session | 681e3aa0 |
 | 2 | CH4.7b2d2 The build without a far field | code done (depth ≤ 1: the box counts and near prices skipped; no waves geometry where no level has waves); bit for bit at 1, 2, 4 ranks; first A/B (depth 0 only) 0.94–0.97; depth-1 A/B job 693632 | 9f2f7168, c1227692 |
 | 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (693614); waves explained (693617); the waves' source pass per source (σ = 0.36) committed; verification job 693631 (Kathleen), locust's in the campaign | 08cec142 |
 | 4 | CHA.13a The two cost models' diagonal pair | **done** (decision 8; report §4); NEON isolate in the locust session | – |
@@ -40,7 +40,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
   spread (0.98–1.02×), as none counts twice under the defaults; under `--form-choice build` 0.98–1.00×.
 - **CH4.7b2d2's baseline (the same job's `main` side).** The one-leaf builds: W1 at kD = 10, 2 × 20: 3.07 ms (counts
   0.80, operator 0.60 with RCR tables 0.18 and the waves' geometry 0.10, evaluator 0.40, octree 0.41, settings 0.27, routes
-  0.22), the evaluation 1.91 ms at one thread; W2 at kD = 10, 4 × 10: 4.65 ms (counts 1.18). FMM3D's calls 2.7 and 5.0 ms.
+  0.22), the evaluation 1.91 ms at one thread (1.94 ms in job 693632's branch launches); W2 at kD = 10, 4 × 10: 4.65 ms (counts 1.18). FMM3D's calls 2.7 and 5.0 ms.
 - **CH4.7b2b's fold (aada3eb4).** `planned_builds` (quadrature, the form's tables, RCR's M2L tables per level) serves the
   pool's work and the form choice; the form choice prices a waves level without its counted quadrature and the diagonal
   form with its RCR tables, at the form's planned degree (`helmholtz_m2l` passes at 1 rank).
@@ -106,14 +106,11 @@ campaign per machine that adopts (or not, per class) CH4.7b2a's build-aware form
   so it is not counted a second time either.
 - Data movement: none (host tables).
 
-**2. CH4.7b2d2** (tetraleaf-exec; Helmholtz only): the builder recognises a tree without a far field before the plan (one
-leaf on every rank's agreed tree: the octree's depth 0 after the leaf rule) and builds a direct evaluator: the settings,
-the octree (for the points' order and the ranks' shares), the P2P scratch, no counts, plan, operator tables, replan or
-far-field evaluator. Its evaluation runs the same near kernel on the same leaf in the same order as the FMM's U-list pass
-on that leaf, so every output is the FMM path's bit for bit at every rank count (the leaf's points live on one rank; the
-others take part in the same collectives with nothing). The design is fixed on reading `fmm/build.rs` and the
-evaluator; where the FMM's one-leaf evaluation does any step a direct sum does not (an empty L2P, a zero local), the
-direct path skips it and the bits are shown equal by test.
+**2. CH4.7b2d2** (tetraleaf-exec; Helmholtz only; as built, decision 6): on a tree of depth ≤ 1 (the agreed octree's)
+the build counts no box's subtree and prices no near rule (`far_field`, `no_near_prices`), and no level without waves
+builds the merge's geometry; the evaluator's P2P is the direct sum and stays, so the output is the FMM path's bit for
+bit (the trusted path `HelmholtzTuning::far_steps_everywhere`). The plan's first idea, a direct evaluator in place of the
+plan and the operator, was not built (decision 6).
 
 **3. CH4.3f** (no code unless the fit needs it): stages `drift` and `ranks` of `tools/helmholtz/group-c-runs.sh`
 (below); the time rule's constants per ranks per node where the diagnosis gives a per-rank-share term, in
@@ -176,8 +173,9 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
 (standing rule, 2026-12-17; each also in the roadmap's decision table and the PR)
 1. CH4.7b2c's interface: a `counted` slice on the one `build` (recommended) rather than a second constructor.
 2. The builder's pre-operator count seeds the operator's cache (recommended), so Yukawa's raised price counts once too.
-3. CH4.7b2d2's one-leaf test: the tree's depth after the leaf rule is 0 on the agreed tree (recommended), not a point
-   count threshold, so the path is exactly the case with no far field.
+3. CH4.7b2d2's condition: the agreed tree's depth (recommended), not a point count, so the path is exactly the case with
+   no far field; depth 0 at the plan, widened to depth ≤ 1 after the A/B showed the flagged trees are depth 1 (8 leaves on
+   level 1: the root's children all touch, so no V, W or X pair).
 4. CH4.3f's drift reading as fixed under "Machine runs" before the runs.
 5. CH4.3f's drift: no library change in this group (the first build of a process is unaffected and a rank per socket
    removes it); Kathleen's timed launches keep one setting per launch (or a rank per socket), as the skill's rule says,
@@ -203,6 +201,13 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
 10. CH4.7c's A9 (the density-aware leaf rule): recorded as considered, not built (recommended): CH4.3e's c_leaf 4 gain
    is the under-resolved W3's alone, and the P2P phase contract already caps the work per leaf; a width cap only above a
    point count changes only trees the time rule and the near rules already price.
+
+11. CH4.3f's price per source a rank computes as an opt-in (`HelmholtzTuning::rank_wave_sources`, `--wave-sources ranks`),
+   not the default (recommended; the self-review's B1): the summed sources depend on the partition, and constraint 9
+   forbids a per-level decision from a rank's share of the boxes, which constraint 2 (P ranks bit for bit the one-rank FMM)
+   rests on. A departure from CH4.3f's "or read from the rank's share" for the defaults, stated with the opt-in's measured
+   gain (W3 at kD = 500, 10⁻⁸, 40 × 1: 23.76 → 6.59 s) and the existing advice (a few ranks per node with threads). The x86
+   campaign (693633, 693641, 693643) ran with the price on; `rules` against `matrices` reruns on the final binary.
 
 ## Pending runs
 PR #411 (draft).
