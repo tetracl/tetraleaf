@@ -345,7 +345,7 @@ module docs `helmholtz::operator` unless named):
   CH4.7b2b: a waves level priced without the quadrature its pricing counted, CH4.7b2c), evaluations by `HelmholtzCosts`,
   λ `rules::build_load_factor`; `BuildDecided` moves only where the evaluation alone keeps the form, `Matrices` weighs
   Batched's levels alone; the default `Machine` is the class's (`default_form_choice`, `machine.rs`: `Matrices { 1 }` on
-  AVX-512 and AVX2, CH4.7b2b's campaign); the moved levels join the override's `forced_rcr`, so the override's RCR there,
+  AVX-512, AVX2 and NEON, CH4.7b2b's campaign; `Rules` on the scalar kernel); the moved levels join the override's `forced_rcr`, so the override's RCR there,
   bit for bit with the near rules off; no waves counted on a level without V pairs; `HelmholtzReport::form_choices`):
   `helmholtz_m2l`'s `check_form_choice`, `check_wave_tables`.
 - The translations from the first far level alone (CH8.3; `with_first_far_level`, the coarsest level whose expansions a

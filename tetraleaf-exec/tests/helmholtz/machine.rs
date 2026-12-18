@@ -286,13 +286,13 @@ fn the_work_per_thread_by_class() {
 }
 
 /// The form choice by class (Helmholtz CH4.7b2b; group C's campaign): the build weighed on Batched's
-/// levels at one evaluation on AVX-512 and AVX2, the rules alone on NEON and the scalar kernel; never
+/// levels at one evaluation on AVX-512, AVX2 and NEON, the rules alone on the scalar kernel; never
 /// `Machine` itself.
 #[test]
 fn the_form_choice_by_class() {
     for isa in ISAS {
         let want = match isa {
-            Avx512 | Avx2 => FormChoice::Matrices { evaluations: 1 },
+            Avx512 | Avx2 | Neon => FormChoice::Matrices { evaluations: 1 },
             _ => FormChoice::Rules,
         };
         assert_eq!(default_form_choice(isa), want, "{isa:?}");
