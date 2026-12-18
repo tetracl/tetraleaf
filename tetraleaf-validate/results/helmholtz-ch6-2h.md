@@ -107,7 +107,7 @@ The constraints of proposal §2:
 
 ## 2. Method
 
-The run script `tools/helmholtz/ch6-2h-runs.sh` uses CH6.2b's cases:
+The run script `tools/helmholtz/tasks/ch6-2h-runs.sh` uses CH6.2b's cases:
 - the matrix: W1 at kD = 10, 30, 100; W3 at kD = 10, 30; the four W4 at N = 10⁵, kD = 1 and 100;
 - the large cases: W1 at kD = 500, W3 at kD = 100;
 - each at ε = 10⁻³ and 10⁻⁶.
@@ -115,7 +115,7 @@ The run script `tools/helmholtz/ch6-2h-runs.sh` uses CH6.2b's cases:
 Each case is one launch of `helmholtz_accuracy --m2l rotation,auto,auto-pw,planewave`, with
 Kathleen's `auto-pw:16` appended, then one launch with the order reversed (ABBA). Both use
 `--evaluations 2 --levels`, which times the M2L of each level in the second evaluation.
-`tools/helmholtz/ch6-2h-tables.py` reads the outputs:
+`tools/helmholtz/tasks/ch6-2h-tables.py` reads the outputs:
 - each strategy's time per level, the mean of the two launches;
 - each level's fastest method, each method timed by the first strategy that ran it, in the
   order Rotation, `Auto`, PlaneWave, the rule;
@@ -357,23 +357,23 @@ CH4.0. Neither changes the rule.
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
 # the M6 (quiet gate built in)
-THREADS=6 tools/helmholtz/ch6-2h-runs.sh bench-results/ch6-2h/m6 matrix
+THREADS=6 tools/helmholtz/tasks/ch6-2h-runs.sh bench-results/ch6-2h/m6 matrix
 # Kathleen (tools/kathleen/sync.sh first): jobs 630761 and 630762
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
   'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-  'THREADS=40 EXTRA=auto-pw:16 tools/helmholtz/ch6-2h-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2h matrix'
+  'THREADS=40 EXTRA=auto-pw:16 tools/helmholtz/tasks/ch6-2h-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2h matrix'
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
   'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-  'THREADS=40 SPLITS="1x40 4x10" EXTRA=auto-pw:16 tools/helmholtz/ch6-2h-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2h-large large'
+  'THREADS=40 SPLITS="1x40 4x10" EXTRA=auto-pw:16 tools/helmholtz/tasks/ch6-2h-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2h-large large'
 # locust (tools/gh200/sync.sh, then the release build there, first): the gated script,
 # /data/ucahtbe/logs/ch6-2h-gated.sh, waits for five quiet minutes (others ≤ 30 % of a core),
 # samples the others every 7 s, and runs
-tools/gh200/remote.sh 'THREADS=72 SPLITS=1x72 tools/helmholtz/ch6-2h-runs.sh /data/ucahtbe/logs/ch6-2h-b matrix large'
+tools/gh200/remote.sh 'THREADS=72 SPLITS=1x72 tools/helmholtz/tasks/ch6-2h-runs.sh /data/ucahtbe/logs/ch6-2h-b matrix large'
 # The tables (outputs fetched to bench-results/ch6-2h/<machine>/)
-tools/helmholtz/ch6-2h-tables.py m6=bench-results/ch6-2h/m6
-tools/helmholtz/ch6-2h-tables.py --extra auto-pw:16 kathleen=bench-results/ch6-2h/kathleen \
+tools/helmholtz/tasks/ch6-2h-tables.py m6=bench-results/ch6-2h/m6
+tools/helmholtz/tasks/ch6-2h-tables.py --extra auto-pw:16 kathleen=bench-results/ch6-2h/kathleen \
   kathleen-large=bench-results/ch6-2h/kathleen-large
-tools/helmholtz/ch6-2h-tables.py locust=bench-results/ch6-2h/locust
+tools/helmholtz/tasks/ch6-2h-tables.py locust=bench-results/ch6-2h/locust
 ```
 
 The raw outputs: `~/projects/fmm-archive/m6/logs/ch6-2h`, `kathleen/logs/ch6-2h{,-large}`,

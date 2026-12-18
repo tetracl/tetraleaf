@@ -47,7 +47,7 @@ M6). Whether a boxes term is still needed is this task's measurement on CH6.2f's
 - `fmm-exec/tests/helmholtz_fmm.rs` (`check_auto`, `check_plane_wave`),
   `fmm-exec/tests/helmholtz/dense.rs` (the Auto rule's tests), `tests/helmholtz/plane_wave.rs`.
 - `fmm-validate/src/helmholtz_accuracy.rs` (`Case::m2l*`), `examples/helmholtz_accuracy.rs`,
-  `tools/helmholtz/ch6-2b-runs.sh`, `ch6-2b-tables.py`; CH6.2b's, CH6.2f's and CH6.2g's
+  `tools/helmholtz/tasks/ch6-2b-runs.sh`, `ch6-2b-tables.py`; CH6.2b's, CH6.2f's and CH6.2g's
   reports.
 
 ## Changes
@@ -79,7 +79,7 @@ M6). Whether a boxes term is still needed is this task's measurement on CH6.2f's
    `Row::m2l_plane_wave_min_degree`.
 3. **Runs and the report** `fmm-validate/results/helmholtz-ch6-2h.md`: per level and case the
    rule's choice and time against Rotation, Auto (today's default), PlaneWave and the per-level
-   best, the evaluation, the errors; `tools/helmholtz/ch6-2h-runs.sh`, `ch6-2h-tables.py`.
+   best, the evaluation, the errors; `tools/helmholtz/tasks/ch6-2h-runs.sh`, `ch6-2h-tables.py`.
 4. **On D8's sign-off** (if the answer adopts it): `auto_plane_wave` on by default in the
    builder, the tests and docs restated, in this PR.
 

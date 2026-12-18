@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-simd"
 version = "0.1.0-dev"
-description = "Hand-written SIMD kernels for the host path of the tetraleaf FMM: P2P on NEON and AVX2 + FMA, with a scalar fallback and runtime dispatch."
+description = "Hand-written SIMD kernels for the host path of the tetraleaf FMM on NEON, AVX2 + FMA and AVX-512F: Laplace, Helmholtz and Yukawa P2P, the batched M2L's columns and the plane-wave M2L, with a scalar fallback and runtime dispatch."
 readme = "README.md"
 edition.workspace = true
 license.workspace = true

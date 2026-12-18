@@ -12,7 +12,7 @@ use std::f64::consts::{PI, TAU};
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::Wavenumber;
 use tetraleaf_exec::helmholtz::rules::{
-    C_LEAF, DEFAULT_C_LEAF, default_max_points_per_leaf, min_leaf_level,
+    D11_C_LEAF, DEFAULT_C_LEAF, default_max_points_per_leaf, min_leaf_level,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_octree::PhysicalBox;
@@ -102,13 +102,13 @@ fn level_is_the_shallowest_narrow_enough() {
         for kd in kd_sweep() {
             let k = Wavenumber::new(kd / side, 0.0).unwrap();
             let lambda = k.wavelength().unwrap();
-            let l = min_leaf_level(&k, &domain, C_LEAF);
+            let l = min_leaf_level(&k, &domain, D11_C_LEAF);
             let width = |l: usize| domain.side() * 0.5f64.powi(l as i32);
             if l < 16 {
-                assert!(width(l) <= C_LEAF * lambda, "kD = {kd}, level {l}");
+                assert!(width(l) <= D11_C_LEAF * lambda, "kD = {kd}, level {l}");
             }
             if l > 0 {
-                assert!(width(l - 1) > C_LEAF * lambda, "kD = {kd}, level {l}");
+                assert!(width(l - 1) > D11_C_LEAF * lambda, "kD = {kd}, level {l}");
             }
         }
     }
@@ -130,7 +130,7 @@ fn known_levels_of_the_reference_range() {
         (1000.0, 8),
     ] {
         let k = Wavenumber::new(kd, 0.0).unwrap();
-        assert_eq!(min_leaf_level(&k, &domain, C_LEAF), level, "kD = {kd}");
+        assert_eq!(min_leaf_level(&k, &domain, D11_C_LEAF), level, "kD = {kd}");
     }
 }
 
@@ -142,8 +142,8 @@ fn complex_k_takes_the_level_of_re_k() {
         for im in [1e-3 * kd, 0.1 * kd, kd, 10.0 * kd] {
             let complex = Wavenumber::new(kd, im).unwrap();
             assert_eq!(
-                min_leaf_level(&complex, &domain, C_LEAF),
-                min_leaf_level(&real, &domain, C_LEAF),
+                min_leaf_level(&complex, &domain, D11_C_LEAF),
+                min_leaf_level(&real, &domain, D11_C_LEAF),
                 "kD = {kd} + {im}i"
             );
         }
@@ -155,7 +155,7 @@ fn yukawa_has_no_rule() {
     let domain = cube(0.0, 1.0);
     for kappa in [1e-3, 1.0, 500.0, 1e6] {
         let k = Wavenumber::new(0.0, kappa).unwrap();
-        assert_eq!(min_leaf_level(&k, &domain, C_LEAF), 0, "κ = {kappa}");
+        assert_eq!(min_leaf_level(&k, &domain, D11_C_LEAF), 0, "κ = {kappa}");
     }
 }
 
@@ -165,7 +165,7 @@ fn level_is_capped_at_16() {
     // 2⁻¹⁶ > c λ for kD > 2π 2¹⁶ ≈ 4.1e5.
     for kd in [5e5, 1e8, 1e300] {
         let k = Wavenumber::new(kd, 0.0).unwrap();
-        assert_eq!(min_leaf_level(&k, &domain, C_LEAF), 16, "kD = {kd}");
+        assert_eq!(min_leaf_level(&k, &domain, D11_C_LEAF), 16, "kD = {kd}");
     }
 }
 
@@ -256,10 +256,10 @@ fn the_points_per_leaf_never_fall_with_the_tolerance() {
 #[test]
 fn the_default_leaf_width_is_four_wavelengths_two_levels_coarser() {
     // Helmholtz CH4.3e (2, one level coarser, from CH4.0d3 until then).
-    assert_eq!(DEFAULT_C_LEAF, 4.0 * C_LEAF);
+    assert_eq!(DEFAULT_C_LEAF, 4.0 * D11_C_LEAF);
     for kd in kd_sweep() {
         let k = Wavenumber::new(kd, 0.0).unwrap();
-        let narrow = min_leaf_level(&k, &cube(0.0, 1.0), C_LEAF);
+        let narrow = min_leaf_level(&k, &cube(0.0, 1.0), D11_C_LEAF);
         let wide = min_leaf_level(&k, &cube(0.0, 1.0), DEFAULT_C_LEAF);
         // Two levels coarser, but never above the root; where c_leaf 1's level is capped at 16
         // (its own level 17 or deeper) the default's is 15 or 16.

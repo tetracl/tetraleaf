@@ -62,9 +62,9 @@ Read as (CH3.6's reading, which the user accepted on 2026-11-02, carried over to
    real charges, `Case::defaults`, 10⁻⁶) through the same path with the direct sum at every point
    standing in for FMM3D: the crosscheck equals our errors at all targets, the problem file's
    charges real.
-4. `tools/helmholtz/ch2-5-runs.sh` (stages `smoke` on the M6; `gate`, `worst`, `controls` on
+4. `tools/helmholtz/tasks/ch2-5-runs.sh` (stages `smoke` on the M6; `gate`, `worst`, `controls` on
    Kathleen through `fmm3d.sbatch helmholtz` with the stage's environment) and
-   `tools/helmholtz/ch2-5-tables.py` on `common.py` (`gate`: ours against ε, FMM3D in and outside
+   `tools/helmholtz/tasks/ch2-5-tables.py` on `common.py` (`gate`: ours against ε, FMM3D in and outside
    R12's region; `cross`: the crosscheck; `time`).
 5. The report `tetraleaf-validate/results/helmholtz-ch2-5.md`; `tetraleaf-validate/CLAUDE.md`.
 

@@ -59,7 +59,7 @@ other ranks, and a rank builds a part that another rank's store holds.
   sums over the ranks (after the existing fields, which stay the largest rank's), and the tables "RCR tables by level"
   and "M2L tables by level" three columns at their ends ("built Σ", "reused Σ", "thread-s Σ"). Under per node the sums
   are the node's work; under per rank, ranks × a rank's. The docs of `--levels` say so.
-- `tools/helmholtz/ch8-4-runs.sh` (stages below) and `ch8-4-tables.py` on `tools/helmholtz/common.py`.
+- `tools/helmholtz/tasks/ch8-4-runs.sh` (stages below) and `ch8-4-tables.py` on `tools/helmholtz/common.py`.
 - No convention, no dependency, no `tetraleaf-plan` change, no Laplace path, no default changed (the store is opt-in;
   without one nothing changes).
 

@@ -85,7 +85,7 @@ place of `degree_for`'s and `operator::term_tolerance`'s two derivations, every 
     `helmholtz_node`, `helmholtz_device`'s refusals) and `invariance` at 2 and 4 ranks; `cargo test -p
     tetraleaf-exec` (the operator tests' by-hand ε_l and degrees).
   - Checksums against `main`'s binary (`main` at the branch point built into its own target directory):
-    `helmholtz_accuracy` in release, `tools/helmholtz/cha-7a2-runs.sh` and `cha-7a2-compare.py` (every table cell
+    `helmholtz_accuracy` in release, `tools/helmholtz/tasks/cha-7a2-runs.sh` and `cha-7a2-compare.py` (every table cell
     but times and memory), stages `real`, `yukawa`, `complex`, `trees` (the term's stages, Yukawa and complex k
     with the pruning off and on, on W1's non-dyadic domains; real k and the trees where ε_l = ε) at 1 and 2 ranks
     × 1 thread on the M6. Not a timing run. Read: every compared cell equal, or the task stops and reports the
@@ -121,7 +121,7 @@ moved on the M6 or the difference sits on a level whose choice is x86's alone (t
   rules × 3 ε × 8 levels): bit for bit on the dyadic sides. 134 differ on the others, by at most 3 ulps; the test
   bounds it at 8. The review's "bit for bit by construction" holds for ε_l on dyadic domains only. Elsewhere the
   outputs are bit for bit because no discrete choice sat at a tie, as the checksums show.
-- **Checksums against `main`** (`main` at f9202510 built in its own worktree; `tools/helmholtz/cha-7a2-runs.sh` stages
+- **Checksums against `main`** (`main` at f9202510 built in its own worktree; `tools/helmholtz/tasks/cha-7a2-runs.sh` stages
   `real`, `yukawa`, `complex`, `trees` at 1 and 2 ranks × 1 thread on the M6, not timed; `cha-7a2-compare.py`):
   every compared cell is equal. 12 files, 8,760 cells, 55 checksums; Yukawa's Chosen second plan fired (108 M2L cells
   `/vchosen2`). The harness passes no domain, so each run's domain is the points' bounding box, a side that is not a

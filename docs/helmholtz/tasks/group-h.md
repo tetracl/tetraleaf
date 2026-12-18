@@ -136,7 +136,7 @@ No library code path changes but validate's re-exports.
 - Data movement (the H7 gate's rule): none changes; every move keeps the transfers of the device path as they are.
 
 ## Tests that prove it
-- **Moves:** `tools/helmholtz/group-h-check.py moves <old> <new files>` per split file (every item of the old file once
+- **Moves:** `tools/helmholtz/tasks/group-h-check.py moves <old> <new files>` per split file (every item of the old file once
   in the new files, its text equal but for visibility and whitespace; impl members one by one), the old file from
   `git show origin/main:<path>` rustfmt-ed. Allowed differences named per file: `Tally` (H4: the statics and the
   functions that touch them), `new` and its two phases (H7), the `#[test]`s' call paths.
@@ -157,8 +157,8 @@ tests); `cargo deny --locked check licenses` (a manifest change); the moves scri
 
 ## Machine runs
 - **H8 D9** (correctness and time of Laplace's paths moved in H5 and H7): locust (slot ledger, queued behind group C),
-  `tools/helmholtz/group-a-anchor.sh` with A = the branch's `origin/main` merge base and B = the branch, part `chr2`
-  (host and CUDA), five runs a side, `GATE=1`; Kathleen, `tools/helmholtz/group-a-kathleen.sh`'s `chr2` part, one
+  `tools/helmholtz/tasks/group-a-anchor.sh` with A = the branch's `origin/main` merge base and B = the branch, part `chr2`
+  (host and CUDA), five runs a side, `GATE=1`; Kathleen, `tools/helmholtz/tasks/group-a-kathleen.sh`'s `chr2` part, one
   `singlenode` job, c11b-004 and c11b-013 excluded.
 - Decision rule, before the runs (D9 as signed off): a row fails when B's median is slower than A's by more than A's
   spread (max − min of A's five run medians); a failing row is repeated once and the repeat counts; a row that still

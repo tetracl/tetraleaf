@@ -754,7 +754,7 @@ impl TuningHook {
 /// The static strategy of the device path for `Auto` on `backend` (module documentation,
 /// "The static rule"): on CUDA `PlaneWave` (merge and shift) at the degrees of
 /// [`CUDA_PLANE_WAVE_F64`] (6 to 20) and [`CUDA_PLANE_WAVE_F32`] (6 to 10) and `Dense` at the
-/// others (Helmholtz CH7.5e; `Dense` at every p under Phase 4S decision 9 before it); on Metal
+/// others (Helmholtz CH7.5e); on Metal
 /// and the CPU runtime `Dense` in f32, and in f64 `Dense` for p ≤ 11 and `Rotation` from
 /// p = 12.
 pub fn static_strategy(backend: BackendKind, precision: Precision, p: usize) -> M2lStrategy {
@@ -821,11 +821,9 @@ pub fn static_gemm(
 }
 
 /// The largest order of the tables at which the static rule takes the shared-memory GEMM
-/// on Metal (Phase 6 T7): 100, p = 9. Measured on the M3 Max in f32 (`tetraleaf-validate`'s
-/// `gemm_variants`, the uniform cube at N = 10⁶, the level calls summed, both with the
-/// fused gather): the shared-memory layout of `GemmLayout::shared_for` took 0.86, 0.79,
-/// 0.87 and 0.87 of the cube layout's time at p = 3, 6, 8 (M2L, M2M and L2L) and 9 (M2L),
-/// 1.12 at p = 10, 0.91 at p = 11 and 1.21 at p = 12.
+/// on Metal: 100, p = 9. The shared-memory layout of `GemmLayout::shared_for` is faster than
+/// the cube layout up to p = 9 and not consistently above (measured at Phase 6 T7 in f32,
+/// `tetraleaf-validate`'s `gemm_variants`).
 pub const METAL_SHARED_MAX_ORDER: usize = 100;
 
 /// The hand-written layout of the static rule under `DeviceGemm::Auto` (Phase 6 T7): on
@@ -844,18 +842,12 @@ pub fn static_layout(info: &DeviceInfo, precision: Precision, n: usize) -> GemmL
 }
 
 /// The gather of the hand-written GEMM by the static rule (Phase 6 T7): how it gets its
-/// input columns on `backend` in `precision` for tables of order n. On Metal fused: in
-/// f32 on the M3 Max (`gemm_variants`, the uniform cube at N = 10⁶ and 10⁷ and the
-/// Plummer sphere at 10⁶, every M2L, M2M and L2L level call, the reduction by chunk) it
-/// took 0.62–0.90 of the separate gather's time summed over the level calls at p = 3–12 in
-/// the default layout and 0.63–0.89 in the shared-memory one, and no level call was
-/// slower. Elsewhere separate: the CPU runtime is the correctness backend, and on CUDA
-/// Phase 4S's gather stays: on the H100 the best of the fused cube layout and the
-/// shared-memory GEMM with the fused gather alternated with p (the former at p = 3 and 12,
-/// the latter at p = 6, 8 and 18; the fused cube layout 1.36× slower than the separate
-/// gather at f32 p = 6), so a static rule waits for a sweep of every p (T11); the tuner
-/// offers both. Every gather gives the same bits, so the rule changes no
-/// output (a default proposed for sign-off with T7, docs/phase6/README.md, decision 8).
+/// input columns on `backend` in `precision` for tables of order n. On Metal fused: it is
+/// faster at every degree measured and slows no level call (measured at Phase 6 T7,
+/// `gemm_variants`; docs/phase6/README.md, decision 8). Elsewhere separate: the CPU runtime
+/// is the correctness backend, and on CUDA the best gather alternates with p, so the static
+/// rule keeps the separate one and the tuner offers both. Every gather gives the same bits,
+/// so the rule changes no output.
 pub fn static_gather(backend: BackendKind, precision: Precision, n: usize) -> Gather {
     let _ = (precision, n);
     match backend {
@@ -958,15 +950,14 @@ pub fn gemm_candidates(
 }
 
 /// The hand-written layouts the tuner adds on CUDA to the default for tables of order n
-/// (Phase 4S T7, device-path.md §18.2), from the fastest layouts of the sweep on the H100
-/// (`layout_sweep`, the uniform cube at N = 10⁶, f32 and f64, p = 3 to 12):
-/// - the Metal default (up to 32 rows, 64 units, 4 columns per unit): 6% faster than the
-///   CUDA default on the largest V level in f64 at p = 8;
+/// (Phase 4S T7, device-path.md §18.2), each the fastest layout of the sweep
+/// (`layout_sweep`) on some level calls:
+/// - the Metal default (up to 32 rows, 64 units, 4 columns per unit): ahead of the CUDA
+///   default on the largest V level in f64 at p = 8;
 /// - one plane of 32 units (fewer rows for small n) with 2 columns each: the fastest or
-///   within 5% of it on every level call of 4,096 pairs or fewer, 1.2–1.9× faster than the
-///   default layouts there;
+///   close to it on every level call of 4,096 pairs or fewer;
 /// - the CUDA default's rows with 128 units and 4 columns per unit: the fastest on the
-///   largest V level in f64 at p = 12 (6% ahead of the default).
+///   largest V level in f64 at p = 12.
 pub fn cuda_gemm_layouts(info: &DeviceInfo, n: usize) -> Vec<GemmLayout> {
     let max_units = info.max_units_per_cube.max(1);
     let plane_rows = 32.min(n.max(1).next_power_of_two() as u32).max(16);

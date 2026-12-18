@@ -75,7 +75,7 @@ How it is read (to be confirmed in the PR):
   steps at one rank per node), `phase6-fmm3d.md` §3–§4.
 - `tetraleaf-validate/examples/helmholtz_fmm3d.rs` (`compare`, `errors`), `src/helmholtz_fmm3d.rs`
   (`seconds`, `maxrss`), `tools/fmm3d/driver.f90` (`helmholtz` mode), `tools/fmm3d/run.sh`
-  (`helmholtz`), `tools/helmholtz/ch4-0e-runs.sh`, `ch4-0e-tables.py`, `ch4-4a-runs.sh`.
+  (`helmholtz`), `tools/helmholtz/tasks/ch4-0e-runs.sh`, `ch4-0e-tables.py`, `ch4-4a-runs.sh`.
 
 ## Changes
 `tetraleaf-validate` and `tools/` only (development tooling; no library crate, table, layout,
@@ -90,9 +90,9 @@ convention, dependency or manifest change):
 3. `examples/helmholtz_fmm3d.rs`: `compare --evaluations n` (default 1, CH3.6's runs repeat; the row
    the last evaluation's, the first printed in the log) and `--c-leaf c` (`Case::c_leaf`, the
    library's when absent); `errors` prints FMM3D's tree seconds in a column.
-4. `tools/helmholtz/ch4-5-runs.sh` (stages below; ours through `compare --settings defaults` with no
+4. `tools/helmholtz/tasks/ch4-5-runs.sh` (stages below; ours through `compare --settings defaults` with no
    `--fmm3d`, FMM3D through the driver one eps per launch under `maxrss.py`, `errors` over the grid)
-   and `tools/helmholtz/ch4-5-tables.py` (the grid's errors, the matches by both rules, the eps list
+   and `tools/helmholtz/tasks/ch4-5-tables.py` (the grid's errors, the matches by both rules, the eps list
    of the timed stage, and the report's tables).
 5. `tools/fmm3d/README.md` (the driver's `tree_s` and binding line), `tools/kathleen/README.md` if
    a job needs a note, `tetraleaf-validate/CLAUDE.md`; the report
@@ -124,7 +124,7 @@ example; no Laplace file, so no D9.
 
 ## Machine runs
 Release, BLAS threads 1. Kathleen: `singlenode` jobs (≤ 6 h), `--exclude=node-c11b-004,node-c11b-013`,
-`run.sbatch 'tools/helmholtz/ch4-5-runs.sh <logs>/ch4-5 <stage…>'`; ours bound by socket
+`run.sbatch 'tools/helmholtz/tasks/ch4-5-runs.sh <logs>/ch4-5 <stage…>'`; ours bound by socket
 (`ppr:<r/2>:socket:PE=<t>`, 1 × 40 by `slot:PE=40`, 40 × 1 by `ppr:20:socket:PE=1`), FMM3D on 40 OpenMP
 threads. locust: `tools/gh200/remote.sh`, the load and `free -g` recorded before and after every
 launch, ours `slot:PE=<t>`, FMM3D on 72 threads. Stages:

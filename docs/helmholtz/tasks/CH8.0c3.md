@@ -101,7 +101,7 @@ rank (the roadmap's Also: an evaluation buffer).
   `build_tables_on_node`, `table_build`. `fmm.rs`: "Tables per node" docs; `node_tables`' doc.
 - `tetraleaf-validate`: `check_node_tables` gains the RCR tables' bytes per node (`src/helmholtz_accuracy.rs`); the
   example's docs say what the MB column of "RCR tables by level" is under `node`. No new option.
-- `tools/helmholtz/ch8-0c3-runs.sh`, `tools/helmholtz/ch8-0c3-tables.py` (on `tools/helmholtz/common.py`).
+- `tools/helmholtz/tasks/ch8-0c3-runs.sh`, `tools/helmholtz/tasks/ch8-0c3-tables.py` (on `tools/helmholtz/common.py`).
 - Docs: `docs/design/node-tables.md` (§1 "As built", §4, §5, §7), tetraleaf-exec and tetraleaf-tables `CLAUDE.md` (a
   line each), the report `tetraleaf-validate/results/helmholtz-ch8-0c3.md`.
 - No convention; no dependency; no change to `tetraleaf-node`, `tetraleaf-plan` or Laplace's paths; no default changes
@@ -140,7 +140,7 @@ its debug time at one rank, opt-level 0, recorded (CH8.0c2b: 126.2 s; CHA.16 tri
 Kathleen (no M6 timing):
 - correctness: `tools/kathleen/submit.sh --qos=test --nodes=2 --export=ALL,MPI_TESTS_ONLY=helmholtz_node -- mpi.sbatch
   80` (2 × 40, bit for bit).
-- the bytes and the build, one node, 40 × 1, `tools/helmholtz/ch8-0c3-runs.sh`, each stage one launch with `--levels`:
+- the bytes and the build, one node, 40 × 1, `tools/helmholtz/tasks/ch8-0c3-runs.sh`, each stage one launch with `--levels`:
   W1 at kD = 500 and 1000, ε = 10⁻⁶, the library's defaults with the pruning, `--node-tables rank` and `node`, in
   A B B A order over two passes; W1 at kD = 100, `--m2l rotation --diagonal off` (every level RCR, M2L blocks stored),
   `rank` and `node`, one launch each; and a 1 × 40 launch of each W1 case for the checksum.

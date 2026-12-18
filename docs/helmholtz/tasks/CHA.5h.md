@@ -92,7 +92,7 @@ The other report getters' return types were checked: each has a public source or
 No new dependency or feature, no convention, no numeric change.
 
 ## Tests that prove it
-- **The bits.** No getter's body changes. `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/cha-5e-lines.txt` (27
+- **The bits.** No getter's body changes. `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/tasks/cha-5e-lines.txt` (27
   lines, 5 at two ranks), `main`'s release binaries against the branch's: every row the same, timings masked, and
   every exit code equal.
 - **The existing tests** read the moved getters from the facade, at 1 rank (`cargo test --workspace`) and at 2 and 4
@@ -141,7 +141,7 @@ None.
   - one crate-private function in Laplace's `fmm.rs` (CHA.5g's `exchange_traffic` note).
 
   `kinds.rs`' crate-private module doc names `HelmholtzFmm::kind_timings`.
-- **The bits.** `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/cha-5e-lines.txt`, comparing `main`'s (c34397fb)
+- **The bits.** `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/tasks/cha-5e-lines.txt`, comparing `main`'s (c34397fb)
   release `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d` with the branch's (each in its own target
   directory): 27 of 27 lines the same after masking times, every exit code 0 on both sides.
 

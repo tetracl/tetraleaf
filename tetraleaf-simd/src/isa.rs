@@ -11,10 +11,9 @@ use crate::SimdScalar;
 /// same everywhere; [`Isa::is_available`] says whether this machine can run it. The
 /// code of an architecture-specific ISA is compiled only for its architecture.
 ///
-/// [`Isa::Avx512`] joined in Phase 6 T6 (docs/design/optimisation.md §5); the enum is
-/// `#[non_exhaustive]`, so a later ISA is not a breaking change either. Since Phase 6 T11
-/// (decision 7 of docs/phase6/README.md) [`Isa::detect`] picks it wherever the CPU has
-/// AVX-512F, AVX2 and FMA.
+/// The enum is `#[non_exhaustive]`, so a further ISA is not a breaking change.
+/// [`Isa::detect`] picks [`Isa::Avx512`] (docs/design/optimisation.md §5) wherever the CPU
+/// has AVX-512F, AVX2 and FMA.
 ///
 /// ```
 /// use tetraleaf_simd::Isa;
@@ -38,7 +37,7 @@ pub enum Isa {
     Avx2,
     /// x86_64 AVX-512F, 512-bit vectors (Phase 6 T6). Detected at run time, together
     /// with AVX2 and FMA, which every AVX-512F CPU has and the compiler may use beside
-    /// it. [`Isa::detect`]'s choice where the CPU has them (since Phase 6 T11).
+    /// it. [`Isa::detect`]'s choice where the CPU has them.
     Avx512,
 }
 
@@ -80,9 +79,7 @@ impl Features {
     }
 
     /// The ISA [`Isa::detect`] picks with these features: AVX-512F with AVX2 + FMA, else
-    /// AVX2 + FMA, else NEON, else scalar (AVX-512 since Phase 6 T11, which measured it
-    /// faster than AVX2, or equal within run-to-run variation, inside the FMM on every
-    /// configuration of a fully loaded Cascade Lake node; docs/design/optimisation.md §5.3).
+    /// AVX2 + FMA, else NEON, else scalar ([`Isa::detect`] says why AVX-512 first).
     pub(crate) fn detect(self) -> Isa {
         if self.runs(Isa::Avx512) {
             Isa::Avx512
@@ -101,12 +98,10 @@ impl Isa {
     /// [`Isa::Avx512`] when the CPU has AVX-512F, AVX2 and FMA, else [`Isa::Avx2`] when it
     /// has AVX2 and FMA; else [`Isa::Scalar`].
     ///
-    /// AVX-512 is the default since Phase 6 T11 (decision 7 of docs/phase6/README.md): it
-    /// changes the bits of P2P's terms against AVX2 (another inverse-square-root
-    /// estimate), within the same contract, and Cascade Lake lowers a core's clock while
-    /// it runs 512-bit code, but measured inside the FMM on a fully loaded node it was
-    /// faster than AVX2 or equal within run-to-run variation everywhere
-    /// (docs/design/optimisation.md §5.3; only Cascade Lake was timed).
+    /// AVX-512 is the default because inside the FMM on a fully loaded node it is faster
+    /// than AVX2 or equal within run-to-run variation, although it changes the bits of P2P's
+    /// terms against AVX2 (another inverse-square-root estimate, within the same contract)
+    /// (measured at Phase 6 T11 on Cascade Lake; decision 7 of docs/phase6/README.md).
     ///
     /// Detection reads the CPU, never an environment variable. On x86_64 `std` caches
     /// the result of the CPUID query, so repeated calls are cheap.

@@ -5,11 +5,11 @@ by the field's norm", added at the H5 gate, split into CH5.4a and CH5.4b on 2026
 ("Complex k"), §5.6, §9.1; §10 CH5.1. Gate `docs/helmholtz/gates/H5.md` §1.8; review
 `docs/reviews/2026-12-06-H5.md` M28 (the model), M29, A19, B26.
 
-Runs: `tools/helmholtz/ch5-4-runs.sh`, stages `smoke`, `need`, `scans`, `window`. Tables:
-`tools/helmholtz/ch5-4-tables.py`, modes `need`, `summary`, `window`, `misses`, `degrees`, `scans`, `cost`. Raw
+Runs: `tools/helmholtz/tasks/ch5-4-runs.sh`, stages `smoke`, `need`, `scans`, `window`. Tables:
+`tools/helmholtz/tasks/ch5-4-tables.py`, modes `need`, `summary`, `window`, `misses`, `degrees`, `scans`, `cost`. Raw
 outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4a/avx512/` and `~/projects/fmm-archive/locust/runs/ch5-4a/neon/`
 (also `rotation-w1-500-7-default-native.*`, §4's check). The window ran with
-`CANDIDATE=norm:12,0.1,100,1.7320508,0.8660254 tools/helmholtz/ch5-4-runs.sh <out> window` (the script's
+`CANDIDATE=norm:12,0.1,100,1.7320508,0.8660254 tools/helmholtz/tasks/ch5-4-runs.sh <out> window` (the script's
 default `CANDIDATE` is the model). §4's Rotation check is one launch outside the stages: `helmholtz_boxes
 --workload w1 --kd 500 --kim 7 --eps 1e-3,1e-5 --density constant --charges complex --pruning default --m2l
 rotation` on locust (one rank, 72 threads).

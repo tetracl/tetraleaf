@@ -32,7 +32,7 @@ per job). The roadmap's Alsos:
 - `tetraleaf-exec/src/cost/helmholtz.rs` (`block_level_counts`, `block_weights`), `helmholtz/fmm/build.rs`
   (`block_weights`), `helmholtz/fmm.rs` (`level_counts`, `block_level_counts`, `exchange_traffic`, `multipole_routing`);
   `tetraleaf-plan/src/exchange_tree.rs` (the tree's four buffers per level).
-- `tools/helmholtz/ch8-1b-runs.sh`, `cha-7e2-runs.sh` (launch, binding, the defaults' flags), `common.py`.
+- `tools/helmholtz/tasks/ch8-1b-runs.sh`, `cha-7e2-runs.sh` (launch, binding, the defaults' flags), `common.py`.
 
 ## Changes
 `tetraleaf-validate` only (the harness and its tests), `tools/helmholtz/`, docs. No library crate: no Laplace path, no
@@ -53,7 +53,7 @@ per job). The roadmap's Alsos:
    term (`LevelCosts::m2l_call` on each level with a V box). `Row::rank_rest` (appended) and the work model per rank's
    columns "global modelled s" and "per-call s" (appended): each rank's modelled seconds of the `Global` rows and of the
    per-call terms, by the same constants as the cut (the class's, the largest over the ranks).
-4. **Scripts**: `tools/helmholtz/ch8-2-runs.sh` (stages below, one setting per launch, `TAG` for A B B A numbering as
+4. **Scripts**: `tools/helmholtz/tasks/ch8-2-runs.sh` (stages below, one setting per launch, `TAG` for A B B A numbering as
    cha-7e2-runs.sh), `ch8-2-tables.py` on `common.py` (and `ch8-1a-tables.py`'s readers where they fit).
 5. Report `tetraleaf-validate/results/helmholtz-ch8-2.md` in Phase 5S T9's format; `tetraleaf-validate/CLAUDE.md`'s
    harness line gains CH8.2's columns; the roadmap's decisions as signed off.

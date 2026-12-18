@@ -49,7 +49,7 @@ trusted path, and measures it per point and per level on Kathleen and locust.
   P2P chooses P2M: `Densities::p2m_kernel` under every ISA (`Auto` included), `Densities::p2m` (one
   reference call per point) under `Reference`; `HelmholtzFmmBuilder::reference_leaves` (a measurement
   and test setting) gives the reference's P2M with the vectorised P2P. Yukawa keeps the reference.
-- **Runs** (`tools/helmholtz/ch4-9a2b-runs.sh`; tables by `tools/helmholtz/ch4-9a2b-tables.py`):
+- **Runs** (`tools/helmholtz/tasks/ch4-9a2b-runs.sh`; tables by `tools/helmholtz/tasks/ch4-9a2b-tables.py`):
   - `levels`: `helmholtz_accuracy --levels` at one rank with every core under the library's defaults
     named, two evaluations (the second's rows), §9.1's complex charges, on CH4.9's cases (W1 at
     kD = 250, 500, 1000 at 10⁻⁶, W1 at kD = 500 at 10⁻³ and 10⁻⁸, W3 at N = 10⁶ and kD = 500 at
@@ -146,7 +146,7 @@ lie within the run-to-run spread; the P2M ratios do not.
 
 Per level with occupied leaves (levels whose reference P2M takes less than 1 ms, the level call's
 overhead alone, left out), Kathleen: 0.245–0.274× (p = 12–32) but W3's level 5, 0.308×; locust: 0.14–0.26× (W1 at 10⁻⁸, p = 32: 0.14–0.16×; p = 8–26: 0.18–0.26×). The full
-tables: `python3 tools/helmholtz/ch4-9a2b-tables.py levels <out-dir>`.
+tables: `python3 tools/helmholtz/tasks/ch4-9a2b-tables.py levels <out-dir>`.
 
 ## 5. Time per point (one core, 16 lanes, f64; medians over k̂)
 
@@ -215,6 +215,6 @@ carried to CH4.9b).
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_leaf
-tools/helmholtz/ch4-9a2b-runs.sh <out-dir> smoke levels worst parts
-python3 tools/helmholtz/ch4-9a2b-tables.py runs|levels|worst|parts <out-dir>
+tools/helmholtz/tasks/ch4-9a2b-runs.sh <out-dir> smoke levels worst parts
+python3 tools/helmholtz/tasks/ch4-9a2b-tables.py runs|levels|worst|parts <out-dir>
 ```

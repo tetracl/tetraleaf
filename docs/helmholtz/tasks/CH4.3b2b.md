@@ -80,7 +80,7 @@ How it is read:
 - `nd-fmm-validate`: `Case::v_after_plan`, `Row::{v_after_plan, v_crossovers}`, the build part
   "replan", the example's `--v-after-plan off|taken|all,…` (the column "M2L" ending `/vafter` or
   `/vafterall`), the crossovers in the "Near pairs" table per level.
-- `tools/helmholtz/ch4-3b2b-runs.sh` and `ch4-3b2b-tables.py`; the report
+- `tools/helmholtz/tasks/ch4-3b2b-runs.sh` and `ch4-3b2b-tables.py`; the report
   `fmm-validate/results/helmholtz-ch4-3b2b.md`.
 - No convention, no dependency, no `nd-fmm-plan` change (`Plan::with_rules_on` as it is).
 
@@ -102,7 +102,7 @@ How it is read:
 workspace tests at opt-level 1; the MPI list at 2 and 4 ranks); `cargo test -p nd-fmm-validate`.
 
 ## Machine runs
-Kathleen, `singlenode`, 1 × 40, `tools/helmholtz/ch4-3b2b-runs.sh` (release, BLAS threads 1):
+Kathleen, `singlenode`, 1 × 40, `tools/helmholtz/tasks/ch4-3b2b-runs.sh` (release, BLAS threads 1):
 - `errors`: W1 at kD = 100, 200, 500, 1000 and W3 at N = 10⁶, kD = 200, 500, at 10⁻⁶ (and 10⁻³),
   `--m2l rotation,auto-pw --near-v off,cost`: the explanation.
 - `w1`, `w3`: W1 at kD = 100, 200, 500 (10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸) and 1000 (10⁻⁶), W3 at N = 10⁶,

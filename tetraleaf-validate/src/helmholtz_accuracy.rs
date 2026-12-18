@@ -80,8 +80,8 @@
 //!   [`Case::diagonal_build`] (Helmholtz CH4.2c2) the transfer functions' build
 //!   (`HelmholtzTuning::diagonal_build`, direct or interpolated), [`Row::diagonal_build_kind`]
 //!   as built; [`Case::phi_step`] (Helmholtz CH4.6a2) the φ step of the form's conversions
-//!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft with this crate's feature
-//!   `rustfft`), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
+//!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft or FFTW with this crate's feature
+//!   `rustfft` or `fftw`, Helmholtz CH4.6b), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
 //!   [`Case::empty_boxes`] (Helmholtz CH4.0d1) whether the plan leaves out the work of boxes
 //!   whose subtree holds no target or no source point (on by default, the library's);
 //!   [`Row::left_out`] what it left out and [`Row::remote_multipoles`] the multipoles the
@@ -203,7 +203,7 @@ pub struct Case {
     pub m2l_max_degree: Option<usize>,
     /// Whether [`HelmholtzM2l::Auto`] takes the exponential M2L
     /// (`HelmholtzTuning::auto_plane_wave`, Helmholtz CH6.2h; `true` in [`Case::new`], the
-    /// library's default since D8); named always, so that the earlier reports' `auto` runs
+    /// library's default); named always, so that the earlier reports' `auto` runs
     /// repeat whatever the library's default.
     pub auto_plane_wave: bool,
     /// The smallest degree at which Auto takes the exponential M2L (`None` the rule's).
@@ -247,9 +247,9 @@ pub struct Case {
     /// library's default); named always, as `auto_plane_wave`.
     pub empty_boxes: bool,
     /// Which V pairs between leaves become near pairs (`HelmholtzTuning::near_v`,
-    /// Helmholtz CH4.0d2; [`VNear::Off`] in [`Case::new`], the library's default before
-    /// Helmholtz CH4.0d3, `VNear::CostModel` since; named always, so a case's pairs do not
-    /// move with the library's default).
+    /// Helmholtz CH4.0d2; [`VNear::Off`] in [`Case::new`]; the library's default is
+    /// `VNear::CostModel`; named always, so a case's pairs do not move with the library's
+    /// default).
     pub near_v: VNear,
     /// Which W and X pairs between leaves become near pairs (`HelmholtzTuning::near_wx`,
     /// Helmholtz CH4.0d3; [`WxNear::Off`] in [`Case::new`]; the library's default is
@@ -265,13 +265,13 @@ pub struct Case {
     /// bit depends on it.
     pub rcr_split: Option<RcrSplit>,
     /// The diagonal M2L on the RCR levels (`HelmholtzFmmBuilder::diagonal`, Helmholtz
-    /// CH4.2b2; [`HelmholtzDiagonal::Off`] in [`Case::new`], the library's default until
-    /// Helmholtz CH4.3b2c, whose default is [`HelmholtzDiagonal::Auto`]; named always, as
-    /// `near_v`, so that the earlier reports' runs repeat).
+    /// CH4.2b2; [`HelmholtzDiagonal::Off`] in [`Case::new`]; the library's default is
+    /// [`HelmholtzDiagonal::Auto`]; named always, as `near_v`, so that the earlier reports' runs
+    /// repeat).
     pub diagonal: HelmholtzDiagonal,
     /// The diagonal M2L's transfer functions' build (`HelmholtzTuning::diagonal_build`,
     /// Helmholtz CH4.2c2; [`TransferBuild::Direct`] in [`Case::new`], named always, so that
-    /// CH4.2b2's runs repeat; the library's default is interpolated since CH4.2c2's sign-off).
+    /// CH4.2b2's runs repeat; the library's default is interpolated).
     pub diagonal_build: TransferBuild,
     /// The damping factor of the diagonal form's bound in f64 (`HelmholtzTuning::diagonal_damping`,
     /// Helmholtz CH5.1c2; [`DampingFactor::S6`] in [`Case::new`], named so that the earlier reports'
@@ -284,7 +284,7 @@ pub struct Case {
     pub diagonal_tolerance: Option<DiagonalTolerance>,
     /// The φ step of the diagonal form's conversions (`HelmholtzFmmBuilder::phi_step`, Helmholtz
     /// CH4.6a2; [`HelmholtzPhiStep::Product`] in [`Case::new`] and [`Case::defaults`], the
-    /// library's default, named always; `RustFft` with the feature `rustfft`).
+    /// library's default, named always; `RustFft` with the feature `rustfft`, `Fftw` with `fftw`).
     pub phi_step: HelmholtzPhiStep,
     /// The diagonal form's time rule's costs (`HelmholtzTuning::diagonal_costs`, Helmholtz
     /// CH4.3b1; `None` in [`Case::new`], the machine class's; [`FORM_COSTS`] and [`RCR_COSTS`]
@@ -308,13 +308,13 @@ pub struct Case {
     /// How the V rule prices Yukawa's levels under Auto (`HelmholtzTuning::yukawa_v_price`,
     /// Helmholtz CH2.1d3c2; `None` in [`Case::new`] and [`Case::defaults`], the library's).
     pub yukawa_v_price: Option<YukawaVPrice>,
-    /// The stores of the RCR tables' parts, since Helmholtz CH2.2b2 the diagonal form's and since
-    /// CH2.2b3a the exponential M2L's and the matrices' of Dense, Classes and Batched
+    /// The stores of the tables' parts: the RCR tables', the diagonal form's, the exponential
+    /// M2L's and the matrices' of Dense, Classes and Batched
     /// (`HelmholtzFmmBuilder::table_store`, Helmholtz CH2.2a; `None` in [`Case::new`] and
     /// [`Case::defaults`]: every part built for the case alone). Cases that share the stores
     /// share the parts of their levels; every family counts against the store's cap.
     pub table_store: Option<TableStores>,
-    /// The pruning of the coarse levels of Yukawa and, since Helmholtz CH5.1a, complex k
+    /// The pruning of the coarse levels of Yukawa and complex k
     /// (`HelmholtzTuning::pruning`, Helmholtz CH2.3c; `Some(Pruning::Off)` in [`Case::new`],
     /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
     /// default).
@@ -333,27 +333,30 @@ pub struct Case {
     /// (`HelmholtzTuning::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
+    /// With a device backend, a sync after every device level call, so that the kind timings are
+    /// a breakdown (`HelmholtzTuning::device_kind_sync`, a measurement setting; Helmholtz CH7.8): off
+    /// in both constructors.
+    pub device_kind_sync: bool,
     /// Whether the time rule prices the waves per source a rank computes
     /// (`HelmholtzTuning::rank_wave_sources`; Helmholtz CH4.3f): off in both constructors (the
     /// library's default).
     pub rank_wave_sources: bool,
     /// The replicated top's byte cap (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
-    /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
-    /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::rules::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB
-    /// from Helmholtz CH8.2 to CH8.9) in [`Case::defaults`].
+    /// [`TopBytes::Unbounded`] in [`Case::new`] (no cap), `None` (the library's,
+    /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::rules::TOP_NODE_BYTES) per node, 1 GiB) in
+    /// [`Case::defaults`].
     pub top_bytes: Option<TopBytes>,
     /// The multipole exchange's routing (`HelmholtzTuning::multipole_routing`; Helmholtz
     /// CH8.2): `None`, the library's (the forwarding tree with its default fan-out), in both
     /// constructors.
     pub routing: Option<MultipoleRouting>,
     /// Where the multipole exchange keeps its buffers (`HelmholtzTuning::multipole_buffers`;
-    /// Helmholtz CH8.8): [`MultipoleBuffers::PerLevel`] in [`Case::new`] (every level's, as before
-    /// CH8.8), `None`, the library's ([`MultipoleBuffers::Shared`] since CH8.8), in
-    /// [`Case::defaults`].
+    /// Helmholtz CH8.8): [`MultipoleBuffers::PerLevel`] in [`Case::new`] (every level's),
+    /// `None`, the library's ([`MultipoleBuffers::Shared`]), in [`Case::defaults`].
     pub multipole_buffers: Option<MultipoleBuffers>,
     /// Where the shared ancestors' locals are formed (`HelmholtzTuning::global_assignment`;
-    /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`] (the plan before CH8.6),
-    /// `None`, the library's ([`GlobalAssignment::Assigned`] since CH8.6b), in [`Case::defaults`].
+    /// Helmholtz CH8.6b): [`GlobalAssignment::Shared`] in [`Case::new`], `None`, the library's
+    /// ([`GlobalAssignment::Assigned`]), in [`Case::defaults`].
     pub global_assignment: Option<GlobalAssignment>,
     /// How the near rules and the cost model price dipole sources
     /// (`HelmholtzTuning::dipole_prices`; Helmholtz CH9.0c2b): [`DipolePricing::Charges`] in
@@ -362,17 +365,17 @@ pub struct Case {
     /// changes with charges alone.
     pub dipole_prices: Option<DipolePricing>,
     /// The pool's cap by the points (`HelmholtzTuning::points_per_thread`; Helmholtz CH4.7a):
-    /// [`PointsPerThread::Off`] in [`Case::new`] (the threads asked for, the build before CH4.7a),
+    /// [`PointsPerThread::Off`] in [`Case::new`] (the threads asked for),
     /// `None`, the library's ([`PointsPerThread::Machine`]), in [`Case::defaults`]. The output is the
     /// same bit for bit at every setting; [`Row::pool_threads`] gives the threads built.
     pub points_per_thread: Option<PointsPerThread>,
     /// The rule of each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a):
-    /// [`FormChoice::Rules`] in `Case::new` (the library's before CH4.7b2b), `None` (the library's,
-    /// the machine class's since CH4.7b2b) in `Case::defaults`; [`Row::form_choices`] gives the
+    /// [`FormChoice::Rules`] in `Case::new`, `None` (the library's, the machine class's) in
+    /// `Case::defaults`; [`Row::form_choices`] gives the
     /// levels it weighed.
     pub form_choice: Option<FormChoice>,
     /// The pool's cap by the planned work (`HelmholtzTuning::work_per_thread`; Helmholtz CH4.7b2d1):
-    /// [`WorkPerThread::Off`] in [`Case::new`] (the points cap alone, the build before CH4.7b2d1),
+    /// [`WorkPerThread::Off`] in [`Case::new`] (the points cap alone),
     /// `None`, the library's ([`WorkPerThread::Machine`]), in [`Case::defaults`]. The output is the
     /// same bit for bit at every setting; [`Row::pool_work`] gives the planned work it read.
     pub work_per_thread: Option<WorkPerThread>,
@@ -481,6 +484,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
+            device_kind_sync: false,
             rank_wave_sources: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
@@ -1271,8 +1275,8 @@ pub fn sweep_crossovers(degrees: &[usize]) -> Vec<usize> {
 }
 
 /// One level's share of the build of the RCR tables (Helmholtz CH2.2a; `tetraleaf_tables::
-/// helmholtz::store::LevelBuild` with the level's wavenumber and degrees), or since Helmholtz
-/// CH2.2b3b of an M2L family's tables ([`FamilyTables`]): the parts its tables hold, built or
+/// helmholtz::store::LevelBuild` with the level's wavenumber and degrees), or of an M2L family's
+/// tables ([`FamilyTables`], Helmholtz CH2.2b3b): the parts its tables hold, built or
 /// reused, are the same on every rank (each builds every level), the seconds and bytes the
 /// largest rank's.
 #[derive(Clone, Debug, PartialEq)]
@@ -1498,8 +1502,7 @@ pub struct Row {
     /// rank's (Helmholtz CH6.2a).
     pub plane_wave_counts: PlaneWaveCounts,
     /// The lateral reach of the quadratures' α counts as built (Helmholtz CH6.2e): the region's
-    /// corner `RHO_MAX` since CHA.5b removed the setting, kept as a column for the earlier
-    /// reports' scripts.
+    /// corner `RHO_MAX`, kept as a column for the earlier reports' scripts.
     pub plane_wave_reach: f64,
     /// How merge and shift split over the threads (Helmholtz CH6.2f).
     pub plane_wave_split: PlaneWaveSplit,
@@ -1549,9 +1552,7 @@ pub struct Row {
     pub leaves_by_level: Vec<[usize; 2]>,
     /// Per level, the level calls' seconds of the kinds of
     /// P2M, M2M, L2L, L2P, P2L and M2P, in this order, in the last evaluation, each the slowest
-    /// rank's (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, the same order as the
-    /// operator's `kind_times` before it; Helmholtz
-    /// CH4.0d3).
+    /// rank's (`HelmholtzFmm::kind_timings`; Helmholtz CH4.0d3).
     pub kind_seconds: Vec<[f64; 6]>,
     /// Per level, the plan's X entries (P2L, leaves of the next coarser level) and W entries
     /// (M2P, boxes of the next finer level), summed over the ranks (Helmholtz CH4.0d3).
@@ -1574,8 +1575,7 @@ pub struct Row {
     /// The first evaluation, seconds (slowest rank); `evaluate` with one evaluation.
     pub first_evaluate: f64,
     /// Per level, the M2L level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::m2l_times`
-    /// before; Helmholtz CH6.2b).
+    /// (`HelmholtzFmm::kind_timings`; Helmholtz CH6.2b).
     pub m2l_seconds: Vec<f64>,
     /// Per level, whether the M2L's rotation blocks are stored
     /// (`HelmholtzTables::m2l_blocks_stored`, Helmholtz CH4.0e); else they are formed per V
@@ -1642,8 +1642,7 @@ pub struct Row {
     /// over the ranks (`HelmholtzReport::source_points_exchanged`; Helmholtz CH4.0d2).
     pub source_points: [usize; 2],
     /// Per level, the P2P level calls' seconds in the last evaluation, the slowest rank's
-    /// (`HelmholtzFmm::kind_timings` since Helmholtz CHA.7c, `HelmholtzOperator::p2p_times`
-    /// before; Helmholtz CH4.0d2).
+    /// (`HelmholtzFmm::kind_timings`; Helmholtz CH4.0d2).
     pub p2p_seconds: Vec<f64>,
     /// Per level, the near interactions Σ_t n_t Σ_s n_s of its P2P, summed over the ranks
     /// (`HelmholtzReport::near_interactions`; Helmholtz CH4.0d2).
@@ -1657,7 +1656,7 @@ pub struct Row {
     pub phi_step: HelmholtzPhiStep,
     /// Per level, the φ step that ran (`HelmholtzOperator::phi_step_on`; Helmholtz CH4.6a2):
     /// `None` without the diagonal form, the setting's, or the product where the ranks'
-    /// rustfft builds differ (the build's agreement), the same on every rank.
+    /// FFT builds or plans differ (the build's agreement), the same on every rank.
     pub phi_steps: Vec<Option<HelmholtzPhiStep>>,
     /// Per level, the offset classes that took the diagonal form (0 where the level has none;
     /// `HelmholtzOperator::diagonal_classes`), the same on every rank.
@@ -1681,7 +1680,7 @@ pub struct Row {
     /// Per level, the diagonal form's time rule as the operator sees it (Helmholtz CH4.3b1):
     /// [k a = Re(k) √3 r_l, the bound's classes at the FMM's tolerance and the build (at the
     /// level's degree as run, the resolving degree on a level the waves raised, which the time
-    /// rule keeps since Helmholtz CH4.3b2a; 0 without a tolerance), and the model's seconds of
+    /// rule keeps; 0 without a tolerance), and the model's seconds of
     /// the level call (thread-ns of `HelmholtzOperator::diagonal_costs` over the ranks ×
     /// threads) with those classes diagonal and by RCR alone, both at that degree, and by the
     /// exponential M2L at its resolving degree (the degree as run where raised, else
@@ -1845,6 +1844,14 @@ pub struct DeviceSummary {
     /// levels whose M2L the device takes; the M2L launches above say which families did), the
     /// same on every rank.
     pub placement: [Placement; 8],
+    /// Per kind in [`OperatorKind::ALL`] order, the last evaluation's level calls with work that
+    /// ran on the host operator, summed over the ranks (`HelmholtzDeviceCounters::host_calls`;
+    /// Helmholtz CH7.8, review 2026-12-16, B44).
+    pub host_calls: [u64; 8],
+    /// The last evaluation's S → F nanoseconds inside the diagonal levels' M2L calls under
+    /// `--device-kind-sync on` (`HelmholtzDeviceCounters::diagonal_s2f`; Helmholtz CH7.8, review
+    /// 2026-12-16, A33), the slowest rank's; zero without it.
+    pub diagonal_s2f_ns: u64,
 }
 
 impl DeviceSummary {
@@ -2219,8 +2226,8 @@ impl Row {
 
 /// The parts of [`Row::build_parts`]: the builder's steps (`HelmholtzBuildTimings`), then the
 /// operator's tables by part (`TableTimings`, within "operator"); the work-weighted cut's
-/// (Helmholtz CHA.7e2) and the pool's (Helmholtz CH4.7a; within "settings" before) last, so that
-/// the earlier columns keep their places.
+/// (Helmholtz CHA.7e2) and the pool's (Helmholtz CH4.7a) last, so that the earlier columns keep
+/// their places.
 pub const BUILD_PARTS: [&str; 18] = [
     "settings",
     "domain",
@@ -2243,8 +2250,8 @@ pub const BUILD_PARTS: [&str; 18] = [
 ];
 
 /// The parts of [`BUILD_PARTS`] that the examples' tables "Build" print before their evaluation
-/// columns, as before Helmholtz CHA.7e2; the later parts (the cut) follow those columns, so that the
-/// earlier columns keep their places.
+/// columns; the later parts (the cut, the pool) follow those columns, so that the earlier columns
+/// keep their places.
 pub const BUILD_PARTS_BEFORE_EVALUATE: usize = 16;
 
 /// The slowest rank's `seconds`.
@@ -2413,7 +2420,7 @@ fn signature_scratch<C: CommunicatorCollectives>(
 /// output is in. The growth counts only pages the process did not hold at the reset: an FMM
 /// built after other work in the same process (an earlier run, a larger FMM freed) can reuse
 /// pages the allocator kept from it, so the growth is then a lower bound on the FMM's
-/// footprint, and can be 0 (main's CI, 2026-11-27).
+/// footprint, and can be 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Memory {
     /// The largest growth of one rank.
@@ -2535,6 +2542,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .tune(|t| {
             t.node_tables(case.node_tables)
                 .work_cut(case.work_cut)
+                .device_kind_sync(case.device_kind_sync)
                 .rank_wave_sources(case.rank_wave_sources)
                 .signatures_per_rank(case.signatures_per_rank)
                 .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
@@ -3181,7 +3189,7 @@ fn device_summary<C: CommunicatorCollectives>(
         return None;
     }
     #[cfg(feature = "gpu")]
-    let local: [u64; 18] = {
+    let local: [u64; 26] = {
         let c = fmm.device_counters().unwrap_or_default();
         let counts = |k: tetraleaf_kernels::Counters| {
             [
@@ -3194,28 +3202,40 @@ fn device_summary<C: CommunicatorCollectives>(
                 k.windows,
             ]
         };
-        let mut all = [0u64; 18];
+        let mut all = [0u64; 26];
         all[..7].copy_from_slice(&counts(c.build));
         all[7..14].copy_from_slice(&counts(c.evaluation));
-        all[14..].copy_from_slice(&[
+        all[14..18].copy_from_slice(&[
             c.diagonal_launches,
             c.diagonal_host_pairs,
             c.matrix_launches,
             c.plane_wave_launches,
         ]);
+        all[18..].copy_from_slice(&c.host_calls);
         all
     };
     // Without the feature no device backend builds (`SettingsError::BackendNotCompiled`), so this
     // is not reached; the collective stays the same on every rank.
     #[cfg(not(feature = "gpu"))]
-    let local = [0u64; 18];
-    let mut summed = [0u64; 18];
+    let local = [0u64; 26];
+    let mut summed = [0u64; 26];
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
+    // The S → F seconds, the slowest rank's (Helmholtz CH7.8).
+    #[cfg(feature = "gpu")]
+    let s2f = fmm
+        .device_counters()
+        .map_or(0, |c| c.diagonal_s2f.as_nanos() as u64);
+    #[cfg(not(feature = "gpu"))]
+    let s2f = 0u64;
+    let mut slowest = 0u64;
+    comm.all_reduce_into(&s2f, &mut slowest, SystemOperation::max());
     Some(DeviceSummary {
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
         placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
+        host_calls: core::array::from_fn(|i| summed[18 + i]),
+        diagonal_s2f_ns: slowest,
     })
 }
 

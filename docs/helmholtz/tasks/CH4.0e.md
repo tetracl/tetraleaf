@@ -40,8 +40,8 @@ changed. In detail (the roadmap's three items):
   none on levels 2–5 at kD = 500, 10⁻⁶) and §8, `results/times.md` (prototype pair and
   conversion times, one Grace core).
 - `tools/fmm3d/README.md`, `run.sh`, `driver.f90` (the `helmholtz` mode: tokens, REPEAT is
-  best of, FULL), `tools/helmholtz/ch6-2d-runs.sh` (driver and `helmholtz_fmm3d errors`),
-  `tools/helmholtz/ch4-0d3-runs.sh` (our side at the defaults).
+  best of, FULL), `tools/helmholtz/tasks/ch6-2d-runs.sh` (driver and `helmholtz_fmm3d errors`),
+  `tools/helmholtz/tasks/ch4-0d3-runs.sh` (our side at the defaults).
 
 ## Changes
 
@@ -53,7 +53,7 @@ defaults). Its case is `helmholtz_fmm3d problem`'s (same workload, seed, complex
 samples), so FMM3D's outputs are measured against the same oracle by `helmholtz_fmm3d
 errors`.
 
-- `tools/helmholtz/ch4-0e-runs.sh` (new): the stages
+- `tools/helmholtz/tasks/ch4-0e-runs.sh` (new): the stages
   - `ours`: CH3.6's matrix (W1 at kD = 10, 30, 100, 500; W3 at kD = 10, 30, 100; W4's
     cube, sphere, Plummer sphere and clusters at N = 10⁵ and kD = 1, 10, 100) at 10⁻³, 10⁻⁶
     and 10⁻⁸ at the defaults, `--levels`, two evaluations, at each split of SPLITS (ranks ×
@@ -74,7 +74,7 @@ errors`.
   the example's `--block-budget MB` and a last column "blocks" of `--levels`; the runs
   script's stage `blocks` (W1 at kD = 500 with every level's blocks stored, at every split
   and on one core).
-- `tools/helmholtz/ch4-0e-tables.py` (new): reads the launches; per machine and case the
+- `tools/helmholtz/tasks/ch4-0e-tables.py` (new): reads the launches; per machine and case the
   best split (the smallest build plus one evaluation, the minimum over the two launches),
   ours build, evaluation and both beside FMM3D's whole call at the same ε; FMM3D at matched
   accuracy: per case, ε and variant the largest grid eps whose φ and ∇φ errors are both at

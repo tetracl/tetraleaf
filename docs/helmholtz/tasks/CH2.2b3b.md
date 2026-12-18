@@ -33,7 +33,7 @@ for every family.
 - `tetraleaf-exec/src/helmholtz/fmm.rs`: `HelmholtzFmm::{table_build, diagonal_table_build,
   matrix_table_build, plane_wave_table_build}`; `operator.rs`, `select_tables` (the build order:
   waves, matrices, diagonal, RCR; each report's `store_bytes` after its own build).
-- `tools/helmholtz/ch2-2a-runs.sh`, `ch2-2a-tables.py`; report `results/helmholtz-ch2-2a.md`.
+- `tools/helmholtz/tasks/ch2-2a-runs.sh`, `ch2-2a-tables.py`; report `results/helmholtz-ch2-2a.md`.
 
 ## Changes
 - `tetraleaf-validate/src/helmholtz_accuracy.rs`:
@@ -49,7 +49,7 @@ for every family.
   store after that family's build; the module docs of `--table-store` (every family in the store
   and its cap, the order of the builds).
 - `tetraleaf-validate/CLAUDE.md`: the CH2.2b3b paragraph.
-- `tools/helmholtz/ch2-2b3b-runs.sh` (CH2.2a's script's form; stages `smoke`, `real`, `repeat`,
+- `tools/helmholtz/tasks/ch2-2b3b-runs.sh` (CH2.2a's script's form; stages `smoke`, `real`, `repeat`,
   `families`, `capped`) and `ch2-2b3b-tables.py` (on `common.py`: `sweep`, `levels`, `families`,
   `selftest`).
 - Report `tetraleaf-validate/results/helmholtz-ch2-2b3b.md`.
@@ -76,12 +76,12 @@ so no wider scope, no pair or FMM evidence to pair, and no bound gated.
 ## Checks
 `/verify` (fmt; Clippy default, all-targets, workspace, and on stable; `cargo test`, `--workspace`
 at opt-level 1; docs; the MPI list at 2 and 4 ranks; the validate crate's checks, the debug run of
-`tests/helmholtz_accuracy.rs`); `python3 tools/helmholtz/ch2-2b3b-tables.py selftest`, `common.py
+`tests/helmholtz_accuracy.rs`); `python3 tools/helmholtz/tasks/ch2-2b3b-tables.py selftest`, `common.py
 selftest`; `cargo deny` not needed (no manifest change).
 
 ## Machine runs
 Kathleen, `run.sbatch`, `singlenode`, one node, 1 × 40, `--exclude=node-c11b-004,node-c11b-013`;
-the release build of `helmholtz_accuracy`, then `tools/helmholtz/ch2-2b3b-runs.sh <out> <stage…>`:
+the release build of `helmholtz_accuracy`, then `tools/helmholtz/tasks/ch2-2b3b-runs.sh <out> <stage…>`:
 - `smoke`: W1 at 20,000 points, kD = 15, 30, the defaults named.
 - `real`: W1 at 10⁶ points, kD 62.5, 125, 250, 500, 1000, ε = 10⁻⁶, the library's defaults named
   (CH2.2a's `DEFAULTS`), a launch with `--table-store 65536` (warm from the second kD) and one

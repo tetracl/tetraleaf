@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use helmholtz_leaves_common::{check, domain, fine_keys, leaf_keys, leaf_keys_without_rule};
 use tetraleaf_exec::helmholtz::Wavenumber;
-use tetraleaf_exec::helmholtz::rules::{C_LEAF, min_leaf_level};
+use tetraleaf_exec::helmholtz::rules::{D11_C_LEAF, min_leaf_level};
 use tetraleaf_validate::fmm_accuracy::Distribution;
 use tetraleaf_validate::helmholtz_workloads::Workload;
 
@@ -62,14 +62,14 @@ fn no_occupied_leaf_wider_than_c_leaf_lambda() {
         // Complex k: the rule of real Re k, so the same options and the same tree.
         let complex = Wavenumber::new(kd, 0.1 * kd).unwrap();
         assert_eq!(
-            min_leaf_level(&complex, &domain(), C_LEAF),
+            min_leaf_level(&complex, &domain(), D11_C_LEAF),
             leaves.rule,
             "{name}, kD = {kd}: complex k"
         );
 
         // Yukawa: no rule, `Fmm`'s tree key for key; once per point set.
         let yukawa = Wavenumber::new(0.0, kd).unwrap();
-        assert_eq!(min_leaf_level(&yukawa, &domain(), C_LEAF), 0);
+        assert_eq!(min_leaf_level(&yukawa, &domain(), D11_C_LEAF), 0);
         let depends_on_kd = matches!(workload, Workload::W1 | Workload::W2);
         if depends_on_kd || !yukawa_checked.contains(&workload) {
             assert_eq!(

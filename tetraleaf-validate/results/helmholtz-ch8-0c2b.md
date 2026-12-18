@@ -1,7 +1,7 @@
 # Helmholtz CH8.0c2b: the diagonal tables filled in parallel on the node
 
 Task record `docs/helmholtz/tasks/CH8.0c2b.md`; design `docs/design/node-tables.md` §4. Runs by
-`tools/helmholtz/ch8-0c2b-runs.sh`, tables by `tools/helmholtz/ch8-0c2b-tables.py` (on `tools/helmholtz/common.py`); raw
+`tools/helmholtz/tasks/ch8-0c2b-runs.sh`, tables by `tools/helmholtz/tasks/ch8-0c2b-tables.py` (on `tools/helmholtz/common.py`); raw
 outputs in `~/projects/fmm-archive/kathleen/runs/ch8-0c2b/` (passes `a` and `b`).
 
 ## 1. What changed

@@ -65,7 +65,7 @@ or setter added.
    CH8.5), the trusted path of the check below; its docs say so.
 6. **Docs:** the operator's module docs ("Memory"/"M2L"), `plane_wave_buffer_bytes`, `plane_wave_table_build`,
    `with_diagonal_sources`; the crate `CLAUDE.md`'s waves line (one pointer).
-7. **Scripts and report:** `tools/helmholtz/ch8-5-runs.sh` (from `ch8-9-runs.sh`: two binaries, before and after),
+7. **Scripts and report:** `tools/helmholtz/tasks/ch8-5-runs.sh` (from `ch8-9-runs.sh`: two binaries, before and after),
    `ch8-5-tables.py` (on `common.py`, with a `selftest`), report `tetraleaf-validate/results/helmholtz-ch8-5.md`.
 
 No convention, dependency, `tetraleaf-plan` interface or default changes. Laplace untouched (no file of its paths).

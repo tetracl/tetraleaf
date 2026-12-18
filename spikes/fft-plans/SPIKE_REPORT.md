@@ -104,7 +104,7 @@ thread variables were at 1, in release builds.
 
 Raw outputs are in `spikes/fft-plans/results/<machine>/`: `tests.txt`, `record.md`,
 `fingerprints.md`, `times-<variant>-<grid>.md` and `load.txt`. The tables in §5 come from
-`tools/helmholtz/ch0-9-tables.py spikes/fft-plans/results/<machine>`.
+`tools/helmholtz/tasks/ch0-9-tables.py spikes/fft-plans/results/<machine>`.
 
 Kathleen's node ran the times at a 1-minute load average falling from 9.4 to 1.6. That load is the
 decay of the job's own parallel build: Kathleen's nodes are exclusive.

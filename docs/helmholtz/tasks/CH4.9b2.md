@@ -73,7 +73,7 @@ from its floor on x86), the f32 sum (CH4.9a2b §6), `reference_leaves` reused fo
   batch as one leaf (checked against the reference first, the contract's worst ratio printed), its
   ratio to the reference, its sum (the kernel less the routines' parts), ns per term and the sum's
   arithmetic rate (GFLOP/s by the kernel's operation count per term).
-- `tools/helmholtz/ch4-9b2-runs.sh` (`smoke`, `levels`, `worst`, `parts`, `native`) and
+- `tools/helmholtz/tasks/ch4-9b2-runs.sh` (`smoke`, `levels`, `worst`, `parts`, `native`) and
   `ch4-9b2-tables.py` on `common.py`.
 - Crate `CLAUDE.md`s (math, tables, exec, validate): a paragraph each.
 - Report `tetraleaf-validate/results/helmholtz-ch4-9b2.md`.

@@ -70,7 +70,8 @@
 //! rounding (there a target's diagonal pairs are summed as signatures before one F → R).
 //!
 //! The φ step of S → F and F → R is the product by default; under
-//! [`HelmholtzPhiStep`](super::HelmholtzPhiStep)'s FFT (feature `rustfft`, Helmholtz CH4.6a1;
+//! [`HelmholtzPhiStep`](super::HelmholtzPhiStep)'s FFT (feature `rustfft`, Helmholtz CH4.6a1, or
+//! `fftw`, CH4.6b;
 //! the `phi` module docs) a level holds the plans of its N_φ, S → F writes the Legendre step's
 //! modes into each box's signature and the plan transforms it in place, and F → R transforms each
 //! accumulator in place before the transposed Legendre step. A box's bits depend on its own
@@ -97,17 +98,16 @@ use tetraleaf_tables::parts::Parts;
 
 use super::buffers::{ChunkBudget, SlotMap};
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
-use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
+use super::{Execution, HelmholtzOperator, Kernel, Scratch, SimdScalar};
+use crate::helmholtz::machine::Machine;
 
 /// The diagonal M2L of the high-frequency levels (Helmholtz CH4.2b1; module documentation of
 /// [`operator`](super), "M2L"). [`Auto`](Self::Auto) is the default of the enum and of
-/// `HelmholtzFmmBuilder` since Helmholtz CH4.3b2c (`Off` before; for its sign-off); the
-/// operator's own default before
+/// `HelmholtzFmmBuilder`; the operator's own default before
 /// [`with_diagonal`](super::HelmholtzOperator::with_diagonal) stays [`Off`](Self::Off).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum HelmholtzDiagonal {
-    /// No level takes the diagonal form (the operator's default, and the builder's until
-    /// Helmholtz CH4.3b2c).
+    /// No level takes the diagonal form (the operator's default).
     Off,
     /// The rule at the FMM's tolerance
     /// ([`with_level_tolerances`](super::HelmholtzOperator::with_level_tolerances), which
@@ -125,8 +125,8 @@ pub enum HelmholtzDiagonal {
     /// ([`diagonal_beats_rcr`]); on a level with the exponential M2L under
     /// [`HelmholtzM2l::Auto`](super::HelmholtzM2l::Auto) the waves', then the cheaper of the form
     /// and RCR ([`wave_level_choice`]), at the level's resolving degree, which it keeps whatever
-    /// M2L runs (Helmholtz CH4.3b2a). The default since Helmholtz CH4.3b2c
-    /// (tetraleaf-validate/results/helmholtz-ch4-3b2c.md).
+    /// M2L runs (Helmholtz CH4.3b2a). The default (measured at Helmholtz CH4.3b2c,
+    /// tetraleaf-validate/results/helmholtz-ch4-3b2c.md).
     #[default]
     Auto,
 }
@@ -150,17 +150,16 @@ impl HelmholtzDiagonal {
 /// (Helmholtz CHA.5a); `HelmholtzOperator` before a setter keeps [`Self::Fmm`], its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DiagonalTolerance {
-    /// ε_form the FMM's tolerance ε on every level (every release before Helmholtz CH5.4b1; the
-    /// operator's own default before a setter, and `HelmholtzFmmBuilder`'s until Helmholtz CH5.4b2).
-    /// Superseded by [`Self::Level`] as the builder's default; kept for the tests that compare the
-    /// two and the runs before and after CH5.4b2 (`--diagonal fmm`; the user, 2026-12-15). On
+    /// ε_form the FMM's tolerance ε on every level (the operator's own default before a setter;
+    /// the builder's is [`Self::Level`]). Kept for the tests that compare the two and the
+    /// measurements (`--diagonal fmm`). On
     /// complex k the degrees and the waves read the complex-k term's tighter ε_l (Helmholtz
     /// CH5.1b), so the form's error stays at the scale of ε where the truncation's falls below it:
     /// on W1's constant density at 500 + 7i and 10⁻³ the form adds 0.54 ε under CH5.4a's candidate
     /// term (CH5.4b1's report).
     Fmm,
-    /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default
-    /// since Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::rules::CH5_4B_COMPLEX);
+    /// ε_form the level's tolerance of the degree rule's term (`HelmholtzFmmBuilder`'s default,
+    /// Helmholtz CH5.4b2, with [`CH5_4B_COMPLEX`](crate::helmholtz::rules::CH5_4B_COMPLEX);
     /// `DegreeRule::level_tolerance`, the tolerance the level's degree meets, handed to the
     /// operator by `with_level_tolerances`, Helmholtz CHA.7f): on complex k the complex-k term's
     /// ε_l, without the waves' floor at min(ε, 10⁻⁸) (the bound has no quadrature's range to keep
@@ -172,9 +171,8 @@ pub enum DiagonalTolerance {
     Level,
 }
 
-/// The diagonal form in f32 runs only at tolerances ε ≥ 10⁻⁴ (decision D3, signed off
-/// 2026-11-06: f32 on the high-frequency levels at ε ≥ 10⁻⁴, each class by the bound in
-/// u = 2⁻²⁴; f64 below).
+/// The diagonal form in f32 runs only at tolerances ε ≥ 10⁻⁴ (decision D3: f32 on the
+/// high-frequency levels at ε ≥ 10⁻⁴, each class by the bound in u = 2⁻²⁴; f64 below).
 pub const DIAGONAL_F32_MIN_TOLERANCE: f64 = 1e-4;
 
 /// The offset classes (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`) that take the
@@ -290,7 +288,7 @@ impl DiagonalShape {
     }
 
     /// The source boxes whose waves the ranks compute: [`sources`](Self::sources), or the
-    /// targets where they were not counted (a shape made before CH4.3f, `uniform`).
+    /// targets where they were not counted (a shape made by `uniform`).
     pub fn wave_sources(&self) -> u64 {
         if self.sources == 0 {
             self.targets
@@ -423,16 +421,14 @@ impl DiagonalCosts {
 
 /// The share of the exponential M2L's cost per box with a V row ([`DiagonalCosts::plane_wave`])
 /// that its source pass takes, the sources' outgoing waves (Helmholtz CH4.3f): the rest is merge
-/// and shift into the targets. Measured on Kathleen at one rank × 40 threads, `helmholtz_accuracy
-/// --levels`' "waves s" over "waves s" plus "merge and shift s", 0.34–0.39 over W1 at kD = 500 at
-/// 10⁻⁶ and 10⁻⁸ and W3 at kD = 500 at 10⁻⁸, levels 4–6 at p_w 17–45
+/// and shift into the targets. Measured as `helmholtz_accuracy --levels`' "waves s" over "waves s"
+/// plus "merge and shift s", 0.34–0.39 over the levels of W1 and W3 at kD = 500
 /// (`tetraleaf-validate/results/helmholtz-group-c.md`). Under `HelmholtzTuning::rank_wave_sources`
 /// the time rule prices the source pass per source box a rank computes, ghosts included: on many
-/// ranks per node the ranks compute several times the level's boxes (W3's level 4 at 40 × 1: 672
-/// sources on the rank of 104 targets).
+/// ranks per node the ranks compute several times the level's boxes.
 pub const PLANE_WAVE_SOURCE_SHARE: f64 = 0.36;
 
-/// [`DiagonalCosts`] of x86 (AVX-512 and AVX2; measured on Kathleen, Xeon Gold 6248, one rank
+/// [`DiagonalCosts`] of x86 (AVX-512 and AVX2; measured on a Xeon Gold 6248 node, one rank
 /// × 40 threads).
 pub const DIAGONAL_COSTS_X86: DiagonalCosts = DiagonalCosts {
     s2f: [383.0, 2.3],
@@ -442,8 +438,8 @@ pub const DIAGONAL_COSTS_X86: DiagonalCosts = DiagonalCosts {
     plane_wave: [3700.0, 129.0],
 };
 
-/// [`DiagonalCosts`] of NEON (measured on locust, Neoverse-V2, one rank × 72 threads; the M6
-/// takes them unmeasured).
+/// [`DiagonalCosts`] of NEON (measured on a Neoverse-V2 node, one rank × 72 threads; other
+/// NEON machines take them unmeasured).
 pub const DIAGONAL_COSTS_NEON: DiagonalCosts = DiagonalCosts {
     s2f: [108.0, 1.58],
     f2r: [92.0, 3.26],
@@ -454,8 +450,8 @@ pub const DIAGONAL_COSTS_NEON: DiagonalCosts = DiagonalCosts {
 
 /// The [`DiagonalCosts`] of the machine class of `isa`: NEON's on NEON, x86's on AVX-512, AVX2 and the
 /// scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn diagonal_costs(isa: Isa) -> DiagonalCosts {
-    crate::helmholtz::machine::MachineClass::of(isa)
+pub fn diagonal_costs(machine: impl Into<Machine>) -> DiagonalCosts {
+    crate::helmholtz::machine::MachineClass::of(machine)
         .constants()
         .diagonal
 }
@@ -477,8 +473,8 @@ pub fn diagonal_beats_rcr(
 /// waves'. Decided after the plan, on the agreed shape, since the waves cost per box and the
 /// diagonal form per pair, so their order turns on the pairs per box (W1's surface about 45,
 /// W3's volume about 165). A function of its arguments alone (constraint 9). The time rule
-/// reads it in [`wave_level_choice`], since Helmholtz CH4.3b2a with the form and the waves both
-/// at the resolving degree.
+/// reads it in [`wave_level_choice`], with the form and the waves both at the resolving degree
+/// (Helmholtz CH4.3b2a).
 pub fn diagonal_beats_plane_waves(
     costs: &DiagonalCosts,
     p: usize,
@@ -599,9 +595,9 @@ impl DiagonalTimes {
 }
 
 /// The default build of the diagonal form's transfer functions: interpolated in ŝ · t̂ from a
-/// double-double table (Helmholtz CH4.2c2, its question 1, signed off 2026-11-20 on #241; the
-/// rule's C_T = 0.23). On W1 at kD = 500 and 1000 it gave the direct build's errors and classes
-/// with tables 4.0–6.4× faster to build (tetraleaf-validate/results/helmholtz-ch4-2c2.md).
+/// double-double table (the rule's C_T = 0.23). It gives the direct build's errors and classes
+/// with tables several times faster to build (measured at Helmholtz CH4.2c2,
+/// tetraleaf-validate/results/helmholtz-ch4-2c2.md).
 /// [`TransferBuild::Direct`] stays a named setting and the tests' trusted path.
 pub const DEFAULT_DIAGONAL_BUILD: TransferBuild = TransferBuild::Interpolated;
 
@@ -790,7 +786,7 @@ impl<T: SimdScalar> DiagonalLevel<T> {
         build: (Duration, Duration),
         report: LevelBuild,
     ) -> Self {
-        let phi = phi_of::<T>(settings, l, conversions.azimuths());
+        let phi = phi_of::<T>(settings, l, &conversions);
         Self {
             m2l,
             conversions,
@@ -1013,19 +1009,25 @@ pub(super) fn choose<T: SimdScalar>(
         .collect()
 }
 
-/// The φ step level l runs under `settings` with `azimuths` azimuths: the product where the
-/// ranks' fingerprints differ, else the setting's (Helmholtz CH4.6a1).
+/// The φ step level l runs under `settings` on `conversions`' grid (N_φ azimuths, 2p + 1 rings
+/// per box): the product where the ranks' fingerprints differ, else the setting's (Helmholtz
+/// CH4.6a1, CH4.6b).
 fn phi_of<T: SimdScalar>(
     settings: &DiagonalSettings,
     l: usize,
-    azimuths: usize,
+    conversions: &Conversions<T>,
 ) -> Option<Box<dyn PhiTransform<T>>> {
     let step = if settings.phi_product.get(l).copied().unwrap_or(false) {
         HelmholtzPhiStep::Product
     } else {
         settings.phi
     };
-    phi::transform::<T>(step, azimuths)
+    phi::transform::<T>(step, conversions.azimuths(), rings_of(conversions))
+}
+
+/// The rings of one box's signature on `conversions`' grid, 2p + 1.
+pub(super) fn rings_of<T: SimdScalar>(conversions: &Conversions<T>) -> usize {
+    conversions.samples() / conversions.azimuths()
 }
 
 /// The tables of the chosen level l ([`choose`]): the transfer functions of its classes by the
@@ -1054,7 +1056,7 @@ pub(super) fn build_level<T: SimdScalar>(
         seconds: transfer_report.seconds + conversions_report.seconds,
         bytes: transfer_report.bytes + conversions_report.bytes,
     };
-    let phi = phi_of::<T>(settings, l, conversions.azimuths());
+    let phi = phi_of::<T>(settings, l, &conversions);
     DiagonalLevel {
         m2l,
         conversions,
@@ -1190,9 +1192,28 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
             self.budget.record(self.bytes());
             return;
         }
+        self.size_signatures(levels, settings, vectors, |_| true);
+        self.budget.record(self.bytes());
+    }
+
+    /// Sizes the store of signatures for the levels `keep` names alone, as [`size`](Self::size)
+    /// does for all (Helmholtz CH7.8: with a device backend, the levels whose M2L the host
+    /// operator runs); the counts and the budget's peak are left as they are.
+    pub(super) fn size_signatures(
+        &mut self,
+        levels: &[Option<DiagonalLevel<T>>],
+        settings: &DiagonalSettings,
+        vectors: usize,
+        keep: impl Fn(usize) -> bool,
+    ) {
+        self.signatures = None;
+        if settings.signatures_per_node {
+            return;
+        }
         if let Some(sources) = &settings.sources {
             let layouts = levels.iter().enumerate().filter_map(|(l, d)| {
                 d.as_ref()
+                    .filter(|_| keep(l))
                     .map(|d| (d.samples(), sources.get(l).copied().unwrap_or(0) * vectors))
             });
             let store = store_for(layouts);
@@ -1200,7 +1221,6 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
                 self.signatures = Some(store);
             }
         }
-        self.budget.record(self.bytes());
     }
 
     /// Drops the store of signatures (the level calls read the node's, Helmholtz CH8.0c2a).
@@ -1657,6 +1677,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::operator::Isa;
 
     /// The uniform level: 189 V offsets per child, every class present, and each class's
     /// pairs over the 8 children by position: an offset with |d_k| = 3 along an axis lies in
@@ -1831,13 +1852,14 @@ mod tests {
     }
 }
 
-/// The φ step by rustfft against the product, and a box's bits under it (Helmholtz CH4.6a1).
+/// The φ step by FFT (rustfft, Helmholtz CH4.6a1; FFTW, CH4.6b) against the product, and a box's
+/// bits under it: every test runs each back end the build has.
 ///
 /// Error measure: the largest absolute difference of a signature sample (S → F) or local value
 /// (F → R) over the largest absolute value of the product's result, within `PHI_BOUND` u of the
 /// precision. A box in a batch, at any position and on any thread, against the box alone: bit
 /// for bit (`to_bits`).
-#[cfg(all(test, feature = "rustfft"))]
+#[cfg(all(test, any(feature = "rustfft", feature = "fftw")))]
 mod phi_tests {
     use super::*;
     use rayon::prelude::*;
@@ -1864,16 +1886,38 @@ mod phi_tests {
         values.fold(0.0, f64::max)
     }
 
-    fn plans<T: SimdScalar>(conversions: &Conversions<T>) -> Box<dyn PhiTransform<T>> {
-        phi::transform::<T>(HelmholtzPhiStep::RustFft, conversions.azimuths())
-            .expect("rustfft's plans")
+    /// The FFT back ends of this build.
+    #[allow(
+        clippy::vec_init_then_push,
+        reason = "each push is behind its own feature"
+    )]
+    fn steps() -> Vec<HelmholtzPhiStep> {
+        let mut steps = Vec::new();
+        #[cfg(feature = "rustfft")]
+        steps.push(HelmholtzPhiStep::RustFft);
+        #[cfg(feature = "fftw")]
+        steps.push(HelmholtzPhiStep::Fftw);
+        steps
     }
 
-    /// S → F and F → R of `boxes` boxes by rustfft against the product; returns the worst errors
+    fn plans<T: SimdScalar>(
+        step: HelmholtzPhiStep,
+        conversions: &Conversions<T>,
+    ) -> Box<dyn PhiTransform<T>> {
+        phi::transform::<T>(step, conversions.azimuths(), rings_of(conversions))
+            .expect("an FFT back end's plans")
+    }
+
+    /// S → F and F → R of `boxes` boxes by `step` against the product; returns the worst errors
     /// in u.
-    fn against_the_product<T: SimdScalar>(p: usize, scale: f64, boxes: usize) -> (f64, f64) {
+    fn against_the_product<T: SimdScalar>(
+        step: HelmholtzPhiStep,
+        p: usize,
+        scale: f64,
+        boxes: usize,
+    ) -> (f64, f64) {
         let conversions = Conversions::<T>::new(p, scale);
-        let fft = plans(&conversions);
+        let fft = plans(step, &conversions);
         let mut conversion = ConversionScratch::new(&conversions);
         let mut scratch = vec![Complex::new(T::zero(), T::zero()); fft.scratch_len()];
         let (len, samples) = (conversions.expansion_len(), conversions.samples());
@@ -1951,39 +1995,97 @@ mod phi_tests {
     }
 
     fn check<T: SimdScalar>(degrees: &[usize]) {
-        for &p in degrees {
-            for scale in [1.0, 0.61] {
-                let (s2f, f2r) = against_the_product::<T>(p, scale, 5);
-                println!(
-                    "rustfft against the product, {} p = {p} s = {scale}: S → F {s2f:.1} u, F → R {f2r:.1} u",
-                    core::any::type_name::<T>()
-                );
-                assert!(s2f <= PHI_BOUND, "S → F p {p}: {s2f:.1} u");
-                assert!(f2r <= PHI_BOUND, "F → R p {p}: {f2r:.1} u");
+        for step in steps() {
+            for &p in degrees {
+                for scale in [1.0, 0.61] {
+                    let (s2f, f2r) = against_the_product::<T>(step, p, scale, 5);
+                    println!(
+                        "{step} against the product, {} p = {p} s = {scale}: S → F {s2f:.1} u, F → R {f2r:.1} u",
+                        core::any::type_name::<T>()
+                    );
+                    assert!(s2f <= PHI_BOUND, "{step} S → F p {p}: {s2f:.1} u");
+                    assert!(f2r <= PHI_BOUND, "{step} F → R p {p}: {f2r:.1} u");
+                }
             }
         }
     }
 
     #[test]
-    fn rustfft_against_the_product() {
+    fn the_fft_against_the_product() {
         check::<f64>(&[0, 1, 2, 6, 12, 24]);
         check::<f32>(&[6, 12]);
     }
 
     #[test]
     #[ignore = "large degrees: run in release"]
-    fn rustfft_against_the_product_at_large_degrees() {
+    fn the_fft_against_the_product_at_large_degrees() {
         check::<f64>(&[41, 72, 131, 245]);
         check::<f32>(&[41, 72]);
     }
 
-    /// A box's signature and local by rustfft in batches of 1, 2, 7 and 33 at every position and
-    /// on pools of 1, 2 and 4 threads (a scratch per worker), bit for bit the box alone.
+    /// A box's samples at every element offset of a larger buffer (0 to 7: every alignment the
+    /// signature buffer can give a box, f64 and f32), with the thread's scratch at the same offset,
+    /// transform to the same bits: neither buffer's alignment reaches the plan (FFTW runs on the aligned window of the scratch,
+    /// Helmholtz CH4.6b; rustfft has no alignment classes).
+    #[test]
+    fn a_box_has_the_same_bits_at_every_offset() {
+        fn at_offsets<T: SimdScalar>(step: HelmholtzPhiStep) {
+            let conversions = Conversions::<T>::new(7, 1.0);
+            let fft = plans(step, &conversions);
+            let samples = conversions.samples();
+            let input: Vec<Complex<T>> = values::<T>(2 * samples, 3)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[re, im]| Complex::new(re, im))
+                .collect();
+            let zero = Complex::new(T::zero(), T::zero());
+            // The scratch slides too, so FFTW's search for its aligned window takes every branch.
+            let mut scratch = vec![zero; fft.scratch_len() + 8];
+            let bits = |z: &[Complex<T>]| -> Vec<(u64, u64)> {
+                z.iter()
+                    .map(|z| (z.re.to_f64().to_bits(), z.im.to_f64().to_bits()))
+                    .collect()
+            };
+            type Bits = Vec<(u64, u64)>;
+            let mut first: Option<(Bits, Bits)> = None;
+            for offset in 0..8 {
+                let mut buffer = vec![zero; samples + 8];
+                buffer[offset..offset + samples].copy_from_slice(&input);
+                let scratch = &mut scratch[offset..offset + fft.scratch_len()];
+                fft.synthesis(&mut buffer[offset..offset + samples], scratch);
+                let synthesis = bits(&buffer[offset..offset + samples]);
+                fft.analysis(&mut buffer[offset..offset + samples], scratch);
+                let analysis = bits(&buffer[offset..offset + samples]);
+                match &first {
+                    None => first = Some((synthesis, analysis)),
+                    Some((s, a)) => {
+                        assert_eq!(&synthesis, s, "{step} synthesis at offset {offset}");
+                        assert_eq!(&analysis, a, "{step} analysis at offset {offset}");
+                    }
+                }
+            }
+        }
+        for step in steps() {
+            at_offsets::<f64>(step);
+            at_offsets::<f32>(step);
+        }
+    }
+
+    /// A box's signature and local by each FFT back end in batches of 1, 2, 7 and 33 at every
+    /// position and on pools of 1, 2 and 4 threads (a scratch per worker), bit for bit the box
+    /// alone.
     #[test]
     fn a_box_has_the_same_bits_in_every_batch_and_thread() {
+        for step in steps() {
+            same_bits_in_every_batch_and_thread(step);
+        }
+    }
+
+    fn same_bits_in_every_batch_and_thread(step: HelmholtzPhiStep) {
         let p = 11;
         let conversions = Conversions::<f64>::new(p, 1.0);
-        let fft = plans(&conversions);
+        let fft = plans(step, &conversions);
         let (len, samples) = (conversions.expansion_len(), conversions.samples());
         let stride = Signatures::<f64>::stride_for(samples);
         let zero = Complex::new(0.0, 0.0);
@@ -2071,7 +2173,7 @@ mod phi_tests {
                             .iter()
                             .map(|v| v.to_bits())
                             .eq(local.iter().copied()),
-                        "F → R box {b}, batch {batch}, {threads} threads"
+                        "{step} F → R box {b}, batch {batch}, {threads} threads"
                     );
                 }
             }
@@ -2112,7 +2214,7 @@ mod phi_tests {
                     assert_eq!(
                         &bits(&signatures[b * stride..][..samples]),
                         kept,
-                        "S → F box {b}, batch {batch}, {threads} threads"
+                        "{step} S → F box {b}, batch {batch}, {threads} threads"
                     );
                 }
             }
@@ -2121,13 +2223,19 @@ mod phi_tests {
 
     /// The FFT's distance from the product is the diagonal form's own rounding: on a pair of
     /// boxes (P2M of 40 charges, the pair at a V offset, L2P at 40 points of the target box, all
-    /// `tetraleaf_ref`'s), rustfft's potentials lie within `SENSITIVITY_FACTOR` times the larger
+    /// `tetraleaf_ref`'s), each FFT back end's potentials lie within `SENSITIVITY_FACTOR` times the larger
     /// distance of the product's when its signature F or its accumulator G is perturbed by 1 u
     /// of its largest sample (random signs), from k a = 10 down to 0.3, where the form's
     /// low-frequency conditioning turns 1 u into up to 10⁻¹ (pairs the rule never takes; the
     /// product's distance from the direct sum is printed beside).
     #[test]
-    fn rustfft_within_the_forms_own_rounding() {
+    fn the_fft_within_the_forms_own_rounding() {
+        for step in steps() {
+            within_the_forms_own_rounding(step);
+        }
+    }
+
+    fn within_the_forms_own_rounding(step: HelmholtzPhiStep) {
         use tetraleaf_ref::Frame;
         use tetraleaf_ref::helmholtz::{Workspace, leaf};
         use tetraleaf_tables::geometry::m2l_offsets;
@@ -2185,7 +2293,7 @@ mod phi_tests {
             let conversions = Conversions::<f64>::new(p, level.scale());
             let all: Vec<usize> = (0..CLASS_COUNT).collect();
             let m2l = DiagonalM2l::<f64>::build(p, k, &all, TransferBuild::Direct, &Serial, None);
-            let fft = plans(&conversions);
+            let fft = plans(step, &conversions);
             let mut conversion = ConversionScratch::new(&conversions);
             let mut scratch = vec![zero; fft.scratch_len()];
             let (len, samples) = (conversions.expansion_len(), conversions.samples());
@@ -2219,7 +2327,7 @@ mod phi_tests {
                             .sum()
                     })
                     .collect();
-                // 0 the product, 1 rustfft, 2 the product with G perturbed, 3 with F perturbed.
+                // 0 the product, 1 the FFT, 2 the product with G perturbed, 3 with F perturbed.
                 let potentials: Vec<Vec<Complex<f64>>> = (0..4)
                     .map(|variant| {
                         let by = (variant == 1).then_some(&*fft);
@@ -2261,14 +2369,14 @@ mod phi_tests {
                 let sensitivity = distance(&potentials[2], &potentials[0])
                     .max(distance(&potentials[3], &potentials[0]));
                 println!(
-                    "p {p}, k a {ka} (η {eta}), offset {d:?}: rustfft {fft_distance:.2e} from the \
+                    "p {p}, k a {ka} (η {eta}), offset {d:?}: {step} {fft_distance:.2e} from the \
                      product, the product's 1 u sensitivity {sensitivity:.2e}, the product {:.2e} \
                      from the direct sum",
                     distance(&potentials[0], &direct)
                 );
                 assert!(
                     fft_distance <= SENSITIVITY_FACTOR * sensitivity,
-                    "p {p}, k a {ka}, offset {d:?}: rustfft {fft_distance:.2e}, the product's \
+                    "p {p}, k a {ka}, offset {d:?}: {step} {fft_distance:.2e}, the product's \
                      sensitivity {sensitivity:.2e}"
                 );
             }

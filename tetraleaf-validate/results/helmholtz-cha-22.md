@@ -24,7 +24,7 @@ Task record `docs/helmholtz/tasks/CHA.22.md`; branch `tbetcke/h-cha-22`, `main` 
 
 ## 2. The parts (Kathleen)
 
-`tools/helmholtz/cha-22-parts.sh` (tetraleaf-plan's `examples/redistribution_cost.rs`), job 693690, node-c11a-002, one
+`tools/helmholtz/tasks/cha-22-parts.sh` (tetraleaf-plan's `examples/redistribution_cost.rs`), job 693690, node-c11a-002, one
 node, ranks bound to cores, at 5328e3ee; release; the median over 7 repeats of the slowest rank's time per part, the
 full path (`with_full_paths`, every part as on `main`) and the library's ("short") alternated. A part a path leaves out
 reads 0; the local path's one pass reads as forward's unpack and backward's pack. The three inputs are one input on one
@@ -109,10 +109,10 @@ cycles are.
 
 ## 3. Laplace's D9 on Kathleen
 
-`tools/helmholtz/group-a-kathleen.sh` stages `anchor aligned` (`group-a-anchor.sh`: `tools/bench/run.sh` of each side, N
+`tools/helmholtz/tasks/group-a-kathleen.sh` stages `anchor aligned` (`group-a-anchor.sh`: `tools/bench/run.sh` of each side, N
 = 10⁶, the cube with gradients, 2 warm-ups, 10 timed evaluations, host, f32 and f64, p = 3, 6, 8, each side's defaults;
 five runs a side in the order A B B A A B B A A B; every BLAS thread variable at 1); A = `main` 311ebdae, B = the branch
-5328e3ee; job 693690, node-c11a-002, rustc 1.99.0. Tables `tools/helmholtz/group-a-tables.py`. The reading (the plan's,
+5328e3ee; job 693690, node-c11a-002, rustc 1.99.0. Tables `tools/helmholtz/tasks/group-a-tables.py`. The reading (the plan's,
 stated before the runs): D9 passes where every row of the same strategy overlaps `main`'s range with equal errors; here
 every row is apart, the branch faster, by the one change the branch makes to Laplace's evaluation (its "other").
 
@@ -172,7 +172,7 @@ measured apart here.
 
 ## 4. locust (host and CUDA)
 
-Pending: `GATE=1 tools/helmholtz/group-a-anchor.sh <main> <branch> <out>` (parts `chr2 dense`, host and CUDA) and
+Pending: `GATE=1 tools/helmholtz/tasks/group-a-anchor.sh <main> <branch> <out>` (parts `chr2 dense`, host and CUDA) and
 `cha-22-parts.sh` at 1, 2, 40 ranks, queued in the slot ledger.
 
 ## 5. Follow-up
@@ -184,7 +184,7 @@ with one, at the price of a scratch buffer per call; a decision for that task wi
 
 ## 6. Reproduction
 
-- The parts: `tools/helmholtz/cha-22-parts.sh <out> 1 2 40` (in a Kathleen job: `tools/kathleen/submit.sh -- run.sbatch
+- The parts: `tools/helmholtz/tasks/cha-22-parts.sh <out> 1 2 40` (in a Kathleen job: `tools/kathleen/submit.sh -- run.sbatch
   '<that command>'`).
-- D9 on Kathleen: `STAGES='anchor aligned' tools/helmholtz/group-a-kathleen.sh <main tree> <main tree> <out>` in a
-  `singlenode` job from the branch's tree; tables `python3 tools/helmholtz/group-a-tables.py <out>/anchor main branch`.
+- D9 on Kathleen: `STAGES='anchor aligned' tools/helmholtz/tasks/group-a-kathleen.sh <main tree> <main tree> <out>` in a
+  `singlenode` job from the branch's tree; tables `python3 tools/helmholtz/tasks/group-a-tables.py <out>/anchor main branch`.

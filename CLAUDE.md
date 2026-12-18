@@ -2,8 +2,8 @@
 
 Fast multipole methods in Rust. Workspace crates: tetraleaf-octree (distributed octree),
 tetraleaf-plan, the tetraleaf-* transfer-operator crates, tetraleaf-node (buffers shared by
-a node's ranks; Helmholtz CH8.0a), tetraleaf-bench (the one-command benchmark; Phase 4S
-T6), and tetraleaf-test-support (the generator, point sets and error norm the tests share;
+a node's ranks; Helmholtz CH8.0a), tetraleaf-bench (the one-command benchmark of the Laplace FMM;
+Phase 4S T6; the Helmholtz campaigns run through tetraleaf-validate and tools/), and tetraleaf-test-support (the generator, point sets and error norm the tests share;
 no dependencies, a dev-dependency of any crate; Helmholtz CHA.4). Each crate has its own
 CLAUDE.md for crate-specific rules; everything here applies to all of them. The project
 was nd-project/fmm with crates nd-fmm-* and nd-octree in directories fmm-* and octree/
@@ -88,8 +88,8 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
 - Numeric code is generic over `T: RealScalar`; no allocation in hot loops. This does
   not apply to tetraleaf-plan, whose `FmmOperator::Value` is deliberately generic, not
   bound to `RealScalar` (its test operators use `u32`).
-- New dependencies of new crates only through [workspace.dependencies]; tetraleaf-octree/
-  declares its own directly until migrated (a separate decision). CubeCL only
+- Every crate's dependencies through [workspace.dependencies] (tetraleaf-octree's too since
+  Helmholtz CHA.10). CubeCL only
   in tetraleaf-kernels and spikes/; it is pinned to `=0.11.4` (matmul: `cubek-matmul`
   `=0.3.1`, with `cubek-std` `=0.3.1`) in [workspace.dependencies] (repeated in
   spikes/Cargo.toml's; move both together), the patch release (Helmholtz CH7.5f,
@@ -128,7 +128,11 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
 - The target directory is shared at the root; run every command from there (the spikes
   workspace's commands from `spikes/`, into `target/spikes`; S9's from `spikes/fft-plans/`, into
   `target/spikes-fft-plans`).
-- `.gitignore` covers `target/` but not VTK output or `*.csv`; keep those out by hand.
+- `.gitignore` covers `target/` but not VTK output or `*.csv`; keep those out by hand. The one
+  exception: `spikes/truncation/results/*.csv`, tracked inputs (`spikes/README.md`).
+- `tools/helmholtz/` holds the living measurement tools, `tools/helmholtz/tasks/` each task's scripts
+  (its `README.md`); `tools/scaling/run.sh` the living sweeps, `tools/scaling/records.sh` the
+  finished tasks' (run by `run.sh` by name).
 
 ## Build environment
 Rust 1.99.0 (Rust 2024), plus `rustfmt` and `clippy`, pinned in the root `rust-toolchain.toml`
@@ -280,26 +284,39 @@ ubuntu-latest has had since it moved to 26.04); it needs no interface flags. By 
 `MPIRUN_FLAGS` set to the loopback flags below).
 
 `run-tests`, `run-tests-kernels` and `run-tests-mpi` cache cargo (keyed on the job, the
-rustc version and `Cargo.lock`, with a prefix fallback); `run-tests` and `run-tests-mpi`
-also cache the `.deb` files of their packages (keyed on the runner image and the package
-list, which the two share; `.github/scripts/apt-install.sh` installs them offline on a
-hit). Every job has a `timeout-minutes`, and so has each package install; a failed
+rustc version and `Cargo.lock`, with a prefix fallback); every job that installs packages
+(`run-examples` too) caches their `.deb` files through one
+composite action, `.github/actions/apt-packages` (keyed on the runner image and the package list;
+`.github/scripts/apt-install.sh` installs them offline on a hit; Helmholtz CHA.10). Every job has a `timeout-minutes`, and so has each package install; a failed
 install is a mirror problem, and its error says to re-run.
 
 A fifth job, `run-licence-check` (Helmholtz CHR.2), runs `cargo deny --locked check
 licenses` against the root `deny.toml`: the default members' graph with default features
 may hold permissive licences only, so a GPL crate (fftw-sys through rlst's `fftw`
 features) entering it fails. It installs no packages and caches the cargo-deny binary.
-Run it locally after any manifest change.
+Run it locally after any manifest change. The device graph (tetraleaf-kernels, CubeCL) is not
+checked; `deny.toml`'s header lists its non-permissive licences as measured (no GPL) and the
+command that measures them.
 
-A sixth job, `run-tests-rustfft` (Helmholtz CH4.6a1), builds tetraleaf-exec with its optional
-feature `rustfft` (the diagonal form's φ step by rustfft, pinned `=6.4.1`): Clippy with the
-feature (also of tetraleaf-validate, whose feature `rustfft` passes it through for the harness's
-`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz
-FMM executable with a check under the feature (`check_phi_step`), built by `run-mpi-tests.sh` with
-`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the
-fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
-rustfft` finds rustfft in the default graph.
+A job `run-repo-checks` (Helmholtz CHA.10; behind no `changes` filter, so documentation runs it
+too) runs `.github/scripts/repo-checks.py`, no build: every MPI test executable listed in
+`run-mpi-tests.sh` or named one-rank with its reason in the script, the spikes' CubeCL pins equal
+the root's, each crate's `CLAUDE.md` at most 40,000 bytes with no line over 400 characters, and
+every `tools/helmholtz/` and `tools/scaling/` path a tracked file names present. A new MPI test
+executable goes into one of the two lists. Run it before pushing a change to any of these.
+
+A sixth job, `run-tests-fft` (`run-tests-rustfft` from Helmholtz CH4.6a1 to CH4.6b), builds
+tetraleaf-exec with its optional features `rustfft` (the diagonal form's φ step by rustfft,
+pinned `=6.4.1`) and `fftw` (the same by FFTW through `rlst/fftw_system`, GPL-licensed; CH4.6b),
+with `pkg-config` and the runner's FFTW version printed: Clippy with each feature and both (also
+of tetraleaf-validate, whose features pass them through for the harness's `--phi-step`, Helmholtz
+CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz FMM executable with a
+check under the features (`check_phi_step`, per back end), built by `run-mpi-tests.sh` with
+`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft,fftw` and run at 1 and 2 ranks (the
+fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo
+tree --workspace -e normal -i` finds rustfft or fftw-sys in the default graph, and unless `cargo
+deny` with `--features tetraleaf-exec/fftw` rejects fftw-sys (GPL-2.0-or-later, `deny.toml`'s
+clarification) and nothing else.
 
 A separate workflow, `fftw-probe` (Helmholtz CHR.4), runs `tools/fftw/probe.sh` (the
 runner's FFTW and RLST's own tests with `fftw_system`) on pull requests that change

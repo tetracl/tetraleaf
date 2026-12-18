@@ -105,7 +105,7 @@ All in `spikes/diagonal` (the spikes workspace), plus the report and the records
   `--kinds`, `--ka`), units = the distinct p of the refit rule at 10⁻³ … 10⁻⁸ per (kind, k a)
   below the pruning cut; k a = S6's grid 2^{j/2}, j = 3..15, plus 216.5 and the four levels of
   kD = 500 (108.3, 54.1, 27.1, 13.5); kinds real and η = 0.1.
-- `tools/helmholtz/ch4-3d1-tables.py` (new; planned as an example `lengths_summary.rs`, written
+- `tools/helmholtz/tasks/ch4-3d1-tables.py` (new; planned as an example `lengths_summary.rs`, written
   as a script like the earlier tasks' table scripts): the CSV reduced to the report's tables
   (L_min per (kind, k a, ε, class); the named lengths; truncation against τ_L; rounding against
   E_L; the gain per level of W1; three length rules).

@@ -38,7 +38,7 @@ both are Yukawa's degree, unchanged. `Tightened` ≥ `Larger` ≥ the default on
   levels` and `--raise-by`), CH4.3c3 and CH4.8b (the constant density's branch and margin).
 - `tetraleaf-validate/examples/helmholtz_boxes.rs` (`--m2l defaults`, `--study levels,m2l`,
   `--raise-by`, `--rule`, `--yukawa`, `--p2p`, `--reference-cache`), `helmholtz_calibrate.rs` (`--scan
-  levels`, `--kim`), `tools/helmholtz/ch2-3f1-runs.sh`, `ch5-1a-runs.sh`, `common.py`.
+  levels`, `--kim`), `tools/helmholtz/tasks/ch2-3f1-runs.sh`, `ch5-1a-runs.sh`, `common.py`.
 
 ## Changes
 - tetraleaf-exec `helmholtz::degree`: a public `ComplexDegrees { RealPart, Larger, Tightened,
@@ -54,7 +54,7 @@ both are Yukawa's degree, unchanged. `Tightened` ≥ `Larger` ≥ the default on
 - tetraleaf-validate `helmholtz_boxes`: `--complex real|larger|tightened|scaled:c,c₂,F` (the rule's
   `complex`; unnamed the library's), named in the column "run"; `helmholtz_calibrate`: complex k's
   `point:` lines get the kind `complex` (as Yukawa's `yukawa`), which `fit` and `refit` leave out.
-- `tools/helmholtz/ch5-1b-runs.sh` (stages smoke, study, scans, grid, factor, w1) and `ch5-1b-tables.py`
+- `tools/helmholtz/tasks/ch5-1b-runs.sh` (stages smoke, study, scans, grid, factor, w1) and `ch5-1b-tables.py`
   (summary, grid, misses, degrees, factor, cost) on `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch5-1b.md`.
 - If a rule is signed off as the default: `DegreeRule::CALIBRATED` takes it (in a later commit of this
@@ -88,7 +88,7 @@ complex charges, gradients, the constant density unless named, the library's def
 defaults`), pruning the library's. Kathleen `singlenode` 1 × 40 (AVX-512 native, AVX2 by `--p2p avx2`),
 slow nodes c11b-004 and c11b-013 excluded; locust 1 × 72 (NEON). Outputs at the root's
 `runs/ch5-1b/<class>`, archived to `~/projects/fmm-archive/<machine>/runs/ch5-1b/`.
-`tools/helmholtz/ch5-1b-runs.sh` stages:
+`tools/helmholtz/tasks/ch5-1b-runs.sh` stages:
 1. `study` (AVX-512 first, then NEON): CH5.1a's worst misses, W1 (§9.1's N) at 500 + 10i, 10⁻⁶ and
    300 + 30i, 10⁻⁷, and W1@16 (10⁵, 16 per leaf) at the same: `--study levels,m2l` with the binding
    level raised by 1, 2, 3, 4, 6, 8 (CH2.3f1's rescan), and Rotation on every level with `--study

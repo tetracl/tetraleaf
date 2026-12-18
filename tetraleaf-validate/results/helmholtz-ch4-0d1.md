@@ -62,10 +62,10 @@ top-tree keys' counts, below). Proposal §2 (constraints 1, 2, 9), §6.1–§6.3
 
 Kathleen, one exclusive node per job (`singlenode`; 2 × 20 Cascade Lake cores, Xeon Gold 6248),
 release builds, rustc 1.99.0, AVX-512 P2P, BLAS threads 1, `helmholtz_accuracy` through
-`tools/helmholtz/ch4-0d1-runs.sh`; each launch runs Rotation and the default
+`tools/helmholtz/tasks/ch4-0d1-runs.sh`; each launch runs Rotation and the default
 (`auto-pw`: Auto with the exponential M2L, D8) with `--empty-boxes on,off` and, for `matrix`
 and `large`, again with `off,on` (ABBA); the tables are the means of the two orders, made by
-`tools/helmholtz/ch4-0d1-tables.py`. `matrix` and `large` ran two evaluations per build (the
+`tools/helmholtz/tasks/ch4-0d1-tables.py`. `matrix` and `large` ran two evaluations per build (the
 row is the second's), `w3` one. Raw outputs: `~/projects/fmm-archive/kathleen/logs/ch4-0d1/`.
 
 | job | node | tree | stages |
@@ -408,7 +408,7 @@ The rule stays on by default; CH4.0d1b is next on the priority list, before CH4.
 tools/kathleen/sync.sh
 tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
     'cargo build --release -p nd-fmm-validate --example helmholtz_accuracy' \
-    'tools/helmholtz/ch4-0d1-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-0d1/matrix matrix'
+    'tools/helmholtz/tasks/ch4-0d1-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-0d1/matrix matrix'
 # likewise the stages large, w3 and traffic; then, locally:
-python3 tools/helmholtz/ch4-0d1-tables.py ~/projects/fmm-archive/kathleen/logs/ch4-0d1/matrix2/*.md
+python3 tools/helmholtz/tasks/ch4-0d1-tables.py ~/projects/fmm-archive/kathleen/logs/ch4-0d1/matrix2/*.md
 ```

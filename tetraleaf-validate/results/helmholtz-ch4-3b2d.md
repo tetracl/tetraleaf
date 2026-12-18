@@ -42,7 +42,7 @@ before the plan, in one plan, against that second plan as the trusted measure.
 ## 1. Setup
 
 - **Runs.** `helmholtz_accuracy` (release, BLAS threads 1), one rank with 40 threads bound to the
-  node's cores, launched by `tools/helmholtz/ch4-3b2d-runs.sh`; §9.1's complex charges and 1,000
+  node's cores, launched by `tools/helmholtz/tasks/ch4-3b2d-runs.sh`; §9.1's complex charges and 1,000
   samples, gradients, the W and X rules of the defaults, the interpolated build, the defaults' M2L
   (`--m2l auto-pw`) with the cost model's V rule, two evaluations (the rows the second's). Each
   launch: `--diagonal off,auto` (the defaults; the time rule, CH4.3b2c's default next) ×
@@ -64,7 +64,7 @@ before the plan, in one plan, against that second plan as the trusted measure.
   sums, the same counts and plans; `check_v_raised` holds two threads to one). Every plan and output
   of §4–§6 is 653782's; the count's time is 653786's.
 - **Raw outputs**: `~/projects/fmm-archive/kathleen/runs/ch4-3b2d{,-reverse,-counts,-first}/`.
-- **Tables**: `tools/helmholtz/ch4-3b2d-tables.py runs|levels|summary <dir>`.
+- **Tables**: `tools/helmholtz/tasks/ch4-3b2d-tables.py runs|levels|summary <dir>`.
 - **Spread.** As CH4.3b2b's §1: runs of one plan in one launch differ by up to 30 % in the
   evaluation; §5 reads the raised levels' own seconds in both orders, and the plans (V pairs, near
   interactions, checksums) exactly.

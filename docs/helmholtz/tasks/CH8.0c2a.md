@@ -94,7 +94,7 @@ are cheap.
      `diagonal_node_signature_bytes()` (the node's) and `..._on_rank()`. Docs: `helmholtz::fmm` "Tables per node",
      `operator_diagonal`'s module docs (the level call, the budget).
 3. **tetraleaf-validate**: `helmholtz_accuracy --signatures-per-rank`; the node's signature bytes in the "Diagonal-form
-   scratch" table; `tools/helmholtz/ch8-0c2a-runs.sh` and `ch8-0c2a-tables.py` (importing `tools/helmholtz/common.py`).
+   scratch" table; `tools/helmholtz/tasks/ch8-0c2a-runs.sh` and `ch8-0c2a-tables.py` (importing `tools/helmholtz/common.py`).
 4. **Docs**: `docs/design/node-tables.md` §7 (as built), the crates' `CLAUDE.md` (tetraleaf-node's rule and test list,
    tetraleaf-exec's budget line and "Tables per node").
 
@@ -135,7 +135,7 @@ unsafe tetraleaf-node/src`; `helmholtz_node`'s debug time at one rank, opt-level
 ## Machine runs
 Kathleen (Cascade Lake, AVX-512), `tools/kathleen/sync.sh` then `submit.sh` (sources touched first: rsync's old mtimes):
 1. `node_window` and `helmholtz_node` at 2 nodes × 40 ranks (`test` QoS): bit identity at 40 ranks per node.
-2. One node, 40 × 1, `tools/helmholtz/ch8-0c2a-runs.sh`: W1 at kD = 500 and 1000, 10⁻⁶, the defaults, `--node-tables
+2. One node, 40 × 1, `tools/helmholtz/tasks/ch8-0c2a-runs.sh`: W1 at kD = 500 and 1000, 10⁻⁶, the defaults, `--node-tables
    node` with the node's signatures, the same with `--signatures-per-rank`, one launch each; and 1 × 40 (`--node-tables
    node`, one rank per node) for the checksums where the levels agree. Levels, checksums, the evaluation's and the
    build's seconds, the signature bytes per node and per rank. Expected: levels 2–3 at kD = 1000 back on the form under

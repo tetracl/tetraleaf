@@ -4,8 +4,8 @@ Task: docs/helmholtz/tasks/CH2.1b.md (roadmap CH2.1b, item 15 of the priority li
 CH2.1, §5.5, §6.3, §12 D4). The operator is `tetraleaf_exec::helmholtz::HelmholtzOperator` on
 CH2.1a's one-plane tables (the module docs, "Yukawa"); the FMM is `HelmholtzFmmBuilder` with
 k = iκ. Raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-1b/` (`acc`, `time`, `time2`).
-The tables come from `tools/helmholtz/ch2-1b-tables.py`; the launches from
-`tools/helmholtz/ch2-1b-runs.sh`.
+The tables come from `tools/helmholtz/tasks/ch2-1b-tables.py`; the launches from
+`tools/helmholtz/tasks/ch2-1b-runs.sh`.
 
 ## 0. Summary
 

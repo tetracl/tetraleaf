@@ -126,7 +126,8 @@
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceFloat, DeviceSlice, DeviceSliceMut};
-use crate::device::{Device, Precision};
+use crate::common::require_f64;
+use crate::device::Device;
 use crate::error::KernelError;
 use crate::frame;
 use crate::p2p::{P2pLayout, check_rows, cube_grid};
@@ -216,23 +217,6 @@ pub struct HelmholtzP2pInputs<'a, T: DeviceFloat> {
     /// The strengths of the source store (Helmholtz CH7.2b2): charges, dipoles or both; with
     /// dipoles the complex path has one vector.
     pub source_kind: SourceKind,
-}
-
-/// Component k of the frame centre ĉ(s|t) of leaf s seen from leaf t, exact.
-#[cube]
-fn frame_centre<F: Float>(leaves: &[u32], s: usize, t: usize, k: usize) -> F {
-    frame::centre::<F>(
-        leaves[4 * s],
-        leaves[4 * s + 1 + k],
-        leaves[4 * t],
-        leaves[4 * t + 1 + k],
-    )
-}
-
-/// The frame ratio r̂(s|t) = 2^(l_t − l_s) of leaf s seen from leaf t, exact.
-#[cube]
-fn frame_ratio<F: Float>(leaves: &[u32], s: usize, t: usize) -> F {
-    frame::ratio::<F>(leaves[4 * s], leaves[4 * t])
 }
 
 /// The GPU layouts: one group of `group` units per target leaf, `groups` groups per cube,
@@ -362,10 +346,10 @@ fn helmholtz_tiled_kernel<F: Float>(
                 let n_s = source_offsets[j + 1] as usize - s_first;
                 let base = source_base as usize + (3 + w) * s_first;
                 let mapped = j != t_leaf;
-                let c0 = frame_centre::<F>(leaves, j, t_leaf, 0usize);
-                let c1 = frame_centre::<F>(leaves, j, t_leaf, 1usize);
-                let c2 = frame_centre::<F>(leaves, j, t_leaf, 2usize);
-                let ratio = frame_ratio::<F>(leaves, j, t_leaf);
+                let c0 = frame::leaf_centre::<F>(leaves, j, t_leaf, 0usize);
+                let c1 = frame::leaf_centre::<F>(leaves, j, t_leaf, 1usize);
+                let c2 = frame::leaf_centre::<F>(leaves, j, t_leaf, 2usize);
+                let ratio = frame::leaf_ratio::<F>(leaves, j, t_leaf);
                 let mut k0 = 0usize;
                 while k0 < n_s {
                     let k = k0 + lane;
@@ -645,10 +629,10 @@ fn helmholtz_dipole_tiled_kernel<F: Float>(
                 let base = source_base as usize + point_size * s_first;
                 let moments = base + 3 * n_s + charge_values * n_s;
                 let mapped = j != t_leaf;
-                let c0 = frame_centre::<F>(leaves, j, t_leaf, 0usize);
-                let c1 = frame_centre::<F>(leaves, j, t_leaf, 1usize);
-                let c2 = frame_centre::<F>(leaves, j, t_leaf, 2usize);
-                let ratio = frame_ratio::<F>(leaves, j, t_leaf);
+                let c0 = frame::leaf_centre::<F>(leaves, j, t_leaf, 0usize);
+                let c1 = frame::leaf_centre::<F>(leaves, j, t_leaf, 1usize);
+                let c2 = frame::leaf_centre::<F>(leaves, j, t_leaf, 2usize);
+                let ratio = frame::leaf_ratio::<F>(leaves, j, t_leaf);
                 // The charges of the leaf: the charge stage of `helmholtz_tiled_kernel`.
                 if charges {
                     let mut k0 = 0usize;
@@ -1007,12 +991,7 @@ pub fn helmholtz_p2p<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    if T::FLOAT != Precision::F64 {
-        return Err(KernelError::UnsupportedPrecision {
-            backend: device.backend(),
-            precision: T::FLOAT,
-        });
-    }
+    require_f64::<T>(device)?;
     if let P2pLayout::Cpu { .. } = layout {
         return Err(KernelError::UnsupportedLayout {
             layout: layout.to_string(),

@@ -217,8 +217,8 @@ pub mod constants;
 pub mod geometry;
 pub mod morton;
 pub mod octree;
-pub mod tools;
-pub mod types;
+#[cfg(test)]
+pub(crate) mod tools;
 pub mod vtk;
 
 pub use crate::geometry::PhysicalBox;

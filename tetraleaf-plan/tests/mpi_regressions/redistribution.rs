@@ -402,7 +402,7 @@ pub fn check_redistribution_errors<C: CommunicatorCollectives>(
         .collect();
     map.insert(root, KeyType::LocalInterior);
     let one_rank = PartitionMap::new(vec![root], vec![0, 1], &[false], 0);
-    let other = Plan::from_key_types(&map, 2, &one_rank).unwrap();
+    let other = Plan::from_key_types_with_rules(&map, 2, &one_rank, &PlanRules::default()).unwrap();
     let local_mismatch = octree.leaf_keys()[..] != morton::children(root).unwrap()[..];
     let mut any_mismatch = false;
     comm.all_reduce_into(

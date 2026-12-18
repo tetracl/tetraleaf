@@ -1,6 +1,6 @@
 # S6's spike: the scan of T's length (Helmholtz CH4.3d1)
 
-The output of `python3 tools/helmholtz/ch4-3d1-tables.py lengths.csv` on the sweep of 2026-11-22 (locust; the rows in `~/projects/fmm-archive/locust/runs/ch4-3d1/`). The report is `tetraleaf-validate/results/helmholtz-ch4-3d1.md`.
+The output of `python3 tools/helmholtz/tasks/ch4-3d1-tables.py lengths.csv` on the sweep of 2026-11-22 (locust; the rows in `~/projects/fmm-archive/locust/runs/ch4-3d1/`). The report is `tetraleaf-validate/results/helmholtz-ch4-3d1.md`.
 
 ## The shortest admissible length
 

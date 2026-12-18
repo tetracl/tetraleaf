@@ -5,8 +5,8 @@ CH2.2, item 15 of the priority list; proposal §10 CH2.2, §6.3 "Table cache", �
 The harness reports every family's build per level: the table "RCR tables by level" (CH2.2a) and the
 new "M2L tables by level" of `helmholtz_accuracy` (`Row::family_tables`). Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-2b3b/` (the launches, `cap256/`, `cap512/`, the jobs' logs).
-The tables come from `tools/helmholtz/ch2-2b3b-tables.py`, the launches from
-`tools/helmholtz/ch2-2b3b-runs.sh`.
+The tables come from `tools/helmholtz/tasks/ch2-2b3b-tables.py`, the launches from
+`tools/helmholtz/tasks/ch2-2b3b-runs.sh`.
 
 ## 0. Summary
 
@@ -274,12 +274,12 @@ the octree (1.6 s).
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-CAP_MB=1024 tools/helmholtz/ch2-2b3b-runs.sh <out> smoke real repeat capped families
-CAP_MB=512 tools/helmholtz/ch2-2b3b-runs.sh <out>/cap512 capped
-tools/helmholtz/ch2-2b3b-runs.sh <out>/cap256 capped              # CAP_MB 256, the default
-python3 tools/helmholtz/ch2-2b3b-tables.py sweep <out> real
-python3 tools/helmholtz/ch2-2b3b-tables.py sweep <out> repeat
-python3 tools/helmholtz/ch2-2b3b-tables.py levels <out> real 1000
-python3 tools/helmholtz/ch2-2b3b-tables.py families <out>
-python3 tools/helmholtz/ch2-2b3b-tables.py capped <out> [cap512/capped.md | cap256/capped.md]
+CAP_MB=1024 tools/helmholtz/tasks/ch2-2b3b-runs.sh <out> smoke real repeat capped families
+CAP_MB=512 tools/helmholtz/tasks/ch2-2b3b-runs.sh <out>/cap512 capped
+tools/helmholtz/tasks/ch2-2b3b-runs.sh <out>/cap256 capped              # CAP_MB 256, the default
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py sweep <out> real
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py sweep <out> repeat
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py levels <out> real 1000
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py families <out>
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py capped <out> [cap512/capped.md | cap256/capped.md]
 ```

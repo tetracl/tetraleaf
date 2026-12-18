@@ -29,7 +29,7 @@ use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
-use tetraleaf_exec::helmholtz::rules::C_LEAF;
+use tetraleaf_exec::helmholtz::rules::D11_C_LEAF;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, FormChoice,
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PointsPerThread,
@@ -296,7 +296,7 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
         .max_points_per_leaf(32)
-        .tune(|t| t.c_leaf(C_LEAF).near_v(VNear::Off).near_wx(WxNear::Off))
+        .tune(|t| t.c_leaf(D11_C_LEAF).near_v(VNear::Off).near_wx(WxNear::Off))
         .diagonal(HelmholtzDiagonal::Off)
         .tune(|t| {
             t.diagonal_tolerance(DiagonalTolerance::Fmm)

@@ -20,8 +20,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: "true"
 
       - name: Toolchain pin (rust-toolchain.toml)
         id: pin
@@ -36,11 +34,10 @@ jobs:
           toolchain: ${{ steps.pin.outputs.channel }}
           components: clippy, rustfmt
 
-      - name: Install native dependencies
-        timeout-minutes: 15
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libclang-dev libfftw3-dev libopenblas-dev openmpi-bin libopenmpi-dev
+      - name: Install libclang, FFTW, BLAS and MPI
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: libclang-dev libfftw3-dev libopenblas-dev openmpi-bin libopenmpi-dev
 
       - name: Run examples
         timeout-minutes: 40

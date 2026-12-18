@@ -37,8 +37,8 @@ beside the times, and CH6.2c the per-level accuracy against FMM3D's.
 - `fmm-exec/src/helmholtz/operator.rs` (`FmmOperator::m2l`, `select_tables`,
   `plane_wave_counts`), `operator_plane_wave.rs` (`PlaneBuffer::counts`).
 - `fmm-validate/src/helmholtz_accuracy.rs` (`Row`, `run_output`),
-  `examples/helmholtz_accuracy.rs` (the table, `--m2l` lists), `tools/helmholtz/ch6-2a-runs.sh`,
-  `tools/helmholtz/ch3-2d-runs.sh` (the macOS quiet gate).
+  `examples/helmholtz_accuracy.rs` (the table, `--m2l` lists), `tools/helmholtz/tasks/ch6-2a-runs.sh`,
+  `tools/helmholtz/tasks/ch3-2d-runs.sh` (the macOS quiet gate).
 - `fmm-plan/src/lists.rs` (`VList`, `GroupedCsr::len`).
 - CH6.1e's report §4 (the matrix, the times on a loaded M6), CH6.2a's report §3–§4.
 
@@ -66,12 +66,12 @@ script).
    `--levels` (after the table, one row per case, strategy and level: degree, the M2L that
    ran, V pairs, seconds and ns per pair, and Σ; the existing table unchanged, so the
    earlier reports' commands repeat) and `--evaluations n`.
-3. **The run script** `tools/helmholtz/ch6-2b-runs.sh`: stages `matrix` (the cases at one
+3. **The run script** `tools/helmholtz/tasks/ch6-2b-runs.sh`: stages `matrix` (the cases at one
    rank × the machine's cores, `--m2l rotation,batched-fused,auto,planewave` then reversed,
    `--evaluations 2 --levels`) and `large` (W1 at kD = 500 and W3 at kD = 100 at 10⁻³ and
    10⁻⁶, the same strategies, at each split of `SPLITS`; several ranks as `mpirun -n R
    --map-by slot:PE=T --bind-to core`), each launch under a timeout, the macOS quiet gate
-   of CH3.2d's script; and `tools/helmholtz/ch6-2b-tables.py`, the report's tables (the
+   of CH3.2d's script; and `tools/helmholtz/tasks/ch6-2b-tables.py`, the report's tables (the
    ABBA means per level, the fastest method per level, the per-level best).
 4. Docs: the operator's module docs ("M2L"), `fmm-exec/CLAUDE.md` and
    `fmm-validate/CLAUDE.md` entries, the report `fmm-validate/results/helmholtz-ch6-2b.md`.
@@ -128,21 +128,21 @@ beyond the gate on the M6 and Kathleen's exclusive node.
 
 ## Pending runs
 
-- Done: the M6, 2026-11-04, `THREADS=6 tools/helmholtz/ch6-2b-runs.sh <out> matrix`
+- Done: the M6, 2026-11-04, `THREADS=6 tools/helmholtz/tasks/ch6-2b-runs.sh <out> matrix`
   (binary of cd67415; 9 min, one launch repeated for contention). The report's §2–§3.
-- Done: locust, 2026-11-04, `THREADS=72 SPLITS="1x72 8x9 72x1" tools/helmholtz/ch6-2b-runs.sh
+- Done: locust, 2026-11-04, `THREADS=72 SPLITS="1x72 8x9 72x1" tools/helmholtz/tasks/ch6-2b-runs.sh
   /data/ucahtbe/logs/ch6-2b matrix large` (source 1e22995), and the W3 large cases at
   8 × 9 and 72 × 1 again after the stdin fix (8fb9f84). The report's §2–§4.
 Moved to CH6.2c (the amendment above), done there on 2026-11-06 (jobs 628611 and 629953;
 the report's §4 and §5):
 
 - Kathleen job 628611 (node-c11a-142, 43 min, completed, every launch exit 0): the build,
-  `THREADS=40 tools/helmholtz/ch6-2b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2b
+  `THREADS=40 tools/helmholtz/tasks/ch6-2b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2b
   matrix large` (1 × 40). Pending: fetch `/scratch/scratch/ucahtbe/fmm/logs/ch6-2b/` and
   add `kathleen=<dir>` to the tables.
 - Kathleen, not submitted: after `tools/kathleen/sync.sh`, `tools/kathleen/submit.sh
   --time=06:00:00 -- run.sbatch 'cargo build --release -p nd-fmm-validate --example
-  helmholtz_accuracy' 'THREADS=40 SPLITS="4x10 40x1" tools/helmholtz/ch6-2b-runs.sh
+  helmholtz_accuracy' 'THREADS=40 SPLITS="4x10 40x1" tools/helmholtz/tasks/ch6-2b-runs.sh
   /scratch/scratch/ucahtbe/fmm/logs/ch6-2b large'` (the script's stdin fix needs the sync).
   Decides Kathleen's ranks × threads split. The login node has closed every connection
   through UCL's gateway since 2026-11-04 10:10.

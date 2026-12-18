@@ -948,7 +948,8 @@ fn complex_degrees_by_rule() {
     ] {
         assert_eq!(rule.complex, ComplexDegrees::RealPart);
     }
-    assert_eq!(ComplexDegrees::default(), ComplexDegrees::RealPart);
+    // The enum's default is the builder's term (review 2026-12-06, P10; RealPart until group I).
+    assert_eq!(ComplexDegrees::default(), DegreeRule::CALIBRATED.complex);
     assert_eq!(
         DegreeRule::CH5_1B,
         DegreeRule {

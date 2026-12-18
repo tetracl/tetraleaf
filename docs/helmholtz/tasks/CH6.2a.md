@@ -71,7 +71,7 @@ columns, the run script).
    agreement serves the report and the budget's arithmetic only.
 4. **The harness** (`nd-fmm-validate`): `Case::plane_wave_budget`, the example's
    `--plane-wave-budget <bytes|whole>`, columns for the buffer's bytes and the waves
-   computed per V source; `tools/helmholtz/ch6-2a-runs.sh` for the Kathleen job.
+   computed per V source; `tools/helmholtz/tasks/ch6-2a-runs.sh` for the Kathleen job.
 5. Docs: the `helmholtz::operator` module docs ("M2L"), `fmm-exec/CLAUDE.md` (the
    exponential M2L entry), the report `fmm-validate/results/helmholtz-ch6-2a.md`.
 
@@ -130,11 +130,11 @@ no quiet-machine rule beyond Kathleen's exclusive node.
 ## Pending runs
 
 - Done: Kathleen job 628518 (one node, node-c11a-083, 23 min): the build, then
-  `tools/helmholtz/ch6-2a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2a budgets ranks`.
+  `tools/helmholtz/tasks/ch6-2a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2a budgets ranks`.
   The report's §2–§4.
 - Done: Kathleen job 628529 (one node, node-c11b-023, 11 min):
   `RANK_BUDGETS="whole default 8192 16384 whole default 8192 16384"
-  tools/helmholtz/ch6-2a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2a-ranks ranks`.
+  tools/helmholtz/tasks/ch6-2a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch6-2a-ranks ranks`.
   The report's §4: at 40 ranks per node 4 GiB 1.16× and 1.28× the whole level's time,
   8 GiB 1.04× and 1.11×, 16 GiB 1.01× and 1.06×; the checksums the one-rank runs'.
 

@@ -164,7 +164,7 @@ Deviations from the plan's readings, after the data:
 - Real moments' tolerance: the plan named 1e-14, the test 1e-13 (`REAL_TOLERANCE`), with the measured differences
   at 0 and 4.5e-17.
 - The charges unchanged (test 2) is shown by `main`'s `helmholtz_accuracy` against the branch's on CHA.7a2's
-  checksum stages (`tools/helmholtz/cha-7a2-runs.sh … 1 1 complex yukawa trees real`, then `cha-7a2-compare.py`):
+  checksum stages (`tools/helmholtz/tasks/cha-7a2-runs.sh … 1 1 complex yukawa trees real`, then `cha-7a2-compare.py`):
   every file equal, 476 rows and 53 checksums (complex k with pruning off and on, Yukawa with `Chosen`'s second plan in
   108 cells, W2 and W3, real k under the defaults), besides `evaluate_sources(charges)` = `evaluate` bit for bit.
 

@@ -65,7 +65,7 @@ Proposal §2 (constraints 1, 2, 9), §3.7 (the leaf rule, D11), §5.7, §9.1. Bu
 ## 1. Method
 
 `helmholtz_accuracy` (`--leaf-size`, `--c-leaf`, `--near-v`, `--near-wx`, `--levels`), through
-`tools/helmholtz/ch4-0d3-runs.sh`; tables by `tools/helmholtz/ch4-0d3-tables.py`. Release, BLAS
+`tools/helmholtz/tasks/ch4-0d3-runs.sh`; tables by `tools/helmholtz/tasks/ch4-0d3-tables.py`. Release, BLAS
 threads 1, one rank × all cores (Kathleen 1 × 40, `singlenode`, exclusive nodes; locust 1 × 72,
 checked idle before each launch), the library's M2L (`--m2l auto-pw`: Auto with the exponential
 M2L, D8), the empty-box rule on, two evaluations per run (the second timed), the matrix in ABBA
@@ -327,15 +327,15 @@ re-decides c_leaf with the high-frequency rule).
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-tools/helmholtz/ch4-0d3-runs.sh <dir> calibrate                     # §2
-python3 tools/helmholtz/ch4-0d3-tables.py wx <dir>/calibrate-*.md
-NEAR_WX=off,cost C_LEAF=1,2 tools/helmholtz/ch4-0d3-runs.sh <dir> matrix planes large   # §3, §4
-python3 tools/helmholtz/ch4-0d3-tables.py summary <dir>/matrix-*.md
-python3 tools/helmholtz/ch4-0d3-tables.py cases <dir>/large-*.md
+tools/helmholtz/tasks/ch4-0d3-runs.sh <dir> calibrate                     # §2
+python3 tools/helmholtz/tasks/ch4-0d3-tables.py wx <dir>/calibrate-*.md
+NEAR_WX=off,cost C_LEAF=1,2 tools/helmholtz/tasks/ch4-0d3-runs.sh <dir> matrix planes large   # §3, §4
+python3 tools/helmholtz/tasks/ch4-0d3-tables.py summary <dir>/matrix-*.md
+python3 tools/helmholtz/tasks/ch4-0d3-tables.py cases <dir>/large-*.md
 NEAR=off,cost NEAR_WX=off,cost C_LEAF=auto,1 SIZES=auto,64 LARGE_W3_SIZES=auto,64 \
-    tools/helmholtz/ch4-0d3-runs.sh <dir> matrix large                 # §5
-NEAR=cost NEAR_WX=cost C_LEAF=auto TRAFFIC_SIZES=auto,64 tools/helmholtz/ch4-0d3-runs.sh <dir> traffic
-python3 tools/helmholtz/ch4-0d3-tables.py checksums <dir>/traffic-*.md
+    tools/helmholtz/tasks/ch4-0d3-runs.sh <dir> matrix large                 # §5
+NEAR=cost NEAR_WX=cost C_LEAF=auto TRAFFIC_SIZES=auto,64 tools/helmholtz/tasks/ch4-0d3-runs.sh <dir> traffic
+python3 tools/helmholtz/tasks/ch4-0d3-tables.py checksums <dir>/traffic-*.md
 ```
 
 On locust `THREADS=72`, on Kathleen inside `run.sbatch` (`tools/kathleen/`).

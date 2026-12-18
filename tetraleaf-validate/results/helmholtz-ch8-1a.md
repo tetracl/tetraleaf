@@ -3,16 +3,16 @@
 Task record `docs/helmholtz/tasks/CH8.1a.md`; proposal §6.6 ("The replicated top needs a byte cap, not a box cap"; the
 open question of the high-frequency levels' exchange); `docs/design/scale-out.md` §4.3 (the replicated top R: the
 top-tree boxes with at least max(2, ⌈P/16⌉) readers, at most `TOP_MAX_BOXES` = 4,096 of them). Runs by
-`tools/helmholtz/ch8-1a-runs.sh`, tables by `tools/helmholtz/ch8-1a-tables.py` (on `tools/helmholtz/common.py`); raw
+`tools/helmholtz/tasks/ch8-1a-runs.sh`, tables by `tools/helmholtz/tasks/ch8-1a-tables.py` (on `tools/helmholtz/common.py`); raw
 outputs in `~/projects/fmm-archive/kathleen/ch8-1a/` and `~/projects/fmm-archive/locust/ch8-1a/`. Reproduce (`<R>` an
 out-dir, `<B>` `target/release/examples/helmholtz_accuracy`):
 
 ```sh
-tools/helmholtz/ch8-1a-runs.sh <B> <R>/kathleen-1n 40 off-500 on-500 w3off-500 w3on-500 off-1000 on-1000   # 1 node
-tools/helmholtz/ch8-1a-runs.sh <B> <R>/kathleen-2n 80 …                                                    # 2 nodes, test
-tools/helmholtz/ch8-1a-runs.sh <B> <R>/kathleen-4n 160 …                                                   # 4 nodes, small
-tools/helmholtz/ch8-1a-runs.sh <B> <R>/locust 72 off-500 w3off-500 off-1000                                # locust
-tools/helmholtz/ch8-1a-tables.py <R>/kathleen-1n <R>/kathleen-2n <R>/kathleen-4n <R>/locust
+tools/helmholtz/tasks/ch8-1a-runs.sh <B> <R>/kathleen-1n 40 off-500 on-500 w3off-500 w3on-500 off-1000 on-1000   # 1 node
+tools/helmholtz/tasks/ch8-1a-runs.sh <B> <R>/kathleen-2n 80 …                                                    # 2 nodes, test
+tools/helmholtz/tasks/ch8-1a-runs.sh <B> <R>/kathleen-4n 160 …                                                   # 4 nodes, small
+tools/helmholtz/tasks/ch8-1a-runs.sh <B> <R>/locust 72 off-500 w3off-500 off-1000                                # locust
+tools/helmholtz/tasks/ch8-1a-tables.py <R>/kathleen-1n <R>/kathleen-2n <R>/kathleen-4n <R>/locust
 ```
 
 Machines: Kathleen, Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores, 192 GB per node, Open MPI 4.1.6 over Omni-Path, one rank

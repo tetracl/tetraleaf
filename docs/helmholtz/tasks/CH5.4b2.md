@@ -62,7 +62,7 @@ and CH5.2's weak cases from Im kD 0.1 (W2, W3).
   ε_l < 10⁻⁴ takes no form in f32; as built the test checks the classes per level, not an f32 FMM's error).
 - tetraleaf-validate: `--diagonal fmm` (`DiagonalTolerance::Fmm` named) in `helmholtz_boxes`; `--rule ch5-1b`
   in `helmholtz_boxes` and `helmholtz_accuracy`.
-- `tools/helmholtz/ch5-4-runs.sh`: CAND_FORM and OLD_FORM; `ends`, `random`, `time` name each rule's form;
+- `tools/helmholtz/tasks/ch5-4-runs.sh`: CAND_FORM and OLD_FORM; `ends`, `random`, `time` name each rule's form;
   `weak` the candidate with `--diagonal off,level` on CH5.2's 22 cases; new stage `ch51b` (CH5.1b's `grid` and
   `w1` under the candidate). `ch5-4-tables.py` modes as the report needs.
 - Report `tetraleaf-validate/results/helmholtz-ch5-4b2.md`.
@@ -119,12 +119,12 @@ CH5.4a the window from 3). The ends are therefore where the candidate departs fr
 
 ## Read first
 - `tetraleaf-validate/results/helmholtz-ch5-4a.md` §2, §5–§8; `docs/helmholtz/tasks/CH5.4a.md`.
-- `tetraleaf-validate/results/helmholtz-ch5-1b.md` §1, §6, §9; `tools/helmholtz/ch5-1b-runs.sh` (`grid`, `w1`).
+- `tetraleaf-validate/results/helmholtz-ch5-1b.md` §1, §6, §9; `tools/helmholtz/tasks/ch5-1b-runs.sh` (`grid`, `w1`).
 - `tetraleaf-validate/results/helmholtz-ch5-1c2.md` (the 1.1 ratio's reading), `helmholtz-ch5-2.md` §2 (the
-  weak cases), `tools/helmholtz/ch5-2-runs.sh` (`weak`).
+  weak cases), `tools/helmholtz/tasks/ch5-2-runs.sh` (`weak`).
 - `tetraleaf-exec/src/helmholtz/degree.rs` (`ComplexTerm`, `FieldNorm`, `CH5_1B_COMPLEX`, `DegreeRule`),
   `tests/helmholtz/degree.rs`, `tests/helmholtz_fmm.rs` (`check_complex_pruning_default`).
-- `tools/helmholtz/ch5-4-runs.sh`, `ch5-4-tables.py`; `tools/helmholtz/ch2-1d3c2-runs.sh` (the A B B A order,
+- `tools/helmholtz/tasks/ch5-4-runs.sh`, `ch5-4-tables.py`; `tools/helmholtz/ch2-1d3c2-runs.sh` (the A B B A order,
   the quiet gate).
 
 ## Changes
@@ -142,9 +142,9 @@ CH5.4a the window from 3). The ends are therefore where the candidate departs fr
   `Case::defaults` unchanged (the degree rule is `None` in both: the library's).
 - tetraleaf-exec `CLAUDE.md`: the builder's defaults line and the degree rule's feature line name
   `CH5_4B_COMPLEX`.
-- `tools/helmholtz/ch5-4-runs.sh`: an `OLD` rule (`scaled:12,0.1,100`, `CH5_1B_COMPLEX` named, so that no
+- `tools/helmholtz/tasks/ch5-4-runs.sh`: an `OLD` rule (`scaled:12,0.1,100`, `CH5_1B_COMPLEX` named, so that no
   launch depends on the binary's default) and stages `ends`, `random`, `form`, `f1000`, `weak`, `time` (below);
-  `window` already takes `WINDOW_RULES`. `tools/helmholtz/ch5-4-tables.py` gains the modes the report needs
+  `window` already takes `WINDOW_RULES`. `tools/helmholtz/tasks/ch5-4-tables.py` gains the modes the report needs
   (the form's added error, the cost A B B A), on `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch5-4b.md`.
 - After the sign-off: proposal §3.5 ("Complex k") and §5.6 amended inline "(amended at CH5.4b)", with an
@@ -195,7 +195,7 @@ NEON (locust 1 × 72, `uptime` first). Outputs at the root's `runs/ch5-4b/<class
 5. `f1000` (NEON): W1 at 500 + 6i, 7i, 8i, 10⁻³, under f = 1000, f = 300 and CAND, each with the form off
    and on; and `--study m2l` at 500 + 7i under f = 1000. Decides: why a tighter ε_l gave a larger error
    (CH5.4a §8), and whether the candidate needs a cap of S at large ε.
-6. CH5.1b's runs repeated (three classes): `RULES=CAND W1_RULES=CAND tools/helmholtz/ch5-1b-runs.sh <out>
+6. CH5.1b's runs repeated (three classes): `RULES=CAND W1_RULES=CAND tools/helmholtz/tasks/ch5-1b-runs.sh <out>
    grid w1` (W1@16, W2 and W2x100 at 10⁵ at Re kD 30–500 × Im kD 1–300; CH5.1a's W1 grid Re kD 10–500, both
    densities): 110 launches per class. Decides: CH5.1b's acceptance under the new term.
 7. `weak` (AVX-512 and NEON): CH5.2's trees it alone ran under complex k, W2 at §9.1's N and W3 at 10⁶, at
@@ -244,7 +244,7 @@ default switch waits for it.
   88.5 / 63.8, `mpi_exec`, `mpi_threading`, `invariance`, `mpi_regressions`, the octree examples).
 - Debug time: tetraleaf-exec's `helmholtz` executable at opt-level 0 204 s at load 11–15 (CH5.4b1: 165 s at about
   5); the new and changed degree and diagonal tests about 18 s together.
-- `ch5-4b2-tables.py selftest`; `shellcheck tools/helmholtz/ch5-4-runs.sh`; `DRY_RUN` of every stage (M6 and
+- `ch5-4b2-tables.py selftest`; `shellcheck tools/helmholtz/tasks/ch5-4-runs.sh`; `DRY_RUN` of every stage (M6 and
   Kathleen's login node; counts as the table above).
 - Laplace protection: no Laplace path touched (`tetraleaf-exec`'s `helmholtz` module and tests, `tetraleaf-validate`,
   scripts); `mpi_exec`, `mpi_threading` and `invariance` pass at 2 and 4 ranks.

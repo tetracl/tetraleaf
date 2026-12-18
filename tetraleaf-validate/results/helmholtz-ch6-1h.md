@@ -71,7 +71,7 @@ So `M2l` was built and joined the runs (§3).
 
 ## 3. Errors
 
-CH6.1g's 26 cases (CH6.1e's at 10⁻⁷ and 10⁻⁸; `tools/helmholtz/ch6-1h-runs.sh` stages `e7`,
+CH6.1g's 26 cases (CH6.1e's at 10⁻⁷ and 10⁻⁸; `tools/helmholtz/tasks/ch6-1h-runs.sh` stages `e7`,
 `e8`) and the eight W4 cases of the 10⁻⁸ matrix that the 10⁻⁷ list lacks (stage `e7x`: the
 sphere and the Plummer sphere at kD = 1, 10, 100, the cube and the clusters at kD = 10). Each
 launch runs Rotation, then PlaneWave by the rule in the three forms; the checksums of a run's two
@@ -292,9 +292,9 @@ runs above stand for the rule.
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-tools/helmholtz/ch6-1h-runs.sh <out-dir> e7 e8            # on Kathleen through run.sbatch
-ONLY=-forward tools/helmholtz/ch6-1h-runs.sh <out-dir> e7x
-python3 tools/helmholtz/ch6-1h-tables.py <out-dir>
+tools/helmholtz/tasks/ch6-1h-runs.sh <out-dir> e7 e8            # on Kathleen through run.sbatch
+ONLY=-forward tools/helmholtz/tasks/ch6-1h-runs.sh <out-dir> e7x
+python3 tools/helmholtz/tasks/ch6-1h-tables.py <out-dir>
 ```
 
 Raw outputs: `~/projects/fmm-archive/kathleen/logs/ch6-1h/` (28 launches, `runs.log`, the jobs'

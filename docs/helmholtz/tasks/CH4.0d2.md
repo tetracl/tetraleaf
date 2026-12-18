@@ -108,7 +108,7 @@ rule, and Laplace's `Fmm` unchanged.
 
 - `helmholtz_accuracy::Case::near_v` and `--near-v off|cost|<n>,…`; `Row` gains the V pairs
   offered and converted, the source points the source exchange receives (summed over ranks)
-  and, as now, `remote_multipoles`. `tools/helmholtz/ch4-0d2-runs.sh` and
+  and, as now, `remote_multipoles`. `tools/helmholtz/tasks/ch4-0d2-runs.sh` and
   `ch4-0d2-tables.py`.
 
 ## Tests that prove it

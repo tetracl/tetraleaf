@@ -57,7 +57,7 @@ margin; whether s is limited by C_T (the slope) or the floor is read from the cl
   measure and floor reading), and for damped k also the input-relative measure (below).
 - `nd-fmm-validate`: the `helmholtz_accuracy` example's `--density random|planewave|constant`
   (`Case::density`, already in the library since CH4.0b; complex charges for the plane wave).
-- `tools/helmholtz/ch4-3a-runs.sh` (the Kathleen stages) and `ch4-3a-tables.py` (the report's
+- `tools/helmholtz/tasks/ch4-3a-runs.sh` (the Kathleen stages) and `ch4-3a-tables.py` (the report's
   tables); the report `fmm-validate/results/helmholtz-ch4-3a.md`.
 - No library code, no default, no convention, no dependency, no `nd-fmm-plan` interface, no
   Laplace file.

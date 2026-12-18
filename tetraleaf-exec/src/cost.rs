@@ -628,13 +628,13 @@ impl CostModel {
         self.m2l
     }
 
-    /// The constants measured on Kathleen for `strategy`, values of `value_bytes` bytes
+    /// The constants measured on x86 (AVX-512) for `strategy`, values of `value_bytes` bytes
     /// (8 for f64, 4 for f32) and degree `p`.
     ///
-    /// The table holds, since Phase 6 T11, `Batched` at f64 p = 3, 6, 8 and f32 p = 3, 8,
-    /// `Rotation` at f64 p = 8, 18 and `PlaneWave` at f64 p = 8, 18 and f32 p = 8 (whose M2L
-    /// counts boxes, [`M2lUnit::Boxes`]), with the AVX-512 P2P, and from Phase 5S `Dense`
-    /// at f64 p = 3 and f32 p = 8 and `Rotation` at f32 p = 8. Another degree takes the
+    /// The table holds `Batched` at f64 p = 3, 6, 8 and f32 p = 3, 8, `Rotation` at f64
+    /// p = 8, 18 and `PlaneWave` at f64 p = 8, 18 and f32 p = 8 (whose M2L counts boxes,
+    /// [`M2lUnit::Boxes`]), with the AVX-512 P2P (Phase 6 T11), and `Dense` at f64 p = 3 and
+    /// f32 p = 8 and `Rotation` at f32 p = 8 (Phase 5S T7). Another degree takes the
     /// calibration of the same strategy and precision nearest in p (`Classes` takes
     /// `Dense`'s, `Auto` that of the strategy its host rule resolves to,
     /// [`M2lStrategy::resolve_on_node`]; another precision f64's) and scales it: the leaf operators by

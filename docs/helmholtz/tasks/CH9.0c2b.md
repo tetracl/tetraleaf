@@ -92,7 +92,7 @@ A builder setting `dipole_prices(DipolePricing)` chooses:
   builder's settings, `v_costs`, `wx_costs`, `cost_model`, the getters of the crossovers).
 - CH4.0d2, CH4.0d3, CHA.7d2 and CHA.7d3's records (how the constants were measured); CH9.0c2a's report §3.
 - `tetraleaf-validate/src/helmholtz_accuracy.rs` (`Case`, `--work`, "Work per level and kind");
-  `tools/helmholtz/ch8-6-runs.sh` (the defaults' flags, the binding); `tools/helmholtz/cha-7d3-fit.py` (the work table's
+  `tools/helmholtz/tasks/ch8-6-runs.sh` (the defaults' flags, the binding); `tools/helmholtz/cha-7d3-fit.py` (the work table's
   reader).
 
 ## Changes

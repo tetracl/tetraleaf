@@ -1,7 +1,7 @@
 # Helmholtz CH8.0b: the M2L families' tables per node
 
-Record: `docs/helmholtz/tasks/CH8.0b.md`. Design: `docs/design/node-tables.md`. Runs: `tools/helmholtz/ch8-0b-runs.sh`,
-tables by `tools/helmholtz/ch8-0b-tables.py` (on `tools/helmholtz/common.py`). Accuracy and checksums only; nothing here
+Record: `docs/helmholtz/tasks/CH8.0b.md`. Design: `docs/design/node-tables.md`. Runs: `tools/helmholtz/tasks/ch8-0b-runs.sh`,
+tables by `tools/helmholtz/tasks/ch8-0b-tables.py` (on `tools/helmholtz/common.py`). Accuracy and checksums only; nothing here
 is timed (CH8.0d times).
 
 ## 1. What was built

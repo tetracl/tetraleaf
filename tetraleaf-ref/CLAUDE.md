@@ -1,91 +1,26 @@
 # tetraleaf-ref
 
-Purpose: f64 reference operators (leaf operators, direct O(p⁴) and rotation O(p³)
-translations), P2P and the direct-sum oracle that every fast path in later phases is
-tested against.
-Phase and components: Phase 1, C1.1–C1.4 (tasks T1 and T3–T6 in docs/phase1/); Phase 6
-T5 (C6.3): `leaf::{p2m, p2l, l2p, m2p}_many`, the leaf operators of several charge
-vectors.
-Phase 6 T8 (C6.4): the dipole operators `leaf::{p2m_dipoles, p2l_dipoles}`,
-`p2p::{p2p_dipoles, direct_sum_dipoles}` (CONVENTIONS §3.7, "Dipole sources"), checked in
-`tests/dipoles/` against `fixtures/dipoles.json` (tools/fixtures/gen_dipoles.py) and
-central differences of the charge operators.
-Helmholtz CH1.3a: `helmholtz::p2p::{p2p, direct_sum, p2p_yukawa, direct_sum_yukawa}`, the
-Helmholtz-family P2P and direct-sum oracle (CONVENTIONS §3.15, e^{ikr}/r for complex k and
-complex charges, Yukawa's e^{−κr}/r for real charges), checked in `tests/helmholtz/`
-against `fixtures/helmholtz_fmm3d.json` (FMM3D's `h3ddirectcg`, Helmholtz CH1.4), Laplace's
-`p2p::direct_sum` as k → 0, and the complex kernel at k = iκ (bit for bit).
-Helmholtz CH1.3b: `helmholtz::{Level, Workspace}` and `helmholtz::leaf::{p2m, p2l, l2p, m2p}`
-(complex k, complex charges, two real planes per expansion) and their `_yukawa` forms
-(k = iκ, real charges, real expansions), in the stored form of §3.15 (the level's power
-scale and damping), checked in `tests/helmholtz/leaf_*.rs` against the direct sum, closed
-forms, Laplace's leaf operators under the diagonal map of proposal §3.4, and the complex
-operators at k = iκ.
-Helmholtz CH1.3c: `helmholtz::rcr::{m2m, l2l, m2l}` (rotation, coaxial translation with the
-tables of `tetraleaf_math::coaxial`, rotation back; the tables from `rcr::{m2m_table,
-l2l_table, m2l_table}`) and `helmholtz::direct::{m2m, l2l, m2l}` (projection of the leaf
-evaluators' fields on a sphere), with rectangular degrees and `_yukawa` forms, checked in
-`tests/helmholtz/translation_*.rs`: RCR against direct in the FMM-weighted measure, the
-chains against the direct sum, the limit k → 0 against Laplace's `rotation`, and Yukawa
-two ways. `direct` and `rcr` keep identical signatures apart from RCR's table.
-Helmholtz CH6.1b: `helmholtz::plane_wave::generate`, S4's generator of the quadratures of
-the exponential M2L for any κ = k w (`spikes/pw-quadrature`), the trusted path of the
-tabulated ones of `tetraleaf_tables::helmholtz::plane_wave`, checked in
-`tests/helmholtz/plane_wave.rs` against the kernel e^{iκ|u|}/|u| on the region, off its
-grid and in the point-to-point chain, and bit for bit against the spike
-(`spikes/pw-quadrature/examples/generated.rs`, by hand).
-Helmholtz CH6.1f: `helmholtz::plane_wave::generate_for_degree`, the degree-matched
-quadrature (`plane_wave/degree.rs`): the λ rule fitted to the exponential M2L's chain at a
-degree p (Gegenbauer's truncated expansions of the source and target waves) against this
-crate's RCR at degree p, on a contour longer than the kernel's; `Quadrature::degree`. Checked
-in `degree.rs`'s unit tests (the expansions, RCR's normalisation) and in
-`tests/helmholtz/plane_wave.rs` against RCR at points it did not fit
-(tetraleaf-validate/results/helmholtz-ch6-1f.md).
-Helmholtz CH1.3d1: `helmholtz::diagonal`, the diagonal form of the M2L on high-frequency levels
-(proposal §5.4): S6's signature grid (`Grid`), `s2f` and `f2r`, the transfer function in
-double-double rounded once (`Transfer`, with the class permutations of `class_of`,
-`classes` and `Symmetry`), `m2l` from a stored multipole to a stored local, and the rounding
-bound E of proposal §3.6 (`bound`, `BoundConstants`, `THETA`); a private double-double
-scalar (`diagonal/dd.rs`, ported from S7's). Checked in `tests/helmholtz/diagonal.rs`
-against RCR within 2E on the 34 classes and the 316 offsets, the direct sum and the
-projection (`direct::m2l`); the large degrees are ignored tests, run in release.
-Helmholtz CH4.1a: `diagonal::Grid::theta` and `Grid::azimuth_tables` public, the values
-`tetraleaf_tables::helmholtz::diagonal`'s tables are built from (no value changed).
-Helmholtz CH4.1b: `diagonal::Workspace` renamed `diagonal::SignatureWorkspace` (review
-2026-11-19, C7: the crate's third public `Workspace`), no value changed.
-Helmholtz CH4.2a: the ignored `m2l_at_the_degrees_of_kd_1000` in `tests/helmholtz/diagonal.rs`
-(review 2026-11-19, M11): `diagonal::m2l` at k a = 108 (p = 131) and 216 (p = 245) on three
-classes, against `rcr::m2l` within 2E, or else, at 108, no farther than max(2E, RCR's error)
-from the projection `direct::m2l`, and at 216 within a regression limit (5·10⁻¹³; no f64
-reference resolves E's floor at p = 245: docs/helmholtz/tasks/CH4.2a.md). In release. Since
-CH4.3c1 a class above 2E against RCR is read against `diagonal::ExtendedM2l` within 2E instead.
-Helmholtz CH4.3c1: `diagonal::{ExtendedM2l, ExtendedTransfer, ExtendedLocal}`, the chain of
-`diagonal::m2l` in double-double from the same f64 inputs, the reference that resolves E's floor
-(C₀ u) at large degrees; `Transfer`'s sampling split into `sample_dd` and its rounding, the
-samples bit for bit as before (`the_transfer_samples_as_before_the_split`, a hash taken on
-`main`). Tests: the identity in double-double (unit, and ignored at p = 251), the θ-factors
-against f64 at p = 300, `the_extended_chain_against_the_f64_chains` (CI);
-tetraleaf-validate/results/helmholtz-ch4-3c1.md.
-Helmholtz CH4.2c1: `diagonal::AngleTable` (T̂ of a shift on a uniform grid in the angle ψ
-between ŝ and t̂, each value double-double rounded once, and each grid sample's position on it
-in double-double, S6's `angle`), the double-double parts of `tetraleaf_tables`' interpolated build;
-the interpolation itself sums in f64 and lives there. `Transfer::ring_samples`, one ring of
-`Transfer::new` bit for bit (the series shared, `transfer::Series`; `Transfer::new`'s samples
-the same bits before and after, checked by hash against `main`). Unit tests in `angles.rs` and
-`transfer.rs`.
+Purpose: the f64 reference operators of both families (leaf operators, direct O(p⁴) and rotation
+O(p³) translations, P2P, the direct-sum oracle), the trusted path every fast path is tested against;
+clarity over speed. What each module does is in its module docs; why it was added and what was
+measured, in its task record (Laplace `docs/phase1/`, `docs/phase6/`; Helmholtz
+`docs/helmholtz/tasks/<ID>.md`). The full file before it was cut to its rules (Helmholtz group I):
+`git show 311ebdae:tetraleaf-ref/CLAUDE.md`.
 
-Helmholtz CH5.5: `diagonal`'s bound and transfer series under strong damping: from Im z = Im(k)|t| ≥ 600
-(`DAMPING_FACTORED_FROM`) e^{−Im z} is kept in log space (the bound) or dropped against e^{Im z} (the
-series, `dd::hankel_damped`), so neither underflows (the H5 gate's G1: E at its floor, the samples NaN);
-below 600 both are the forms before, bit for bit. Checked against `tetraleaf_math::radial::hankel_h`.
-
-Helmholtz CH9.0a: the dipole sources of CONVENTIONS §3.15 ("Dipole sources", version 5):
-`helmholtz::p2p::{p2p_dipoles, direct_sum_dipoles}` and their `_yukawa` forms (moments
-`[Complex<T>; 3]`, real for Yukawa), `helmholtz::leaf::{p2m_dipoles, p2l_dipoles}` and their
-`_yukawa` forms (moments in the units of the points; L2P, M2P and the translations unchanged).
-Checked in `tests/helmholtz/dipoles_{p2p,leaf}.rs`: central differences of the charge direct
-sum, P2M and P2L; k = 0 against Laplace's dipoles and Yukawa two ways, bit for bit; the series
-and the RCR chains against the dipole direct sum; k → 0 against Laplace's dipole P2M and P2L.
+## Map
+- `leaf`, `p2p`, `direct`, `rotation`, `frame`, `workspace` (Phase 1, C1.1–C1.4): Laplace's oracle;
+  `leaf::*_many` (Phase 6 T5), the dipole operators `leaf::{p2m,p2l}_dipoles` and
+  `p2p::*_dipoles` (Phase 6 T8; `tests/dipoles/`, `fixtures/dipoles.json`).
+- `helmholtz::p2p` (CH1.3a, dipoles CH9.0a): the Helmholtz and Yukawa P2P and direct sum (§3.15);
+  `tests/helmholtz/`, `fixtures/helmholtz_fmm3d.json` (FMM3D's `h3ddirectcg`, CH1.4).
+- `helmholtz::{Level, Workspace, leaf}` (CH1.3b, dipoles CH9.0a): leaf operators in the stored form.
+- `helmholtz::{rcr, direct}` (CH1.3c): the translations, RCR and projection; identical signatures
+  apart from RCR's table.
+- `helmholtz::diagonal` (CH1.3d1, CH4.1a–b, CH4.2a, CH4.2c1, CH4.3c1, CH5.5): the diagonal form,
+  its bound E, the double-double chain `Extended*` and `AngleTable`; `tests/helmholtz/diagonal.rs`
+  (large degrees ignored, release).
+- `helmholtz::plane_wave` (CH6.1b, CH6.1f): the quadratures of the exponential M2L, `generate`
+  and `generate_for_degree`; `tests/helmholtz/plane_wave.rs`.
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -115,15 +50,27 @@ and the RCR chains against the dipole direct sum; k → 0 against Laplace's dipo
   its panels (`rule::panel_rule_to`, of which `panel_rule` is the kernel's contour, the same
   arithmetic) and `compress`; its own code is in `degree.rs`, so `generate`'s bits do not
   depend on it. Its ε is against RCR at its degree, per unit charge, on its samples.
+- `helmholtz::diagonal` has two forms joined at `DAMPING_FACTORED_FROM` (Im z = 600,
+  `src/helmholtz/diagonal/mod.rs`; CH5.5): below it the earlier forms of the bound and the transfer
+  series, kept for their bits; from it the factored forms (e^{−Im z} in log space or dropped against
+  e^{Im z}), which do not underflow. Continuity at the threshold is tested (`transfer.rs`,
+  `bound.rs`). One form everywhere at the next recalibration that moves these bits anyway (review
+  2026-12-08, C15).
 - This crate is the oracle: clarity over speed. Optimisation belongs in tetraleaf-tables,
   tetraleaf-kernels, tetraleaf-simd and tetraleaf-exec.
+- The host FMM's leaf operators are this crate's, called per leaf (a decision, review 2026-11-19,
+  C4): Laplace's four (`leaf::*_many`, `leaf::*_dipoles` in tetraleaf-exec's `operator.rs`) and
+  Helmholtz's charge P2L and M2P (`helmholtz/operator.rs`). There is no second trusted path below
+  them, and a change to this crate's leaf arithmetic moves the FMM's times. Batched leaf kernels only
+  where a profile showed it: Helmholtz P2M and L2P and dipole P2M and P2L, in
+  `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3), tested against this crate.
 - Tests name their error measure (docs/phase1/README.md, "Error measures").
 - Before finishing: `cargo clippy -p tetraleaf-ref --all-targets -- -D warnings`
   and `cargo test -p tetraleaf-ref` must pass.
 
 ## Allowed dependencies
 tetraleaf-math (with its re-exported `Complex` for the Helmholtz family), num-traits;
-dev-dependencies: proptest, approx, serde_json (the dipole fixture, Phase 6 T8, and the
+dev-dependencies: proptest, serde_json (the dipole fixture, Phase 6 T8, and the
 Helmholtz fixture, CH1.3a), tetraleaf-test-support (the tests' generator, Helmholtz CHA.4).
 No MPI, no octree, no CubeCL, and no dependency on tetraleaf-validate (not even as a
 dev-dependency). Anything else needs a note in the PR.

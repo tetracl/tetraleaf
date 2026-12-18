@@ -14,7 +14,7 @@ before the run (load 0.07, GPU idle, 457 GB available; the load the runs log sho
 run's own 72 threads): the `cost` stage. Every launch exit 0 (236 on Kathleen besides `cost`'s 72, 72
 on locust). Raw outputs: `~/projects/fmm-archive/kathleen/runs/ch4-8b/`,
 `~/projects/fmm-archive/kathleen/runs/ch4-8b-cost/`, `~/projects/fmm-archive/locust/runs/ch4-8b-cost/`.
-Script `tools/helmholtz/ch4-8b-runs.sh`; tables `tools/helmholtz/ch4-8b-tables.py`.
+Script `tools/helmholtz/tasks/ch4-8b-runs.sh`; tables `tools/helmholtz/tasks/ch4-8b-tables.py`.
 
 ## Summary
 
