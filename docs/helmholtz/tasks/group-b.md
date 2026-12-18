@@ -17,6 +17,7 @@ restart resumes from it and the branch alone.
 | B3 CH7.9 `MachineClass::of(isa, backend)`, a CUDA table equal to NEON's | done (474dc9a8); `the_device_class` pins it | 474dc9a8 |
 | B4 the locust campaign | done (03:41–05:20; D9 last) | report `tetraleaf-validate/results/helmholtz-group-b.md` |
 | B5 the measured device constants | done: three candidates measured, none adopted (the rule below) | see "Outcome" |
+| PR | #413 opened ready (no pending run, no question); merge on green under the standing rule | |
 
 ## Goal
 
