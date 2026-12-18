@@ -146,7 +146,18 @@ FFTW build if CI's job fails in a way the M6 cannot show.
    back end) in this task, not a later one (recommended; standing rule, 2026-12-17).
 
 ## Members / progress (checkpoint)
-- Plan: this file.
+- Plan: this file (bd5c4dd6).
+- Implementation and tests: ff7a0e1c; CI, README, CLAUDE.md: eda46511.
+- Results (the M6, Homebrew FFTW 3.3.11, no SIMD codelets): `phi_tests` with `rustfft,fftw` pass (FFTW ≤ 1.7 u / 0.9 u at
+  p ≤ 24; ≤ 3.6 u / 1.0 u at p = 41–245 in release); `helmholtz_m2l` with `rustfft,fftw` at 1 and 2 ranks passed (FFTW
+  4.17·10⁻¹² and 2.67·10⁻⁸ from the product, errors 1.0000× and 1.0001×). The 2-rank launch's script exited 2 after both
+  launches passed: `run-mpi-tests.sh` was edited (a comment) while bash was reading it; nothing failed.
+- `cargo deny`: default passes; with `--features tetraleaf-exec/fftw` one rejection, fftw-sys v0.8.0 as GPL-2.0-or-later.
+  `cargo tree --workspace -e normal -i fftw-sys`: no match.
+
+- `/verify` passed (the progress entry lists each check). Self-review: no blocking finding; its notes fixed (planning
+  errors → `None`, the offset test's sliding scratch, the window's message, the harness's header, stale docs), the
+  fingerprint's residual (no `fftwf_version`, no `fftw_cc` in RLST) recorded.
 
 ## Pending runs
 None.

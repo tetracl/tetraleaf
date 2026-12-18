@@ -10012,3 +10012,44 @@ request, using this template:
 - **Coordination:** `device.rs` keeps every item group B's branch edits, so B's merge of `main` applies its hunks (B's own
   conflict with `main` in `operator_diagonal.rs` is not this group's); Kathleen one `singlenode` job; locust after group C.
 - **Follow-ups:** none new; U2 (the option enums without `gpu`) stays a note of CHA.8.
+
+## 2026-12-18: CH4.6b The optional FFTW back end of the φ step
+- **Done** (`/next-task CH4.6b`, a solo session beside the lanes): `HelmholtzPhiStep::Fftw` behind `tetraleaf-exec`'s
+  `fftw = ["rlst/fftw_system"]` (CHR.3's wrapper with it): per level and direction one in-place c2c plan of N_φ points over a
+  box's 2p + 1 rings (`rlst::fftw::Planner::new()`: `Rigor::Estimate`, class 0, one thread), run on the 64-byte-aligned window
+  of the thread's scratch (copy in, transform, copy back), so the plan never sees the signature buffer's alignment; the
+  level's fingerprint holds FFTW's version, the architecture, N_φ, the rings, the precision and both plans'
+  `Plan::fingerprint`, agreed as rustfft's (min and max all-reduce). `PhiTransform::plan_fingerprint`, `transform` with the
+  rings; `rules::fftw_version`; `fftw` parsed and printed; the harness's `--phi-step fftw` and FFTW's version in its header
+  (tetraleaf-validate's pass-through feature `fftw`). The GPL warning in the crate docs, the variant, the builder option,
+  `tetraleaf-exec/Cargo.toml` (with docs.rs metadata) and the README. CI: `run-tests-rustfft` → `run-tests-fft` (both
+  features, `pkg-config`, FFTW's version printed); `run-licence-check` checks no fftw-sys in the default graph and that
+  `cargo deny` with `tetraleaf-exec/fftw` rejects fftw-sys (GPL-2.0-or-later) and nothing else. Record
+  `docs/helmholtz/tasks/CH4.6b.md`.
+- **Tests:** `phi_tests` per back end the build has (renamed `the_fft_*`): FFTW against the product S → F ≤ 1.7 u and
+  F → R ≤ 0.9 u at p ≤ 24 (f64, f32), ≤ 3.6 u and ≤ 1.0 u at p = 41–245 in release (bound 256 u); a box's bits in batches
+  of 1, 2, 7, 33 on 1, 2, 4 threads and, new, at every element offset 0–7 of a buffer (f64, f32): bit for bit; the form's
+  own rounding (FFTW within the product's 1 u sensitivity: 8.97·10⁻¹⁰ against 8.80·10⁻¹⁰ at the closest, bound 8×). The
+  fingerprint test (N_φ, rings, precision, plans, salt). `check_phi_step` per back end in `helmholtz_m2l`: FFTW
+  4.17·10⁻¹² (cube) and 2.67·10⁻⁸ (clusters) from the product, errors 1.0000× and 1.0001×; threads, chunks, the one-rank
+  FMM at 2 ranks and the salted agreement bit for bit (1 rank 133 s, 2 ranks 145 s at opt-level 1 with both features).
+- **Checks** (the M6, Homebrew FFTW 3.3.11 without SIMD codelets; CI's runner has Ubuntu's FFTW with SIMD): `/verify`
+  all passed: fmt, Clippy (default, examples, workspace; `tetraleaf-exec` and `tetraleaf-validate` with `fftw`, `rustfft`
+  and both), docs (also with both features, `-D warnings`), `cargo check --workspace --all-targets`, `cargo test` and
+  `--workspace` at opt-level 1 (650 s, 665 s on the shared M6), the MPI list at 2 and 4 ranks (every executable passed),
+  `helmholtz_m2l` with `rustfft,fftw` at 1 and 2 ranks, the ignored large-p φ tests in release; `cargo deny` (default
+  passes; with the feature one rejection, fftw-sys); `cargo tree -i fftw-sys` (no match). No machine runs.
+- **Self-review** (a subagent): no blocking finding; fixed: planning errors give `None` (fingerprint 0, so the agreement
+  puts the level on the product) instead of a panic before the collective; the offset test slides the scratch too; the
+  window's panic text; the harness's header names each back end only where it runs; stale docs naming rustfft alone.
+  Residual, recorded: RLST exposes FFTW's double-precision version only (no `fftwf_version`, no `fftw_cc`), so two FFTW
+  builds of one version with other compiler options share the version part of a fingerprint; the plans' own fingerprints
+  (FFTW's algorithm descriptions) still differ where the codelets do. A note for RLST (the user maintains it), not a task.
+  The aligned window needs a 16-byte-aligned scratch allocation (every system allocator of the machines; a custom global
+  allocator that gives less makes the FFTW step panic with that message).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the all-gather as CH4.6a1's min and max all-reduce; one
+  CI job for both back ends; the negative cargo-deny step in `run-licence-check`; the aligned per-thread copy; the harness's
+  `--phi-step fftw` here.
+- **Laplace:** not touched (no Laplace path; the product's Helmholtz path unchanged; the default graph without fftw-sys).
+- **Follow-ups:** none. FFTW's times against the product and rustfft are not taken (D7: the product the default, an FFT
+  saves 1–2 % of a run; S9 timed FFTW per box on all three machines).
