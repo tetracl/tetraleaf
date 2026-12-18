@@ -140,6 +140,16 @@ kernels' bit-for-bit host replicas (the GEMM, rotation and plane-wave identities
 operator tests against the host within the Phase 4 bounds; their launches are unchanged in the diff (the self-review read
 every GPU arm).
 
+### 4.3a Again after `main` (group I's kernel helpers, #414) was merged (cfff2381)
+
+| Machine | Command | Result |
+| --- | --- | --- |
+| dps31 | `cargo test -p tetraleaf-kernels --release --features cuda --no-fail-fast -- --include-ignored` | 49 + 133 passed |
+| dps31 | `cargo test -p tetraleaf-exec --features cuda --release --test helmholtz_device --test operator` | passed (230 s); 40 passed, 7 ignored |
+| dps31 | `cha-6a-bits.sh BACKEND=cuda`, `main` f3d9ad0e against the branch | 18 files, 0 differences |
+| the M6 | `cargo test -p tetraleaf-kernels --release --features metal -- --ignored` | 65 + 1 passed |
+| the M6 | `cha-6a-bits.sh BACKEND=metal`, `main` f3d9ad0e against the branch | 9 files, 0 differences |
+
 ### 4.4 The group B regression found on the way
 
 `helmholtz_device` on CUDA failed on dps31 since #413 (group B; found by `fmm-solo-cha-6e`): CH7.9's CUDA machine class
