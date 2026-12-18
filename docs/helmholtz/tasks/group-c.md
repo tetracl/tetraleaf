@@ -14,10 +14,10 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH4.7b2c The counted quadrature handed to the build | **done**: tables' hashes `main`'s; Kathleen A/B (job 693616) below; locust's 4 × 18 parts in the locust campaign | 681e3aa0 |
-| 2 | CH4.7b2d2 The one-leaf path | code (skips, `far_steps_everywhere`, `check_one_leaf`) passing at 1 rank; 2 and 4 ranks running; A/B after | |
-| 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (job 693614); `ranks` job 693617 | 014b290c, 1430ef93 (scripts) |
-| 4 | CHA.13a The two cost models' diagonal pair | isolating stage with 3's runs | |
+| 1 | CH4.7b2c The counted quadrature handed to the build | **done** (Kathleen measured; locust's 4 × 18 parts in the locust campaign) | 681e3aa0 |
+| 2 | CH4.7b2d2 The build without a far field | code done (depth ≤ 1: the box counts and near prices skipped; no waves geometry where no level has waves); bit for bit at 1, 2, 4 ranks; first A/B (depth 0 only) 0.94–0.97; depth-1 A/B job 693632 | 9f2f7168, c1227692 |
+| 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (693614); waves explained (693617); the waves' source pass per source (σ = 0.36) committed; verification job 693631 (Kathleen), locust's in the campaign | 08cec142 |
+| 4 | CHA.13a The two cost models' diagonal pair | isolate done (693618): no step in the isolated pair; RCR grows past q³ (6 → 13 ns q³ from p 45 to 241); the form beats RCR 1.15–11× on every level a class passes; recommended: keep two measures, state the cause; NEON isolate in the locust campaign | |
 | 5 | CHA.7d5 NEON's small diagonal levels in the cost model | locust, after the Mac lane's hold | |
 | 6 | CH4.7b2b The rule as the default | the campaign after 1–5 | |
 | 7 | CH4.7c The leaf rules | on 6's cases | |
@@ -179,16 +179,16 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
 3. CH4.7b2d2's one-leaf test: the tree's depth after the leaf rule is 0 on the agreed tree (recommended), not a point
    count threshold, so the path is exactly the case with no far field.
 4. CH4.3f's drift reading as fixed under "Machine runs" before the runs.
+5. CH4.3f's drift: no library change in this group (the first build of a process is unaffected and a rank per socket
+   removes it); Kathleen's timed launches keep one setting per launch (or a rank per socket), as the skill's rule says,
+   now with its cause. A first touch of the build's stores on the pool's threads is a follow-up line (recommended), not
+   this group's.
 6. CH4.7b2d2's design: one build path; on a tree whose agreed octree has depth 0 the build counts no box's subtree and
    prices no near rule, and no level without waves gets the merge's geometry (`split_waves`, every tree); the evaluator's
    P2P stays (it is the direct sum). The trusted path is the hidden `HelmholtzTuning::far_steps_everywhere` (recommended
    over a second evaluator, which every getter of `HelmholtzFmm` would have to serve, for at most ~1 ms more).
 7. CH4.7b2b's fold: the form choice's waves priced without their quadrature (counted by the pricing, handed to the build
    since CH4.7b2c), the diagonal form with its RCR tables, at its planned degree (recommended; an opt-in rule's pricing).
-5. CH4.3f's drift: no library change in this group (the first build of a process is unaffected and a rank per socket
-   removes it); Kathleen's timed launches keep one setting per launch (or a rank per socket), as the skill's rule says,
-   now with its cause. A first touch of the build's stores on the pool's threads is a follow-up line (recommended), not
-   this group's.
 
 ## Pending runs
 | machine | job | what | output | waits on it |
