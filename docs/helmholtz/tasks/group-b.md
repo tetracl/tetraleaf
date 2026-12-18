@@ -13,9 +13,9 @@ restart resumes from it and the branch alone.
 | Member | State | Commits |
 | --- | --- | --- |
 | B1 CHA.8's device part: `device_shared.rs`, `helmholtz/device/{leaf,rcr,diagonal,views}.rs` | done (code); bits and D9 with B4 | 76d38344, 99199571, 949b5206 |
-| B2 CH7.8 the expansions resident on the device, with its Alsos | in progress: residency done (CPU runtime `helmholtz_device` at 1, 2, 4 ranks, the M6); next module docs, the signature store's Also, CUDA and A/B bits | 5045f74e, 2f494cf9 |
-| B3 CH7.9 `MachineClass::of(isa, backend)`, a CUDA table equal to NEON's | open | |
-| B4 the locust campaign (CH7.8's transfers, memory, φ share, build; CH7.9's constants; CH7.5g's crossovers; D9) | open | |
+| B2 CH7.8 the expansions resident on the device, with its Alsos | code done: residency (5045f74e, 2f494cf9), the signature store's Also, docs, the harness's `--device-kind-sync` and host calls (2980aff8), S → F time and the campaign's tooling (c32ffef1); B39 (the one-rank build) from CH7.6's build table: routes 2.0 s, plan 1.5 s, octree 0.4 s of 5.5 s, the tables 0.03 s, to confirm in the campaign | see `git log` |
+| B3 CH7.9 `MachineClass::of(isa, backend)`, a CUDA table equal to NEON's | done (474dc9a8); `the_device_class` pins it | 474dc9a8 |
+| B4 the locust campaign | next: `tools/helmholtz/group-b-runs.sh` stages build, residency, kinds, lalpha, leaf; then lnear on `group-b-tables.py lalpha`'s crossovers; D9 last | |
 | B5 the measured device constants adopted (CH7.9, CH7.5g), the errors rerun | open | |
 
 ## Goal
@@ -193,7 +193,12 @@ lane's machine).
 
 ## Pending runs
 
-None yet. locust free since 2026-12-18 01:13 (fmm-lane-mac); its /data at 93 % (133 GB free).
+- locust, correctness chain (`/data/ucahtbe/fmm/runs-group-b-locust.sh`, out `/data/ucahtbe/fmm/runs/group-b-correct/`,
+  started 01:17 on the residency commit b759c120): the Laplace device A/B on CUDA 18 files bit for bit; the Helmholtz
+  device A/B (8 lines, 1 and 2 ranks) the same fingerprints and errors, only the device table's transfer counts differ;
+  Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass; `helmholtz_device` on CUDA at
+  2 and 4 ranks pass; the ignored CUDA tests running.
+- locust held in the ledger 01:17–03:30 (correctness), then the campaign. /data at 93 % (133 GB free).
 
 ## Notes for a resumed session
 
