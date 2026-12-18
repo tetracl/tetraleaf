@@ -324,8 +324,10 @@ module docs `helmholtz::operator` unless named):
 - The build without a far field (CH4.7b2d2; a tree of depth ≤ 1 counts no box's subtree and prices no near rule,
   `HelmholtzFmmBuilder::far_field`; no merge geometry where no level has waves; `far_steps_everywhere` the trusted path):
   `helmholtz_fmm`'s `check_one_leaf`.
-- The waves priced per source a rank computes (CH4.3f; `DiagonalShape::sources`, the ranks' distinct V sources with
-  ghosts, `PLANE_WAVE_SOURCE_SHARE`): `the_model_by_hand`, `helmholtz_m2l`'s shapes check.
+- The waves priced per source a rank computes (CH4.3f; opt-in `HelmholtzTuning::rank_wave_sources`: `DiagonalShape::sources`,
+  the ranks' distinct V sources with ghosts, priced at `PLANE_WAVE_SOURCE_SHARE`; off by default because the count depends
+  on the partition, which no default decision may read, proposal §2 constraints 2 and 9): `the_model_by_hand`,
+  `helmholtz_m2l`'s shapes check.
 - The pool capped by the planned work (CH4.7b2d1; `HelmholtzTuning::work_per_thread`, `WorkPerThread`,
   `rules::work_capped_threads`, `default_work_per_thread` per machine class, `None` on a class whose reading failed; the
   points cap's pool built after step 2 as before, replaced after the operator's settings where the count by the agreed W

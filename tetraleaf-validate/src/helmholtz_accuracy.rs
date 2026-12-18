@@ -333,6 +333,10 @@ pub struct Case {
     /// (`HelmholtzTuning::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
+    /// Whether the time rule prices the waves per source a rank computes
+    /// (`HelmholtzTuning::rank_wave_sources`; Helmholtz CH4.3f): off in both constructors (the
+    /// library's default).
+    pub rank_wave_sources: bool,
     /// The replicated top's byte cap (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
     /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::rules::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB
@@ -477,6 +481,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
+            rank_wave_sources: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
             multipole_buffers: Some(MultipoleBuffers::PerLevel),
@@ -2530,6 +2535,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .tune(|t| {
             t.node_tables(case.node_tables)
                 .work_cut(case.work_cut)
+                .rank_wave_sources(case.rank_wave_sources)
                 .signatures_per_rank(case.signatures_per_rank)
                 .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
                 .auto_plane_wave(case.auto_plane_wave)

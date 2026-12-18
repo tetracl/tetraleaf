@@ -1381,7 +1381,13 @@ impl HelmholtzFmmBuilder {
             .chunks_exact(width)
             .map(|c| DiagonalShape {
                 targets: c[0],
-                sources: c[1],
+                // Under `rank_wave_sources` alone (Helmholtz CH4.3f): the sum depends on the
+                // partition, which no default decision may read (constraints 2 and 9).
+                sources: if self.tuning.rank_wave_sources {
+                    c[1]
+                } else {
+                    0
+                },
                 class_pairs: core::array::from_fn(|k| c[2 + k]),
             })
             .collect();

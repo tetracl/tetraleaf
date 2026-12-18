@@ -257,16 +257,17 @@ pub fn offset_class(offset: usize) -> usize {
 /// A level's V lists as the diagonal form's time rule reads them (Helmholtz CH4.3b1): the
 /// boxes with a V row and the V pairs of each offset class, each target counted by the rank
 /// that computes it and summed over the ranks, so the same on every rank and at every rank
-/// count (`HelmholtzFmmBuilder::build`'s one all-reduce); and the distinct sources of each
-/// rank's V rows, ghosts included, summed over the ranks (Helmholtz CH4.3f), which depend on the
-/// rank count.
+/// count (`HelmholtzFmmBuilder::build`'s one all-reduce); and, under
+/// `HelmholtzTuning::rank_wave_sources` alone, the distinct sources of each rank's V rows, ghosts
+/// included, summed over the ranks (Helmholtz CH4.3f), which depend on the partition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DiagonalShape {
     /// The level's boxes with a V row.
     pub targets: u64,
     /// The distinct source boxes of each rank's V rows, its ghosts included, summed over the
     /// ranks (Helmholtz CH4.3f): the boxes whose outgoing waves the ranks compute. 0 where not
-    /// counted, read as [`targets`](Self::targets) ([`wave_sources`](Self::wave_sources)).
+    /// counted (the builder's default, which keeps every decision independent of the partition),
+    /// read as [`targets`](Self::targets) ([`wave_sources`](Self::wave_sources)).
     pub sources: u64,
     /// The V pairs of each class (indices into `tetraleaf_ref::helmholtz::diagonal::classes()`).
     pub class_pairs: [u64; CLASS_COUNT],
@@ -425,9 +426,10 @@ impl DiagonalCosts {
 /// and shift into the targets. Measured on Kathleen at one rank × 40 threads, `helmholtz_accuracy
 /// --levels`' "waves s" over "waves s" plus "merge and shift s", 0.34–0.39 over W1 at kD = 500 at
 /// 10⁻⁶ and 10⁻⁸ and W3 at kD = 500 at 10⁻⁸, levels 4–6 at p_w 17–45
-/// (`tetraleaf-validate/results/helmholtz-group-c.md`). The time rule prices the source pass per
-/// source box a rank computes, ghosts included: on many ranks per node the ranks compute several
-/// times the level's boxes (W3's level 4 at 40 × 1: 672 sources on the rank of 104 targets).
+/// (`tetraleaf-validate/results/helmholtz-group-c.md`). Under `HelmholtzTuning::rank_wave_sources`
+/// the time rule prices the source pass per source box a rank computes, ghosts included: on many
+/// ranks per node the ranks compute several times the level's boxes (W3's level 4 at 40 × 1: 672
+/// sources on the rank of 104 targets).
 pub const PLANE_WAVE_SOURCE_SHARE: f64 = 0.36;
 
 /// [`DiagonalCosts`] of x86 (AVX-512 and AVX2; measured on Kathleen, Xeon Gold 6248, one rank

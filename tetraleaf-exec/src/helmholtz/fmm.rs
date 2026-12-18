@@ -1467,6 +1467,8 @@ pub struct HelmholtzTuning {
     translations_everywhere: bool,
     /// The far field's build steps on a tree without one (Helmholtz CH4.7b2d2).
     far_steps_everywhere: bool,
+    /// The time rule's waves priced per source a rank computes (Helmholtz CH4.3f).
+    rank_wave_sources: bool,
     empty_boxes: bool,
     near_v: VNear,
     near_wx: WxNear,
@@ -1532,6 +1534,7 @@ impl Default for HelmholtzTuning {
             m2l_tables_everywhere: false,
             translations_everywhere: false,
             far_steps_everywhere: false,
+            rank_wave_sources: false,
             empty_boxes: true,
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
@@ -1999,6 +2002,19 @@ impl HelmholtzTuning {
     #[doc(hidden)]
     pub fn far_steps_everywhere(mut self, everywhere: bool) -> Self {
         self.far_steps_everywhere = everywhere;
+        self
+    }
+
+    /// The diagonal form's time rule prices the exponential M2L's source pass per source box a rank
+    /// computes, its ghosts included, summed over the ranks (`DiagonalShape::sources`; Helmholtz
+    /// CH4.3f): at many ranks per node the ranks convert several times a level's boxes, which the
+    /// default (`false`: per target box, as before CH4.3f) does not see (W3 at kD = 500, 10⁻⁸ at
+    /// 40 × 1: build plus one evaluation 23.76 → 6.59 s, group C's report §3). Opt-in because the
+    /// count depends on the partition: a level's choice may then differ between rank counts, and the
+    /// output on P ranks is the one-rank FMM's bit for bit only where no level's choice moves
+    /// (constraints 2 and 9 of the proposal hold under the default).
+    pub fn rank_wave_sources(mut self, on: bool) -> Self {
+        self.rank_wave_sources = on;
         self
     }
 

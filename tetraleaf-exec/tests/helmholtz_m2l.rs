@@ -128,7 +128,7 @@ use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::{
     C_LEAF, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, auto_plane_wave_min_degree, build_load_factor,
-    table_build_costs,
+    default_form_choice, table_build_costs,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalTimes, FormChoice,
@@ -915,6 +915,29 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         P2pChoice::Isa(isa) => isa,
         _ => Isa::detect(),
     };
+    // `Machine` (the default since Helmholtz CH4.7b2b) is the class's choice, bit for bit.
+    {
+        let (_, machine) = run(
+            &rule.clone().tune(|t| t.form_choice(FormChoice::Machine)),
+            inputs,
+            kind,
+            comm,
+        );
+        let (_, class) = run(
+            &rule
+                .clone()
+                .tune(|t| t.form_choice(default_form_choice(isa))),
+            inputs,
+            kind,
+            comm,
+        );
+        assert_same(
+            &format!("{}: the machine's form choice", scenario.name),
+            &machine,
+            &class,
+            comm,
+        );
+    }
     let modelled = fmm
         .report()
         .operator()
@@ -1852,11 +1875,31 @@ fn check_diagonal_auto(
             everywhere(agreed == flat, comm),
             "{what}: the shapes differ between ranks"
         );
-        // The distinct sources whose waves the ranks compute (Helmholtz CH4.3f): some on every
-        // level with a V row, at most every rank's sources of its pairs.
-        for (l, shape) in shapes.iter().enumerate() {
+        // The distinct sources whose waves the ranks compute (Helmholtz CH4.3f): not counted by
+        // default (no decision reads the partition); under `rank_wave_sources` some on every level
+        // with a V row, at most every rank's sources of its pairs, the rest of the shapes the same.
+        assert!(
+            shapes.iter().all(|s| s.sources == 0),
+            "{what}: sources counted by default"
+        );
+        let (ranked, _) = run(
+            &auto.clone().tune(|t| t.rank_wave_sources(true)),
+            inputs,
+            kind,
+            comm,
+        );
+        let counted = ranked
+            .report()
+            .operator()
+            .diagonal_shapes()
+            .unwrap_or_else(|| panic!("{what}: the builder gave no shapes"))
+            .to_vec();
+        drop(ranked);
+        for (l, (shape, plain)) in counted.iter().zip(&shapes).enumerate() {
             assert!(
-                (shape.targets == 0) == (shape.sources == 0) && shape.sources <= shape.pairs(),
+                (shape.targets == 0) == (shape.sources == 0)
+                    && shape.sources <= shape.pairs()
+                    && (shape.targets, shape.class_pairs) == (plain.targets, plain.class_pairs),
                 "{what}: level {l}'s {} sources for {} targets and {} pairs",
                 shape.sources,
                 shape.targets,
