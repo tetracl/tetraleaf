@@ -127,7 +127,11 @@ loaded (`check.sbatch`).
 - Mac: `mpi_exec` at 8 ranks and the ignored `multi_rank` (release) at 1, 2, 4, 8 ranks passed (built at 4ed12855); at
   5328e3ee workspace Clippy, `cargo test --workspace` at opt-level 1 (91 executables) and the MPI list at 2 and 4 ranks
   (36 launches) passed. Draft PR #418, CI green.
-- Next: locust (queued), the roadmap tick and the log.
+- Merged `origin/main` (group I: task scripts in `tools/helmholtz/tasks/`, `run-repo-checks`; `tetraleaf-plan/CLAUDE.md`
+  condensed, CHA.22's lines re-added in its form); `mpi_regressions` at 1, 2, 4 after it.
+- locust 13:43–14:08 (at 03a49dc8): D9 host and CUDA every row faster, errors equal (CUDA f64 p = 8 `Dense` 54.5–59.3 →
+  30.4–30.5 ms, "other" 32.1 → 7.1 ms); the parts at 1, 2, 40 (one rank forward 8.2–9.2 → 3.1–3.3, backward 16.5–21.0 →
+  4.5–5.1 ms). Report §4. Roadmap ticked, progress entry written; PR #418 ready.
 
 ## Decisions taken as recommended (standing rule, 2026-12-17), added at the runs
 5. The local forward a gather by origin rather than the planned scatter by slot, and every local chunk of 1–4 values moved
@@ -137,8 +141,7 @@ loaded (`check.sbatch`).
    (2 ranks of a random share: 25 of backward's 31 ms in the two reorders); recommended; standing rule, 2026-12-17.
 
 ## Pending runs
-- locust: queued in the ledger after group I's D9 (holder group D until about 15:00): `group-a-anchor.sh` main vs the
-  branch (host, CUDA; GATE=1) and `cha-22-parts.sh` 1 2 40. Decides: locust's D9 and CUDA f64 p = 8's "other".
+None.
 
 ## Open questions
 None.

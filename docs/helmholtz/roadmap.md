@@ -1755,14 +1755,11 @@ item is removed only where the task names it.
   `cfg(tetraleaf_unoptimized)`, so CI's opt-level 1 runs them; `tests/operator/panics.rs`' two kept (a `debug_assert!`'s
   panic). CI estimate from the M6: `helmholtz_yukawa` +25–45 %, the rest within the noise. Record
   `docs/helmholtz/tasks/CHA.21.md`.
-- [ ] **CHA.22 The redistribution on one rank and the evaluation's "other".** Added at group A (CHA.6d, B42). Phase 5 T6's
-  `Redistribution::forward_into` and `backward_into` (the charges into leaf order, the output back) run `to_vec`, pack, the
-  routes' exchange and unpack on one rank too: 34.7 ms of CUDA f64 p = 8's 58 ms at N = 10⁶ on locust, 30–45 ms of the host's
-  "other" there and 34–53 ms on Kathleen (`results/helmholtz-group-a.md` §3–4). *Done when:* the forward and backward
-  measured by part (copy, pack, exchange, unpack) at 1, 2 and 40 ranks; where a part is not needed (one rank, items already
-  in place) a path without it, every output bit for bit; Laplace within D9 on locust and Kathleen (constraint 1:
-  `tetraleaf-plan`'s `redistribute.rs` and `tetraleaf-exec`'s `fmm`). *Needs:* none. *Machines:* locust, Kathleen. Off the
-  lanes.
+- [x] **CHA.22 The redistribution on one rank and the evaluation's "other".** Measured by part at 1, 2, 40 ranks (Kathleen,
+  locust); a rank that `stays_local` moves the values in one pass, values in send order are sent as held, `with_full_paths`
+  the oracle, every output bit for bit. D9: Kathleen host 10.7–19.7 %, locust host 29.6–43.1 % and CUDA f64 p = 8 54.5–59.3 →
+  30.4–30.5 ms faster ("other" 32.1 → 7.1 ms), errors equal. Report `results/helmholtz-cha-22.md`, record
+  `docs/helmholtz/tasks/CHA.22.md`; decisions taken as recommended (standing rule, 2026-12-17). Follow-up CHA.22a.
 - [ ] **CHA.22a The redistribution's pack and unpack out of place on ranks that exchange.** Added at CHA.22 (its §5,
   `results/helmholtz-cha-22.md`). Where items move, `forward` and `backward` still copy, reorder in place by cycles,
   exchange and reorder again: 2 ranks of a random share at N = 10⁶ spend 13.4 ms packing and 11.3 ms unpacking of
