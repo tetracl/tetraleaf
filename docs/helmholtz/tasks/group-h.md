@@ -14,7 +14,7 @@ when* with constraint 1. "The rest of CHA.8" is CHA.8 without group B's part (`d
 | H1 CHA.4: the crate `tetraleaf-test-support` | in progress (a subagent's worktree, with H2, H3) | |
 | H2 CHA.4: the copies of the generator, `relative_l2`, `cube`, `plummer` replaced | | |
 | H3 CHA.4: the device examples' helpers (K9); the MPI tests' `union`, `share`, `union_points` in one place | | |
-| H4 CHA.8: `mpi_exec.rs` and `mpi_regressions.rs` as directories of modules, one `Tally` each | in progress (a subagent's worktree) | |
+| H4 CHA.8: `mpi_exec.rs` and `mpi_regressions.rs` as directories of modules, one `Tally` each | done: `tests/mpi_exec/` (main 737 lines + 14 modules, 161–810), `tests/mpi_regressions/` (main 752 + 10 modules, 80–880); `group-h-check.py moves` 0 problems (mpi_exec 144 items, the `Tally` plumbing allowed and undone by script to the old text; mpi_regressions 137 items, no allow); one-rank output the same lines (162, 46; durations masked); 2 and 4 ranks pass (the M6). `Tally`: mpi_exec's 13 counters; mpi_regressions has no process-global counter (no `Tally`) | a9c3f6f4, 3df193a5, 0803cf18, ef5f2cd8, a58c5969 |
 | H5 CHA.8: `fmm.rs`'s option enums and report types, `translate.rs`, `implementation.rs` into submodules | in progress (a subagent's worktree) | |
 | H6 CHA.8: `checks.rs`'s `check` under the defaults; `default_builder` without `NodeTables::PerRank` | done: `check_shipped` on complex k (core) and Yukawa (real k's is `check_defaults`'), pair calls left out (to rounding under the defaults' waves and form); one rank, opt-level 1, the M6: each 75 ms, the core 43.4 s, Yukawa 102.3 s; the MPI list at 2 and 4 ranks with `/verify` | e6260a39 |
 | H7 CHA.8: `device.rs` into modules, `DeviceOperator::new` in two phases | waits (decision 8): group B edits `device.rs` across the file (imports, `DataKind`, `Traffic`, `Link`, `view_bytes`, the driver impl, tests); B's locust campaign runs for hours | |
@@ -90,6 +90,11 @@ bit and Laplace's benchmarks within D9.
 9. `default_builder` drops the `NodeTables::PerRank` pin (the per-node default then runs under every check; node tables
    change where tables live, not values, which the checks' bit-for-bit assertions show). (recommended; standing rule,
    2026-12-17)
+
+10. `Tally` holds the counters the `#[test]` asserts at the end (13); the five `*_SEEN`/`SHADOWED` statics (records
+    of which checks ran, not counts), `SCENARIO` and the thread-local `PENDING_VECTORS` queue stay as they were; the two
+    checks that now take 8 arguments carry `clippy::too_many_arguments` with a reason, as the crate's other such items.
+    (recommended; standing rule, 2026-12-17)
 
 ## Changes
 **H1–H3 (CHA.4):** the crate `tetraleaf-test-support/` (`lib.rs`, `rng.rs`, `points.rs`, `norms.rs`), manifests,
