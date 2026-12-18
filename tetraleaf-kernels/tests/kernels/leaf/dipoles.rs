@@ -19,7 +19,7 @@ use super::{
     Basis, DEGREES, LEVELS, Real, SourceCase, SourcesOnDevice, Worst, charge, degree_error,
     download, host_harmonics, layouts, p2l_case, p2m_case, t, tolerance, w,
 };
-use crate::common::{Rng, tests_on};
+use crate::common::{SplitMix64, tests_on};
 
 /// The two source kinds with dipoles.
 const KINDS: [SourceKind; 2] = [SourceKind::Dipoles, SourceKind::ChargesAndDipoles];
@@ -31,7 +31,7 @@ struct DipoleCase<T> {
 }
 
 impl<T: Real> DipoleCase<T> {
-    fn new(rng: &mut Rng, case: SourceCase<T>) -> Self {
+    fn new(rng: &mut SplitMix64, case: SourceCase<T>) -> Self {
         let moments = case
             .sources
             .iter()
@@ -221,7 +221,7 @@ fn dipole_expansions(device: &mut Device) {
 
 /// [`dipole_expansions`] at `degrees`.
 pub(super) fn expansions_at<T: Real>(device: &mut Device, degrees: &[usize]) {
-    let mut rng = Rng::new(0xd1b0_7002);
+    let mut rng = SplitMix64::new(0xd1b0_7002);
     for layout in layouts(device) {
         for &level in &LEVELS {
             for irregular in [false, true] {
@@ -258,7 +258,7 @@ pub(super) fn expansions_at<T: Real>(device: &mut Device, degrees: &[usize]) {
 /// a launch of the charges followed by a launch of the moments).
 fn dipole_invariance_and_order(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0xd1b0_7007);
+        let mut rng = SplitMix64::new(0xd1b0_7007);
         let p = 8;
         let same = |a: &[T], b: &[T]| a.iter().zip(b).all(|(x, y)| x.bits() == y.bits());
         for layout in layouts(device) {

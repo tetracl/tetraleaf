@@ -31,6 +31,8 @@ thiserror = { workspace = true }
 tetraleaf-ref = { workspace = true }
 tetraleaf-tables = { workspace = true }
 proptest = { workspace = true }
+# The tests' generator (Helmholtz CHA.4).
+tetraleaf-test-support = { workspace = true }
 
 [[test]]
 name = "kernels"

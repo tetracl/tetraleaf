@@ -40,7 +40,7 @@ use tetraleaf_kernels::{BackendKind, Device, DeviceBuffer, DeviceInfo, Precision
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::MatrixSet;
 
-use crate::common::{Rng, TestFloat, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, tests_on};
 
 /// The float types of the tests.
 trait Real: TestFloat + RealScalar {}
@@ -67,7 +67,7 @@ fn unit<T: Real>() -> f64 {
 }
 
 /// Uniform in [−1, 1).
-fn uniform<T: Real>(rng: &mut Rng, len: usize) -> Vec<T> {
+fn uniform<T: Real>(rng: &mut SplitMix64, len: usize) -> Vec<T> {
     (0..len)
         .map(|_| t::<T>(2.0 * ((rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64) - 1.0))
         .collect()
@@ -239,7 +239,7 @@ fn check_gemm<T: Real>(
     fused: bool,
 ) -> f64 {
     let n = (p + 1) * (p + 1);
-    let mut rng = Rng::new(0x7_8000 + 31 * p as u64 + k as u64);
+    let mut rng = SplitMix64::new(0x7_8000 + 31 * p as u64 + k as u64);
     let mut set = MatrixSet::<T>::zeros(n, 1);
     set.matrix_mut(0)
         .copy_from_slice(&uniform::<T>(&mut rng, n * n));
@@ -397,7 +397,7 @@ struct View {
 }
 
 impl View {
-    fn random(rng: &mut Rng, nrows: usize, nsources: usize, one_per_row: bool) -> Self {
+    fn random(rng: &mut SplitMix64, nrows: usize, nsources: usize, one_per_row: bool) -> Self {
         let mut rows: Vec<Vec<(u8, u32)>> = Vec::with_capacity(nrows);
         for r in 0..nrows {
             let mut row = Vec::new();
@@ -516,7 +516,7 @@ struct Call<T: Real> {
 
 impl<T: Real> Call<T> {
     fn new(seed: u64, n: usize, nrows: usize, one_per_row: bool) -> Self {
-        let mut rng = Rng::new(seed);
+        let mut rng = SplitMix64::new(seed);
         let mut set = MatrixSet::<T>::zeros(n, 8);
         for g in 0..8 {
             set.matrix_mut(g)
@@ -856,7 +856,7 @@ fn level_calls<T: Real>(device: &mut Device) {
     }
     // A level without pairs launches nothing and leaves the output as it is.
     let mut call = Call::<T>::new(0x7_8150, 16, 6, true);
-    call.view = View::random(&mut Rng::new(1), 6, call.view.nsources, true);
+    call.view = View::random(&mut SplitMix64::new(1), 6, call.view.nsources, true);
     call.view.row_offsets = vec![0; 7];
     call.view.sources.clear();
     call.view.groups.clear();

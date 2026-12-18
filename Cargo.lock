@@ -4321,6 +4321,7 @@ dependencies = [
  "tetraleaf-math",
  "tetraleaf-ref",
  "tetraleaf-tables",
+ "tetraleaf-test-support",
  "thiserror 2.0.21",
 ]
 

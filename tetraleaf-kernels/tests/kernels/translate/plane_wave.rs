@@ -55,7 +55,7 @@ use tetraleaf_tables::plane_wave::{
 };
 
 use super::{Real, assert_same, t, uniform, unit, w};
-use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_same_or_split, fma_may_split, tests_on};
 
 /// The waves against the host functions', in u_T of the block's largest value.
 const WAVE_BOUND: f64 = 128.0;
@@ -721,7 +721,7 @@ fn check_region<T: Real>(device: &mut Device, p: usize, side: i64, adaptive: boo
     let region = Region::new(side, adaptive);
     let lists = Lists::new(&region, &tables.host);
     let nc = tables.nc();
-    let mut rng = Rng::new(0xc75a + p as u64 + 100 * side as u64 + u64::from(adaptive));
+    let mut rng = SplitMix64::new(0xc75a + p as u64 + 100 * side as u64 + u64::from(adaptive));
     let multipoles = uniform::<T>(&mut rng, region.boxes() * nc);
     let locals = uniform::<T>(&mut rng, region.boxes() * nc);
     let want = host_call(&tables, &lists, &multipoles, &locals, true);
@@ -836,7 +836,7 @@ fn check_covering<T: Real>(device: &mut Device) {
         })
         .collect();
     let mut covering = PlaneWaveScratch::covering(device, &plans, &uploaded).unwrap();
-    let mut rng = Rng::new(0xc75b);
+    let mut rng = SplitMix64::new(0xc75b);
     // The adaptive plan last, so that the full plan's values lie beyond its buffers.
     for ((region, lists), plan) in regions.iter().zip(&lists).zip(&plans) {
         let multipoles = uniform::<T>(&mut rng, region.boxes() * nc);

@@ -39,7 +39,7 @@ use super::{
     Real, assert_same, check_plan, download, host_product, layouts, t, terms, uniform, unit,
     variants, w,
 };
-use crate::common::{Rng, tests_on};
+use crate::common::{Draws, SplitMix64, tests_on};
 
 /// The V-list offsets of `tetraleaf_tables::geometry::m2l_offsets`.
 const OFFSETS: usize = 316;
@@ -59,7 +59,7 @@ struct VView {
 impl VView {
     /// `nrows` boxes, each (but every seventh) with each offset with probability 1 in
     /// `sparsity`, sources among `nsources` (at least 316), distinct within a row.
-    fn random(rng: &mut Rng, nrows: usize, nsources: usize, sparsity: usize) -> Self {
+    fn random(rng: &mut SplitMix64, nrows: usize, nsources: usize, sparsity: usize) -> Self {
         let mut rows: Vec<Vec<(u16, u32)>> = Vec::with_capacity(nrows);
         for r in 0..nrows {
             let mut row = Vec::new();
@@ -141,7 +141,7 @@ struct M2lCall<T: Real> {
 impl<T: Real> M2lCall<T> {
     fn new(seed: u64, p: usize, nrows: usize, sparsity: usize) -> Self {
         let n = (p + 1) * (p + 1);
-        let mut rng = Rng::new(seed);
+        let mut rng = SplitMix64::new(seed);
         let mut set = MatrixSet::<T>::zeros(n, OFFSETS);
         for d in 0..OFFSETS {
             set.matrix_mut(d)

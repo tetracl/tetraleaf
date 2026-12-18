@@ -26,7 +26,7 @@ use super::{
     Leaf, OnDevice, Problem, Real, Worst, assert_same_bits, charge, coincident_problem, fmm_rows,
     frame, layouts, sizes, split, t, upload_rows, w,
 };
-use crate::common::{Rng, tests_on};
+use crate::common::{Draws, SplitMix64, tests_on};
 
 /// The two source kinds with dipoles.
 const KINDS: [SourceKind; 2] = [SourceKind::Dipoles, SourceKind::ChargesAndDipoles];
@@ -52,12 +52,12 @@ fn dipole_floor<T: Real>() -> f64 {
 }
 
 /// A moment uniform in [−1, 1)³.
-fn moment<T: Real>(rng: &mut Rng) -> [T; 3] {
+fn moment<T: Real>(rng: &mut SplitMix64) -> [T; 3] {
     [0; 3].map(|_| charge::<T>(rng))
 }
 
 /// Gives every source of `problem` a moment uniform in [−1, 1)³.
-fn with_moments<T: Real>(rng: &mut Rng, mut problem: Problem<T>) -> Problem<T> {
+fn with_moments<T: Real>(rng: &mut SplitMix64, mut problem: Problem<T>) -> Problem<T> {
     for leaf in &mut problem.leaves {
         leaf.moments = (0..leaf.sources.len()).map(|_| moment::<T>(rng)).collect();
     }
@@ -291,9 +291,9 @@ fn check_sums<T: Real>(
 /// and 176 u_T (∇φ) of `p2p_dipoles`.
 fn dipole_pair_terms(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0xd1b0_0001);
+        let mut rng = SplitMix64::new(0xd1b0_0001);
         let count = 32_768;
-        let uniform = |rng: &mut Rng| (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+        let uniform = |rng: &mut SplitMix64| (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
         let target_key = (9u32, [101u32, 100, 100]);
         let sources = [
             target_key,
@@ -437,7 +437,7 @@ fn dipole_sums(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
         for layout in layouts(device) {
             let tile = layout.tile(device.info(), T::FLOAT);
-            let mut rng = Rng::new(0xd1b0_0002 ^ tile as u64);
+            let mut rng = SplitMix64::new(0xd1b0_0002 ^ tile as u64);
             let problem = fmm_rows::<T>(&mut rng, &sizes(tile), 4096);
             let problem = with_moments(&mut rng, problem);
             for kind in KINDS {
@@ -460,7 +460,7 @@ fn dipole_sums(device: &mut Device) {
 /// the sum contract.
 fn dipole_coincident(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0xd1b0_0003);
+        let mut rng = SplitMix64::new(0xd1b0_0003);
         let (problem, coincident_pairs) = coincident_problem::<T>(&mut rng);
         let problem = with_moments(&mut rng, problem);
         for layout in layouts(device) {
@@ -589,7 +589,7 @@ fn dipole_domain_ends(device: &mut Device) {
 /// (each source leaf adds its charges first, then its moments).
 fn dipole_invariance_and_order(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0xd1b0_0006);
+        let mut rng = SplitMix64::new(0xd1b0_0006);
         let problem = fmm_rows::<T>(&mut rng, &[3, 11, 0, 20, 8, 1], 1500);
         let problem = with_moments(&mut rng, problem);
         let longest = problem.rows.iter().map(Vec::len).max().unwrap();
@@ -696,7 +696,7 @@ fn dipole_invariance_and_order(device: &mut Device) {
 
 /// The refusals: dipoles with more than one vector, and a store of the wrong length.
 fn dipole_refusals(device: &mut Device) {
-    let mut rng = Rng::new(0xd1b0_0007);
+    let mut rng = SplitMix64::new(0xd1b0_0007);
     let problem = fmm_rows::<f32>(&mut rng, &[3, 5], 200);
     let problem = with_moments(&mut rng, problem);
     let zeros = problem.output_store(false, |_, _| 0.0f32);
