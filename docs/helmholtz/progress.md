@@ -10156,6 +10156,38 @@ request, using this template:
   equal in D9); times within D9 on Kathleen and locust.
 - **Follow-ups:** CHA.9b (module docs, off the lanes); CH7.7's Also (a sealed precision trait).
 
+## 2026-12-18: CHA.22 The redistribution on one rank and the evaluation's "other"
+- **Done** (`/next-task CHA.22`, a solo session off the lanes): `Redistribution::forward_into` and `backward_into`
+  (tetraleaf-plan) measured by part (copy, pack, exchange, unpack; doc-hidden `_timed` variants, `RedistributionTimes`,
+  `examples/redistribution_cost.rs`, `tools/helmholtz/tasks/cha-22-parts.sh`) at 1, 2 and 40 ranks; a rank that
+  `stays_local` (one rank, the items on their owners) shares no route and moves the values in one pass between the caller's
+  slices (a gather by origin forward, by received slot backward, chunks of 1–4 values moved as arrays); values already in
+  send order are sent from the caller's slice; `with_full_paths` (doc-hidden) keeps every part, the oracle. tetraleaf-exec
+  unchanged. Record `docs/helmholtz/tasks/CHA.22.md`, report `tetraleaf-validate/results/helmholtz-cha-22.md`.
+- **Findings:**
+  - On one rank the full path spent forward 9 ms (Kathleen; 8–9 on locust) and backward 34–35 ms (17–21 on locust) at
+    N = 10⁶, mostly the in-place cycles (6 and 23 ms) and two copies; the one pass reads 6.3 and 10.5–15.4 ms (Kathleen),
+    3.1–3.3 and 4.5–5.1 ms (locust).
+  - The plan's scatter by slot (8.4 ms) and a gather of slices (8.7–9.0 ms) lost to the cycles (6.1 ms): a slice copy of
+    runtime length is a `memcpy` call per item; arrays of widths 1–4 fixed it.
+  - D9: every Laplace row faster with equal errors: Kathleen host 10.7–19.7 % (normal and aligned), locust host 29.6–43.1 %,
+    CUDA 35.9–64.4 %; CUDA f64 p = 8 `Dense` 54.5–59.3 → 30.4–30.5 ms against §18's 25.79 ms, "other" 32.1 → 7.1 ms. The
+    charge load reads 0.07–0.20 ms more.
+  - Ranks that exchange keep every part: 2 ranks of a random share spend 25 of backward's 31 ms in the two reorders
+    (CHA.22a).
+- **Checks:** the M6: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4
+  ranks, `mpi_regressions` at 1, 2, 4 (after the merge of `main` too), `mpi_exec` at 8, the ignored `multi_rank` at 1, 2,
+  4, 8 (release), `repo-checks.py`; Kathleen jobs 693677, 693688, 693690; locust (13:43–14:08).
+- **Decisions:** 1–6 of the record, taken as recommended (standing rule, 2026-12-17); 5 (the gather by origin and the
+  array moves) the measured option against the plan's scatter.
+- **Self-review** (a subagent): nothing blocking; the borrow paths now reached with data (sorted ranges, checked by
+  instrumenting once: 1,201 and 949 borrows at 4 ranks), "some rank of the share not local" asserted, stale docs fixed.
+- **Laplace:** `redistribute.rs` on its path (constraint 1): outputs bit for bit (a reorder computes nothing; `check_paths`
+  against the full path, exec's tests unchanged), times faster on every row of D9 on Kathleen and locust.
+- **Coordination:** Kathleen `singlenode` beside the lanes' jobs (fmm-lane-kathleen asked first); locust after group I
+  (13:43–14:08), handed to fmm-lane-locust.
+- **Follow-ups:** CHA.22a (the multi-rank pack and unpack out of place), off the lanes.
+
 ## 2026-12-18: CHA.19 The CubeCL CPU runtime removed
 - **Done** (`/next-task CHA.19`, the locust lane after group B): the feature `cpu` (kernels, exec, validate, bench, four
   spikes), `BackendKind::Cpu`, `Backend::Cpu`, `BackendKind::is_gpu`, every `Cpu` layout (P2P's vector kernels, the leaf
