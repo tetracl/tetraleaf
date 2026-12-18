@@ -161,20 +161,17 @@ licenses`; the spikes' `cargo check` with `metal` (M6) and `cuda` (dps31); `carg
 - dps31 may be shared: check `uptime` and `nvidia-smi` before its builds.
 
 ## Members and progress
-- Plan: this file (commit cbbd3f1d).
-- The removal (uncommitted at this checkpoint, 2026-12-18 ~08:00): kernels, exec, validate, bench, spikes, tools, CI, root and
-  crate `CLAUDE.md`s, `/verify`'s device check, CONVENTIONS §3.13, cubecl-upstream entry 6. The validate/bench/spikes part
-  and the exec/kernels prose by two subagents of this session, reviewed here.
-- Interleaved, before this PR merges (asked by `fmm-8a`): the group B regression on x86 CUDA (`helmholtz_device`'s
-  `check_host_bits` and the device-against-host checks), fixed in #417 (`tbetcke/h-group-b-fix`, separate worktree); this
-  branch merges `main` after #417 so that its CUDA runs on dps31 hold.
+- Plan cbbd3f1d; the removal 363af5b3 (crates), 0b054b55 (spikes), cce44ef7 (CI, machines, docs); the fixes from dps31's
+  CUDA runs e6342947, 15a7bcf1, b6108c8b; the self-review's dd42386d; `main` merged (with #417, #415) e28cd39b, 853a915c;
+  roadmap, progress and report 45a03110. PR #419 (draft).
+- Interleaved, done: the group B regression on x86 CUDA, #417 merged 838ca7f8 (record `group-b.md`, "Fix after the merge").
 
 ## Pending runs
-- dps31 (correctness): the kernels' suite with `cuda --include-ignored`, exec `--features cuda --release` (logs
-  `/local/betcke/fmm/runs/cha-19/`), then after #417: `helmholtz_device` at 1, 2, 4 ranks, `mpi_exec` with CUDA at 2 and 4,
-  validate's `device_fmm`, the A/B bits `cha-6a-bits.sh BACKEND=cuda` against `main`.
-- The M6: Metal's kernels and exec gates, `cha-6a-bits.sh BACKEND=metal`.
-- locust: D9 (host and CUDA, `main` against the branch), queued in the slot ledger behind group D, group I and CHA.22.
+- dps31: `cargo test -p tetraleaf-exec --features cuda --release -- --ignored` (the CUDA gates) and whether `--features
+  metal` builds on Linux; logs `dps31:/local/betcke/fmm/runs/cha-19/exec-ignored.log`, `metal-linux.log`. Decides only the
+  report's §4.1 line and §3's Metal sentence.
+- locust: D9, host and CUDA, `main` against the branch (`tools/helmholtz/group-a-anchor.sh`, GATE=1), queued in the slot
+  ledger behind group D (about 15:00), group I and CHA.22. The PR stays a draft until it is done.
 
 ## Open questions
 - None (every question takes the recommended option; decisions above).
