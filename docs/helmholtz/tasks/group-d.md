@@ -17,7 +17,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 1 | CH2.3h Yukawa's plateau (and complex k's) when no gradients are asked | code done (default waits for D-1, D-2) | 43c1e30f |
 | 2 | CH2.3g Pruning by the points' spacing | code done (opt-in until D-3) | bf1934af |
 | 3 | CH2.1d3d The waves' halving on Yukawa | code done (opt-in until D-4) | feac66e4 |
-| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | next | – |
+| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | code done (opt-in until D-5; the Rotation refit with 5) | 70d5b883 |
 | 5 | CHA.7d4 Yukawa's cost model constants | – | – |
 
 The code of 1–4 first (each its own commits, tests first), then one accuracy campaign and one timing campaign per
@@ -29,6 +29,9 @@ machine for 1–4, then the fits of 4 (Rotation) and 5 on the final code, then t
   20 + 2i: 9 (plateau) or 11 (field norm) against 11), `check_pruning_spacing` (the dense cube at κD = 300: 4 of 4 levels
   pruned against 3, φ 3.6·10⁻¹⁶; the cube and blob: 4 of 8 against 3, its level-3 leaves pruned, φ 7.7·10⁻⁸),
   `check_wave_halving` (four Yukawa trees, errors equal to the full waves' to three digits).
+- **The MPI executables on the M6** (opt-level 1): `helmholtz_m2l`, `helmholtz_near`, `helmholtz_yukawa` at 2 and 4 ranks
+  passed (131.1/92.1, 12.8/11.3, 101.1/97.3 s); `helmholtz_fmm` failed at first (its pruned levels' M2P constant, the CH2.3g
+  skip by the sources' level), fixed in the check: passed at 1, 2 and 4 ranks (34.9, 44.5, 31.6 s).
 - **print_the_hashes** (CH2.1d3d): the plane waves' four hashes main's (bc43acd5…, 2b62dea0…, 38d11660…, b9419e1b…) once
   the new `Debug` fields (`NodeBlock::full`, `halved`) are stripped from the text: the full waves' values unchanged.
 
@@ -217,7 +220,15 @@ Risks: the group is large; each member is its own commits and its own checkpoint
 5. CH2.1d3c3: `Predicted` a new `YukawaVPrice` (recommended), `Chosen` kept as its oracle.
 
 ## Pending runs
-None yet.
+- **Kathleen job 693670** (4 nodes, `small`, 36 h limit, c11b-004/013 excluded; tree `src/tbetcke_h-group-d` at b200700c):
+  `group-d-campaign.sh /scratch/scratch/ucahtbe/fmm/runs/group-d/k1` with streams `auto:deg-y,prune`,
+  `auto:deg-c,norm,halve`, `avx2:deg-y,deg-c,norm,halve`, `auto:prune-boxes,time-deg,time-prune,time-halve,time-pred`
+  (`DEG_C_RULES=ch2-3h-plateau`: the field-norm candidate only if the plateau fails D-1). Decides D-1 to D-5 on AVX-512 and
+  AVX2. Ledger line until 2026-12-19 06:00.
+- **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at b200700c-dirty, the same code): NEON accuracy
+  `group-d-runs.sh /data/ucahtbe/runs/group-d/neon deg-y deg-c norm halve` (log `stream.log`, `runs.log`). Then a second
+  hold for NEON's `time-halve` and `time-pred` (GATE=1). Ledger line until 2026-12-18 20:00.
+- After both: the defaults per D-1 to D-5, then the fits (5, and 4's Rotation) on the final code, Kathleen and locust.
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).
