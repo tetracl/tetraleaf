@@ -176,7 +176,13 @@ tests); `cargo deny --locked check licenses` (a manifest change); the moves scri
   (CHA.8a's precedent).
 
 ## Pending runs
-None yet. Draft PR #412 (opened 2026-12-18 02:45 so that CI runs the merged moves early).
+- Draft PR #412 (opened 2026-12-18 02:45 so that CI runs the merged moves early).
+- Kathleen job 693647 (submitted 03:00, `singlenode`, c11b-004 and c11b-013 excluded): D9 host on the branch at e4fd279a
+  (B) against `main` 3e4cce46 (A, tree `src/detached-3e4cce46`), `STAGES='anchor aligned' group-a-kathleen.sh`, out
+  `/scratch/scratch/ucahtbe/fmm/runs/group-h/kathleen-d9/{anchor,anchor-aligned}`. Valid for the final branch: the host
+  build compiles no `device.rs` (H7) and no `translate.rs` (gpu only); a later host change reruns it.
+- `/verify`'s default-feature part on the M6 (started 02:53; logs in the session's scratchpad `verify/`).
+- locust D9 (host and CUDA, after H7): queued in the slot ledger behind group C's hold (to 08:30).
 
 ## Open questions
 None (standing rule: every question takes the recommended option).
