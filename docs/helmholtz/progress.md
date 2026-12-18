@@ -10052,3 +10052,23 @@ request, using this template:
 - **Coordination:** locust held 01:17–02:43 (correctness) and 03:26–05:25 (the campaign); handed to group C at 02:43 and
   back after it (slot ledger); group H next.
 - **Follow-ups:** CH7.9a (the device's leaf size by N), CH7.10 (the one-rank device build's pipeline); both off the lanes.
+
+## 2026-12-18: CHA.6e The Helmholtz device's slot step on the `SlotMap`
+- Done: the device's diagonal level call (`helmholtz/device/diagonal.rs`, built at attach) numbers its slots with
+  `take_slots` on one `SlotMap` of `HelmholtzDevice`, reserved once in `upload_translations` for the largest level; the
+  two vectors per call (`slot_of`, `slots`) are gone, kept as the unit test's oracle. `SlotMap` (and the `buffers`
+  module) visible in `crate::helmholtz`. A solo session off the lanes (group A's follow-up). Record
+  `docs/helmholtz/tasks/CHA.6e.md`.
+- Tests: `take_slots_is_the_old_slot_step` (the old builder, one map over growing and shrinking levels, its capacity
+  unchanged after the reserve). The Helmholtz device A/B against `main` (`cha-5d-ab.py`, CHA.6b's 8 lines): the M6's CPU
+  runtime and dps31's CUDA, 0 differ (lines 1–4 on the diagonal form: 24–144 diagonal launches). `helmholtz_device` on
+  the CPU runtime at 1, 2 and 4 ranks.
+- Checks: fmt, Clippy (default, examples, workspace, tetraleaf-exec `cpu,metal`; `cpu,cuda` on dps31), the CUDA check,
+  docs (and `--features cpu`), `cargo test --workspace` at opt-level 1 (the M6); the MPI list at 2 and 4 ranks; the PR
+  names each result. dps31's CUDA `helmholtz_device` fails since group B (#413), on `main` as on the branch, passing at
+  311ebdae: handed to the locust lane, taken into CHA.19.
+- Decisions: the map on the device operator, reserved at attach; CHA.6b's A/B lines reused (both recommended; standing
+  rule, 2026-12-17).
+- Laplace: not touched (the Helmholtz device path only).
+- Follow-ups: none of CHA.6e's; the CUDA `helmholtz_device` failure is CHA.19's (the locust lane, 2026-12-18).
+

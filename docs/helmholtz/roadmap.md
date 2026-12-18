@@ -1529,7 +1529,7 @@ item is removed only where the task names it.
   `tetraleaf-validate/results/helmholtz-group-a.md`); the follow-up CHA.22.
 - [x] **CHA.6e The Helmholtz device's slot step on the `SlotMap`.** `helmholtz/device/diagonal.rs`'s `take_slots` on one
   `SlotMap` of `HelmholtzDevice`, reserved at attach for the largest level (the two vectors per call the unit test's oracle);
-  every device output bit for bit `main`'s (A/B @AB@). Record `docs/helmholtz/tasks/CHA.6e.md`; decisions taken as
+  every device output bit for bit `main`'s (the Helmholtz device A/B, CHA.6b's 8 lines: the CPU runtime and dps31's CUDA, 0 differ). Record `docs/helmholtz/tasks/CHA.6e.md`; decisions taken as
   recommended (standing rule, 2026-12-17). A follow-up of group A, off the lanes.
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and

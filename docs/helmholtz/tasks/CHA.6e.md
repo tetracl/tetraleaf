@@ -61,17 +61,29 @@ Risk: a stale slot left in the map between levels; `take_slots` clears first and
    rule, 2026-12-17)
 
 ## Progress
-- Plan: c08cc14a. The change and its unit test: b82ee8f0.
-- The A/B, A `main` at d0cf1ae0 (worktree `../fmm-cha-6e-base`, its own target), B b82ee8f0, `cha-5d-ab.py` on
-  `cha-6b-lines.txt`: the M6's CPU runtime 8 lines, 0 differ; dps31's CUDA (`--backend cuda`, trees
-  `/local/betcke/fmm/cha-6b-main` and `…/tbetcke/h-cha-6e`) 8 lines, 0 differ. Lines 1–4 run the diagonal form on the
-  device (24, 24, 144 and 25 diagonal launches, no host pairs, on both backends).
-- `tests/helmholtz_device.rs` on the CPU runtime at 1 rank (release): passed, 217 s.
+- Plan: c08cc14a. The change and its unit test: b82ee8f0; the self-review's test notes: fd4e354c (the map's capacity
+  unchanged after the one reserve; a call that leaves its slots for the next).
+- The A/B, A `main` at d0cf1ae0 (worktree `../fmm-cha-6e-base`, its own target), B b82ee8f0 (fd4e354c changes tests
+  only), `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/cha-6b-lines.txt`: the M6's CPU runtime 8 lines, 0 differ;
+  dps31's CUDA (RTX A4000; `--backend cuda`, trees `/local/betcke/fmm/cha-6b-main` and `…/tbetcke/h-cha-6e`) 8 lines,
+  0 differ. Lines 1–4 run the diagonal form on the device (24, 24, 144 and 25 diagonal launches, no host pairs, on both
+  backends), lines 5–8 the waves (CHA.6b's reason for them). Every checksum, count and error equal.
+- `take_slots_is_the_old_slot_step` and `the_slot_map` (`--features cpu --lib`): passed.
+- `tests/helmholtz_device.rs` on the CPU runtime (release, the M6): 1 rank 217 s, 2 ranks 186 s, 4 ranks 201 s, passed.
+- dps31: Clippy `cpu,cuda` passed. `cargo test -p tetraleaf-exec --features cuda --release`: `helmholtz_device` fails,
+  the same on `main` (d0cf1ae0) and passing at 311ebdae (`main` before group B, #413): "cuda: clusters, kD = 20, p = 8,
+  real charges, separate targets with 1 vectors: not bit for bit on every rank" (`host_fallback(EVERY_KIND)` against the
+  host FMM). Not CHA.6e's: handed to the locust lane, who take it into CHA.19 (their reading: CH7.9's CUDA machine class,
+  NEON's table, against the x86 host's AVX2 class). The rest of the suite with `--no-fail-fast`: below.
+
+## The self-review (a subagent, 2026-12-18)
+No blocking finding. Fixed: the unit test's run recorded, "grown once" now asserted (capacity unchanged after the
+attach's reserve), the clear alternating by call so a call that leaves its slots is followed by another. Left: the map
+lives as long as the operator (4 B × 2 × the largest level's boxes) though only the attach reads it, as the *Done when*
+asks ("held by the device operator").
 
 ## Pending runs
-- The M6: `helmholtz_device` (release, `--features cpu`) at 2 and 4 ranks.
-- dps31: Clippy `cpu,cuda`, `cargo test -p tetraleaf-exec --features cuda --release` (log
-  `/local/betcke/fmm/runs/cha-6e-cuda.log`).
+None at the PR (see the PR's checks).
 
 ## Open questions
 None.
