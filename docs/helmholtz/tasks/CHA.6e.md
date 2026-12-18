@@ -60,11 +60,18 @@ Risk: a stale slot left in the map between levels; `take_slots` clears first and
 2. The bit check: CHA.6b's Helmholtz device A/B lines reused as they are (no new lines file). (recommended; standing
    rule, 2026-12-17)
 
-## Members / progress
-- Plan: this commit.
+## Progress
+- Plan: c08cc14a. The change and its unit test: b82ee8f0.
+- The A/B, A `main` at d0cf1ae0 (worktree `../fmm-cha-6e-base`, its own target), B b82ee8f0, `cha-5d-ab.py` on
+  `cha-6b-lines.txt`: the M6's CPU runtime 8 lines, 0 differ; dps31's CUDA (`--backend cuda`, trees
+  `/local/betcke/fmm/cha-6b-main` and `…/tbetcke/h-cha-6e`) 8 lines, 0 differ. Lines 1–4 run the diagonal form on the
+  device (24, 24, 144 and 25 diagonal launches, no host pairs, on both backends).
+- `tests/helmholtz_device.rs` on the CPU runtime at 1 rank (release): passed, 217 s.
 
 ## Pending runs
-None yet.
+- The M6: `helmholtz_device` (release, `--features cpu`) at 2 and 4 ranks.
+- dps31: Clippy `cpu,cuda`, `cargo test -p tetraleaf-exec --features cuda --release` (log
+  `/local/betcke/fmm/runs/cha-6e-cuda.log`).
 
 ## Open questions
 None.
