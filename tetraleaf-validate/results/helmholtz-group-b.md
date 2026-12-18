@@ -276,7 +276,37 @@ size: a and b of each pass); the medians, the spread (max − min over the media
 | w3u-200 | 1e-6 | 512 | 1.035 | 0.256 | 0.078 | 4 |
 | w3u-200 | 1e-6 | 1024 | 1.035 | 0.248 | 0.016 | 4 |
 
-LEAF_AB_PLACEHOLDER
+At 256 the three large rows' evaluation is 0.89–1.02× and their build 0.61–0.70×, the errors lower. The confirming A/B
+(B5's second candidate): CUDA's points per leaf [256, 256] (B) against NEON's [128, 256] (A), the nine rows at the range
+the change touches (1e-3, 1e-6), A B B A:
+| row | ε | eval A | eval B | B ÷ A | spread A | spread B | build A | build B | φ A | φ B | ∇φ A | ∇φ B | checksums |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| clus-10 | 1e-3 | 0.035 | 0.060 | 1.711 | 0.011 | 0.007 | 0.664 | 0.591 | 4.65e-05 | 4.58e-05 | 6.80e-05 | 6.56e-05 | differ |
+| clus-10 | 1e-6 | 0.055 | 0.092 | 1.668 | 0.023 | 0.010 | 0.545 | 0.534 | 7.65e-08 | 7.11e-08 | 2.34e-07 | 2.07e-07 | differ |
+| cube-10 | 1e-3 | 0.019 | 0.029 | 1.539 | 0.046 | 0.022 | 0.658 | 0.508 | 5.00e-05 | 4.67e-05 | 9.95e-05 | 6.56e-05 | differ |
+| cube-10 | 1e-6 | 0.024 | 0.035 | 1.415 | 0.040 | 0.008 | 0.557 | 0.459 | 6.10e-08 | 5.47e-08 | 2.50e-07 | 1.44e-07 | differ |
+| dp-w1-100 | 1e-3 | 0.031 | 0.056 | 1.785 | 0.013 | 0.009 | 0.487 | 0.474 | 7.56e-05 | 7.46e-05 | 4.38e-05 | 4.32e-05 | differ |
+| dp-w1-100 | 1e-6 | 0.041 | 0.065 | 1.607 | 0.009 | 0.074 | 0.499 | 0.487 | 2.92e-07 | 2.78e-07 | 3.60e-07 | 3.42e-07 | differ |
+| w1-100 | 1e-3 | 0.023 | 0.041 | 1.764 | 0.031 | 0.010 | 0.485 | 0.479 | 5.42e-05 | 5.40e-05 | 9.06e-05 | 9.00e-05 | differ |
+| w1-100 | 1e-6 | 0.029 | 0.045 | 1.591 | 0.031 | 0.020 | 0.506 | 0.491 | 9.05e-08 | 8.30e-08 | 2.59e-07 | 2.34e-07 | differ |
+| w1-500 | 1e-3 | 0.363 | 0.407 | 1.120 | 0.061 | 0.020 | 3.655 | 2.251 | 1.15e-04 | 1.14e-04 | 1.67e-04 | 1.49e-04 | differ |
+| w1-500 | 1e-6 | 0.514 | 0.477 | 0.930 | 0.066 | 0.042 | 3.785 | 2.314 | 6.24e-08 | 5.80e-08 | 2.05e-07 | 1.21e-07 | differ |
+| w2-100 | 1e-3 | 0.041 | 0.070 | 1.704 | 0.028 | 0.038 | 0.530 | 0.447 | 4.77e-05 | 4.44e-05 | 7.74e-05 | 4.91e-05 | differ |
+| w2-100 | 1e-6 | 0.053 | 0.079 | 1.498 | 0.008 | 0.006 | 0.556 | 0.532 | 1.08e-07 | 1.06e-07 | 2.63e-07 | 2.26e-07 | differ |
+| w2-500 | 1e-3 | 0.467 | 0.561 | 1.204 | 0.017 | 0.078 | 5.051 | 3.506 | 8.90e-05 | 8.78e-05 | 9.83e-05 | 9.39e-05 | differ |
+| w2-500 | 1e-6 | 0.700 | 0.712 | 1.018 | 0.041 | 0.055 | 5.085 | 3.558 | 6.57e-08 | 6.49e-08 | 1.72e-07 | 1.65e-07 | differ |
+| w3-100 | 1e-3 | 0.613 | 0.554 | 0.905 | 0.036 | 0.085 | 7.534 | 4.914 | 8.91e-05 | 8.91e-05 | 9.84e-05 | 9.71e-05 | differ |
+| w3-100 | 1e-6 | 0.798 | 0.626 | 0.784 | 0.009 | 0.059 | 5.511 | 3.808 | 1.01e-07 | 1.01e-07 | 2.13e-07 | 2.10e-07 | differ |
+| w3u-200 | 1e-3 | 0.274 | 0.242 | 0.883 | 0.040 | 0.012 | 1.793 | 1.125 | 1.04e-04 | 1.04e-04 | 1.55e-04 | 1.54e-04 | differ |
+| w3u-200 | 1e-6 | 0.292 | 0.261 | 0.892 | 0.017 | 0.019 | 1.804 | 1.134 | 7.98e-08 | 5.73e-08 | 1.80e-07 | 9.30e-08 | differ |
+
+B ÷ A: geometric mean 1.285, median 1.456 over 18 cases; slower than 1.03×: clus-10 1e-3 1.711, clus-10 1e-6 1.668, cube-10 1e-3 1.539, cube-10 1e-6 1.415, dp-w1-100 1e-3 1.785, dp-w1-100 1e-6 1.607, w1-100 1e-3 1.764, w1-100 1e-6 1.591, w1-500 1e-3 1.120, w2-100 1e-3 1.704, w2-100 1e-6 1.498, w2-500 1e-3 1.204.
+
+Refuted, not adopted: the small trees (10⁵ points: clus-10, cube-10, W1 and W2 at kD = 100) evaluate 1.4–1.8× slower with
+larger leaves (fewer, larger P2P launches with fewer boxes to spread over the H100; the build barely moves there), the large
+ones gain (W3 0.78–0.91×) or split (W1 and W2 at kD = 500 0.93–1.20×); the median 1.456. The build is faster everywhere
+(to 0.65×) and the errors lower. CUDA keeps NEON's points per leaf; a leaf size by N on the device (larger leaves above
+about 10⁶ points) is the roadmap's off-list follow-up (CH7.9a).
 
 ## 6. The W and X costs on CUDA (CH7.9, B5's first candidate)
 

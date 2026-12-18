@@ -15,8 +15,8 @@ restart resumes from it and the branch alone.
 | B1 CHA.8's device part: `device_shared.rs`, `helmholtz/device/{leaf,rcr,diagonal,views}.rs` | done (code); bits and D9 with B4 | 76d38344, 99199571, 949b5206 |
 | B2 CH7.8 the expansions resident on the device, with its Alsos | code done: residency (5045f74e, 2f494cf9), the signature store's Also, docs, the harness's `--device-kind-sync` and host calls (2980aff8), S → F time and the campaign's tooling (c32ffef1); B39 (the one-rank build) from CH7.6's build table: routes 2.0 s, plan 1.5 s, octree 0.4 s of 5.5 s, the tables 0.03 s, to confirm in the campaign | see `git log` |
 | B3 CH7.9 `MachineClass::of(isa, backend)`, a CUDA table equal to NEON's | done (474dc9a8); `the_device_class` pins it | 474dc9a8 |
-| B4 the locust campaign | next: `tools/helmholtz/group-b-runs.sh` stages build, residency, kinds, lalpha, leaf; then lnear on `group-b-tables.py lalpha`'s crossovers; D9 last | |
-| B5 the measured device constants adopted (CH7.9, CH7.5g), the errors rerun | open | |
+| B4 the locust campaign | done (03:41–05:20; D9 last) | report `tetraleaf-validate/results/helmholtz-group-b.md` |
+| B5 the measured device constants | done: three candidates measured, none adopted (the rule below) | see "Outcome" |
 
 ## Goal
 
@@ -189,6 +189,16 @@ lane's machine).
    `P2pChoice::Reference` (`Isa::Scalar`) a CUDA build now takes NEON's table instead of AVX2's or the scalar
    kernel's, so those choices may change (correctness only there; dps31's A/B lines are not bit for bit claims).
 6. The campaign's decision rule above (recommended; standing rule, 2026-12-17).
+7. CH7.9's W/X candidate: CUDA's W/X costs NEON's × 5 (the median of the measured crossover ratios, the V rule's P2P price
+   kept) (recommended; standing rule, 2026-12-17); refused by the rule (median 0.989×, within the noise).
+8. CH7.5g's candidate: the device's crossovers per precision and p (recommended; standing rule, 2026-12-17); refused by the
+   rule (0.945–1.060×, within the noise, three cases 5–6 % slower).
+9. CH7.9's leaf candidate: 256 points per leaf at ε ≥ 10⁻⁷ on CUDA, from the sweep (recommended; standing rule,
+   2026-12-17); refused by the confirming A/B (median 1.456×: the small trees 1.4–1.8× slower), the follow-up CH7.9a.
+10. B39: the one-rank build is the point pipeline, not the tables; threading it touches Laplace's `pipeline.rs`, so a
+   follow-up task (CH7.10) rather than this group's change (recommended; standing rule, 2026-12-17).
+11. D9 for constraint 1: Laplace's CUDA benchmark (`ch7-5f-runs.sh` `bench`) only; Laplace's host path is untouched (no
+   host D9) (recommended; standing rule, 2026-12-17).
 
 ## Constraints and risks
 
@@ -253,6 +263,22 @@ lane's machine).
   `HelmholtzReport::exchange_values` the oracle; `tests/helmholtz_device.rs`' `check_transfers` checks every data
   kind. `HelmholtzFmm::expansions` now takes `&mut self` and downloads on a device.
 - Two `DataKind`s added to Laplace's enum (`SentLocals`, `ReceivedLocals`, at the end; Laplace never moves them).
+
+## Outcome
+
+- CHA.8b (the device part): `device_shared.rs`, `helmholtz/device/` in eight modules; Laplace's device outputs bit for bit on
+  CUDA (18 files, against main a9364c46 and 3e4cce46).
+- CH7.8: residency; the evaluation 0.560× `main`'s on CUDA, every output bit for bit, transfers GBs → MBs; the Alsos done
+  or measured (the signature store, A33, B44, G7; B39 → CH7.10).
+- CH7.9: `Machine`, CUDA's class (NEON's table); the device's costs measured; no constant adopted (decisions 7, 9).
+- CH7.5g: Laplace's device crossovers measured; no change (decision 8).
+
+## Deviations
+
+- Decision 3 (above): a separate host mirror, the batches' inputs read-only.
+- B5 adopted nothing: the plan expected device constants; the measurements refuted each candidate.
+- The `--device-kind-sync` per-kind times on CUDA (not the per-call medians) were refitted with a per-call term (`kinds`'
+  "Refit"); the per-call medians of small level calls carry the launch cost.
 
 ## Open questions
 
