@@ -14,7 +14,7 @@ only if `sync_issues.py --issue-of` names one); CHA.12 is an HA task (review 202
 | F1 | CHA.12: one entry-point macro set | done: `arch/entries.rs` (`isa_entries!`), the ISA files 3,091 → 1,191 lines (+825); every entry point identical to `main`'s (`tools/entry_points.py`: 74 NEON, 152 x86_64; one codegen unit 70, 152); simd's tests, clippy both targets; D9 in F5 | b1581027 |
 | F2 | CH4.0f: Batched's split across the matrix's rows | code done: `MatrixKernel::accumulate_rows` (existing entry points still `main`'s), `Execution::row_blocks`, `Batched::m2l_rows`, `BatchedRows` (Auto default), `--batched-rows`; `check_batched_term` bit for bit (forced 2, 3, 7 slices, Auto at 8 threads); timings in F5 | 2c08f647 |
 | F3 | CH4.2d: dispatched kernels for the diagonal pair and the conversions | code done: `DiagonalKernel` (product, pair; `ComplexSimd` per ISA) bit for bit the scalar loops; tables → simd, `ConversionScratch::with_isa`, `DiagonalM2l::pair_with`; exec passes the operator's ISA; `diagonal_isa.rs`, exec `tests/helmholtz`, `helmholtz_fmm`, `helmholtz_m2l` pass (opt-level 1, one rank); timings in F5 | 255e30e7 |
-| F4 | CH4.9c: Laplace's P2M and L2P by SIMD kernels | in progress: `LeafKernel` (L2P bit for bit the reference; P2M by 16 fixed partials, every ISA the same bits, within 2 (n + 4) u Σ\|terms\|), `tests/leaf.rs`; next the exec integration under `P2pChoice` | 1b565bbb |
+| F4 | CH4.9c: Laplace's P2M and L2P by SIMD kernels | code done (exec integration 7c10973e; `tests/operator/leaf_kernel.rs`; exec's CI set at one rank, the C3.2/C3.3/dipole gates in release pass): `LeafKernel` (L2P bit for bit the reference; P2M by 16 fixed partials, every ISA the same bits, within 2 (n + 4) u Σ\|terms\|), `tests/leaf.rs`; next the exec integration under `P2pChoice` | 1b565bbb |
 | F5 | The campaign: D9 and the members' timings on Kathleen and locust; `/verify` | | |
 
 ## Goal
@@ -160,7 +160,15 @@ the evaluation (no threshold beyond D9).
    (n + 4) u Σ|terms| (the order of n additions plus the tree's 4 levels).
 
 ## Pending runs
-None yet.
+A = `main` 087d8095 (the branch's merge base after CHA.19), B = the branch (86837889), `tools/helmholtz/tasks/group-f-runs.sh
+<A> <B> <out> build rows diagonal kinds d9`; tables `tools/helmholtz/tasks/group-f-tables.py`.
+- **Kathleen** job 693809 (`singlenode`, 1 × 40, slow nodes excluded), out `/scratch/scratch/ucahtbe/fmm/runs/group-f` (job 693808 cancelled
+  at its build: its rows stage named `--settings defaults`, whose diagonal form takes Batched's levels; fixed in 86837889). Decides CH4.0f's
+  1 × 40 acceptance, CH4.2d's and CH4.9c's 1 × 40 times, D9 on AVX-512.
+- **locust** detached PID 3029447 (launched 2026-12-18 ~15:20, `GATE=1 BACKENDS=host,cuda`), out `/data/ucahtbe/fmm/runs/group-f` (log
+  `/data/ucahtbe/fmm/runs/group-f.log`); trees `/data/ucahtbe/fmm/group-f-main` and `/data/ucahtbe/fmm/tbetcke/h-group-f`. Decides the
+  1 × 72 rows, D9 host and CUDA. At its end: message `fmm-solo-ch9-1d` (its 15 h CH9.1d run waits) and remove the ledger hold.
+- CI on #421 (x86_64 and arm64 simd jobs: AVX2 and AVX-512 bit-identity of the new kernels).
 
 ## Open questions
 None (standing rule).
