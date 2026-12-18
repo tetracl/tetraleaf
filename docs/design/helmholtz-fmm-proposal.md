@@ -328,8 +328,8 @@ explanation stated at CH2.3d1 and qualified at H2.G):
 
 The term stays the default under the M2L Auto runs: with it every worst tree of CH2.3d2 is within ε and the
 bound on AVX-512, AVX2 and NEON (at most 37.5 ε), where Auto on the plateau misses by up to 2,648 ε (amended
-at CH2.3f1). It is needed for ∇φ; φ alone meets ε and the bound on the plateau there (CH2.3h, off the
-priority list, measures that case). a₀ is
+at CH2.3f1). It is needed for ∇φ; φ alone meets ε and the bound on the plateau there, so a build without gradients
+takes the plateau (amended at CH2.3h: group D's D-1, `tetraleaf-validate/results/helmholtz-group-d.md` §3). a₀ is
 the circumradius of the FMM's domain, not of the points, so a larger named domain tightens the degrees
 (CH2.3d2 §7). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
@@ -387,7 +387,13 @@ history in Appendix A) On complex k every level takes the rule at x = Re(k) a an
 
 with D the side of the domain's cube and a₀ = D√3/2 its circumradius. The first part of S is CH5.1b's ramp
 (10.4 Im kD, capped at 100), the second the field's norm: S is the ramp up to Im kD ≈ 3.65 and the larger of the
-two beyond it (the ramp's cap stays the larger wherever |k|D < 200), up to |k|D/2 = 250 at kD = 500. The
+two beyond it (the ramp's cap stays the larger wherever |k|D < 200), up to |k|D/2 = 250 at kD = 500. Since
+Helmholtz CH2.3h (group D; amended at CH2.3h) the ramp is dropped: S = max(1, min(e^{Im kD}, |k|D/2)), the field-norm
+part alone (`CH2_3H_COMPLEX`), within target on CH5.4b2's ends and CH5.1b's grid on AVX-512, AVX2 and NEON (∇φ at most
+0.751 ε, worst box 62 ε; `tetraleaf-validate/results/helmholtz-group-d.md` §4). The terms serve ∇φ: a build without
+gradients takes no term (Yukawa on the plateau at ε, complex k at Re(k) a and ε; amended at CH2.3h), φ then within
+0.19 ε and its worst box within 16.4 ε on CH2.3d2's worst trees, CH2.1b's cases, the ends and the grid on every class
+(§3 there). The
 exponential M2L's quadrature reads the same ε_l, clamped at min(ε, 10⁻⁸) as on Yukawa since CH2.1d2b; that floor,
 up to 250× above ε_l at ε = 10⁻⁸, does not bind: the degree, not the quadrature, sets the 10⁻⁸ box
 (`tetraleaf-validate/results/helmholtz-ch5-4a.md` §4: 113 → 2.09 ε with the degree raised and the waves at their
@@ -928,7 +934,11 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
   and X lists are all dropped (empty M2L, M2P and P2L calls), the M2M and L2L calls above
   them are skipped, and the multipole and local buffers of those levels are zeroed, never
   read uninitialised. The test uses only κ, the widths and ε (constraint 9), so every rank
-  prunes the same levels. For large κ the coarse levels' calls, translations and tables
+  prunes the same levels. A second clause (amended at CH2.3g, group D; review 2026-12-03, A15) prunes any level, the
+  leaves' included, where e^{−κ (w_l − s)} · s / w_l ≤ θ_D ε at the points' spacing s = w_leaf / n̄^{1/3} (n̄ the mean
+  source points per occupied leaf, all-reduced): a target's field is at least about the kernel at s, so a far field
+  below it carries nothing (W3 at 10⁶, κD = 1000: the evaluation 0.34× at 10⁻⁸); a pruned leaf's M2P runs unless its W
+  sources' level is pruned too (`tetraleaf-validate/results/helmholtz-group-d.md` §5). For large κ the coarse levels' calls, translations and tables
   disappear; the plan and the exchanges still move their multipoles as zeros (8–33 % of the
   remote multipoles on W3 at 10⁶ points and 40 ranks, `tetraleaf-validate/results/helmholtz-ch2-3c.md`
   §5), so the replicated top's all-gather, the one term of the Phase 5S model that grows with P,
@@ -2580,6 +2590,12 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
 - **Amended at CH4.7a, 2026-12-17** (`docs/helmholtz/tasks/CH4.7a.md`; the user, 2026-12-17, at CH4.7a's plan: "Add a
   CH4.7 row (Recommended)", "n = 1, settable (Recommended)", "a, b1, b2 on; c off (Recommended)"): Section 10's new CH4.7
   row (the roadmap's task since CH4.5, without a row until then; the H9 gate's G11 rule).
+
+- **Amended at CH2.3h and CH2.3g (group D), 2026-12-18** (`tetraleaf-validate/results/helmholtz-group-d.md`, record
+  `docs/helmholtz/tasks/group-d.md`; taken as recommended under the standing rule, the user, 2026-12-17: "whenever the agents
+  have questions about the implementation the recommended option should be chosen"): Section 3.5, "Calibrated" (complex k's
+  term without CH5.1b's ramp; no term without gradients) and the Yukawa term's paragraph (the plateau without gradients);
+  Section 5.5, "Pruning" (the second clause by the points' spacing).
 
 ## Appendix B. The stability check behind Section 3.6
 

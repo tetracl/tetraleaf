@@ -470,12 +470,9 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.1d3b Auto's waves on Yukawa.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`. The
   waves by a cost model per class; 0.945× (AVX-512) Auto without waves, worst box 70.51 → 36.05 ε. Signed
   off 2026-12-03 ("Q1-4 as recommended"); §5.5 amended; CH2.1d3d off the list.
-- [ ] **CH2.1d3d The waves' halving on Yukawa.** *Done when:* the exponential M2L on Yukawa's real path uses
-  the waves' conjugate symmetry (half the outgoing waves, merge and shift and conversions), bit-identity of
-  the level call kept across threads and ranks, the FMM's errors within 1.01× and times against CH2.1d3b's
-  where Auto keeps waves (their share of the evaluation a median 0.15–0.33, at most 0.48: CH2.1d3b §6).
-  *Needs:* CH2.1d3b. *Machines:* Kathleen, locust. Off the priority list (CH2.1d3b's question 3, signed
-  off 2026-12-03: "Q1-4 as recommended").
+- [x] **CH2.1d3d The waves' halving on Yukawa.** Group D (#PR): halved by the conjugate symmetry on the host (`wave_halving`, the
+  default; priced at the full count, decision 8), errors the full waves' to three digits on every class, build plus one evaluation
+  0.955× and 0.985× (Kathleen, 10⁵ and 10⁶), 0.984× and 0.988× (NEON) where the waves run. Report `helmholtz-group-d.md` §6 (D-4).
 - CH2.1d3c The near rules' costs on Yukawa. Split on 2026-12-03 into CH2.1d3c1–c2.
 - [x] **CH2.1d3c1 Yukawa's near-rule constants.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3c1.md`.
   Yukawa's own `VCosts` and `WxCosts` per class; 0.99× the complex path's constants, within ε. Signed off
@@ -484,14 +481,10 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`. `YukawaVPrice::Chosen` opt-in (evaluation
   0.97–0.98×, build 1.20–1.42×). Signed off 2026-12-03 ("Q1–3 as recommended"): `Before` stays, CH2.1d3c3
   off the list.
-- [ ] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** *Done when:* the operator's
-  choice per level on Yukawa under Auto predicted before the plan (its level and diagonal shapes counted
-  from the octree's keys and the point counts, as CH4.3b2d's `leaf_v_shapes` counts a raised level's V
-  lists, at `Before`'s rule), the plan built once priced by it; the choice after the plan against the
-  prediction (levels that differ, named), the FMM's errors within ε and `NEAR_ERROR_BOUND` at a fixed M2L
-  per level, the evaluation against `YukawaVPrice::Chosen` and the build against `Before` on CH2.1b's cases
-  and CH2.1d3b's sweep. Also (the H2 gate's triage, the user, 2026-12-04: "Accept all (Recommended)"; review 2026-12-03, B23): Yukawa's Rotation per pair refitted with its intercept bounded by the complex path's (x86: 1700 + 4.2 q³ ns against 800 + 6.0 q³; at p = 7 the intercept is 44 % of the price). *Needs:* CH2.1d3c2. *Machines:* Kathleen, locust. Added at CH2.1d3c2 (its
-  question 1, signed off 2026-12-03 as recommended: off the priority list).
+- [x] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** Group D (#PR): `YukawaVPrice::Predicted`, `Chosen`'s choice
+  from the keys before one plan (bit for bit `Chosen`'s on the checks; the plan's own shapes differ on 0 of 186 cases on AVX-512, 2
+  on NEON): build plus one evaluation 0.995–1.003× `Before`'s, short of D-5's 0.98, so `Before` stays and `Predicted` is an opt-in.
+  B23: Yukawa's Rotation pair 800 + 4.29 q³ (x86). Report `helmholtz-group-d.md` §7–§8.
 - [x] **CH2.2 Per-level tables with per-level cache keys.** Done with CH2.2a, CH2.2b (b1–b3, b3a–b) and
   CH2.2c. Split on 2026-11-28.
 - [x] **CH2.2a The RCR tables per level in a store.** Report: `tetraleaf-validate/results/helmholtz-ch2-2a.md`.
@@ -555,24 +548,19 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   (the user on #302, 2026-12-04: "Q1-4 as recommended"): the term kept, so no default changes and the calibrations made under its degrees (CH2.1d3a,
   CH2.1d3b, CH2.1d3c1) still bind; proposal §3.5 and §5.5 as measured, named Rotation with the near rules
   off stated as outside the term's cover.
-- [ ] **CH2.3g Pruning by the points' spacing.** Review 2026-12-03, A15. The rule's
-  e^{−κ (w_l − w_leaf)} w_leaf / w_l is 1 at the coarsest occupied leaf level for every κ, so at large
-  κ w_leaf a far field that carries nothing is computed (W3 at 10⁶, κD = 1000: errors at P2P's floor at
-  every ε, the evaluation 0.52–1.91 s). *Done when:* a second clause prunes a level, the leaf level
-  included, where e^{−κ w_l} lies below θ_D ε of the kernel at an agreed spacing (from the mean points per
-  occupied leaf, all-reduced; constraint 9), the same levels on every rank; within ε on CH2.3c's 1,128
-  cases and trees of sparse leaves; the evaluation against today's. *Needs:* CH2.3c. *Machines:* Kathleen.
-  Added at H2.G (the user, 2026-12-04: "Accept all (Recommended)"), off the priority list.
-- [ ] **CH2.3h Yukawa's plateau when no gradients are asked.** CH2.3f1 (review 2026-12-03, A17): on the
-  plateau φ is within ε and §9.1's bound on CH2.3d2's worst trees on every class (ℓ2 at most 0.05 ε, worst
-  box at most 10.6 ε); the term serves ∇φ. *Done when:* Yukawa's degree rule takes the plateau where the
-  build asks for no gradients, the same on every rank (constraint 9); within ε and the bound in φ on
-  CH2.3d2's worst trees and CH2.1b's cases on AVX-512, AVX2 and NEON; its time against the term on random
-  charges (W1 and W3 at 10⁶, Kathleen, A B B A); the calibrations made under the term's degrees (CH2.1d3a,
-  CH2.1d3b, CH2.1d3c1) stated still binding or re-opened. Also (the H5 gate's triage, the user, 2026-12-07: "Accept all (Recommended)"; review 2026-12-06, A18): complex k
-  too, whose term over-solves densities whose field does not cancel by 10²–10³× in ε (random charges at Re kD ≥ 100,
-  CH5.3 §2); the plateau, or the term by the field's norm of CH5.4, where no gradients are asked. Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, A23): the field-norm part alone (CH5.1b's ramp not as a floor) on CH5.4b2's `ends` and CH5.1b's grid, where the ramp tightens 10.4× at Im kD ≈ 1 against a need of 1–2.7×. *Needs:* CH2.3f1. *Machines:* Kathleen, locust.
-  *Sign-off:* the default. Added at CH2.3f1 (its question 3, the user on #302, 2026-12-04: "Q1-4 as recommended"), off the priority list.
+- [x] **CH2.3g Pruning by the points' spacing.** Group D (#PR): the second clause at s = w_leaf / n̄^{1/3}, on by default: within ε on
+  CH2.3c's 1,128 cases; one sparse tree's miss (W1, 2 points per leaf, κD = 1000) is the first clause's and the unpruned FMM's too
+  (CH2.3i); the evaluation 0.80×, W3 at κD = 1000 0.34×. Report `helmholtz-group-d.md` §5 (D-3, decision 9).
+- [ ] **CH2.3i Yukawa's degrees on trees sparser than the calibration's.** Group D's CH2.3g runs: W1 at 10⁵ with 2 points per leaf, κD
+  = 1000, the constant density misses (∇φ 1.26 ε at 10⁻⁸; worst box 597 ε at 10⁻⁶, level 3) with pruning on, off or by the first
+  clause alone, and named Rotation without pruning worse (2,203 ε). *Done when:* the cause found (the term's c κ a₀ calibrated at 16
+  points per leaf, CH2.3d2, or the near rules on two-point leaves) and mended or stated as a limit of the defaults, within ε and the
+  bound on W1 and W3 at 2 and 4 points per leaf over κD 30–1000. *Needs:* group D. *Machines:* Kathleen. Off the list (group D,
+  taken as recommended).
+- [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#PR): without gradients no term (`PotentialDegrees::Plateau`,
+  Yukawa on the plateau, complex k at Re(k) a): φ ≤ 0.19 ε, worst box ≤ 16.4 ε on every class, the evaluation 0.87×; A23: complex k's
+  term without the ramp (`CH2_3H_COMPLEX`), ∇φ ≤ 0.75 ε, box ≤ 62 ε. Report `tetraleaf-validate/results/helmholtz-group-d.md` §3–§4,
+  record `docs/helmholtz/tasks/group-d.md` (D-1, D-2 taken as recommended, the standing rule of 2026-12-17).
 - [x] **CH2.5 Gate: Yukawa against FMM3D.** Report: `tetraleaf-validate/results/helmholtz-ch2-5.md`. Ours
   within ε at all 48 gate points and 69 with the worst density; FMM3D within 2× eps in R12's region on random
   charges, its ∇φ missing inside it on the constant density. Signed off on #295: R12, §9.1, §9.2 amended.
@@ -1602,11 +1590,9 @@ item is removed only where the task names it.
   launch 10.9 %); outside NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %. *Sign-off:* signed off 2026-12-11: "Q1-3 as
   recommended" (PR #330: the model CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40
   the model's stated limits).
-- [ ] **CHA.7d4 Yukawa's cost model constants.** Added at CHA.7d2 (question 4 of PR #329, signed off 2026-12-11: "Q1-4
-  as recommended"), off the priority list and not in H8.G's *Needs*: until it, Yukawa (real RCR, real waves) takes the
-  complex path's `HelmholtzCosts`, unmeasured. *Done when:* Yukawa's constants fitted per class on W1 at fixed N
-  (`w1:<n>`, `--kd 0 --kim κ`) and verified held out as CHA.7d2, or the complex path's kept with the deviation
-  stated. *Needs:* CHA.7d3. *Machines:* Kathleen, locust.
+- [x] **CHA.7d4 Yukawa's cost model constants.** Group D (#PR): `YUKAWA_COSTS_X86`, `_AVX2`, `_NEON` fitted on Yukawa's W1 at 10⁶
+  (κD 3, 30, 300), held out at κD 10, 100 (x86 0.068 against the complex path's 0.746), read by k's kind (`helmholtz_costs_for`).
+  Report `helmholtz-group-d.md` §8 (D-6).
 - [x] **CHA.7d5 NEON's small diagonal levels in the cost model.** `HelmholtzCosts::diagonal_cache` (s q² per diagonal pair
   where the level's boxes with a V row × q² reach K = 1.76 × 10⁶), NEON's RCR and diagonal constants refitted with it in place
   of the q step: held out (W1 at kD = 250–400, 300, 700) 0.158 against 0.246. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §7.
