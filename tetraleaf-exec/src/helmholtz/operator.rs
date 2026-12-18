@@ -3755,6 +3755,21 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         let Some(shapes) = self.kernel.shapes.clone() else {
             return self;
         };
+        // Under `Matrices` (Helmholtz CH4.7b2b) a tree without a Batched level holding V pairs has
+        // nothing to weigh: no pricing (its planned work, waves and builds cost the build 1–4 ms on
+        // W1 at kD = 30 and 100, group C's campaign).
+        if forms == FormsWeighed::Matrices {
+            let m2l = self.planned_m2l();
+            let weighed = (2..m2l.len()).any(|l| {
+                m2l[l] == HelmholtzM2l::Batched
+                    && shapes.get(l).is_some_and(|s| s.pairs > 0)
+                    && !self.kernel.pruned(l)
+            });
+            if !weighed {
+                self.kernel.form_choices = Vec::new();
+                return self;
+            }
+        }
         // No waves counted on a level without V pairs (Helmholtz CH4.7b1a: no quadrature for a level
         // that runs no pair); no level is weighed there either.
         let uncounted: Vec<bool> = (0..self.nlevels())
