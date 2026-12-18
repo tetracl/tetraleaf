@@ -7,7 +7,7 @@
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
 //!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
-//!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
+//!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen|predicted]
 //!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n]
 //!     [--diagonal off|default|s6|radii|level|fmm|β_t:β_a,…]
 //! ```
@@ -79,7 +79,7 @@
 //! `w2:<n>x<r>` (Helmholtz CH2.3d2) W2's sphere at n points with the cap at 10 or r times the
 //! density (`Workload::from_name`).
 //!
-//! `--yukawa-v before|chosen` (Helmholtz CH2.1d3c2; `HelmholtzTuning::yukawa_v_price`): how the
+//! `--yukawa-v before|chosen|predicted` (Helmholtz CH2.1d3c2, `predicted` CH2.1d3c3; `HelmholtzTuning::yukawa_v_price`): how the
 //! cost model's V rule prices Yukawa's levels under Auto, for every run (unnamed, the library's);
 //! the column "run" ends `, V by the M2L run` under `chosen`.
 //!
@@ -351,7 +351,7 @@ fn arguments() -> Arguments {
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
              [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
-             [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
+             [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen|predicted] \
              [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n] \
              [--diagonal off|default|s6|radii|level|fmm|β_t:β_a,…] [the other settings of helmholtz_flags]; got {args:?}"
         );

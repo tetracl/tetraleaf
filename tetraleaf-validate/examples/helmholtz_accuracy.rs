@@ -937,9 +937,22 @@ fn empty_suffix(row: &Row) -> String {
     };
     let costs = if row.near_costs_named { "/nearcx" } else { "" };
     let yukawa = match (row.yukawa_v_price, row.yukawa_replanned) {
-        (YukawaVPrice::Chosen, false) => "/vchosen",
-        (YukawaVPrice::Chosen, true) => "/vchosen2",
-        (YukawaVPrice::Before, _) => "",
+        (YukawaVPrice::Chosen, false) => "/vchosen".to_string(),
+        (YukawaVPrice::Chosen, true) => "/vchosen2".to_string(),
+        // The prediction (Helmholtz CH2.1d3c3), with the levels where the plan's own shapes choose
+        // another M2L.
+        (YukawaVPrice::Predicted, _) if row.yukawa_predicted_differs.is_empty() => {
+            "/vpred".to_string()
+        }
+        (YukawaVPrice::Predicted, _) => format!(
+            "/vpred:{}",
+            row.yukawa_predicted_differs
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        (YukawaVPrice::Before, _) => String::new(),
     };
     format!(
         "{full}{v}{wx}{raised}{after}{costs}{yukawa}{}",

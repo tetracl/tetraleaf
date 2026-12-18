@@ -561,8 +561,18 @@ pub enum YukawaVPrice {
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
     /// (its time in [`HelmholtzBuildTimings::replan`]).
-    /// A measurement setting, not adopted; kept until Helmholtz CH2.1d3c3 decides it (CHA.5b).
+    /// A measurement setting, the oracle of [`Predicted`](Self::Predicted) (Helmholtz CH2.1d3c3).
     Chosen,
+    /// [`Chosen`](Self::Chosen)'s pricing in one plan (Helmholtz CH2.1d3c3): before the plan, every
+    /// computed box's V rows at [`Before`](Self::Before)'s rule counted from the octree's keys and the
+    /// point counts (the first plan's shapes, summed over the ranks), the operator's choice per level
+    /// predicted on them ([`HelmholtzOperator::planned_m2l`] of an operator holding those shapes),
+    /// and the plan built once, priced by that choice as `Chosen` prices its second plan. The
+    /// operator keeps the predicted shapes, so it runs the choice priced; its buffers take the
+    /// plan's counts. Where the counts are the first plan's, the plan and the output are `Chosen`'s
+    /// bit for bit; the choice the plan's own shapes would give is compared with the prediction
+    /// (`HelmholtzReport::yukawa_predicted_differs`).
+    Predicted,
 }
 
 impl std::fmt::Display for YukawaVPrice {
@@ -570,6 +580,7 @@ impl std::fmt::Display for YukawaVPrice {
         match self {
             Self::Before => write!(f, "before"),
             Self::Chosen => write!(f, "chosen"),
+            Self::Predicted => write!(f, "predicted"),
         }
     }
 }
@@ -1175,6 +1186,7 @@ impl HelmholtzFmmBuilder {
             rules: None,
             counts_time: Duration::ZERO,
             plan_time: Duration::ZERO,
+            prediction: None,
             precision: PhantomData,
         };
         let Tree { leaf_level, octree } = tree;
@@ -1222,8 +1234,25 @@ impl HelmholtzFmmBuilder {
             &domain,
         )?;
         timings.routes = lap(&mut clock);
-        let shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
+        let mut shapes = self.plan_shapes(&plan, &leaf_points, &densities, &domain, &agreed, comm);
         let pruned = shapes.pruned;
+        // `YukawaVPrice::Predicted` (Helmholtz CH2.1d3c3): the operator keeps the predicted shapes, so
+        // that it runs the choice the plan was priced by; the choice the plan's own shapes give is
+        // compared with it (the levels that differ, for the report).
+        let predicted = match planner.prediction.take() {
+            Some(prediction) => {
+                let own = self
+                    .operator::<T>(densities, &domain, &levels, &agreed, shapes.clone())?
+                    .planned_m2l();
+                let differs = (0..own.len())
+                    .filter(|&l| own[l] != prediction.planned_m2l[l])
+                    .collect();
+                shapes.shapes = prediction.shapes.clone();
+                shapes.diagonal_shapes = prediction.diagonal_shapes.clone();
+                Some((prediction, differs))
+            }
+            None => None,
+        };
         timings.shapes = lap(&mut clock);
 
         // The operator's settings, `YukawaVPrice::Chosen`'s second plan, then the tables.
@@ -1270,6 +1299,7 @@ impl HelmholtzFmmBuilder {
             (&tree, &leaf_points, pruned, pool, agreed.node_sources()),
             &levels,
             &near,
+            predicted,
             comm,
         )?;
         timings.replan = lap(&mut clock);
@@ -1403,6 +1433,7 @@ impl HelmholtzFmmBuilder {
             yukawa_v_price: self.tuning.yukawa_v_price,
             yukawa_planned_m2l: chosen.planned_m2l,
             yukawa_replanned: chosen.replanned,
+            yukawa_predicted_differs: chosen.predicted_differs,
             pruning: self.tuning.pruning,
             work_cut,
             recut,
@@ -2827,6 +2858,9 @@ where
     yukawa_planned_m2l: Option<Vec<HelmholtzM2l>>,
     /// Whether [`YukawaVPrice::Chosen`] built the plan again.
     yukawa_replanned: bool,
+    /// Under `YukawaVPrice::Predicted` the levels whose M2L the plan's own shapes would choose
+    /// otherwise than the prediction (Helmholtz CH2.1d3c3).
+    yukawa_predicted_differs: Option<Vec<usize>>,
     /// The pruning as built (Helmholtz CH2.3a).
     pruning: Pruning,
     /// Whether the build ran the work-weighted cut (Helmholtz CHA.7e2).

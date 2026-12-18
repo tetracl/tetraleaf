@@ -3744,6 +3744,19 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         &self.kernel.plane_wave_report
     }
 
+    /// The quadratures the operator has counted so far (its wave-count cache; Helmholtz CH2.1d3c3:
+    /// a probe operator's, handed to the build's next operators through
+    /// [`with_counted_quadratures`](Self::with_counted_quadratures), so that none counts them again).
+    pub(crate) fn counted_quadratures_so_far(&self) -> Vec<Arc<Quadrature>> {
+        self.kernel
+            .wave_counts
+            .lock()
+            .expect("the wave counts' lock")
+            .values()
+            .cloned()
+            .collect()
+    }
+
     /// Quadratures counted before the operator existed (the builder's count of Yukawa's raised
     /// levels, Helmholtz CH2.1d3c2), kept as the operator's own counts are: the cost model reads
     /// their waves and the exponential M2L's build takes them rather than counting them again

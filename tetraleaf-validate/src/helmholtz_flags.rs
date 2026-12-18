@@ -68,7 +68,7 @@
 //! | `--phi-step` | `product`, `rustfft` (with the feature; list) | `phi_step` |
 //! | `--diagonal-costs` | `machine` (the library's), `form`, `rcr` (list) | `diagonal_costs` |
 //! | `--near-costs` | `machine`, `complex` (the complex path's constants of the P2P kernel's class; list) | `v_costs`, `wx_costs` |
-//! | `--yukawa-v` | `before`, `chosen` (list) | `yukawa_v_price` |
+//! | `--yukawa-v` | `before`, `chosen`, `predicted` (list) | `yukawa_v_price` |
 //! | `--raise` | `rule` (the library's), `level`, `leaves`, `m2l` (list) | `plane_wave_raise` |
 //! | `--term` | `on`, `off` (list) | `batched_term` |
 //! | `--block` | `auto`, w ≥ 1 (list) | `m2l_block_targets` |
@@ -1394,6 +1394,10 @@ mod tests {
             (
                 "--yukawa-v chosen",
                 Box::new(|c| c.yukawa_v_price = Some(YukawaVPrice::Chosen)),
+            ),
+            (
+                "--yukawa-v predicted",
+                Box::new(|c| c.yukawa_v_price = Some(YukawaVPrice::Predicted)),
             ),
             (
                 "--raise leaves",

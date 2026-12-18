@@ -1831,6 +1831,10 @@ pub struct Row {
     /// CH4.7b2d1, [`Case::work_per_thread`]), in modelled seconds at one thread; `None` without a work
     /// cap.
     pub pool_work: Option<f64>,
+    /// Under `YukawaVPrice::Predicted` the levels whose M2L the plan's own shapes would choose
+    /// otherwise than the prediction (`HelmholtzReport::yukawa_predicted_differs`; Helmholtz
+    /// CH2.1d3c3); empty where the two agree or the prediction did not apply.
+    pub yukawa_predicted_differs: Vec<usize>,
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
@@ -3170,6 +3174,11 @@ pub fn run_output<C: CommunicatorCollectives>(
         },
         form_choices: fmm.report().form_choices().to_vec(),
         pool_work: fmm.report().pool_work(),
+        yukawa_predicted_differs: fmm
+            .report()
+            .yukawa_predicted_differs()
+            .unwrap_or_default()
+            .to_vec(),
     };
     Ok(Run {
         row,

@@ -859,6 +859,85 @@ fn check_wave_halving_real(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
 }
 
+/// `YukawaVPrice::Predicted` (Helmholtz CH2.1d3c3) on `scenario` against `Chosen`, its oracle, at the
+/// machine's, free and dear waves: the prediction counted from the keys gives `Chosen`'s choice per
+/// level on its first plan (`yukawa_planned_m2l`), so its one plan is `Chosen`'s plan (the same
+/// crossovers) and its output `Chosen`'s bit for bit; it builds no second plan; the levels where the
+/// plan's own shapes choose otherwise are reported (printed); 2 threads and on P ranks the one-rank
+/// FMM bit for bit. Returns whether some level differed.
+fn check_yukawa_v_predicted(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let base = default_builder(scenario).tune(|t| {
+        t.degree_rule(DegreeRule::CALIBRATED)
+            .auto_plane_wave(true)
+            .near_v(VNear::CostModel)
+            .v_costs(Some(V_COSTS_NEON))
+            .v_raised_price(VRaisedPrice::PerBox)
+    });
+    let mut differed = false;
+    for (costs_name, costs) in [
+        ("the machine's", None),
+        ("free", Some(FREE_YUKAWA_WAVES)),
+        ("dear", Some(DEAR_YUKAWA_WAVES)),
+    ] {
+        let name = format!(
+            "{}: the V rule predicted, {costs_name} waves",
+            scenario.name
+        );
+        let chosen = base.clone().tune(|t| {
+            t.yukawa_m2l_costs(costs)
+                .yukawa_v_price(YukawaVPrice::Chosen)
+        });
+        let predicted = chosen
+            .clone()
+            .tune(|t| t.yukawa_v_price(YukawaVPrice::Predicted));
+        let (fmm, chosen_output) = run(&chosen, &inputs, kind, comm);
+        let chosen_m2l = fmm
+            .report()
+            .yukawa_planned_m2l()
+            .expect("Chosen applies")
+            .to_vec();
+        let chosen_crossovers = fmm.report().v_crossovers().to_vec();
+        drop(fmm);
+        let (fmm, output) = run(&predicted, &inputs, kind, comm);
+        assert_eq!(fmm.report().yukawa_v_price(), YukawaVPrice::Predicted);
+        assert!(!fmm.report().yukawa_replanned(), "{name}: a second plan");
+        assert_eq!(
+            fmm.report().yukawa_planned_m2l(),
+            Some(&chosen_m2l[..]),
+            "{name}: the prediction against Chosen's choice on its first plan"
+        );
+        assert_eq!(
+            fmm.report().v_crossovers(),
+            &chosen_crossovers[..],
+            "{name}: the crossovers"
+        );
+        let differs = fmm
+            .report()
+            .yukawa_predicted_differs()
+            .expect("Predicted applies")
+            .to_vec();
+        differed |= !differs.is_empty();
+        if comm.rank() == 0 {
+            println!(
+                "{name}: M2L {chosen_m2l:?}, the plan's own shapes differ on levels {differs:?}"
+            );
+        }
+        drop(fmm);
+        assert_same(
+            &format!("{name}: Chosen's output"),
+            &output,
+            &chosen_output,
+            comm,
+        );
+        let (_, threaded) = run(&predicted.clone().threads(2), &inputs, kind, comm);
+        assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+        check_one_rank(&name, &predicted, &inputs, kind, &output, comm);
+    }
+    differed
+}
+
 /// Yukawa's scenarios of `check_plane_wave` (Helmholtz CH2.1d2): [`yukawa_scenarios`], a strongly
 /// damped cube at κD = 150 and ε = 10⁻⁶ (κ₂ = 37.5i in FMM3D's last row of domains, κ₃ = 18.75i;
 /// pruning off as `default_builder` names it; 0.33× Rotation's errors on the M6), and the clusters
@@ -1740,6 +1819,20 @@ fn helmholtz_yukawa() {
     assert!(halved, "no level's waves were halved");
     check_wave_halving_real(&scenarios()[0], &comm);
     check_wave_halving_real(&scenarios()[1], &comm);
+    // The V rule predicted before the one plan (CH2.1d3c3), against Chosen: the term's scenarios and
+    // the strongly damped cube at κD = 150.
+    let mut differed = false;
+    for scenario in yukawa_term_scenarios()
+        .into_iter()
+        .chain([yukawa_plane_wave_scenarios()[3].clone()])
+    {
+        differed |= check_yukawa_v_predicted(&scenario, &comm);
+    }
+    if comm.rank() == 0 {
+        println!(
+            "the plan's own shapes chose otherwise than a prediction on some level: {differed}"
+        );
+    }
     if comm.rank() == 0 {
         println!(
             "helmholtz_yukawa on {} ranks: {:.1?}",
