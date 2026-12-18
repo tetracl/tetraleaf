@@ -50,6 +50,7 @@ the distributed passes are checked by the FMMs in `tetraleaf-exec`.
 | `tests/mpi_regressions/` | The one MPI-owning `#[test]` (`main.rs`, one module per family): the scenarios (`cases`), each against brute-force oracles; its module docs list the checks. |
 | `tests/overlap_stress.rs` | One ignored MPI-owning test: 100 overlapped evaluations bit for bit the blocking one (by hand, 8 ranks, release). |
 | `examples/plan_build_cost.rs` | Time and heap use of `Plan::new` (release, one rank); its counting allocator is the crate's one `unsafe`. |
+| `examples/empty_box_counts.rs` | The empty boxes of Laplace's trees and the entries the empty-box rule leaves out, per level (CH4.0g; counts, no timing; not registered for `run-examples`). |
 | `examples/redistribution_cost.rs` | Time and traffic of `Redistribution`, each part of `forward` and `backward` on the full and the library's path (CHA.22; not registered for `run-examples`). |
 
 Read `src/plan.rs`, `src/lists.rs`, `src/evaluator.rs`, `src/redistribute.rs` and
@@ -96,6 +97,12 @@ the contract; the points that matter most when changing them:
   block (the held-key check; no rank holds another rank's block unless H names it).
 - **Listed boxes are routinely ghosts** — V and W entries are children of remote
   neighbours. `exchange` moves their data; the plan provides topology only.
+- **The pool** (`PlanRules::pool`, Helmholtz CH4.0k): the held keys' checks and each level's rows built
+  in contiguous ranges of boxes on the caller's pool, joined in order, the levels finished in parallel;
+  the serial plan bit for bit and its first error (`a_plan_on_a_pool_is_the_serial_plan`, whose unit-test
+  build splits levels from 8 boxes; `mpi_regressions`' empty-box plan on 3 threads). No collective runs on
+  the pool, so `NearRule`'s predicates are `Sync`; a predicate's memo is per thread (tetraleaf-exec's
+  `ParentCache`).
 - **The rules are optional and change nothing when off.** `Plan::new` is `with_rules` with no rule,
   bit for bit; `with_rules_on` on a prebuilt `BoxIndex::of_octree` is `with_rules`' plan bit for bit
   (`PlanError::IndexMismatch` for an index of other keys).
@@ -206,6 +213,7 @@ exchanges", are the contract.
 - All dependencies come from the root `[workspace.dependencies]`, and the package
   fields `edition`, `license`, `homepage` and `repository` from `[workspace.package]`.
   The crate adds the features it needs (`rlst` with `mpi`).
+- `rayon` (Helmholtz CH4.0k) for `PlanRules::pool` only: the caller's pool, never the global one.
 - `tetraleaf-octree` is the workspace path dependency on `../tetraleaf-octree`. Keep it that way: do not
   switch to a git or crates.io source, which can diverge from the workspace copy.
 - `rlst` and `mpi` (rsmpi) come from crates.io. The crate uses rlst's `distributed_tools`

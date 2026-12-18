@@ -83,6 +83,10 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   `evaluate(c)` bit for bit.
 - The near rule: a converted pair is exact, so the output is not the rule off's; the tests bound the
   error at `NEAR_ERROR_BOUND` (1.1) times the rule off's.
+- The empty-box rule (`FmmBuilder::empty_boxes`, CH4.0g) leaves out exact zeros: the rule off's output
+  as values (−0 = +0), held by `mpi_exec`'s `check_empty_boxes`.
+- The plans take the FMM's pool (`PlanRules::pool`, CH4.0k); never run a step that communicates in
+  `pool.install`.
 - The work-weighted cut: its constants are fixed inputs, never timed in a build; only the partition
   depends on them, never a bit of the output. `tetraleaf-octree` receives weights only.
 - The host-data hook: when the evaluator, the exchanges or `Fmm`'s stages change, keep the shadow
@@ -425,7 +429,7 @@ Measured on locust's H100 in Phase 4S (docs/design/device-path.md §18; `tetrale
 ## Allowed dependencies
 tetraleaf-math, tetraleaf-ref, tetraleaf-tables, tetraleaf-plan, tetraleaf-simd, tetraleaf-octree,
 tetraleaf-node (the tables per node, CH8.0b: the user at its plan, 2026-12-09), mpi, rlst, thiserror,
-rayon (no other crate gets it), tetraleaf-kernels (optional, feature `gpu`), and rustfft
+rayon (and tetraleaf-plan, CH4.0k), tetraleaf-kernels (optional, feature `gpu`), and rustfft
 (optional, feature `rustfft`, pinned `=6.4.1`), all through [workspace.dependencies]; rlst's
 `fftw_system` only through the optional feature `fftw` (GPL-licensed FFTW, CH4.6b; never in a default
 set or enabled by a workspace crate's default); dev-dependencies:
