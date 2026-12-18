@@ -14,9 +14,9 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH4.7b2c The counted quadrature handed to the build | code done; tables' hashes `main`'s; exec plane-wave tests and `helmholtz_m2l` (1 rank) pass; Kathleen A/B job 693617 | 681e3aa0 |
-| 2 | CH4.7b2d2 The one-leaf path | design read on the A/B's one-leaf build parts (693617's `main` side) | |
-| 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (job 693614, below); `ranks` job 693616 | 014b290c, 1430ef93 (scripts) |
+| 1 | CH4.7b2c The counted quadrature handed to the build | **done**: tables' hashes `main`'s; Kathleen A/B (job 693616) below; locust's 4 × 18 parts in the locust campaign | 681e3aa0 |
+| 2 | CH4.7b2d2 The one-leaf path | code (skips, `far_steps_everywhere`, `check_one_leaf`) passing at 1 rank; 2 and 4 ranks running; A/B after | |
+| 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (job 693614); `ranks` job 693617 | 014b290c, 1430ef93 (scripts) |
 | 4 | CHA.13a The two cost models' diagonal pair | isolating stage with 3's runs | |
 | 5 | CHA.7d5 NEON's small diagonal levels in the cost model | locust, after the Mac lane's hold | |
 | 6 | CH4.7b2b The rule as the default | the campaign after 1–5 | |
@@ -32,6 +32,18 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
   1.78 s, the first build's). The drift is the placement of a later build's memory: pages the process freed and reuses stay
   on node 0, where the build's thread first touched them. The reading fixed in the plan holds (≥ 1.05× in 1 × 40, ≤ 1.03×
   at 2 × 20 and interleaved, numastat on one node).
+
+- **CH4.7b2c (job 693616, node-c11a-079, `ab main b2c`, three launches A B B A A B, `--settings defaults`; `group-c-tables.py
+  ab`).** Every checksum `main`'s. CH4.5's large cases at 4 × 10: the waves' tables part 15.1 → 7.6 ms (W1 at kD = 100,
+  10⁻⁸), 10.8 → 3.9 ms and 34.3 → 13.5 ms (W3 at kD = 100, 10⁻⁶ and 10⁻⁸: the assigned `Global` locals' weights count the
+  quadratures first); builds 0.96–0.995×; "replan" unchanged (its count is the one now handed on). The flagged runs within
+  spread (0.98–1.02×), as none counts twice under the defaults; under `--form-choice build` 0.98–1.00×.
+- **CH4.7b2d2's baseline (the same job's `main` side).** The one-leaf builds: W1 at kD = 10, 2 × 20: 3.07 ms (counts
+  0.80, operator 0.60 with RCR tables 0.18 and the waves' geometry 0.10, evaluator 0.40, octree 0.41, settings 0.27, routes
+  0.22), the evaluation 1.91 ms at one thread; W2 at kD = 10, 4 × 10: 4.65 ms (counts 1.18). FMM3D's calls 2.7 and 5.0 ms.
+- **CH4.7b2b's fold (aada3eb4).** `planned_builds` (quadrature, the form's tables, RCR's M2L tables per level) serves the
+  pool's work and the form choice; the form choice prices a waves level without its counted quadrature and the diagonal
+  form with its RCR tables, at the form's planned degree (`helmholtz_m2l` passes at 1 rank).
 
 ## Goal
 One PR that settles the Helmholtz host's choices for small and large trees on refitted cost models: the counted quadrature
@@ -167,6 +179,12 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
 3. CH4.7b2d2's one-leaf test: the tree's depth after the leaf rule is 0 on the agreed tree (recommended), not a point
    count threshold, so the path is exactly the case with no far field.
 4. CH4.3f's drift reading as fixed under "Machine runs" before the runs.
+6. CH4.7b2d2's design: one build path; on a tree whose agreed octree has depth 0 the build counts no box's subtree and
+   prices no near rule, and no level without waves gets the merge's geometry (`split_waves`, every tree); the evaluator's
+   P2P stays (it is the direct sum). The trusted path is the hidden `HelmholtzTuning::far_steps_everywhere` (recommended
+   over a second evaluator, which every getter of `HelmholtzFmm` would have to serve, for at most ~1 ms more).
+7. CH4.7b2b's fold: the form choice's waves priced without their quadrature (counted by the pricing, handed to the build
+   since CH4.7b2c), the diagonal form with its RCR tables, at its planned degree (recommended; an opt-in rule's pricing).
 5. CH4.3f's drift: no library change in this group (the first build of a process is unaffected and a rank per socket
    removes it); Kathleen's timed launches keep one setting per launch (or a rank per socket), as the skill's rule says,
    now with its cause. A first touch of the build's stores on the pool's threads is a follow-up line (recommended), not
@@ -175,10 +193,10 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
 ## Pending runs
 | machine | job | what | output | waits on it |
 | --- | --- | --- | --- | --- |
-| Kathleen | 693616 | `group-c-runs.sh <R> ranks main-helmholtz_accuracy` (36 launches) | `/scratch/scratch/ucahtbe/fmm/runs/group-c/ranks/` | CH4.3f's explanation and fit |
-| Kathleen | 693617 | build of 1430ef93, then `ab main b2c` (84 launches) | `…/runs/group-c/ab/` | CH4.7b2c's parts; CH4.7b2d2's design |
+| Kathleen | 693617 | `group-c-runs.sh <R> ranks main-helmholtz_accuracy` (36 launches) | `/scratch/scratch/ucahtbe/fmm/runs/group-c/ranks/` | CH4.3f's explanation and fit |
+| Kathleen | 693618 | `group-c-runs.sh <R> isolate main-helmholtz_accuracy` (60 launches) | `…/runs/group-c/isolate/` | CHA.13a |
 
-Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
+(693614 drift and 693616 `ab` finished, read above.) Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).

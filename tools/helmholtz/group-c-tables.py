@@ -3,6 +3,7 @@
 (docs/helmholtz/tasks/group-c.md; tools/helmholtz/group-c-runs.sh), from the outputs' directories:
 
     python3 tools/helmholtz/group-c-tables.py drift <out-dir>…
+    python3 tools/helmholtz/group-c-tables.py ab <out-dir>…
     python3 tools/helmholtz/group-c-tables.py selftest
 
 drift: per case (ε, layout) and round, the evaluation seconds of each run in its launch (the harness's
@@ -10,6 +11,10 @@ drift: per case (ε, layout) and round, the evaluation seconds of each run in it
 ratio of the second, third and fourth run to the first, and the pages of the example's processes per
 NUMA node from the sampler beside the launch (`numastat -p`, MB; the median over the samples while the
 example held more than half its peak), node 0's share. Then per case the medians over the rounds.
+
+ab: per case (`<workload>-<kD>-<ε>-<split>`, `-form` for `--form-choice build`) the medians over the launches of
+side a (`main`) and b (the branch): build and evaluation seconds, the build's parts PARTS (the "Build" table, the
+slowest rank's), b ÷ a of the build, and whether every launch's checksum is the same on both sides.
 
 Python 3.9 standard library only.
 """
@@ -21,6 +26,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+
+_AB = re.compile(r"^(?P<case>.+)-(?P<side>[ab])-r(?P<round>\d+)$")
+PARTS = ("counts s", "operator s", "RCR tables s", "plane-wave tables s", "replan s", "evaluator s")
 
 _NAME = re.compile(r"^w3-200-(?P<eps>[0-9e.-]+)-(?P<layout>.+)-r(?P<round>\d+)$")
 
@@ -88,6 +96,36 @@ def drift(dirs):
         )
 
 
+def ab(dirs):
+    runs = {}
+    for d in dirs:
+        for md in sorted(Path(d).glob("ab/*.md")):
+            m = _AB.match(md.stem)
+            rows = common.build_rows(md) if m else []
+            if not rows:
+                continue
+            runs.setdefault(m["case"], {}).setdefault(m["side"], []).append(rows[0])
+    cols = ["build s", "evaluate s", *PARTS]
+    print("| case | side | launches | " + " | ".join(cols) + " | build b ÷ a | checksums |")
+    print("| --- | --- | ---: | " + " | ".join("---:" for _ in cols) + " | ---: | --- |")
+    for case, sides in sorted(runs.items()):
+        if set(sides) != {"a", "b"}:
+            continue
+        med = {
+            side: {c: statistics.median(common.number(r[c], 0.0) for r in rows) for c in cols}
+            for side, rows in sides.items()
+        }
+        sums = {r["checksum"] for rows in sides.values() for r in rows}
+        same = "same" if len(sums) == 1 else f"{len(sums)} differ"
+        for side in ("a", "b"):
+            ratio = f"{med['b']['build s'] / med['a']['build s']:.3f}" if side == "b" else ""
+            print(
+                f"| {case} | {side} | {len(sides[side])} | "
+                + " | ".join(f"{med[side][c]:.6f}" for c in cols)
+                + f" | {ratio} | {same if side == 'b' else ''} |"
+            )
+
+
 def selftest():
     import tempfile
 
@@ -100,6 +138,8 @@ def selftest():
         assert (n0, n1) == (85.0, 15.0) and abs(share - 0.85) < 1e-12
         assert numa_share(Path(tmp) / "none.numa") is None
         assert _NAME.match("w3-200-1e-6-1x40-interleave-off4-r2")["layout"] == "1x40-interleave-off4"
+        m = _AB.match("w4-sphere-10-1e-3-4x10-form-b-r3")
+        assert (m["case"], m["side"], m["round"]) == ("w4-sphere-10-1e-3-4x10-form", "b", "3")
     print("selftest: ok")
 
 
@@ -112,6 +152,8 @@ def main(argv):
         selftest()
     elif stage == "drift":
         drift(argv[2:])
+    elif stage == "ab":
+        ab(argv[2:])
     else:
         print(f"unknown stage {stage}", file=sys.stderr)
         return 2
