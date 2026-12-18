@@ -31,7 +31,8 @@
 #   campaign <b> CH4.7b2b's campaign: every flagged run (FLAGGED), CH4.5 §3.4's six rows (W1 and W2 at kD = 30 and W3 at
 #               kD = 10 at 10⁻³, random and constant density, at the node's split) and CH4.5's large cases (W1 and W3 at
 #               kD = 100 at 10⁻⁶, at the node's split and 1 × T), `--settings defaults --levels` under `--form-choice
-#               rules` (today's default), `build` and `decided`, one setting per launch, three rounds in rotated order.
+#               rules` (today's default), `build` and `decided` (CHOICES, the words of `--form-choice`), one setting per
+#               launch, three rounds (in turn, reversed, rotated by one; two settings A B B A A B).
 #   leaves <b>  CH4.7c's A11 (NEON): W1 and W2 at kD = 250, 500 and 1000 at 10⁻⁶ at 1 × T and 4 × T/4, `--leaf-size 128`
 #               against 256, three rounds, A B B A.
 #   cache <b>   CHA.7d5 (NEON): W1 at kD = 250, 350 and 400 at 10⁻⁶ at T × 1, held out from CHA.7d3's fit set, where the
@@ -207,11 +208,15 @@ cache)
     ;;
 campaign)
     b=$1
+    read -r -a choices <<< "${CHOICES:-rules build decided}"
+    reversed=()
+    for ((i = ${#choices[@]} - 1; i >= 0; i--)); do reversed+=("${choices[i]}"); done
     for round in 1 2 3; do
+        # The settings in turn, reversed, then rotated by one.
         case $round in
-        1) order="rules build decided" ;;
-        2) order="decided build rules" ;;
-        *) order="build rules decided" ;;
+        1) order="${choices[*]}" ;;
+        2) order="${reversed[*]}" ;;
+        *) [ ${#choices[@]} -gt 2 ] && order="${choices[*]:1} ${choices[0]}" || order="${choices[*]}" ;;
         esac
         for c in "${FLAGGED[@]}" "${SIX[@]}" "${CAMPAIGN_LARGE[@]}"; do
             read -r problem split eps dens <<< "$c"

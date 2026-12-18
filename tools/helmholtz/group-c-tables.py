@@ -5,6 +5,7 @@
     python3 tools/helmholtz/group-c-tables.py drift <out-dir>…
     python3 tools/helmholtz/group-c-tables.py ab <out-dir>…
     python3 tools/helmholtz/group-c-tables.py cache <fit files…> -- <held-out files…>
+    python3 tools/helmholtz/group-c-tables.py campaign <out-dir>…
     python3 tools/helmholtz/group-c-tables.py selftest
 
 drift: per case (ε, layout) and round, the evaluation seconds of each run in its launch (the harness's
@@ -22,6 +23,12 @@ candidate of the diagonal family, CHA.7d3's q step at K = 90 (today's constants)
 fit set, both under time weights and under case weights (CASES); per candidate the M2L diagonal part's measure
 Σ |modelled − measured| / Σ measured on the fit set and on the held-out files, and each held-out file's M2L modelled
 over measured.
+
+campaign (CH4.7b2b): per out-dir (one machine class) and case, the medians over the rounds of build plus one evaluation
+under `--form-choice rules` (today's default), `build` and `decided`, each over rules', the levels moved to RCR, and the
+largest φ and ∇φ errors over ε where a choice moved; then per setting the geometric mean over the flagged runs and the six
+rows and the largest ratio over the large cases (`@100`), and the adoption rule's reading (gmean ≤ 0.95, large ≤ 1.03,
+every moved case within ε).
 
 Python 3.9 standard library only.
 """
@@ -170,6 +177,69 @@ def cache(fit_files, held_files):
             print(f"| {'cases' if cases else 'time'} | {variant} | {k:.6g} | {m_fit:.3f} | {m_held:.3f} | {files} |")
 
 
+_CAMP = re.compile(r"^(?P<case>.+)-(?P<choice>rules|build|decided|matrices)-r(?P<round>\d+)$")
+
+
+def _moved(path):
+    """The levels a launch's form choice moved to RCR ("Form choice" table), as `l` strings."""
+    t = common.find_table(common.tables(path), "Form choice")
+    if not t:
+        return []
+    return [r["level"] for r in t.rows if r.get("runs") == "RCR"]
+
+
+def campaign(dirs):
+    for d in dirs:
+        runs = {}
+        for md in sorted(Path(d).glob("campaign/*.md")):
+            m = _CAMP.match(md.stem)
+            rows = common.accuracy_rows(md) if m else []
+            if not rows:
+                continue
+            r = rows[0]
+            b = common.build_rows(md)[0]
+            total = common.number(b["build s"], 0.0) + common.number(b["evaluate s"], 0.0)
+            eps = float(common.eps_token(r["degrees"]) or "nan")
+            errs = [common.number(r.get(c, ""), 0.0) or 0.0 for c in ("φ", "∇φ")]
+            runs.setdefault(m["case"], {}).setdefault(m["choice"], []).append((total, max(errs) / eps, _moved(md)))
+        print(f"### {d}")
+        print()
+        choices = sorted({c for sides in runs.values() for c in sides if c != "rules"})
+        print("| case | rules s | " + " | ".join(f"{c} ÷ rules" for c in choices)
+              + " | moved (" + "; ".join(choices) + ") | worst error ÷ ε (rules, " + ", ".join(choices) + ") |")
+        print("| --- | ---: | " + " | ".join("---:" for _ in choices) + " | --- | --- |")
+        ratios = {c: {} for c in choices}
+        within = {c: True for c in choices}
+        for case, sides in sorted(runs.items()):
+            if "rules" not in sides or not all(c in sides for c in choices):
+                continue
+            med = {c: statistics.median(t for t, _, _ in v) for c, v in sides.items()}
+            worst = {c: max(e for _, e, _ in v) for c, v in sides.items()}
+            moved = {c: sorted({l for _, _, ls in v for l in ls}) for c, v in sides.items()}
+            for c in choices:
+                ratios[c][case] = med[c] / med["rules"]
+                if moved[c] and worst[c] > 1.0:
+                    within[c] = False
+            print(
+                f"| {case} | {med['rules']:.4f} | " + " | ".join(f"{ratios[c][case]:.3f}" for c in choices) + " | "
+                + "; ".join(",".join(moved[c]) or "–" for c in choices) + " | "
+                + ", ".join(f"{worst[c]:.2f}" for c in ["rules", *choices]) + " |"
+            )
+        print()
+        for c in choices:
+            small = [v for k, v in ratios[c].items() if "-100-" not in k]
+            large = [v for k, v in ratios[c].items() if "-100-" in k]
+            g = common.gmean(small) if small else float("nan")
+            worst_large = max(large) if large else float("nan")
+            passes = g <= 0.95 and worst_large <= 1.03 and within[c]
+            print(
+                f"- {c}: geometric mean over {len(small)} small cases {g:.3f}, largest of {len(large)} large "
+                f"{worst_large:.3f}, moved cases within ε: {'yes' if within[c] else 'no'}: "
+                f"{'passes' if passes else 'fails'} the adoption rule"
+            )
+        print()
+
+
 def selftest():
     import tempfile
 
@@ -182,6 +252,8 @@ def selftest():
         assert (n0, n1) == (85.0, 15.0) and abs(share - 0.85) < 1e-12
         assert numa_share(Path(tmp) / "none.numa") is None
         assert _NAME.match("w3-200-1e-6-1x40-interleave-off4-r2")["layout"] == "1x40-interleave-off4"
+        c = _CAMP.match("w1-30-1e-3-4x10-constant-decided-r2")
+        assert (c["case"], c["choice"]) == ("w1-30-1e-3-4x10-constant", "decided")
         m = _AB.match("w4-sphere-10-1e-3-4x10-form-b-r3")
         assert (m["case"], m["side"], m["round"]) == ("w4-sphere-10-1e-3-4x10-form", "b", "3")
     print("selftest: ok")
@@ -198,6 +270,8 @@ def main(argv):
         drift(argv[2:])
     elif stage == "ab":
         ab(argv[2:])
+    elif stage == "campaign":
+        campaign(argv[2:])
     elif stage == "cache":
         rest = argv[2:]
         cut = rest.index("--")
