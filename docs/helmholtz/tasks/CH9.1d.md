@@ -191,7 +191,10 @@ about 15 h (tier 6's closed rows out).
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
 - Do not sync Kathleen's tree before its queued jobs end: they call the script's old path `tools/helmholtz/ch9-1d-runs.sh`
   (moved to `tools/helmholtz/tasks/` with `main`'s group I, #414, merged into this branch at 14:05).
-- locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
-
+- locust: built at 15b13de1 (tree `/data/ucahtbe/fmm/tbetcke/h-ch9-1d`, 2026-12-18 15:00; the release examples and the
+  `rustfft` build), Kathleen's grid tables copied to `/data/ucahtbe/runs/ch9-1d/k/grid`. Queued after group F's ~3 h hold
+  (agreed with fmm-lane-mac, 15:00). The launch, detached, once the ledger is free:
+  `cd /data/ucahtbe/fmm/tbetcke/h-ch9-1d && GATE=1 GRID_DIR=/data/ucahtbe/runs/ch9-1d/k/grid nohup
+  tools/helmholtz/tasks/ch9-1d-runs.sh /data/ucahtbe/runs/ch9-1d/l t1a t1b a b c d e > /data/ucahtbe/runs/ch9-1d/l.log 2>&1 &`
 ## Open questions
 None (each taken as recommended above).
