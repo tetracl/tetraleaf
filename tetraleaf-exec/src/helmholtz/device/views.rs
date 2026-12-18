@@ -3,10 +3,10 @@
 
 use std::ops::Range;
 
+use tetraleaf_kernels::KernelError;
 use tetraleaf_kernels::view::{
     BoxCoordinates, GroupedArrays, IndexView, LeafCoordinates, PointOffsets,
 };
-use tetraleaf_kernels::KernelError;
 use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::{Csr, GroupedCsr};
 use tetraleaf_plan::plan::Plan;

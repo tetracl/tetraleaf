@@ -29,6 +29,7 @@ mod contribution;
 mod dense;
 mod device_arrays;
 mod diagonal;
+mod diagonal_isa;
 mod diagonal_level;
 mod diagonal_modes;
 mod diagonal_shared;

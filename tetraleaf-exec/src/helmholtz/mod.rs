@@ -81,15 +81,15 @@ pub use fmm::{
 };
 pub use names::UnknownSetting;
 pub use node_tables::NodeTables;
-pub use operator::{Built, TableState, Unbuilt};
 pub use operator::{
-    DampingFactor, DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes, DiagonalTolerance,
-    HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep, LevelFormChoice,
-    LevelShape, M2lOverride, ModelledTableBuilds, OperatorError, OverrideError, OverrideM2l,
-    PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes,
-    RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TableTimings, TransferBuild,
-    WaveLevelChoice, Width, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice,
+    BatchedRows, DampingFactor, DiagonalCosts, DiagonalCounts, DiagonalShape, DiagonalTimes,
+    DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, HelmholtzPhiStep,
+    LevelFormChoice, LevelShape, M2lOverride, ModelledTableBuilds, OperatorError, OverrideError,
+    OverrideM2l, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
+    PlaneWaveTimes, RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TableTimings,
+    TransferBuild, WaveLevelChoice, Width, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice,
 };
+pub use operator::{Built, TableState, Unbuilt};
 pub use pruning::{Pruning, PruningError};
 
 /// The kind of a wavenumber (CONVENTIONS §3.15, "Kernel and factors").

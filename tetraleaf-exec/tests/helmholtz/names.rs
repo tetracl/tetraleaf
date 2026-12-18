@@ -6,9 +6,9 @@ use std::fmt::Display;
 use std::str::FromStr;
 
 use tetraleaf_exec::helmholtz::{
-    DipolePrices, DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l,
-    HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, UnknownSetting, VAfterPlan,
-    VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
+    BatchedRows, DipolePrices, DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal,
+    HelmholtzM2l, HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, UnknownSetting,
+    VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
 };
 
 /// Each value parses back from its `Display` form.
@@ -64,6 +64,8 @@ fn the_m2l_settings_parse_their_display() {
     refused::<PlaneWaveRaise>(&["", "raise", "M2L"]);
     round_trip(&[RcrSplit::Auto, RcrSplit::Boxes, RcrSplit::Pairs]);
     refused::<RcrSplit>(&["", "box", "pair"]);
+    round_trip(&[BatchedRows::Auto, BatchedRows::Off, BatchedRows::Slices(3)]);
+    refused::<BatchedRows>(&["", "0", "on", "-1"]);
     round_trip(&[
         HelmholtzDiagonal::Off,
         HelmholtzDiagonal::Rule,

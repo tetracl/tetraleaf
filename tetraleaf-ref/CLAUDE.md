@@ -59,11 +59,13 @@ measured, in its task record (Laplace `docs/phase1/`, `docs/phase6/`; Helmholtz
 - This crate is the oracle: clarity over speed. Optimisation belongs in tetraleaf-tables,
   tetraleaf-kernels, tetraleaf-simd and tetraleaf-exec.
 - The host FMM's leaf operators are this crate's, called per leaf (a decision, review 2026-11-19,
-  C4): Laplace's four (`leaf::*_many`, `leaf::*_dipoles` in tetraleaf-exec's `operator.rs`) and
-  Helmholtz's charge P2L and M2P (`helmholtz/operator.rs`). There is no second trusted path below
+  C4): Laplace's P2L and M2P (`leaf::*_many`, `leaf::p2l_dipoles` in tetraleaf-exec's `operator.rs`)
+  and Helmholtz's charge P2L and M2P (`helmholtz/operator.rs`). There is no second trusted path below
   them, and a change to this crate's leaf arithmetic moves the FMM's times. Batched leaf kernels only
   where a profile showed it: Helmholtz P2M and L2P and dipole P2M and P2L, in
-  `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3), tested against this crate.
+  `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3), and Laplace's P2M and L2P in
+  `tetraleaf_simd::LeafKernel` (CH4.9c, which restates `harmonics` and `l2p_many` per lane), tested
+  against this crate; `P2pChoice::Reference` runs these operators.
 - Tests name their error measure (docs/phase1/README.md, "Error measures").
 - Before finishing: `cargo clippy -p tetraleaf-ref --all-targets -- -D warnings`
   and `cargo test -p tetraleaf-ref` must pass.

@@ -249,11 +249,11 @@ use super::machine::Machine;
 use super::operator::FormsWeighed;
 use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
-    ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError,
-    DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-    HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError, Output, OverrideError,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning, PruningError, RcrSplit, Regime,
-    TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
+    BatchedRows, ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities,
+    DensityError, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzOperator, HelmholtzPhiStep, LevelShape, M2lOverride, NodeTables, OperatorError,
+    Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
+    PruningError, RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
 use super::{HelmholtzSources, SourceType};
 use crate::cost::{self, LevelCounts};
@@ -1518,6 +1518,7 @@ pub struct HelmholtzTuning {
     m2l_max_degree: Option<usize>,
     batched_term: bool,
     m2l_block_targets: Option<usize>,
+    batched_rows: BatchedRows,
     auto_plane_wave: bool,
     m2l_plane_wave_min_degree: Option<usize>,
     plane_wave_precision: PlaneWavePrecision,
@@ -1592,6 +1593,7 @@ impl Default for HelmholtzTuning {
             m2l_max_degree: None,
             batched_term: true,
             m2l_block_targets: None,
+            batched_rows: BatchedRows::Off,
             auto_plane_wave: true,
             m2l_plane_wave_min_degree: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
@@ -1846,6 +1848,16 @@ impl HelmholtzTuning {
     /// tests (0 is taken as 1). The output does not depend on it.
     pub fn m2l_block_targets(mut self, targets: usize) -> Self {
         self.m2l_block_targets = Some(targets.max(1));
+        self
+    }
+
+    /// How Batched's level call splits a level of fewer blocks than threads (default
+    /// [`BatchedRows::Off`], CH4.0's narrower blocks; `Auto`, full blocks cut by rows,
+    /// `batched_row_slices`, measured neutral;
+    /// `HelmholtzOperator::with_batched_rows`; Helmholtz CH4.0f). Every setting gives the same
+    /// output bit for bit.
+    pub fn batched_rows(mut self, rows: BatchedRows) -> Self {
+        self.batched_rows = rows;
         self
     }
 

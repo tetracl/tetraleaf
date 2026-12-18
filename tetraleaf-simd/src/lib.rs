@@ -275,9 +275,11 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 mod arch;
+mod diagonal;
 pub mod exp;
 mod isa;
 mod kernel;
+mod leaf;
 mod matrix;
 pub mod rsqrt;
 pub mod sincos;
@@ -285,8 +287,10 @@ pub mod sincos;
 mod toolchain;
 mod waves;
 
+pub use diagonal::DiagonalKernel;
 pub use isa::{Isa, IsaUnavailable};
 pub use kernel::{HelmholtzCharges, HelmholtzMoments, P2pKernel};
+pub use leaf::{LeafKernel, LeafScratch};
 pub use matrix::{MatrixKernel, MulAdd, UnknownMulAdd};
 pub use waves::{WaveBlock, WaveKernel, WaveTables};
 
@@ -307,6 +311,8 @@ impl SimdScalar for f64 {}
 /// precision.
 mod sealed {
     use crate::arch::{self, AvailableIsa, exp::ExpConstants, sincos::SincosConstants};
+    use tetraleaf_math::Complex;
+
     use crate::{Isa, MulAdd, WaveTables};
 
     /// Implemented only for f32 and f64.
@@ -444,6 +450,106 @@ mod sealed {
             c: &mut [Self],
             c_offsets: &[usize],
             pack: &mut [Self],
+        );
+
+        /// [`MatrixKernel::accumulate_rows`](crate::MatrixKernel::accumulate_rows) in this
+        /// precision, with shapes already checked (Helmholtz CH4.0f).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `MatrixKernel::accumulate_rows`, plus the ISA and mode"
+        )]
+        fn accumulate_rows(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[Self],
+            b: &[Self],
+            b_offsets: &[usize],
+            c: &mut [&mut [Self]],
+            c_columns: &[usize],
+            pack: &mut [Self],
+        );
+
+        /// [`DiagonalKernel::product`](crate::DiagonalKernel::product) in this precision,
+        /// with shapes already checked (Helmholtz CH4.2d).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `DiagonalKernel::product`, plus the ISA"
+        )]
+        fn diagonal_product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[Self],
+            lda: usize,
+            x: &[Self],
+            ldx: usize,
+            c: &mut [Self],
+            ldc: usize,
+        );
+
+        /// [`DiagonalKernel::pair`](crate::DiagonalKernel::pair) in this precision, with
+        /// lengths already checked (Helmholtz CH4.2d).
+        fn diagonal_pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<Self>],
+            f: &[Complex<Self>],
+            w: &[Complex<Self>],
+            reverse: bool,
+        );
+
+        /// [`LeafKernel::p2m`](crate::LeafKernel::p2m) in this precision, with shapes already
+        /// checked (Helmholtz CH4.9c).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::p2m`, plus the ISA"
+        )]
+        fn leaf_p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [Self; 3],
+            radius: Self,
+            sources: &[[Self; 3]],
+            charges: &[Self],
+            buffers: arch::leaf::Buffers<'_, Self>,
+            multipoles: &mut [Self],
+        );
+
+        /// [`LeafKernel::p2m_dipoles`](crate::LeafKernel::p2m_dipoles) in this precision, with
+        /// shapes already checked (Helmholtz CH4.9c).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::p2m_dipoles`, plus the ISA"
+        )]
+        fn leaf_p2m_dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [Self; 3],
+            radius: Self,
+            sources: &[[Self; 3]],
+            dipoles: &[[Self; 3]],
+            buffers: arch::leaf::Buffers<'_, Self>,
+            multipole: &mut [Self],
+        );
+
+        /// [`LeafKernel::l2p`](crate::LeafKernel::l2p) in this precision, with shapes already
+        /// checked (Helmholtz CH4.9c).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `LeafKernel::l2p`, plus the ISA"
+        )]
+        fn leaf_l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [Self; 3],
+            radius: Self,
+            locals: &[Self],
+            targets: &[[Self; 3]],
+            buffers: arch::leaf::Buffers<'_, Self>,
+            potential: &mut [Self],
+            gradient: Option<&mut [[Self; 3]]>,
         );
 
         /// [`WaveKernel::merge`](crate::WaveKernel::merge) in this precision, with shapes
@@ -622,6 +728,86 @@ mod sealed {
             pack: &mut [f32],
         ) {
             arch::accumulate_f32(isa, mul_add, n, a, b, b_offsets, c, c_offsets, pack);
+        }
+        fn accumulate_rows(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[f32],
+            b: &[f32],
+            b_offsets: &[usize],
+            c: &mut [&mut [f32]],
+            c_columns: &[usize],
+            pack: &mut [f32],
+        ) {
+            arch::accumulate_rows_f32(isa, mul_add, n, rows, a, b, b_offsets, c, c_columns, pack);
+        }
+        fn diagonal_product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[f32],
+            lda: usize,
+            x: &[f32],
+            ldx: usize,
+            c: &mut [f32],
+            ldc: usize,
+        ) {
+            arch::diagonal_product_f32(isa, m, n, k, a, lda, x, ldx, c, ldc);
+        }
+        fn diagonal_pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<f32>],
+            f: &[Complex<f32>],
+            w: &[Complex<f32>],
+            reverse: bool,
+        ) {
+            arch::diagonal_pair_f32(isa, g, f, w, reverse);
+        }
+        fn leaf_p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f32; 3],
+            radius: f32,
+            sources: &[[f32; 3]],
+            charges: &[f32],
+            buffers: arch::leaf::Buffers<'_, f32>,
+            multipoles: &mut [f32],
+        ) {
+            arch::leaf_p2m_f32(
+                isa, p, centre, radius, sources, charges, buffers, multipoles,
+            );
+        }
+        fn leaf_p2m_dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f32; 3],
+            radius: f32,
+            sources: &[[f32; 3]],
+            dipoles: &[[f32; 3]],
+            buffers: arch::leaf::Buffers<'_, f32>,
+            multipole: &mut [f32],
+        ) {
+            arch::leaf_p2m_dipoles_f32(
+                isa, p, centre, radius, sources, dipoles, buffers, multipole,
+            );
+        }
+        fn leaf_l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f32; 3],
+            radius: f32,
+            locals: &[f32],
+            targets: &[[f32; 3]],
+            buffers: arch::leaf::Buffers<'_, f32>,
+            potential: &mut [f32],
+            gradient: Option<&mut [[f32; 3]]>,
+        ) {
+            arch::leaf_l2p_f32(
+                isa, p, centre, radius, locals, targets, buffers, potential, gradient,
+            );
         }
 
         #[inline]
@@ -804,6 +990,86 @@ mod sealed {
             pack: &mut [f64],
         ) {
             arch::accumulate_f64(isa, mul_add, n, a, b, b_offsets, c, c_offsets, pack);
+        }
+        fn accumulate_rows(
+            isa: AvailableIsa,
+            mul_add: MulAdd,
+            n: usize,
+            rows: core::ops::Range<usize>,
+            a: &[f64],
+            b: &[f64],
+            b_offsets: &[usize],
+            c: &mut [&mut [f64]],
+            c_columns: &[usize],
+            pack: &mut [f64],
+        ) {
+            arch::accumulate_rows_f64(isa, mul_add, n, rows, a, b, b_offsets, c, c_columns, pack);
+        }
+        fn diagonal_product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[f64],
+            lda: usize,
+            x: &[f64],
+            ldx: usize,
+            c: &mut [f64],
+            ldc: usize,
+        ) {
+            arch::diagonal_product_f64(isa, m, n, k, a, lda, x, ldx, c, ldc);
+        }
+        fn diagonal_pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<f64>],
+            f: &[Complex<f64>],
+            w: &[Complex<f64>],
+            reverse: bool,
+        ) {
+            arch::diagonal_pair_f64(isa, g, f, w, reverse);
+        }
+        fn leaf_p2m(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f64; 3],
+            radius: f64,
+            sources: &[[f64; 3]],
+            charges: &[f64],
+            buffers: arch::leaf::Buffers<'_, f64>,
+            multipoles: &mut [f64],
+        ) {
+            arch::leaf_p2m_f64(
+                isa, p, centre, radius, sources, charges, buffers, multipoles,
+            );
+        }
+        fn leaf_p2m_dipoles(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f64; 3],
+            radius: f64,
+            sources: &[[f64; 3]],
+            dipoles: &[[f64; 3]],
+            buffers: arch::leaf::Buffers<'_, f64>,
+            multipole: &mut [f64],
+        ) {
+            arch::leaf_p2m_dipoles_f64(
+                isa, p, centre, radius, sources, dipoles, buffers, multipole,
+            );
+        }
+        fn leaf_l2p(
+            isa: AvailableIsa,
+            p: usize,
+            centre: [f64; 3],
+            radius: f64,
+            locals: &[f64],
+            targets: &[[f64; 3]],
+            buffers: arch::leaf::Buffers<'_, f64>,
+            potential: &mut [f64],
+            gradient: Option<&mut [[f64; 3]]>,
+        ) {
+            arch::leaf_l2p_f64(
+                isa, p, centre, radius, locals, targets, buffers, potential, gradient,
+            );
         }
 
         #[inline]

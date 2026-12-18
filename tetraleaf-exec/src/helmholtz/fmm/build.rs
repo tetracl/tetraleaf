@@ -1472,6 +1472,7 @@ impl HelmholtzFmmBuilder {
         .with_m2l_min_columns(Some(shapes.min_columns))
         .with_level_shapes(shapes.shapes)
         .with_m2l_block_targets(self.tuning.m2l_block_targets)
+        .with_batched_rows(self.tuning.batched_rows)
         .with_m2l(self.m2l, shapes.dense_budget)
         // The bound first: sized for the boxes without it, the buffer would hold every box of
         // the largest level until the bound came (218 GB on W3 at kD = 500; Helmholtz CH4.0c).

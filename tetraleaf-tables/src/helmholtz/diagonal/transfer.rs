@@ -133,6 +133,7 @@ use tetraleaf_ref::helmholtz::diagonal::{
     AngleTable, BoundConstants, DampingFactor, Grid, Transfer, azimuth_count, bound_damped,
     class_of, classes,
 };
+use tetraleaf_simd::{DiagonalKernel, SimdScalar};
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -734,6 +735,45 @@ impl<T: RealScalar> DiagonalM2l<T> {
                 // j ↦ s + j for j < n − s, then j − (n − s).
                 add(&mut g[..n - s], &f[..n - s], &w[s..]);
                 add(&mut g[n - s..], &f[n - s..], &w[..s]);
+            }
+        }
+    }
+}
+
+impl<T: SimdScalar> DiagonalM2l<T> {
+    /// [`pair`](Self::pair) by `kernel` (Helmholtz CH4.2d): every run of samples through
+    /// [`DiagonalKernel::pair`], forwards or with the transfer function read backwards; the
+    /// same values in the same order, so the result is [`pair`](Self::pair)'s bit for bit on
+    /// every ISA. Allocates nothing.
+    ///
+    /// # Panics
+    ///
+    /// As [`pair`](Self::pair).
+    pub fn pair_with(
+        &self,
+        kernel: &DiagonalKernel<T>,
+        offset: usize,
+        signature: &[Complex<T>],
+        accumulator: &mut [Complex<T>],
+    ) {
+        self.check_length("signature", signature.len());
+        self.check_length("accumulator", accumulator.len());
+        let (map, w) = self.stored_class(offset);
+        let n = self.azimuths;
+        let s = map.start;
+        for (i, (g, f)) in accumulator
+            .chunks_exact_mut(n)
+            .zip(signature.chunks_exact(n))
+            .enumerate()
+        {
+            let ring = self.ring_of(map, i);
+            let w = &w[ring * n..(ring + 1) * n];
+            if map.reverse {
+                kernel.pair(&mut g[..=s], &f[..=s], &w[..=s], true);
+                kernel.pair(&mut g[s + 1..], &f[s + 1..], &w[s + 1..], true);
+            } else {
+                kernel.pair(&mut g[..n - s], &f[..n - s], &w[s..], false);
+                kernel.pair(&mut g[n - s..], &f[n - s..], &w[..s], false);
             }
         }
     }

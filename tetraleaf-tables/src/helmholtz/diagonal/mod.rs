@@ -50,9 +50,11 @@
 //!
 //! # Determinism
 //!
-//! Every product goes through one column kernel (`gemm_acc`): each element of the result is
-//! the chain c ← c + a·x over the inner index in ascending order, the product and the sum
-//! rounded apart (Rust never contracts them), from its own row and column only. The folds
+//! Every product goes through one column kernel, `tetraleaf_simd::DiagonalKernel::product` on
+//! the scratch's ISA (Helmholtz CH4.2d; [`ConversionScratch::with_isa`], [`Isa::detect`]'s by
+//! default): each element of the result is the chain c ← c + a·x over the inner index in
+//! ascending order, the product and the sum rounded apart (no fma, no reassociation), from its own
+//! row and column only, the same bits on every ISA (the tests restate the chain as `gemm_acc`). The folds
 //! and combinations are per element in a fixed order. So a box's signature and local depend
 //! on its own input alone, bit for bit: not on the batch it is converted in, its position in
 //! it, the block of boxes or the thread (tested). The rings are processed in blocks of
@@ -122,6 +124,7 @@ use std::time::Instant;
 use tetraleaf_math::orthonormal::legendre;
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::helmholtz::diagonal::{Grid, azimuth_count};
+use tetraleaf_simd::{DiagonalKernel, Isa, IsaUnavailable, SimdScalar};
 
 use super::shared::SharedValues;
 use super::store::{LevelBuild, PartKey, Stored, TableStore};
@@ -148,8 +151,10 @@ pub const BLOCK_BOXES: usize = 4;
 /// A box's bits do not depend on it.
 pub const RING_BLOCK: usize = 16;
 
-/// Rows and columns of the column kernel's register tile.
+/// Rows and columns of the test oracle `gemm_acc`'s register tile.
+#[cfg(test)]
 const TILE_ROWS: usize = 4;
+#[cfg(test)]
 const TILE_COLUMNS: usize = 8;
 
 /// The tables of S → F and F → R for expansions of degree p on one level, at the grid of
@@ -254,6 +259,15 @@ struct Azimuth {
 }
 
 impl<T: RealScalar> Conversions<T> {
+    /// The bytes of the tables.
+    pub fn bytes(&self) -> usize {
+        (self.legendre.len() + self.phi.len()) * size_of::<T>()
+            + self.map.len() * size_of::<Azimuth>()
+            + self.legendre_at.len() * size_of::<[usize; 4]>()
+    }
+}
+
+impl<T: SimdScalar> Conversions<T> {
     /// The tables for degree p and the level's power scale s in f64 (`Level::<f64>::scale` of
     /// `tetraleaf_ref::helmholtz`, 1 on every high-frequency level), built in f64 and rounded
     /// once to `T` (module documentation, "Tables").
@@ -516,13 +530,6 @@ impl<T: RealScalar> Conversions<T> {
         let orders = half; // Σ over the residues of their orders
         let phi = 2 * self.bases as u64 * orders * 4 * 2 * half;
         (legendre, phi)
-    }
-
-    /// The bytes of the tables.
-    pub fn bytes(&self) -> usize {
-        (self.legendre.len() + self.phi.len()) * size_of::<T>()
-            + self.map.len() * size_of::<Azimuth>()
-            + self.legendre_at.len() * size_of::<[usize; 4]>()
     }
 
     /// S → F of a batch of boxes: writes the signature F̂ = Σₙ (−i)ⁿ sⁿ Σₘ M̂ₙᵐ Yₙᵐ of every
@@ -887,6 +894,7 @@ impl<T: RealScalar> Conversions<T> {
         nb: usize,
         scratch: &mut ConversionScratch<T>,
     ) {
+        let kernel = scratch.kernel;
         let p = self.p;
         let (samples, azimuths, bases) = (self.samples(), self.azimuths, self.bases);
         let w = 4 * nb;
@@ -904,7 +912,7 @@ impl<T: RealScalar> Conversions<T> {
                 }
                 let rows = 2 * bases;
                 z[..rows * columns].fill(T::zero());
-                gemm_acc(
+                kernel.product(
                     rows,
                     columns,
                     orders,
@@ -985,6 +993,7 @@ impl<T: RealScalar> Conversions<T> {
     /// side 1 its partner) of residue μ mod 4's row μ/4 of `y` holds the four planes' ring sums
     /// (rows of all residues: residue r's start at Σ_{r' < r} orders; each slot 4·nb columns).
     fn s2f_legendre(&self, i0: usize, h: usize, nb: usize, scratch: &mut ConversionScratch<T>) {
+        let kernel = scratch.kernel;
         let p = self.p;
         let w = 4 * nb;
         let columns = 2 * h * w;
@@ -1000,7 +1009,7 @@ impl<T: RealScalar> Conversions<T> {
             let (even, odd) = ((p - mu) / 2 + 1, (p + 1 - mu) / 2);
             let row = self.expansion_row(mu);
             e[..h * w].fill(T::zero());
-            gemm_acc(
+            kernel.product(
                 h,
                 w,
                 even,
@@ -1013,7 +1022,7 @@ impl<T: RealScalar> Conversions<T> {
             );
             o[..h * w].fill(T::zero());
             if odd > 0 {
-                gemm_acc(
+                kernel.product(
                     h,
                     w,
                     odd,
@@ -1045,6 +1054,7 @@ impl<T: RealScalar> Conversions<T> {
         nb: usize,
         scratch: &mut ConversionScratch<T>,
     ) {
+        let kernel = scratch.kernel;
         let p = self.p;
         let (samples, azimuths, bases) = (self.samples(), self.azimuths, self.bases);
         let w = 4 * nb;
@@ -1109,7 +1119,7 @@ impl<T: RealScalar> Conversions<T> {
                 // The transposed φ product: row t of y holds ā (a planes) and b̄ (b planes) of
                 // order r + 4t on every ring slot of the block.
                 y[..orders * columns].fill(T::zero());
-                gemm_acc(
+                kernel.product(
                     orders,
                     columns,
                     rows,
@@ -1140,6 +1150,7 @@ impl<T: RealScalar> Conversions<T> {
         nb: usize,
         scratch: &mut ConversionScratch<T>,
     ) {
+        let kernel = scratch.kernel;
         let p = self.p;
         let w = 4 * nb;
         let columns = 2 * h * w;
@@ -1173,7 +1184,7 @@ impl<T: RealScalar> Conversions<T> {
                 }
             }
             let row = self.expansion_row(mu);
-            gemm_acc(
+            kernel.product(
                 even,
                 w,
                 h,
@@ -1185,7 +1196,7 @@ impl<T: RealScalar> Conversions<T> {
                 w,
             );
             if odd > 0 {
-                gemm_acc(
+                kernel.product(
                     odd,
                     w,
                     h,
@@ -1242,8 +1253,11 @@ impl<T: RealScalar> Conversions<T> {
 /// 2 (⌊N_φ/8⌋ + 1) C values, 2.2 MB at p = 131 in f64 ([`bytes`](Self::bytes)). One per
 /// thread.
 #[derive(Clone, Debug)]
-pub struct ConversionScratch<T> {
+pub struct ConversionScratch<T: SimdScalar> {
     p: usize,
+    /// The products' kernel (Helmholtz CH4.2d): [`Isa::detect`]'s unless
+    /// [`with_isa`](Self::with_isa) names one; the same bits on every ISA.
+    kernel: DiagonalKernel<T>,
     /// The gathered multipoles of a block (S → F) or the locals' Legendre sums (F → R):
     /// (p + 1)(p + 2)/2 rows of 4 · BLOCK_BOXES.
     expansions: Vec<T>,
@@ -1256,8 +1270,8 @@ pub struct ConversionScratch<T> {
     z: Vec<T>,
 }
 
-impl<T: RealScalar> ConversionScratch<T> {
-    /// The scratch for `conversions`' degree.
+impl<T: SimdScalar> ConversionScratch<T> {
+    /// The scratch for `conversions`' degree, its products on [`Isa::detect`]'s kernel.
     pub fn new(conversions: &Conversions<T>) -> Self {
         let p = conversions.p;
         let w = 4 * BLOCK_BOXES;
@@ -1265,12 +1279,35 @@ impl<T: RealScalar> ConversionScratch<T> {
         let zero = T::zero();
         Self {
             p,
+            kernel: DiagonalKernel::detect(),
             expansions: vec![zero; conversions.expansion_row(p + 1) * w],
             e: vec![zero; RING_BLOCK * w],
             o: vec![zero; RING_BLOCK * w],
             y: vec![zero; (p + 1) * columns],
             z: vec![zero; 2 * conversions.bases * columns],
         }
+    }
+
+    /// The same scratch with its products on `isa` (Helmholtz CH4.2d): the conversions' bits do
+    /// not depend on it.
+    ///
+    /// # Errors
+    ///
+    /// [`IsaUnavailable`] if this machine cannot run `isa`.
+    pub fn with_isa(mut self, isa: Isa) -> Result<Self, IsaUnavailable> {
+        self.kernel = DiagonalKernel::new(isa)?;
+        Ok(self)
+    }
+
+    /// The ISA of the products ([`with_isa`](Self::with_isa)).
+    pub fn isa(&self) -> Isa {
+        self.kernel.isa()
+    }
+
+    /// The products' kernel, for the pair step of the same thread
+    /// ([`DiagonalM2l::pair_with`]).
+    pub fn kernel(&self) -> DiagonalKernel<T> {
+        self.kernel
     }
 
     /// The bytes the scratch holds.
@@ -1282,7 +1319,7 @@ impl<T: RealScalar> ConversionScratch<T> {
 
 /// One azimuth's term of a residue from its base sums (module documentation).
 #[inline(always)]
-fn combine<T: RealScalar>(t: usize, reflected: bool, ca: T, sa: T, cb: T, sb: T) -> T {
+fn combine<T: SimdScalar>(t: usize, reflected: bool, ca: T, sa: T, cb: T, sb: T) -> T {
     match (t, reflected) {
         (0, false) => ca + sb,
         (0, true) => ca - sb,
@@ -1298,8 +1335,9 @@ fn combine<T: RealScalar>(t: usize, reflected: bool, ca: T, sa: T, cb: T, sb: T)
 /// c[i·ldc + j] ← c[i·ldc + j] + Σₗ a[i·lda + l] x[l·ldx + j] for i < m, j < n, each element
 /// the chain over l = 0, 1, …, k − 1 in turn, the product and the sum rounded apart: the same
 /// bits in the register tile and the tails, whatever the other rows and columns.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-fn gemm_acc<T: RealScalar>(
+fn gemm_acc<T: SimdScalar>(
     m: usize,
     n: usize,
     k: usize,
@@ -1348,9 +1386,10 @@ fn gemm_acc<T: RealScalar>(
     }
 }
 
+#[cfg(test)]
 /// One row of [`gemm_acc`] for the columns from..n, in the same chain.
 #[inline(always)]
-fn tail<T: RealScalar>(row: &[T], x: &[T], ldx: usize, c: &mut [T], from: usize, n: usize) {
+fn tail<T: SimdScalar>(row: &[T], x: &[T], ldx: usize, c: &mut [T], from: usize, n: usize) {
     for j in from..n {
         let mut acc = c[j];
         for (l, &al) in row.iter().enumerate() {
@@ -1371,7 +1410,7 @@ fn index_negative(n: usize, m: usize) -> usize {
 }
 
 /// (re + i im) iⁿ, exactly.
-fn times_i_pow<T: RealScalar>(re: T, im: T, n: usize) -> (T, T) {
+fn times_i_pow<T: SimdScalar>(re: T, im: T, n: usize) -> (T, T) {
     match n % 4 {
         0 => (re, im),
         1 => (-im, re),
@@ -1381,7 +1420,7 @@ fn times_i_pow<T: RealScalar>(re: T, im: T, n: usize) -> (T, T) {
 }
 
 /// (re + i im) (−i)ⁿ, exactly.
-fn times_minus_i_pow<T: RealScalar>(re: T, im: T, n: usize) -> (T, T) {
+fn times_minus_i_pow<T: SimdScalar>(re: T, im: T, n: usize) -> (T, T) {
     times_i_pow(re, im, (3 * (n % 4)) % 4)
 }
 

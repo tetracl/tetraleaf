@@ -32,7 +32,7 @@ pub(super) struct Batched<'a, T: SimdScalar> {
 
 impl<T: SimdScalar> Batched<'_, T> {
     /// n = (p_l + 1)² of `level`.
-    fn n(&self, level: usize) -> usize {
+    pub(super) fn n(&self, level: usize) -> usize {
         Layout::new(self.tables.degree(level)).len()
     }
 
@@ -96,6 +96,135 @@ impl<T: SimdScalar> Batched<'_, T> {
                 self.apply(level, d, multipoles, sources, block, targets, pack);
             }
         });
+    }
+
+    /// The M2L level call split by rows (Helmholtz CH4.0f): blocks of `width` targets as
+    /// [`m2l`](Self::m2l), each cut into the row slices between consecutive `cuts` of the
+    /// n coefficients of every plane, and every (block, slice) a task of its own. A task runs
+    /// every offset index d in order, as [`m2l`](Self::m2l) does for the block, through
+    /// [`apply_rows`](Self::apply_rows) on its rows alone; each element keeps its chain, so the
+    /// call is [`m2l`](Self::m2l)'s, and the pair chain, bit for bit at every cut and thread
+    /// count. `columns` gives a task's scratch: the column lists, and a second target list for
+    /// the imaginary planes.
+    pub(super) fn m2l_rows<S: Send>(
+        &self,
+        execution: &mut Execution<S>,
+        batch: M2l<'_, T>,
+        width: usize,
+        cuts: &[usize],
+        columns: fn(&mut S) -> (&mut Columns<T>, &mut Vec<usize>),
+    ) {
+        let M2l {
+            level,
+            index,
+            pairs,
+            multipoles,
+            locals,
+        } = batch;
+        if pairs.is_empty() {
+            return;
+        }
+        let (m, n) = (self.vectors, self.n(level));
+        let (multipole_size, local_planes) = (self.planes * n, self.local_planes);
+        debug_assert_eq!(multipoles.first(), 0, "the multipoles are not windowed");
+        let multipoles = multipoles.as_slice();
+        let width = width.clamp(1, M2L_BLOCK_TARGETS);
+        execution.row_blocks(locals, width, n, cuts, |first, rows, block, scratch| {
+            // A target's planes are columns (t − first) m planes + v planes + plane of the block.
+            let end = first + block.len() / (m * local_planes);
+            let (
+                Columns {
+                    pack,
+                    sources,
+                    targets,
+                },
+                imaginary,
+            ) = columns(scratch);
+            for d in 0..pairs.ngroups() {
+                let (batch_targets, batch_sources) = pairs.batch(d);
+                let lo = batch_targets.partition_point(|&t| (t as usize) < first);
+                let hi = lo + batch_targets[lo..].partition_point(|&t| (t as usize) < end);
+                if lo == hi {
+                    continue;
+                }
+                sources.clear();
+                targets.clear();
+                imaginary.clear();
+                for (&t, &s) in batch_targets[lo..hi].iter().zip(&batch_sources[lo..hi]) {
+                    debug_assert_eq!(
+                        offset_index(index.key(level, s as usize), index.key(level, t as usize)),
+                        d,
+                        "the offset index of a V-list batch disagrees with its keys"
+                    );
+                    for v in 0..m {
+                        let column = ((t as usize - first) * m + v) * local_planes;
+                        sources.push((s as usize * m + v) * multipole_size);
+                        targets.push(column);
+                        imaginary.push(column + 1);
+                    }
+                }
+                self.apply_rows(
+                    level,
+                    d,
+                    rows.clone(),
+                    multipoles,
+                    sources,
+                    block,
+                    (targets, imaginary),
+                    pack,
+                );
+            }
+        });
+    }
+
+    /// [`apply`](Self::apply) on the rows `rows` of the locals: `locals[c]` holds rows `rows`
+    /// of a target plane, `targets.0` the real planes' column indices and `targets.1` the
+    /// imaginary planes' (unread on Yukawa). Every element receives the calls and negations
+    /// [`apply`](Self::apply) gives it, in the same order, so the two agree bit for bit.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the offset, the rows, two column lists over two slices, and the packing buffer"
+    )]
+    fn apply_rows(
+        &self,
+        level: usize,
+        d: usize,
+        rows: core::ops::Range<usize>,
+        multipoles: &[T],
+        sources: &[usize],
+        locals: &mut [&mut [T]],
+        (real, imaginary): (&[usize], &[usize]),
+        pack: &mut [T],
+    ) {
+        let n = self.n(level);
+        let matrix = self.matrix;
+        let r = rows;
+        if self.local_planes == 1 {
+            let a = self.tables.matrix(level, d);
+            matrix.accumulate_rows(n, r, a, multipoles, sources, locals, real, pack);
+            return;
+        }
+        let (a_r, a_i) = self.tables.planes(level, d);
+        matrix.accumulate_rows(n, r.clone(), a_r, multipoles, sources, locals, real, pack);
+        if self.planes == 1 {
+            matrix.accumulate_rows(n, r, a_i, multipoles, sources, locals, imaginary, pack);
+            return;
+        }
+        let other = &multipoles[n..];
+        negate_rows(locals, real);
+        matrix.accumulate_rows(n, r.clone(), a_i, other, sources, locals, real, pack);
+        negate_rows(locals, real);
+        matrix.accumulate_rows(
+            n,
+            r.clone(),
+            a_i,
+            multipoles,
+            sources,
+            locals,
+            imaginary,
+            pack,
+        );
+        matrix.accumulate_rows(n, r, a_r, other, sources, locals, imaginary, pack);
     }
 
     /// The pair body: the M2L of one source's m multipoles at offset index `d` into one
@@ -178,6 +307,16 @@ impl<T: SimdScalar> Batched<'_, T> {
 fn negate<T: SimdScalar>(values: &mut [T], targets: &[usize], n: usize) {
     for &o in targets {
         for x in &mut values[o..o + n] {
+            *x = -*x;
+        }
+    }
+}
+
+/// Negates the slices at `columns` of `values` (exact).
+#[inline]
+fn negate_rows<T: SimdScalar>(values: &mut [&mut [T]], columns: &[usize]) {
+    for &c in columns {
+        for x in values[c].iter_mut() {
             *x = -*x;
         }
     }
