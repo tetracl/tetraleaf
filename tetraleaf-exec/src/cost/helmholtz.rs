@@ -701,6 +701,16 @@ pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
     MachineClass::of(isa).constants().model
 }
 
+/// The [`HelmholtzCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CHA.7d4): Yukawa's own
+/// on Yukawa, [`helmholtz_costs`] (the complex path's) on real and complex k.
+pub fn helmholtz_costs_for(isa: Isa, kind: WavenumberKind) -> HelmholtzCosts {
+    let class = MachineClass::of(isa).constants();
+    match kind {
+        WavenumberKind::Yukawa => class.yukawa_model,
+        WavenumberKind::Real | WavenumberKind::Complex => class.model,
+    }
+}
+
 /// The cost of building one level's M2L tables, per family, for one machine class (Helmholtz
 /// CH4.7b1b, `tetraleaf-validate/results/helmholtz-ch4-7b1b.md`): thread-ns at q = p + 1, each
 /// part's own clock summed as [`LevelBuild::seconds`](tetraleaf_tables::helmholtz::store::LevelBuild::seconds)

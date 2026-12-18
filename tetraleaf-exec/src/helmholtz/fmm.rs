@@ -264,8 +264,9 @@ pub use crate::cost::helmholtz::{
     VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
     YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
     YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for,
-    helmholtz_costs, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
-    v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
+    helmholtz_costs, helmholtz_costs_for, raised_crossover, table_build_costs,
+    v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
+    wx_crossovers, yukawa_raised_crossover,
 };
 
 mod build;
@@ -911,14 +912,15 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The cost model's constants this builder applies on `isa`'s class (Helmholtz CH9.0c2b): the
-    /// named `HelmholtzTuning::cost_model` or the class's ([`helmholtz_costs`]), scaled for the
+    /// named `HelmholtzTuning::cost_model` or the class's for k's kind ([`helmholtz_costs_for`], Yukawa's
+    /// own since Helmholtz CHA.7d4), scaled for the
     /// sources by the dipoles' prices; the weights of the work-weighted cut and of the assigned
     /// `Global` locals.
     pub fn priced_cost_model(&self, isa: Isa) -> HelmholtzCosts {
         let costs = self
             .tuning
             .cost_model
-            .unwrap_or_else(|| helmholtz_costs(isa));
+            .unwrap_or_else(|| helmholtz_costs_for(isa, self.k.kind()));
         match self.resolved_dipole_prices(isa) {
             Some(prices) => prices.helmholtz_costs(costs, self.sources, self.gradients),
             None => costs,

@@ -94,6 +94,8 @@ pub(crate) struct MachineConstants {
     pub(crate) diagonal: DiagonalCosts,
     /// The cost model per level and kind (`helmholtz_costs`).
     pub(crate) model: HelmholtzCosts,
+    /// Yukawa's cost model per level and kind (`helmholtz_costs_for`; Helmholtz CHA.7d4).
+    pub(crate) yukawa_model: HelmholtzCosts,
     /// Auto's waves on Yukawa (`yukawa_m2l_costs`).
     pub(crate) yukawa_m2l: YukawaM2lCosts,
     /// The dipoles' prices on real and complex k (`dipole_prices_for`).
@@ -230,6 +232,7 @@ const SCALAR: MachineConstants = MachineConstants {
     yukawa_wx: YUKAWA_WX_COSTS_X86,
     diagonal: DIAGONAL_COSTS_X86,
     model: HELMHOLTZ_COSTS_X86,
+    yukawa_model: HELMHOLTZ_COSTS_X86,
     yukawa_m2l: YUKAWA_M2L_COSTS_NEON,
     dipoles: DIPOLE_PRICES_X86,
     yukawa_dipoles: YUKAWA_DIPOLE_PRICES_X86,
@@ -255,6 +258,7 @@ const NEON: MachineConstants = MachineConstants {
     yukawa_wx: YUKAWA_WX_COSTS_NEON,
     diagonal: DIAGONAL_COSTS_NEON,
     model: HELMHOLTZ_COSTS_NEON,
+    yukawa_model: HELMHOLTZ_COSTS_NEON,
     yukawa_m2l: YUKAWA_M2L_COSTS_NEON,
     dipoles: DIPOLE_PRICES_NEON,
     yukawa_dipoles: YUKAWA_DIPOLE_PRICES_NEON,
@@ -280,6 +284,7 @@ const AVX2: MachineConstants = MachineConstants {
     yukawa_wx: YUKAWA_WX_COSTS_X86,
     diagonal: DIAGONAL_COSTS_X86,
     model: HELMHOLTZ_COSTS_AVX2,
+    yukawa_model: HELMHOLTZ_COSTS_AVX2,
     yukawa_m2l: YUKAWA_M2L_COSTS_AVX2,
     dipoles: DIPOLE_PRICES_AVX2,
     yukawa_dipoles: YUKAWA_DIPOLE_PRICES_AVX2,
@@ -305,6 +310,7 @@ const AVX512: MachineConstants = MachineConstants {
     yukawa_wx: YUKAWA_WX_COSTS_X86,
     diagonal: DIAGONAL_COSTS_X86,
     model: HELMHOLTZ_COSTS_X86,
+    yukawa_model: HELMHOLTZ_COSTS_X86,
     yukawa_m2l: YUKAWA_M2L_COSTS_AVX512,
     dipoles: DIPOLE_PRICES_X86,
     yukawa_dipoles: YUKAWA_DIPOLE_PRICES_X86,

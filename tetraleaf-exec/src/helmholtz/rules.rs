@@ -46,8 +46,8 @@ pub use super::fmm::{
     V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
     YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, capped_threads,
     default_form_choice, default_max_points_per_leaf, default_points_per_thread,
-    default_work_per_thread, dipole_prices_for, helmholtz_costs, raised_crossover,
-    table_build_costs, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
+    default_work_per_thread, dipole_prices_for, helmholtz_costs, helmholtz_costs_for,
+    raised_crossover, table_build_costs, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
     work_capped_threads, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 pub use super::operator::{
