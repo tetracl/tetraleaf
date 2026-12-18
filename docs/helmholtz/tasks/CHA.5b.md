@@ -49,7 +49,7 @@ output bit for bit.
 `tetraleaf-exec` (`helmholtz/fmm.rs`, `fmm/build.rs`, `helmholtz/operator.rs`, `cost/helmholtz.rs`, `helmholtz/mod.rs`'
 re-exports, `helmholtz/degree.rs` and `operator_diagonal.rs` docs) and its tests; `tetraleaf-validate`
 (`src/helmholtz_accuracy.rs`, `examples/helmholtz_accuracy.rs`, `tests/helmholtz_accuracy.rs`); one doc line in
-`tetraleaf-tables`' `TransferBuild`; the crate `CLAUDE.md` files; `tools/helmholtz/ch6-2e-runs.sh`,
+`tetraleaf-tables`' `TransferBuild`; the crate `CLAUDE.md` files; `tools/helmholtz/tasks/ch6-2e-runs.sh`,
 `ch4-3b2b-runs.sh`, `cha-7a2-runs.sh` (a header naming the last commit that runs them, `6e0b1144`).
 - **The reach removed.** The builder's setter and field, the operator's setter, getter and kernel field; the waves'
   tables and counts read `RHO_MAX` (tables' `build_with_reach_{on,in}(…, RHO_MAX)` and `Quadrature::with_reach(…,

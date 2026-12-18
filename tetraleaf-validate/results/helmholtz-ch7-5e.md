@@ -43,13 +43,13 @@ pairs (checked per build). Each build: its wall time, a first evaluation (the wa
 and ∇φ at the 1,000 sampled targets of C3.3 against the f64 direct sum, `fmm_accuracy::Oracle`), then ten timed
 evaluations (`Fmm::evaluate`: charges up and output down included); a side's evaluation is the median of its 20. M2L is
 the `KindTiming::Device` total (CUDA events) of one more build per side, the median of ten after two warm-ups. A case's
-ratio is the median over its three launches of B over A. Launches: `tools/helmholtz/ch7-5e-runs.sh sweep` (48, all exit
+ratio is the median over its three launches of B over A. Launches: `tools/helmholtz/tasks/ch7-5e-runs.sh sweep` (48, all exit
 0), the three rounds the outermost loop.
 
 The decision rule, stated in the plan before the runs: (1) errors within 1.1× at every N; (2) a p enters where the ratio
 is ≤ 0.97 on both distributions at N = 10⁶ (and 10⁷ where run), the contiguous range ending at the largest measured p;
 (3) an N term only if a smaller N gives > 1.03 at an entered p; (4) 0.97 < ratio ≤ 1.03 stays `Dense`.
-`tools/helmholtz/ch7-5e-tables.py` applies it.
+`tools/helmholtz/tasks/ch7-5e-tables.py` applies it.
 
 ## 2. Tables
 
@@ -158,7 +158,7 @@ p = 16 2,141 → 1,016, p = 20 3,202 → 1,433; the Plummer sphere 916 → 750, 
 
 ## 4. D9
 
-locust's H100, 2026-12-16 03:44–04:00 UTC, `tools/helmholtz/ch7-5e-runs.sh d9` with `DEGREES="4 8 12"`: A = `main`
+locust's H100, 2026-12-16 03:44–04:00 UTC, `tools/helmholtz/tasks/ch7-5e-runs.sh d9` with `DEGREES="4 8 12"`: A = `main`
 dca9aa44 (built in its own tree), B = the branch's binary built at 80cfaf33 (the rule; the later commits change tests,
 docs and the tuner's handling of an offered `PlaneWave`, which a run without a tuning cache never reaches; B's reports
 name the tree's revision at run time, 6022a165). `tetraleaf-bench --backend cuda --precision f32,f64 --degree <p> --n
@@ -166,7 +166,7 @@ name the tree's revision at run time, 6022a165). `tetraleaf-bench --backend cuda
 B B A A B B A A B per degree, all exit 0, the GPU free of other compute processes before each and the other processes at
 most 4 % of a core. **Reading** (roadmap D9): per row the median of the five runs' medians per side; outside when B is
 slower than A by more than `main`'s spread (max − min of its five run medians); a row whose strategy the rule changed is
-reported with its gain. `tools/helmholtz/ch7-5e-tables.py d9`:
+reported with its gain. `tools/helmholtz/tasks/ch7-5e-tables.py d9`:
 
 | precision, p | strategy A → B | A median ms (runs, range) | B median ms (runs, range) | B / A | limit ms | reading | M2L ms A → B | error φ A → B | bit-identical run to run |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
@@ -202,10 +202,10 @@ f64 p = 4 (tuned) passed.
 # locust, after tools/gh200/sync.sh; in the environment (tools/gh200/env.sh):
 cargo build --release -p tetraleaf-validate --features cuda --example layout_sweep
 cp target/release/examples/layout_sweep /data/ucahtbe/runs/ch7-5e/layout_sweep-2c053e90
-tools/helmholtz/ch7-5e-runs.sh sweep /data/ucahtbe/runs/ch7-5e/layout_sweep-2c053e90 \
+tools/helmholtz/tasks/ch7-5e-runs.sh sweep /data/ucahtbe/runs/ch7-5e/layout_sweep-2c053e90 \
     /data/ucahtbe/runs/ch7-5e/tables /data/ucahtbe/runs/ch7-5e/sweep
 # on the Mac, after fetching the outputs:
-tools/helmholtz/ch7-5e-tables.py <sweep dir>
+tools/helmholtz/tasks/ch7-5e-tables.py <sweep dir>
 ```
 
 Raw outputs: `~/projects/fmm-archive/locust/ch7-5e/sweep/` (not in the repository).

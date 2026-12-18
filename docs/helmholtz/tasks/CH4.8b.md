@@ -34,7 +34,7 @@ for sign-off.
   `tetraleaf-exec/tests/helmholtz/degree.rs` (`MEASURED`, the cap test, `resolve`).
 - `tetraleaf-exec/CLAUDE.md`, "The degree rule": a change of the constants is a recalibration
   (rerun the verification, update `MEASURED`'s test).
-- `tools/helmholtz/ch4-8a-runs.sh`, `ch4-4a-runs.sh`, `ch4-5-runs.sh` (the launches reused).
+- `tools/helmholtz/tasks/ch4-8a-runs.sh`, `ch4-4a-runs.sh`, `ch4-5-runs.sh` (the launches reused).
 
 ## Changes
 - `tetraleaf-exec` (Helmholtz only, `src/helmholtz/degree.rs`): `DegreeRule` gains a public field
@@ -50,8 +50,8 @@ for sign-off.
   The crate's `CLAUDE.md` line.
 - Tests whose asserted degrees, levels or plans follow from the rule are updated where the new
   degrees change them, each with its reason stated; none weakened.
-- `tools/helmholtz/ch4-8b-runs.sh` (stages below) and `tools/helmholtz/ch4-8b-tables.py` (the
-  report's tables; `tools/helmholtz/ch4-4b-tables.py` and `ch4-8a-tables.py` reused where they
+- `tools/helmholtz/tasks/ch4-8b-runs.sh` (stages below) and `tools/helmholtz/tasks/ch4-8b-tables.py` (the
+  report's tables; `tools/helmholtz/tasks/ch4-4b-tables.py` and `ch4-8a-tables.py` reused where they
   read the outputs). Report `tetraleaf-validate/results/helmholtz-ch4-8b.md`.
 - Proposal §3.5 amended ("amended at CH4.8b"), its Appendix A line; the roadmap.
 - No convention change (the degrees are no convention of `docs/CONVENTIONS.md`); no dependency; no
@@ -82,7 +82,7 @@ script, `tools/roadmap/sync_issues.py --out`.
 Kathleen `singlenode`, one rank × 40 threads, release, BLAS threads 1, `--exclude=node-c11b-004,
 node-c11b-013`, raw outputs to `~/projects/fmm-archive/kathleen/runs/ch4-8b/`; locust one rank × 72
 on a quiet node (`nvidia-smi`, `uptime` first), outputs to `~/projects/fmm-archive/locust/runs/ch4-8b/`.
-Stages of `tools/helmholtz/ch4-8b-runs.sh`:
+Stages of `tools/helmholtz/tasks/ch4-8b-runs.sh`:
 1. `const` (the acceptance's constant density; the third rule: the worst density over the whole
    range): `helmholtz_boxes --m2l defaults --study single --refine 8 --refine-faces --worst 8` under
    the new default at all six ε of 10⁻³–10⁻⁸ (CH4.8a's lesson: the gate's three ε missed 10⁻⁴ and

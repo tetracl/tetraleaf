@@ -40,7 +40,7 @@ classes and ratios of a factor in between.
   (`class_bounds`); `tetraleaf-exec/src/helmholtz/operator_diagonal.rs` (`diagonal_rule_classes`, `select`,
   `DiagonalSettings`), `operator.rs` (the waves' choice, `with_diagonal_build`), `fmm.rs` (`diagonal_build`).
 - `tetraleaf-validate/src/helmholtz_accuracy.rs` (`Case`), `src/helmholtz_boxes.rs` (`class_ratios`),
-  `examples/helmholtz_boxes.rs`; `tools/helmholtz/ch5-1b-runs.sh`, `common.py`.
+  `examples/helmholtz_boxes.rs`; `tools/helmholtz/tasks/ch5-1b-runs.sh`, `common.py`.
 
 ## Changes
 - tetraleaf-ref (`helmholtz::diagonal::bound`): `DampingFactor { distance, radii }`, the exponents of
@@ -58,7 +58,7 @@ classes and ratios of a factor in between.
   under each in turn, as `--pruning`; `off` the form off, the others the form's default rule with that
   factor; the column "run" ends `, form <name>`), and a line per run below the table, `- classes, <run>:
   c₀ c₁ …` (each level's classes on the form, `Row::diagonal_classes`); `class_ratios` with the factor.
-- `tools/helmholtz/common.py`: `boxes_classes` (with a selftest case). `tools/helmholtz/ch5-1c2-runs.sh`
+- `tools/helmholtz/common.py`: `boxes_classes` (with a selftest case). `tools/helmholtz/tasks/ch5-1c2-runs.sh`
   and `ch5-1c2-tables.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch5-1c2.md`. Conventions: none. No dependency, no
   `tetraleaf-plan` interface, no Laplace path (the Helmholtz modules of ref, tables and exec only).
@@ -92,7 +92,7 @@ All `helmholtz_boxes` on one rank with every core, complex charges, `--m2l defau
 library's: `CH5_1B_COMPLEX`, pruning on, Auto with the waves and the time rule), `--diagonal
 off,s6,0.5:1,radii` (the intermediate factor added after the smoke run, above),
 D1's six ε, references cached per case. Accuracy and classes share launches (allowed: nothing in them is a
-time a decision rests on). Script `tools/helmholtz/ch5-1c2-runs.sh <out> <stage…>`:
+time a decision rests on). Script `tools/helmholtz/tasks/ch5-1c2-runs.sh <out> <stage…>`:
 - `smoke`: W1@16 at 100 + 10i, 10⁻⁶, the three settings (a check of the script).
 - `w1`: CH5.1a's W1 grid, Re kD ∈ {10, 30, 100, 300, 500} × Im kD ∈ {1, 3, 10, 30, 100, 300}, random and
   constant densities (60 launches).

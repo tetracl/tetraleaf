@@ -3,8 +3,8 @@
 Task plan: `docs/helmholtz/tasks/CH2.3f1.md`. Branch `tbetcke/h-ch2-3f1`. Review 2026-12-03, M24, A14, A16
 and A17 (`docs/reviews/2026-12-03-H2.md`).
 
-Runs: `tools/helmholtz/ch2-3f1-runs.sh`, stages `smoke`, `m24`, `classes`, `rescan` and `rescan2`, one
-directory per machine class. Tables: `tools/helmholtz/ch2-3f1-tables.py`, modes `m24`, `study`, `classes`
+Runs: `tools/helmholtz/tasks/ch2-3f1-runs.sh`, stages `smoke`, `m24`, `classes`, `rescan` and `rescan2`, one
+directory per machine class. Tables: `tools/helmholtz/tasks/ch2-3f1-tables.py`, modes `m24`, `study`, `classes`
 and `rescans`.
 
 Raw outputs:

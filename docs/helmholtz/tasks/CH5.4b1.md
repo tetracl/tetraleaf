@@ -67,7 +67,7 @@ Within target (§9.1, D1's range): relative ℓ2 of φ and ∇φ at the samples 
   `fmm`: `HelmholtzFmmBuilder::diagonal_tolerance`. Exported from `helmholtz`.
 - tetraleaf-validate: `Case::diagonal_tolerance` (`Fmm` named in `Case::new`, `None` in `Case::defaults`);
   `helmholtz_boxes --diagonal level` (the column "run" ends `, form level`).
-- `tools/helmholtz/ch5-4-runs.sh`: `FORM` for `need` and `window` (`--diagonal level`, `off,level`). Tables:
+- `tools/helmholtz/tasks/ch5-4-runs.sh`: `FORM` for `need` and `window` (`--diagonal level`, `off,level`). Tables:
   `ch5-4-tables.py` reads the form's runs (the form off, at ε, at ε_l) and the added error.
 - Report `tetraleaf-validate/results/helmholtz-ch5-4b1.md`.
 - Public API: `DiagonalTolerance`, the operator's and builder's setters, `Case::diagonal_tolerance`. No default

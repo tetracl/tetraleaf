@@ -65,7 +65,7 @@ point against the reference's parts, before CH4.9b2 builds the L2P kernel on the
     - the radial derivatives are bit for bit, or within (n + 1) τ / s beside a flushed value.
   - "projected L2P ∇" adds the derivative columns, the radial functions with derivatives, the
     factor's `exp` and that sum. It leaves out the call's overhead, as CH4.9a2a's projection did.
-- **Runs** (`tools/helmholtz/ch4-9b1-runs.sh parts`, one precision and degree per launch, review
+- **Runs** (`tools/helmholtz/tasks/ch4-9b1-runs.sh parts`, one precision and degree per launch, review
   2026-11-24 B12): p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} (the leaf levels' degrees of CH4.6a2's
   cases) × k̂ ∈ {0.5, 2, 4, 8, 16}, f64 then f32, pinned to core 2.
   - locust: 2026-11-27 22:28–22:41. The one-minute load was at most 1.21 at a launch's start, from
@@ -75,7 +75,7 @@ point against the reference's parts, before CH4.9b2 builds the L2P kernel on the
   - Kathleen: job 673246 on node-c11a-016, 2026-11-27 23:53 – 2026-11-28 00:05, on f3d24bc (synced
     while the job was pending), every launch exit 0.
   - Outputs: `~/projects/fmm-archive/{locust,kathleen}/runs/ch4-9b1/`.
-  - Tables: `python3 tools/helmholtz/ch4-9b1-tables.py summary|cases <machine>=<dir>`.
+  - Tables: `python3 tools/helmholtz/tasks/ch4-9b1-tables.py summary|cases <machine>=<dir>`.
 
 ## 2. Accuracy
 

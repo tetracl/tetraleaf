@@ -112,7 +112,7 @@ cpu -- -D warnings`. Laplace's protection: no Laplace path changed (the diff nam
 
 `tools/helmholtz/ch4-7a-runs.sh ab <main> <branch>` (CH4.7a's stage, reused: `helmholtz_accuracy --settings defaults
 --levels`, release, BLAS threads at 1, A B B A A B, three launches per binary) on CH4.7a's cases: Kathleen's five flagged
-runs (one job, `--exclude` the slow nodes) and locust's six (`GATE=1`). Tables by `tools/helmholtz/ch4-7a-tables.py ab`.
+runs (one job, `--exclude` the slow nodes) and locust's six (`GATE=1`). Tables by `tools/helmholtz/tasks/ch4-7a-tables.py ab`.
 
 **Reading (stated before the runs).** The change only removes work, so it is adopted on correctness alone; the runs
 report it. Per case: the median build and build plus one evaluation, branch ÷ `main`, and the build's parts ("replan",

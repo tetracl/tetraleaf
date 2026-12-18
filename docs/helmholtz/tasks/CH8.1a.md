@@ -36,11 +36,11 @@ read only); `tetraleaf-plan/src/evaluator.rs` (`top_exchange`, `multipoles`, `lo
 `tetraleaf-exec/src/helmholtz/fmm.rs` (`exchange_traffic`, `level_counts`, `HelmholtzFmm`'s fields);
 `tetraleaf-exec/src/helmholtz/operator.rs` and `operator_diagonal.rs` (the diagonal levels, their samples per box);
 `tetraleaf-validate/src/helmholtz_accuracy.rs` (`Row::rank_work`, `node_memory`), the example's `--work` tables;
-`tools/helmholtz/ch8-0d-runs.sh`, `cha-7e2-runs.sh`, `ch8-0d-tables.py`.
+`tools/helmholtz/tasks/ch8-0d-runs.sh`, `cha-7e2-runs.sh`, `ch8-0d-tables.py`.
 
 ## Changes
 Helmholtz's paths only: `tetraleaf-exec/src/helmholtz/fmm.rs`, `helmholtz/operator.rs` (an accessor), the tests;
-`tetraleaf-validate`'s `helmholtz_accuracy` (module and example); `tools/helmholtz/ch8-1a-runs.sh`, `ch8-1a-tables.py`
+`tetraleaf-validate`'s `helmholtz_accuracy` (module and example); `tools/helmholtz/tasks/ch8-1a-runs.sh`, `ch8-1a-tables.py`
 (on `tools/helmholtz/common.py`). No file of Laplace's paths (`fmm.rs`, `pipeline.rs`, `driver.rs`, `cost.rs`), no
 `tetraleaf-plan` change (every number comes from its public accessors), no convention, dependency or pin.
 
@@ -65,7 +65,7 @@ Helmholtz's paths only: `tetraleaf-exec/src/helmholtz/fmm.rs`, `helmholtz/operat
    diagonal level the values the same boxes would take as signatures and their ratio to the multipoles'; and per run
    the totals per rank and node beside `Row::memory` and `Row::node_memory` where sampled. Columns after the existing
    ones (the crate's rule).
-3. **The runs' script and tables** (`tools/helmholtz/ch8-1a-runs.sh`, `ch8-1a-tables.py`), and the report
+3. **The runs' script and tables** (`tools/helmholtz/tasks/ch8-1a-runs.sh`, `ch8-1a-tables.py`), and the report
    `tetraleaf-validate/results/helmholtz-ch8-1a.md`.
 
 ## Tests that prove it

@@ -37,7 +37,7 @@ stay those of the reference P2P, and the P2P is faster.
   measure), at ε 10⁻³, 10⁻⁶ and 10⁻⁸.
 - **The pass.** Every row, both errors: e_kernel ≤ 1.01 e_reference + 10⁻¹⁵. The floor covers rows whose error is near
   f64's resolution of the oracle; none is expected, and the report names any row where the floor decides.
-- **The case set** (CH9.0b2's stages `w1`, `w1-normal`, `w3`; `tools/helmholtz/ch9-0b2-runs.sh`):
+- **The case set** (CH9.0b2's stages `w1`, `w1-normal`, `w3`; `tools/helmholtz/tasks/ch9-0b2-runs.sh`):
   - NEON on the M6: `w1` to kD 100 (`MAX_W1_KD=100`), `w1-normal` to kD 100, `w3`. Accuracy only.
   - AVX-512 on Kathleen: every case of `w1`, `w1-normal` and `w3` (kD to 500; CH9.0b2's slowest launch there took
     74 s).
@@ -60,7 +60,7 @@ stay those of the reference P2P, and the P2P is faster.
 - `tetraleaf-exec/src/helmholtz/densities.rs`, "Dipoles" (`moment_index`: the 3c values of a point together, the
   kernel's order).
 - `tetraleaf-exec/tests/helmholtz_common/{checks.rs (check_kernels), dipoles.rs (check_dipoles)}`.
-- CH9.0b2's record and `tools/helmholtz/ch9-0b2-runs.sh`, `ch9-0b2-tables.py`; `common.compare_rows`.
+- CH9.0b2's record and `tools/helmholtz/tasks/ch9-0b2-runs.sh`, `ch9-0b2-tables.py`; `common.compare_rows`.
 - `tetraleaf-validate/examples/helmholtz_leaf.rs` (an MPI-free per-point timing that checks before it times).
 
 ## Changes

@@ -1,0 +1,39 @@
+name: Ubuntu packages from the cache
+description: >
+  Installs the job's Ubuntu packages through .github/scripts/apt-install.sh, with their .deb
+  files cached under a key of the runner image and the package list (Phase 4S T10; one action for
+  every job since Helmholtz CHA.10). The install is bounded at 10 minutes; a failure says it is
+  most likely a mirror problem and to re-run.
+inputs:
+  packages:
+    description: The packages, separated by spaces.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Package cache key (runner image and package list)
+      id: apt-key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: echo "key=apt-$ImageOS-$ImageVersion-${{ runner.arch }}-$(echo "$PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the downloaded packages
+      uses: actions/cache@v4
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.apt-key.outputs.key }}
+
+    # A composite step has no timeout-minutes: `timeout` bounds it (the 10 minutes the jobs' own
+    # step had).
+    - name: Install the packages
+      id: apt
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: timeout 600 "$GITHUB_ACTION_PATH/../../scripts/apt-install.sh" ~/apt-archives $PACKAGES
+
+    - name: Explain a failed package install
+      if: failure() && steps.apt.outcome == 'failure'
+      shell: bash
+      run: echo "::error title=Package install failed::apt-get failed or timed out (10 minutes), most likely on a slow or failing Ubuntu mirror. Re-run the failed jobs."

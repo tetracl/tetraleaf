@@ -54,12 +54,12 @@ sign-off 2 also names the plane wave's trace.
   note); `fmm-exec/CLAUDE.md` (the degree rule's bullet).
 - `fmm-validate/examples/helmholtz_boxes.rs` and `fmm-validate/src/helmholtz_boxes.rs` (the
   reference at the samples plus s per box, the densities, `--study levels`).
-- `tools/helmholtz/ch4-0b-runs.sh` (the launch pattern on Kathleen).
+- `tools/helmholtz/tasks/ch4-0b-runs.sh` (the launch pattern on Kathleen).
 - Proposal §3.5 ("Calibrated (H3, CH3.3; amended at H3.G)").
 
 ## Changes
 
-- `tools/helmholtz/ch4-0c-runs.sh`: the task's stages (below), one `helmholtz_boxes` launch per
+- `tools/helmholtz/tasks/ch4-0c-runs.sh`: the task's stages (below), one `helmholtz_boxes` launch per
   case, as CH4.0b's script.
 - `fmm-validate/examples/helmholtz_boxes.rs`: a line on stderr per run as it finishes (the
   degrees, the build, the evaluation and its M2L by level, the error bookkeeping) and one for
@@ -117,7 +117,7 @@ runs are the evidence:
 
 Kathleen, one node per job (`singlenode`, 1 rank × 40 threads, release, AVX-512 P2P, BLAS
 threads 1), `tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch 'cargo build --release -p
-nd-fmm-validate --example helmholtz_boxes' 'tools/helmholtz/ch4-0c-runs.sh <stage> logs/ch4-0c/<stage>'`:
+nd-fmm-validate --example helmholtz_boxes' 'tools/helmholtz/tasks/ch4-0c-runs.sh <stage> logs/ch4-0c/<stage>'`:
 
 - **A `w1-random`**: W1, kD = 1000, random charges, ε = 10⁻⁸ (first; it fixes the grid),
   10⁻⁷, 10⁻⁶, 10⁻³, Rotation and default; the reference at the samples and one target per

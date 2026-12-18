@@ -91,7 +91,7 @@ convention, dependency or manifest change):
    `time`), appending the `maxrss:` line to the log; a case
    `<workload>@<kD>[/<density>]`; `H_SETTINGS` (passed as `--settings`); the README's
    `helmholtz` section.
-4. `tools/helmholtz/ch4-4a-runs.sh` (the stages below, each a call of `run.sh helmholtz` with its
+4. `tools/helmholtz/tasks/ch4-4a-runs.sh` (the stages below, each a call of `run.sh helmholtz` with its
    cases and FMM3D's variants, `VARIANTS`) and `ch4-4a-tables.py` (the report's tables from the
    cases' Markdown).
 5. `tests/helmholtz_accuracy.rs`: `check_defaults` (below).
@@ -116,7 +116,7 @@ tetraleaf-validate`; `bash -n` on the scripts (`shellcheck` is not installed on 
 
 ## Machine runs
 Kathleen, `singlenode` jobs (1 × 40, ≤ 6 h each), release, BLAS threads 1, each
-`run.sbatch 'tools/helmholtz/ch4-4a-runs.sh <logs>/ch4-4a <stage…>'` (`H_SETTINGS=defaults`); ours at 4 × 10 ranks × threads bound by socket
+`run.sbatch 'tools/helmholtz/tasks/ch4-4a-runs.sh <logs>/ch4-4a <stage…>'` (`H_SETTINGS=defaults`); ours at 4 × 10 ranks × threads bound by socket
 (CH3.6's split, T9's), FMM3D on 40 OpenMP threads, `default` and `fastker` at ε, `default` also at
 10⁻¹²; the density cases with `default` only. Stages of `ch4-4a-runs.sh`:
 - `smoke`: W1 at kD = 10 and W2 at kD = 10 with the constant density (the script, the memory lines);

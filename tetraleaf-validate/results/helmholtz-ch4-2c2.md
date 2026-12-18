@@ -38,7 +38,7 @@ is the default, for sign-off."
 
 - **Job.** Kathleen job 653605 on node-c11a-058 (`singlenode`, 2 × 20 Cascade Lake cores), from
   13:42 to 14:01 on 2026-11-20. It ran the release build, then
-  `tools/helmholtz/ch4-2c2-runs.sh logs/ch4-2c2 node cores`. BLAS threads were 1. The 1 × 40
+  `tools/helmholtz/tasks/ch4-2c2-runs.sh logs/ch4-2c2 node cores`. BLAS threads were 1. The 1 × 40
   runs were one rank bound to every core. The 40 × 1 runs placed 20 ranks per socket with
   `--map-by ppr:20:socket:PE=1 --bind-to core`.
 - **Runs.** Each launch uses `helmholtz_accuracy` on W1 (§9.1: complex charges, 1,000 samples,
@@ -47,7 +47,7 @@ is the default, for sign-off."
   Rotation, Rotation with the direct diagonal form, and Rotation with the interpolated form.
   Each FMM is evaluated twice; the rows report the second evaluation. The cases are CH4.2b2's:
   kD = 500 at 10⁻⁶ and 10⁻⁸, and kD = 1000 at 10⁻⁶.
-- **Tables.** `tools/helmholtz/ch4-2c2-tables.py` makes them from the outputs. The raw outputs
+- **Tables.** `tools/helmholtz/tasks/ch4-2c2-tables.py` makes them from the outputs. The raw outputs
   are in `~/projects/fmm-archive/kathleen/runs/ch4-2c2/`.
 - **Seconds.** "Diagonal tables" is the build part of that name (`TableTimings::diagonal`: the
   rule, the transfer functions and the conversions of every level). "Transfer build" is one

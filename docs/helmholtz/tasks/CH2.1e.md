@@ -43,7 +43,7 @@ calls kept as the trusted path.
   `operator.rs` (`leaves_batched`'s docs), `tests/helmholtz/densities.rs`
   (`the_batched_l2p_is_the_reference_to_rounding`), `tests/helmholtz_fmm.rs` (`check_leaf_kernel`
   on `yukawa_scenarios`).
-- `tools/helmholtz/ch2-1c-runs.sh`, `ch2-1c-tables.py`; report `helmholtz-ch2-1c.md`.
+- `tools/helmholtz/tasks/ch2-1c-runs.sh`, `ch2-1c-tables.py`; report `helmholtz-ch2-1c.md`.
 
 ## Changes
 - `tetraleaf-tables/src/helmholtz/leaf.rs`:
@@ -66,7 +66,7 @@ calls kept as the trusted path.
   method docs. `operator.rs`: the module docs' L2P row and `leaves_batched`'s doc.
 - `tetraleaf-validate/examples/helmholtz_leaf.rs`: `planes: 2` in its `LeafOutput` (no other change).
 - `tetraleaf-tables/CLAUDE.md`, `tetraleaf-exec/CLAUDE.md`: a line each.
-- `tools/helmholtz/ch2-1e-runs.sh` (CH2.1c's stages: `smoke`, `accuracy`, `worst`, `levels`) and
+- `tools/helmholtz/tasks/ch2-1e-runs.sh` (CH2.1c's stages: `smoke`, `accuracy`, `worst`, `levels`) and
   `ch2-1e-tables.py` (on `common.py`; L2P's time per level).
 - Report `tetraleaf-validate/results/helmholtz-ch2-1e.md`.
 - Conventions: none. No dependency. No Laplace path: `tetraleaf-tables`' Helmholtz `leaf` module,
@@ -121,7 +121,7 @@ The M6 is not timed.
 ## Pending runs
 None. Kathleen job 673289 (`run.sbatch`, `singlenode`, `--exclude=node-c11b-004,node-c11b-013`) on
 node-c11b-046, 2026-11-28 14:56–15:02, after 1 s in the queue: the release build of f5656e8, then
-`tools/helmholtz/ch2-1e-runs.sh … smoke accuracy worst` and `… levels`; all 114 launches exit 0.
+`tools/helmholtz/tasks/ch2-1e-runs.sh … smoke accuracy worst` and `… levels`; all 114 launches exit 0.
 Outputs in `~/projects/fmm-archive/kathleen/runs/ch2-1e/` (`acc`, `time`, the job's log).
 
 ## Results (the report `tetraleaf-validate/results/helmholtz-ch2-1e.md`)

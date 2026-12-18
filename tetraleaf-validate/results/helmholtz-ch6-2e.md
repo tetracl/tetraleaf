@@ -11,7 +11,7 @@ proposal [docs/design/helmholtz-fmm-proposal.md](../../docs/design/helmholtz-fmm
 - **locust** (NVIDIA GH200, 72 Neoverse-V2 cores, 572 GB, `tools/gh200/`), one rank × 72
   threads, 2026-11-07 07:43–08:07, source 0a53256 (the reach setting; the later commits
   change tests, docs and tools only), the node idle before the runs (load 0.00, the GPU
-  idle, no other session's job): `tools/helmholtz/ch6-2e-runs.sh` (§7);
+  idle, no other session's job): `tools/helmholtz/tasks/ch6-2e-runs.sh` (§7);
 - **the M6** (Apple M6, 12 cores, `tools/m6/machine.md`): the tests, the per-pair counts on
   every domain (§1), a smoke run of the ladder on W1, and the times at 4.5 on CH6.2b's
   matrix at one rank × 6 threads, 2026-11-07 08:28–08:31, source 3235222 (the user: "the m6
@@ -236,16 +236,16 @@ On locust, after `tools/gh200/sync.sh` (source 0a53256), from the tree's root:
 
 ```sh
 cargo build --release -p nd-fmm-validate --example helmholtz_accuracy
-tools/helmholtz/ch6-2e-runs.sh /data/ucahtbe/logs/ch6-2e times verify verify-large scan
-REACH=4.5 SCAN_REACHES=4.5 tools/helmholtz/ch6-2e-runs.sh /data/ucahtbe/logs/ch6-2e-45 times scan
-REACHES=4.25 tools/helmholtz/ch6-2e-runs.sh /data/ucahtbe/logs/ch6-2e-425 verify verify-large
+tools/helmholtz/tasks/ch6-2e-runs.sh /data/ucahtbe/logs/ch6-2e times verify verify-large scan
+REACH=4.5 SCAN_REACHES=4.5 tools/helmholtz/tasks/ch6-2e-runs.sh /data/ucahtbe/logs/ch6-2e-45 times scan
+REACHES=4.25 tools/helmholtz/tasks/ch6-2e-runs.sh /data/ucahtbe/logs/ch6-2e-425 verify verify-large
 ```
 
-The tables: `tools/helmholtz/ch6-2e-tables.py <out-dir>[,<out-dir>…] verify|scan|times`;
+The tables: `tools/helmholtz/tasks/ch6-2e-tables.py <out-dir>[,<out-dir>…] verify|scan|times`;
 §2 and A.1 from `…/ch6-2e,…/ch6-2e-425 verify`, §3 and A.2 from `…/ch6-2e,…/ch6-2e-45
 scan`, §5, A.3 and A.4 from each times directory alone. On the M6 (outside the sandbox, from the
 repository root): `THREADS=6 REACH=4.5 ONLY='^times-(w1|w3|w4-[a-z]+)-(forward|reverse)$'
-tools/helmholtz/ch6-2e-runs.sh bench-results/ch6-2e/m6-45 times` (12 launches, exit 0). Every launch
+tools/helmholtz/tasks/ch6-2e-runs.sh bench-results/ch6-2e/m6-45 times` (12 launches, exit 0). Every launch
 exited 0 (38, 24 and 14 launches). The raw outputs are in
 `~/projects/fmm-archive/locust/data/ucahtbe/logs/ch6-2e*` on the M6. The per-pair counts:
 `cargo test --release -p nd-fmm-tables --test helmholtz -- --ignored

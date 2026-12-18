@@ -208,6 +208,7 @@
 #![warn(missing_docs)]
 
 mod buffer;
+mod common;
 mod device;
 mod error;
 mod frame;

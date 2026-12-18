@@ -272,7 +272,6 @@
 //! (Laplace's decision 12 of Phase 4).
 //! `HelmholtzFmm::inject_device_error` (doc-hidden) is the test hook.
 
-use std::any::TypeId;
 use std::ops::Range;
 
 use mpi::traits::Equivalence;
@@ -287,9 +286,10 @@ use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 use super::operator::HelmholtzOperator;
 use super::operator::buffers::SlotMap;
 use crate::device::{Counters, DataKind, TrafficByData};
-use crate::device_shared::{Link, same_type};
+use crate::device_shared::Link;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::operator::SimdScalar;
+use crate::precision::{self, Width, cast as same_type};
 
 mod diagonal;
 mod exchange;
@@ -1408,7 +1408,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
 
 /// Whether `T` is f64, the one precision of the Helmholtz device path.
 pub(crate) fn is_f64<T: 'static>() -> bool {
-    TypeId::of::<T>() == TypeId::of::<f64>()
+    precision::of::<T>() == Width::F64
 }
 
 /// The device operator of `host` on `device` for an FMM of `T`, which the build has checked

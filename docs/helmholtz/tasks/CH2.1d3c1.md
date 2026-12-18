@@ -95,7 +95,7 @@ recorded). No manifest change (`cargo deny` not needed).
 
 ## Machine runs
 
-`tools/helmholtz/ch2-1d3c1-runs.sh <out> <stage…>`, one rank, release, BLAS threads 1, Yukawa as
+`tools/helmholtz/tasks/ch2-1d3c1-runs.sh <out> <stage…>`, one rank, release, BLAS threads 1, Yukawa as
 `--kd 0 --kim κ`, real charges, gradients, the library's degrees and pruning; one setting per launch for
 every time read, ABBA; on Kathleen `singlenode` ≤ 6 h, slow nodes c11b-004 and c11b-013 excluded, out-dir
 at the root's `runs/ch2-1d3c1/` (outside the synced tree); on locust behind the quiet gate (`GATE=1`).

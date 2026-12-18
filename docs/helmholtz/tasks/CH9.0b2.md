@@ -87,7 +87,7 @@ sign-off, for a dipole term of the degree rule (the smallest Δp per kind of k t
   relative, both routines; stop 1 otherwise. `README.md`'s file table.
 - **`tools/fmm3d/run.sh`**: `H_SOURCES` (default `charges`) and `H_MOMENTS` (default `random`) passed to
   `problem` and `compare`, a tag in the names where not charges.
-- **`tools/helmholtz/ch9-0b2-runs.sh`** (stages below) and **`ch9-0b2-tables.py`** on `common.py`.
+- **`tools/helmholtz/tasks/ch9-0b2-runs.sh`** (stages below) and **`ch9-0b2-tables.py`** on `common.py`.
 - Crate `CLAUDE.md`: one line in "Features" (Helmholtz). Module and example docs.
 
 ## Tests that prove it
@@ -124,7 +124,7 @@ the M6 and Kathleen.
 
 ## Machine runs
 
-`tools/helmholtz/ch9-0b2-runs.sh <out> <stage…>`, accuracy only, nothing timed; each launch one case at ε
+`tools/helmholtz/tasks/ch9-0b2-runs.sh <out> <stage…>`, accuracy only, nothing timed; each launch one case at ε
 10⁻³, 10⁻⁶ and 10⁻⁸ (one oracle), `--settings defaults --sources dipoles`, both moment kinds (`--charges
 real|complex`, the moments' kind):
 

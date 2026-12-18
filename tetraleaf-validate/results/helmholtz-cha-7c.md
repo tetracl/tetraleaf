@@ -28,7 +28,7 @@ Record: `docs/helmholtz/tasks/CHA.7c.md`. Branch `tbetcke/h-cha-7c`; `main` at 1
   `invariance`; the shadow host-data check; the kind-timing tests; the device path on the CPU runtime and on CUDA
   (§5). D9's error columns equal in every run on both machines (§3).
 - Helmholtz, `helmholtz_accuracy`'s checksums, `main`'s binary against the branch's
-  (`tools/helmholtz/cha-7a2-runs.sh` stages `real rules after yukawa complex trees`, compared by
+  (`tools/helmholtz/tasks/cha-7a2-runs.sh` stages `real rules after yukawa complex trees`, compared by
   `cha-7a2-compare.py`: every table cell but the times and memory):
   - the M6 (NEON), 2 ranks, threads 1 and 2: 8 of 8 outputs equal, 2,440 rows, 38,480 cells, 102 checksums;
     the V rule after the plan replanned in 24 cells, Yukawa's `Chosen` second plan in 216 M2L cells. Raw outputs
@@ -44,8 +44,8 @@ Record: `docs/helmholtz/tasks/CHA.7c.md`. Branch `tbetcke/h-cha-7c`; `main` at 1
 
 As signed off: five runs per side, A B B A A B B A A B, A `main` (1b8a7aac, a detached worktree with its own target
 directory), B the branch; each run `tools/bench/run.sh` (tetraleaf-bench) at N = 10⁶ on the cube, 10 timed
-evaluations after 2 warm-ups, host only, every core (`tools/helmholtz/cha-7c-d9.sh`; tables
-`tools/helmholtz/cha-7c-d9.py`). Per row the spread is max − min of `main`'s five values; the branch fails if its
+evaluations after 2 warm-ups, host only, every core (`tools/helmholtz/tasks/cha-7c-d9.sh`; tables
+`tools/helmholtz/tasks/cha-7c-d9.py`). Per row the spread is max − min of `main`'s five values; the branch fails if its
 median is slower than `main`'s by more than the spread, and a failing row may be repeated once, the repeat counting.
 The bench times its summary on a build with the kinds untimed (Laplace's default path) and its kind table on a second
 build with the kinds timed (`sync`, the path that moved): both are compared. The part `off` (`--kinds off`) repeats the
@@ -119,7 +119,7 @@ Raw outputs `~/projects/fmm-archive/locust/logs/cha-7c/` (`cha-7c-d9`, `cha-7c-d
 
 Job 690417 (node-c11b-018, `singlenode`, exclusive, 22:51–23:33, one rank × 40 threads, P2P AVX-512;
 `tools/kathleen/submit.sh --time=03:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch 'bash
-<root>/src/tbetcke_h-cha-7c/tools/helmholtz/cha-7c-d9.sh <root>/src/detached-1b8a7aac <root>/src/tbetcke_h-cha-7c
+<root>/src/tbetcke_h-cha-7c/tools/helmholtz/tasks/cha-7c-d9.sh <root>/src/detached-1b8a7aac <root>/src/tbetcke_h-cha-7c
 <root>/runs/cha-7c-d9'`). B at c466c2f5 until run 6, which rebuilt at 6550a4e2 (§6).
 
 Untimed (the summary's median of 10 evaluations)

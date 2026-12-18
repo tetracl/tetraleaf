@@ -95,8 +95,7 @@ mod recursion;
 use crate::{Complex, RealScalar};
 
 /// The largest Re(k) a at which the rule of §3.15 builds a table by the recursion, a the
-/// circumradius of the M2L's level or of the shift's parent (spike S2, signed off
-/// 2026-10-27).
+/// circumradius of the M2L's level or of the shift's parent (spike S2).
 pub const RECURSION_LIMIT: f64 = 40.0;
 
 /// Whether the rule of §3.15 builds the tables of a level by the recursion:

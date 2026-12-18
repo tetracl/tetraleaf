@@ -68,7 +68,7 @@ How it is read:
     `fmm-exec/CLAUDE.md`.
 - `nd-fmm-validate`: the example's `--diagonal-costs machine|form|rcr,…` (each `auto` run with
   each; `Case::diagonal_costs`), the column "M2L" ending `/diagauto:form` or `:rcr`; `CLAUDE.md`.
-- `tools/helmholtz/ch4-3b2a-runs.sh` and `ch4-3b2a-tables.py`; the report
+- `tools/helmholtz/tasks/ch4-3b2a-runs.sh` and `ch4-3b2a-tables.py`; the report
   `fmm-validate/results/helmholtz-ch4-3b2a.md`.
 - No default change (`HelmholtzDiagonal::Off` stays the default until CH4.3b2c), no convention,
   no dependency, no `nd-fmm-plan` interface, no Laplace file.

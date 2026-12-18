@@ -74,13 +74,13 @@ Kathleen) and the cause of CUDA f64 p = 8's "other" in `device-path.md` §18.
 - Data movement (the H7 gate's rule): none changes; the buffers are host scratch, no transfer.
 
 **CHA.6d** (no library code):
-- `tools/helmholtz/group-a-anchor.sh`: D9 between two checkouts in the order A B B A A B B A A B (A the anchor `f4a2c71`,
+- `tools/helmholtz/tasks/group-a-anchor.sh`: D9 between two checkouts in the order A B B A A B B A A B (A the anchor `f4a2c71`,
   B this branch), parts `chr2` (CHR.2's command as it was, the defaults of each side) and on CUDA `dense` (`--strategy
   dense`, the one strategy both sides share on CUDA: today's CUDA default is PlaneWave at f64 p = 6–20 and f32 6–10,
   CH7.5e); `GATE=1` waits on the runnable threads of `/proc/loadavg` (decision 7) and on the busy cores of
   `ch2-1d3c2-runs.sh`'s measure, and records them with the load averages at each run's start and end, repeating a
   contended run once (CHA.6a §4's Also); `RUSTUP_TOOLCHAIN` the
-  pin's 1.99.0 on both sides (the anchor predates the pin: CHR.2 ran 1.99.0 too). Tables by `tools/helmholtz/cha-7c-d9.py`
+  pin's 1.99.0 on both sides (the anchor predates the pin: CHR.2 ran 1.99.0 too). Tables by `tools/helmholtz/tasks/cha-7c-d9.py`
   where its parser reads both sides' reports, else a `group-a-tables.py` on `common.py`.
 - If no record explains "other": `tools/helmholtz/group-a-bisect.sh`, `git bisect run` over the first-parent merges
   `372678ad..f4a2c71` (86) on CUDA f64 p = 8, N = 10⁶, Dense, with the timing columns of Phase 4S T9.
@@ -94,7 +94,7 @@ Kathleen) and the cause of CUDA f64 p = 8's "other" in `device-path.md` §18.
     bytes asserts), `rcr_split.rs`, `diagonal.rs`; `helmholtz_m2l`'s `check_plane_wave`, `check_rcr_split`, `check_diagonal`
     (the diagonal peak unchanged across chunk widths), `helmholtz_yukawa`'s buffer report; 1 and 2 threads, 1, 2, 4 ranks
     (one-rank FMM bit for bit).
-  - An A/B of `main`'s and the branch's harness: `tools/helmholtz/cha-5d-ab.py` on `cha-6a-lines.txt` (the waves,
+  - An A/B of `main`'s and the branch's harness: `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/cha-6a-lines.txt` (the waves,
     diagonal, RCR by pairs at small and large bounds; checksums and byte reports equal), on the M6 (untimed) and, for
     x86's classes, in the Kathleen job.
   - The device's waves (it reads `plane_wave_buffer()`): `helmholtz_device` on the CPU runtime.

@@ -112,7 +112,7 @@ builds the merge's geometry; the evaluator's P2P is the direct sum and stays, so
 bit (the trusted path `HelmholtzTuning::far_steps_everywhere`). The plan's first idea, a direct evaluator in place of the
 plan and the operator, was not built (decision 6).
 
-**3. CH4.3f** (no code unless the fit needs it): stages `drift` and `ranks` of `tools/helmholtz/group-c-runs.sh`
+**3. CH4.3f** (no code unless the fit needs it): stages `drift` and `ranks` of `tools/helmholtz/tasks/group-c-runs.sh`
 (below); the time rule's constants per ranks per node where the diagnosis gives a per-rank-share term, in
 `helmholtz/machine.rs`.
 

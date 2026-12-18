@@ -1,7 +1,7 @@
 # Helmholtz CH4.7a: the build's fixed steps on small trees
 
 Task record `docs/helmholtz/tasks/CH4.7a.md`; roadmap CH4.7a (CH4.7 split at its plan, 2026-12-17). Runs
-`tools/helmholtz/ch4-7a-runs.sh`, tables `tools/helmholtz/ch4-7a-tables.py`; raw outputs in
+`tools/helmholtz/ch4-7a-runs.sh`, tables `tools/helmholtz/tasks/ch4-7a-tables.py`; raw outputs in
 `~/projects/fmm-archive/kathleen/ch4-7a/` and `~/projects/fmm-archive/locust/ch4-7a/`.
 
 ## Summary
@@ -245,5 +245,5 @@ tools/helmholtz/ch4-7a-runs.sh ../runs/ch4-7a/ab ab ../detached-c34397fb/target/
 tools/helmholtz/ch4-7a-runs.sh ../runs/ch4-7a/cap cap target/release/examples/helmholtz_accuracy
 tools/helmholtz/ch4-7a-runs.sh ../runs/ch4-7a/large large target/release/examples/helmholtz_accuracy
 # locust, the same with GATE=1 and /data/ucahtbe/fmm/runs/ch4-7a/<stage>.
-python3 tools/helmholtz/ch4-7a-tables.py threads|ab|cap|large|parts <dir>
+python3 tools/helmholtz/tasks/ch4-7a-tables.py threads|ab|cap|large|parts <dir>
 ```

@@ -59,7 +59,7 @@ add coherently on the sphere, where §9.1's random charges add them with random 
 of a density other than the random charges carries it in its workload field (`W1/constant`),
 which `fit` and `refit` read (`helmholtz_calibration::PointLine`).
 
-The scans (`tools/helmholtz/ch4-3c3-runs.sh scans`, `scans-low`): kD = 250 levels 2–5 (x = 54.1,
+The scans (`tools/helmholtz/tasks/ch4-3c3-runs.sh scans`, `scans-low`): kD = 250 levels 2–5 (x = 54.1,
 27.1, 13.5, 6.8), kD = 500 levels 2–6 (108.3 … 6.8), kD = 1000 levels 2–6 (216.5 … 13.5), on the
 library's trees of today (c_leaf 4 since CH4.3e; CH4.3c2 scanned at c_leaf 2). The plan's range
 was x = 13.5–216; x = 6.8 was added once the refit (§4) proved to lower the degrees there. A
@@ -164,7 +164,7 @@ sweep checks with the constant density (an Also on CH4.4).
 
 ## 5. Pair evidence
 
-`tools/helmholtz/ch4-3c2-pairs.py` (spike S7's per-pair worst case, the one-level chain in
+`tools/helmholtz/tasks/ch4-3c2-pairs.py` (spike S7's per-pair worst case, the one-level chain in
 extended precision over 316 offsets and three placements, φ and ∇φ) on the 150 FMM points at
 x ≥ 43 (CH3.3's, CH4.3c2's and this task's): at the FMM's measured degrees the worst pair reaches
 19.1, 25.9, 25.6, 27.2, 42.3 and 33.9 ε at 10⁻³ … 10⁻⁸. At the refit's degree, on S7's grid
@@ -298,17 +298,17 @@ level 2; 66 min), 663696 (c11a-007: x = 6.8; 6 min); CH4.3c2's rule on today's t
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_calibrate \
     --example helmholtz_accuracy --example helmholtz_boxes
-tools/helmholtz/ch4-3c3-runs.sh scans <out>               # and scans-low
-tools/helmholtz/ch4-3c3-tables.py scans <out>/*.md        # §2
-tools/helmholtz/ch4-3c3-tables.py margin <out>/*.md       # §3
+tools/helmholtz/tasks/ch4-3c3-runs.sh scans <out>               # and scans-low
+tools/helmholtz/tasks/ch4-3c3-tables.py scans <out>/*.md        # §2
+tools/helmholtz/tasks/ch4-3c3-tables.py margin <out>/*.md       # §3
 cargo run --release -p tetraleaf-validate --example helmholtz_calibrate -- \
     refit <CH4.3c2's scans>/*.md <out>/*.md               # §4
-tools/helmholtz/ch4-3c2-pairs.py <points> \
+tools/helmholtz/tasks/ch4-3c2-pairs.py <points> \
     --rule refit=0.30,0.25,2.60,2.00,-0.55,-4.66,2,0.82   # §5
-tools/helmholtz/ch4-3c3-runs.sh verify-w1 <out>           # §6.1 (RULE=ch4-3c2 after the change)
-tools/helmholtz/ch4-3c3-runs.sh verify-matrix <out>       # §6.2; verify-w1-all, times (§7)
-tools/helmholtz/ch4-3c3-tables.py matrix <out>
-tools/helmholtz/ch4-3c2-tables.py w1 <out>/*.md
+tools/helmholtz/tasks/ch4-3c3-runs.sh verify-w1 <out>           # §6.1 (RULE=ch4-3c2 after the change)
+tools/helmholtz/tasks/ch4-3c3-runs.sh verify-matrix <out>       # §6.2; verify-w1-all, times (§7)
+tools/helmholtz/tasks/ch4-3c3-tables.py matrix <out>
+tools/helmholtz/tasks/ch4-3c2-tables.py w1 <out>/*.md
 ```
 
 The raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch4-3c3/` (CH4.3c2's scans in

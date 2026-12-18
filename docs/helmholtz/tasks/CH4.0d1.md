@@ -140,7 +140,7 @@ points of b's subtree.
 - `fmm-exec/CLAUDE.md` (the Helmholtz FMM's bullet), the `helmholtz::fmm` module docs.
 
 `nd-fmm-validate`: the harness prints the empty boxes per level and `EmptyBoxes`, and takes
-`--empty-boxes on|off`; `tools/helmholtz/ch4-0d1-runs.sh`; the report
+`--empty-boxes on|off`; `tools/helmholtz/tasks/ch4-0d1-runs.sh`; the report
 `fmm-validate/results/helmholtz-ch4-0d1.md`.
 
 Conventions: none. Dependencies: none. `FmmBuilder` (Laplace): unchanged (CH4.0g decides).

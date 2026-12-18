@@ -59,7 +59,7 @@ against the reference's parts on Kathleen and locust, before CH4.9a2b builds the
   real radial functions, the factor's `exp`, the sum on the leaf values); the call's overhead is
   left out (the reference's parts add up to 0.96–1.00 of its call in f64 here).
 - **The grid**: p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} × k̂ ∈ {0.5, 2, 4, 8, 16}, f64 and f32,
-  one precision and degree per launch (`tools/helmholtz/ch4-9a2a-runs.sh parts`, `LANES=16`); the
+  one precision and degree per launch (`tools/helmholtz/tasks/ch4-9a2a-runs.sh parts`, `LANES=16`); the
   lane count from `lanes` (p = 17 and 45 at k̂ = 4, 4, 8 and 16 lanes).
 - **Kathleen**: job 673107 (`parts`), node-c11a-044, 08:06–08:16; job 673103 (`smoke`, `lanes`),
   node-c11a-043, 07:47–07:49; one core (`taskset -c 2`), 2026-11-27.
@@ -72,7 +72,7 @@ against the reference's parts on Kathleen and locust, before CH4.9a2b builds the
   copies on one core (a kill missed the script; none of its numbers is used).
 - **The M6**: not timed (correctness smoke runs only).
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-9a2a/`. Tables:
-  `tools/helmholtz/ch4-9a2a-tables.py {summary,cases,lanes}`.
+  `tools/helmholtz/tasks/ch4-9a2a-tables.py {summary,cases,lanes}`.
 
 ## 2. Accuracy
 

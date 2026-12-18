@@ -3,8 +3,8 @@
 Task plan: `docs/helmholtz/tasks/CH5.1a.md`. Branch `tbetcke/h-ch5-1a`. Proposal §3.6 ("Complex k",
 "Regimes"), §5.5 ("Pruning"), §5.6, §9.1; §10 CH5.1 (split into CH5.1a–c on 2026-12-04).
 
-Runs: `tools/helmholtz/ch5-1a-runs.sh`, stages `smoke`, `grid` and `w2`. Tables:
-`tools/helmholtz/ch5-1a-tables.py`, modes `grid`, `misses` and `pruning`. Raw outputs:
+Runs: `tools/helmholtz/tasks/ch5-1a-runs.sh`, stages `smoke`, `grid` and `w2`. Tables:
+`tools/helmholtz/tasks/ch5-1a-tables.py`, modes `grid`, `misses` and `pruning`. Raw outputs:
 `~/projects/fmm-archive/kathleen/runs/ch5-1a/avx512/`.
 
 ## 0. Summary

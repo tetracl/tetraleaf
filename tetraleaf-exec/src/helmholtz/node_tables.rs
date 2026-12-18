@@ -71,7 +71,7 @@
 //! so each is made at its concrete type, the values copied in exactly (`to_f64`, and back to f32 for
 //! f32), and the holder handed back as `SharedValues<T>` through `Any` (the same type), in safe code.
 
-use std::any::{Any, TypeId};
+use crate::precision::{self, Width};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -99,12 +99,11 @@ pub enum NodeTables {
     /// The default (Helmholtz CH8.0d): resolved at `HelmholtzFmmBuilder::build` to
     /// [`PerNode`](Self::PerNode) where a node holds more than one rank (the largest number of ranks
     /// on one node, agreed over the ranks, above 1), to [`PerRank`](Self::PerRank) otherwise
-    /// (`tetraleaf-validate/results/helmholtz-ch8-0d.md` §4; the user, 2026-12-10, at CH8.0d's
-    /// sign-off). The build resolves it; a built FMM never holds this.
+    /// (measured at Helmholtz CH8.0d, `tetraleaf-validate/results/helmholtz-ch8-0d.md` §4). The
+    /// build resolves it; a built FMM never holds this.
     #[default]
     Auto,
-    /// Every rank builds and holds its own copy (the behaviour before CH8.0b; the default's at one
-    /// rank per node).
+    /// Every rank builds and holds its own copy (the default's at one rank per node).
     PerRank,
     /// One copy per node, in a window of MPI's shared memory that the node's first rank builds
     /// (the diagonal form's tables and the RCR tables by every rank of the node, each a share,
@@ -269,16 +268,13 @@ fn real_shared<'a, T: SimdScalar>(
     lens: &[usize],
     leader: Option<impl Fn(usize) -> &'a [T]>,
 ) -> Vec<Option<SharedValues<T>>> {
-    if TypeId::of::<T>() == TypeId::of::<f64>() {
-        shared_as::<T, f64>(node, lens, converted(leader, |v| RealScalar::to_f64(v)))
-    } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-        shared_as::<T, f32>(
+    match precision::of::<T>() {
+        Width::F64 => shared_as::<T, f64>(node, lens, converted(leader, |v| RealScalar::to_f64(v))),
+        Width::F32 => shared_as::<T, f32>(
             node,
             lens,
             converted(leader, |v| RealScalar::to_f64(v) as f32),
-        )
-    } else {
-        unreachable!("SimdScalar is f32 or f64")
+        ),
     }
 }
 
@@ -288,16 +284,15 @@ fn complex_shared<'a, T: SimdScalar>(
     lens: &[usize],
     leader: Option<impl Fn(usize) -> &'a [Complex<T>]>,
 ) -> Vec<Option<SharedValues<Complex<T>>>> {
-    if TypeId::of::<T>() == TypeId::of::<f64>() {
-        shared_as::<Complex<T>, Complex<f64>>(
+    match precision::of::<T>() {
+        Width::F64 => shared_as::<Complex<T>, Complex<f64>>(
             node,
             lens,
             converted(leader, |v| {
                 Complex::new(RealScalar::to_f64(v.re), RealScalar::to_f64(v.im))
             }),
-        )
-    } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-        shared_as::<Complex<T>, Complex<f32>>(
+        ),
+        Width::F32 => shared_as::<Complex<T>, Complex<f32>>(
             node,
             lens,
             converted(leader, |v| {
@@ -306,9 +301,7 @@ fn complex_shared<'a, T: SimdScalar>(
                     RealScalar::to_f64(v.im) as f32,
                 )
             }),
-        )
-    } else {
-        unreachable!("SimdScalar is f32 or f64")
+        ),
     }
 }
 
@@ -347,8 +340,9 @@ fn shared_as<E: Copy + 'static, P: Plain>(
                 len,
             };
             start += len;
-            let values: Box<dyn Any> = Box::new(SharedValues::<P>::held(Arc::new(part)));
-            Some(*values.downcast::<SharedValues<E>>().expect("P is E"))
+            Some(precision::cast::<SharedValues<P>, SharedValues<E>>(
+                SharedValues::<P>::held(Arc::new(part)),
+            ))
         })
         .collect()
 }
@@ -507,12 +501,11 @@ pub(super) fn diagonal_per_node<T: SimdScalar>(
         by_leader(node, chosen, settings, &layout, || {
             diagonal::build_levels(chosen, settings, parts, store)
         })
-    } else if TypeId::of::<T>() == TypeId::of::<f64>() {
-        by_ranks::<T, f64>(node, chosen, settings, &layout, parts, store)
-    } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-        by_ranks::<T, f32>(node, chosen, settings, &layout, parts, store)
     } else {
-        unreachable!("SimdScalar is f32 or f64")
+        match precision::of::<T>() {
+            Width::F64 => by_ranks::<T, f64>(node, chosen, settings, &layout, parts, store),
+            Width::F32 => by_ranks::<T, f32>(node, chosen, settings, &layout, parts, store),
+        }
     }
 }
 
@@ -842,12 +835,9 @@ pub(super) fn rcr_per_node<T: SimdScalar>(
     parts: &impl Parts,
     store: Option<&TableStore<T>>,
 ) -> HelmholtzTables<T> {
-    if TypeId::of::<T>() == TypeId::of::<f64>() {
-        rcr_by_ranks::<T, f64>(node, k_root, degrees, choice, parts, store)
-    } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-        rcr_by_ranks::<T, f32>(node, k_root, degrees, choice, parts, store)
-    } else {
-        unreachable!("SimdScalar is f32 or f64")
+    match precision::of::<T>() {
+        Width::F64 => rcr_by_ranks::<T, f64>(node, k_root, degrees, choice, parts, store),
+        Width::F32 => rcr_by_ranks::<T, f32>(node, k_root, degrees, choice, parts, store),
     }
 }
 

@@ -4,7 +4,7 @@
 #
 #     tools/helmholtz/cha-7d3-runs.sh <binary> <out-dir> <ranks> <stage…>
 #
-# As tools/helmholtz/cha-7d2-runs.sh (one launch per stage at <ranks> ranks, one thread each, writing
+# As tools/helmholtz/tasks/cha-7d2-runs.sh (one launch per stage at <ranks> ranks, one thread each, writing
 # <out-dir>/<stage>.r<ranks>.md and .err, at ε 10⁻⁶ with `--work --levels --evaluations 3` under the library's defaults,
 # the ranks bound one per core), with this task's stages, each <set>-<kind>-<kd>:
 #   <set>   fit (the fit set: kD 450, 650, 850 for w1; 200, 1000 for bat, den, avx2) or ver (the held-out verification:

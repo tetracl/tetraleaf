@@ -5,8 +5,8 @@ use tetraleaf_math::Complex;
 use super::DAMPING_FACTORED_FROM;
 
 /// The constants of the bound E of proposal §3.6 for one way of building T and one
-/// working precision (spike S6, `spikes/diagonal/SPIKE_REPORT.md` §3, §5 and §7; signed off
-/// at CH0.6).
+/// working precision (spike S6, `spikes/diagonal/SPIKE_REPORT.md` §3, §5 and §7; Helmholtz
+/// CH0.6).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoundConstants {
     /// C_T, the factor of the Hankel term.
@@ -53,7 +53,7 @@ pub struct DampingFactor {
 }
 
 impl DampingFactor {
-    /// S6's factor e^{Im(k)(|t| + 2a)}, fitted in the per-pair relative norm (spike S6, amended at
+    /// S6's factor e^{Im(k)(|t| + 2a)}, fitted in the per-pair relative norm (spike S6; Helmholtz
     /// CH0.6): [`bound`]'s.
     pub const S6: Self = Self {
         distance: 1.0,
@@ -86,7 +86,7 @@ pub const THETA: f64 = 0.5;
 /// rescaled by 10⁻²⁰⁰ when it grows), so E is finite, or +∞, where hⱼ leaves the exponent
 /// range; from Im(k)|t| = 600 the modulus e^{−Im(k)|t|} of hⱼ's common factor e^{ik|t|} is kept in
 /// log space too (Helmholtz CH5.5), so a strongly damped class's E is its true size, far above any
-/// tolerance under S6's factor, where e^{ik|t|} underflowed before and E read its floor C₀ u. It
+/// tolerance under S6's factor, not the floor C₀ u an underflowed e^{ik|t|} would give. It
 /// depends on k, the level, p and the class alone (constraint 9).
 ///
 /// ```

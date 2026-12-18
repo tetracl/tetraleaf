@@ -39,7 +39,7 @@ go-ahead)". The M6 runs no timing since 2026-12-12; its class is NEON's, which l
 ## Changes
 
 No library code changes. Tools and the record only:
-- `tools/helmholtz/ch4-7b1c-runs.sh`:
+- `tools/helmholtz/tasks/ch4-7b1c-runs.sh`:
   - every launch is `helmholtz_accuracy --settings defaults --levels --evaluations 2` at one rank with every core
     (Kathleen 1 × 40, locust 1 × 72), one setting per launch, three launches per setting in A B C D, D C B A, A B C D
     order;
@@ -49,7 +49,7 @@ No library code changes. Tools and the record only:
     - `form` (`--diagonal-costs form`: the form wherever a class passes, else RCR);
     - `rcr` (`--diagonal-costs rcr`: RCR on every level the rule reaches);
   - `P2P=avx2` names the AVX2 class on Kathleen; `GATE=1` (and the load average) on locust.
-- `tools/helmholtz/ch4-7b1c-tables.py` (imports `common.py`, and `ch4-3b2a-tables.py`'s level logic by import):
+- `tools/helmholtz/tasks/ch4-7b1c-tables.py` (imports `common.py`, and `ch4-3b2a-tables.py`'s level logic by import):
   - per (case, setting) each level's M2L seconds, the median of its launches;
   - per level in the rule's range (k a ≥ 2.8) with V pairs, the options and the rule's choice, scored by the option it
     took over the fastest;

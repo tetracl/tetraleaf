@@ -38,7 +38,7 @@ times against Rotation alone on CH2.1b's 114 cases; real and complex k unchanged
   `check_yukawa`: "Auto Rotation's bits", `yukawa_scenarios`, `yukawa_term_scenarios`).
 - `tetraleaf-validate/examples/helmholtz_m2l.rs` (real and complex k only), `helmholtz_accuracy`'s
   `--m2l` entries (`auto`, `auto:<d>`, `sweep`, `auto-pw[:e]`, `batched-fused`, `classes`,
-  `planewave`), `tools/helmholtz/ch2-1d2-runs.sh` (the 114 cases and the worst stage).
+  `planewave`), `tools/helmholtz/tasks/ch2-1d2-runs.sh` (the 114 cases and the worst stage).
 
 ## The rule (as built; the constants from the runs)
 Yukawa's tables take one plane in and one out whatever the charges (one real vector per charge
@@ -70,7 +70,7 @@ the user's go-ahead.
 - `tetraleaf-validate/examples/helmholtz_m2l.rs`: Yukawa (`--k 0+κ`, k̂ = iκ̂): Rotation, Dense, Classes
   and Batched (one call per offset) on one-plane tables, each checked against Rotation (Batched
   against Dense) before timing; `--columns` as before. `tetraleaf-validate/CLAUDE.md`.
-- `tools/helmholtz/ch2-1d3a-runs.sh` (stages below) and `ch2-1d3a-tables.py` (on
+- `tools/helmholtz/tasks/ch2-1d3a-runs.sh` (stages below) and `ch2-1d3a-tables.py` (on
   `tools/helmholtz/common.py`: the pair fit of m*, the per-level best, the rule against it, the
   errors and times against Rotation).
 - Report `tetraleaf-validate/results/helmholtz-ch2-1d3a.md`.
@@ -98,7 +98,7 @@ the user's go-ahead.
 time against CH2.1d2b's 2,352 s).
 
 ## Machine runs
-`tools/helmholtz/ch2-1d3a-runs.sh <out> <stage…>`, one rank, release, BLAS threads 1; on Kathleen one
+`tools/helmholtz/tasks/ch2-1d3a-runs.sh <out> <stage…>`, one rank, release, BLAS threads 1; on Kathleen one
 setting per launch for every time a decision reads (CH4.3b2c §6), ABBA; on locust behind a quiet gate
 (`nvidia-smi`, `uptime`; another session's work named).
 - `pairs` (Kathleen `--isa avx512` and `avx2`, locust `neon`): `helmholtz_m2l --k 0+1 --ps 3,…,20

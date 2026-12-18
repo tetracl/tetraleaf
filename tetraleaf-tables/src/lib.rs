@@ -47,7 +47,9 @@
 //! - **No 1/(4π).** No table contains the factor 1/(4π) of §3.1; it is applied once,
 //!   by the caller that evaluates the FMM.
 //! - **Serial and deterministic.** Building the same table twice gives bit-identical
-//!   results.
+//!   results. A build in parts ([`parts`], on a caller's threads, or shared among a node's
+//!   ranks by [`HelmholtzTables::build_share`](helmholtz::HelmholtzTables::build_share))
+//!   gives each part the serial build's bits.
 //! - **No allocation in applications.** Only builders and constructors allocate.
 //!
 //! ## Error measures
@@ -83,14 +85,30 @@
 //!   merge and shift and a pair translation (CONVENTIONS §3.14; Phase 6 T13, C6.5). Unlike
 //!   the other families they are built from the formulas of §3.14, not from tetraleaf-ref,
 //!   checked against `tetraleaf_ref::direct::m2l`, and not cached.
-//! - [`helmholtz`]: the RCR tables of the Helmholtz family on an octree's levels,
+//! - [`helmholtz`]: the tables of the Helmholtz family (CONVENTIONS §3.15), not cached
+//!   on disk. Its root holds the RCR tables on an octree's levels,
 //!   [`HelmholtzTables`](helmholtz::HelmholtzTables): per-level coaxial tables with the
 //!   stored form's factors folded in and the y-blocks, and the table-driven M2M, L2L and
-//!   M2L on complex planes (CONVENTIONS §3.15; Helmholtz CH3.1a). Like [`plane_wave`] they
-//!   restate an application (that of `tetraleaf_ref::helmholtz::rcr`), checked against it bit
-//!   for bit, and are not cached.
-//! - [`parts`]: the parts of a table build on a caller's threads ([`parts::Parts`];
-//!   Helmholtz CH4.0h), the same bits as the serial build.
+//!   M2L on complex planes. Like [`plane_wave`] they restate an application (that of
+//!   `tetraleaf_ref::helmholtz::rcr`), checked against it to rounding (the shifts' angles
+//!   are formed from integer classes, `rcr`'s with `hypot`). Its submodules:
+//!   - [`dense`](helmholtz::dense): the M2L as one complex matrix per level and offset;
+//!   - [`classes`](helmholtz::classes): those matrices for the 16 symmetry classes, with the
+//!     cube-group transforms;
+//!   - [`batched`](helmholtz::batched): Dense's matrices in split planes, for the batched M2L;
+//!   - [`diagonal`](helmholtz::diagonal): the diagonal form's tables and its S → F and F → R
+//!     over a batch of boxes;
+//!   - [`plane_wave`](helmholtz::plane_wave): the exponential M2L of the low-frequency levels;
+//!   - [`leaf`](helmholtz::leaf): P2M and L2P of a whole leaf, and the dipoles' P2M and P2L,
+//!     by batched kernels;
+//!   - [`device`](helmholtz::device): read-only views of the RCR tables for a device upload;
+//!   - [`range`](helmholtz::range): the f64 range of the RCR tables;
+//!   - [`shared`](helmholtz::shared): a level's values, owned or held by a caller (a node's
+//!     shared memory);
+//!   - [`store`](helmholtz::store): the in-process store of the tables' parts, shared by the
+//!     builds of one process.
+//! - [`parts`]: the parts of a table build on a caller's threads ([`parts::Parts`]), the
+//!   same bits as the serial build.
 //! - [`cache`]: the versioned on-disk cache of every table family, [`TableCache`],
 //!   keyed by family, degree, precision and the convention and format versions (C2.4).
 //!

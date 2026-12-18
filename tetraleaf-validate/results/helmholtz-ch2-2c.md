@@ -31,7 +31,7 @@ levels' calls read them.
 - **Machine.** Kathleen job 677498 on node-c11a-023, 2026-11-29 13:07–13:11, `singlenode`, nodes
   c11b-004 and c11b-013 excluded. One rank × 40 threads, BLAS threads 1, `--map-by slot:PE=40
   --bind-to core`. The job built `helmholtz_accuracy` in release at cec8199, then ran
-  `tools/helmholtz/ch2-2b3b-runs.sh <out> real capped`. All three launches exited 0. The later
+  `tools/helmholtz/tasks/ch2-2b3b-runs.sh <out> real capped`. All three launches exited 0. The later
   commits change docs and records, and `ClassM2l::build_in`'s own store build. No run here reaches
   that build: the defaults build no matrices on W1 (CH2.2b3b §2).
 - **Workload.** CH2.2b3b's: W1's sphere at 10⁶ points (`w1:1000000`), the same points at every kD,
@@ -92,9 +92,9 @@ after the build. An unbounded store keeps every part either way.
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-tools/helmholtz/ch2-2b3b-runs.sh <out> real capped          # CAP_MB 256, the default
-python3 tools/helmholtz/ch2-2b3b-tables.py capped <out>
-python3 tools/helmholtz/ch2-2b3b-tables.py sweep <out> real
+tools/helmholtz/tasks/ch2-2b3b-runs.sh <out> real capped          # CAP_MB 256, the default
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py capped <out>
+python3 tools/helmholtz/tasks/ch2-2b3b-tables.py sweep <out> real
 ```
 
 The outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-2c/`, with the job's log.

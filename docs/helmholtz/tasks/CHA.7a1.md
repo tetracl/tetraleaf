@@ -54,7 +54,7 @@ crate's), `driver.rs`, `operator*` untouched.
 
 ## Tests that prove it
 No new test: moves change no value. The proof:
-- `tools/helmholtz/cha-7a1-check.py`: every item removed from `helmholtz/fmm.rs` appears in `costs.rs` or
+- `tools/helmholtz/tasks/cha-7a1-check.py`: every item removed from `helmholtz/fmm.rs` appears in `costs.rs` or
   `near.rs` with the same text but for its visibility keyword and doc links, and nothing else is added to
   either (CHA.8a's script, `cha-8a-check.py`, as the pattern).
 - The four Helmholtz MPI executables and `invariance` at 2 and 4 ranks (`run-mpi-tests.sh`): they hold
@@ -83,7 +83,7 @@ None.
 None.
 
 ## Results
-- Moves: `tools/helmholtz/cha-7a1-check.py <a158ea44's fmm.rs> tetraleaf-exec/src/helmholtz/{fmm,costs,near}.rs`:
+- Moves: `tools/helmholtz/tasks/cha-7a1-check.py <a158ea44's fmm.rs> tetraleaf-exec/src/helmholtz/{fmm,costs,near}.rs`:
   "551 lines moved, 279 + 273 in costs.rs and near.rs (normalised), 9 lines added to fmm.rs", ok. Eight link
   definitions, each `super::X` for `[`X`]`. The three crossovers of the second run
   (`raised_crossover`, `yukawa_raised_crossover`, `per_box_crossover`) now follow `v_after_plan_crossover`

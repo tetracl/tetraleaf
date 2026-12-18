@@ -168,7 +168,7 @@ the same bits). Each entry carries a **0.11.4** line; entry 6 is new.
 
 ## 7. D9
 
-locust's H100, 2026-12-13 (03:07–03:59 UTC), `tools/helmholtz/ch7-5f-runs.sh`: A = `main` 557a5713
+locust's H100, 2026-12-13 (03:07–03:59 UTC), `tools/helmholtz/tasks/ch7-5f-runs.sh`: A = `main` 557a5713
 (CubeCL 0.11.0, `/data/ucahtbe/fmm/ch7-5f-main`), B = the branch at 5accb73f (0.11.4; its kernel
 code is the final one, later commits change records only), both release builds of their own
 trees, the BLAS thread variables at 1. Every launch passed the gate: no GPU compute process, the
@@ -257,8 +257,8 @@ opt -passes='default<O3>' [-mtriple=… -mcpu=…] <dir>/<kernel>/llvm.ll -S -o 
 #   --features cpu --test kernels -- leaf::cpu:: degree_20_sweep_on_the_cpu_runtime \
 #   translate::cpu:: --include-ignored; awk -f tetraleaf-kernels/tools/compile_times.awk <log>
 # D9 (locust, both trees built in release):
-tools/helmholtz/ch7-5f-runs.sh <main tree> <branch tree> <out dir>
-ONLY='^pw-f64' tools/helmholtz/ch7-5f-runs.sh <main tree> <branch tree> <out dir>   # the rerun
+tools/helmholtz/tasks/ch7-5f-runs.sh <main tree> <branch tree> <out dir>
+ONLY='^pw-f64' tools/helmholtz/tasks/ch7-5f-runs.sh <main tree> <branch tree> <out dir>   # the rerun
 ```
 
 Raw logs: `fmm-archive/locust/runs/ch7-5f/` on the development Mac.

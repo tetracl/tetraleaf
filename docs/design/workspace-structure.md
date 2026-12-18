@@ -17,6 +17,112 @@ paths: this document below this note, the progress log, the task plans, gate rep
 reviews, the phase briefs, the spike reports and every `results/` file. Read `fmm-exec/src/…`
 there as `tetraleaf-exec/src/…`. No convention, behaviour or result changed.
 
+## As built (2026-12)
+
+The workspace as its manifests have it on 2026-12-18 (Helmholtz CHA.9, group I,
+`docs/helmholtz/tasks/group-i.md`; reviews 2026-11-24 K1, 2026-12-08 K14, 2026-12-14 C16,
+`docs/reviews/`). This section is kept current; the text after it ("The record") is the record
+the rename note names, in the old names. On any conflict the manifests (the root `Cargo.toml`
+and its comments, each crate's `Cargo.toml`), root `CLAUDE.md` and the crates' CLAUDE.md files win.
+
+Twelve members, every one a default member but tetraleaf-kernels (the default and `--workspace`
+checks build it without a backend); `spikes/` is a workspace of its own (`exclude`, Helmholtz
+CHA.1). Every crate takes its fields from `[workspace.package]` and its dependencies from
+`[workspace.dependencies]`; tetraleaf-octree too since group I (its `edition`, `license`,
+`homepage`, `repository`, and `mpi` and `rlst` from the workspace, `itertools = "0.16"` added there,
+`rand` and `rand_chacha` dev-dependencies from it; its own versions gone).
+
+| Crate | Job | Normal dependencies in the workspace | Features |
+| --- | --- | --- | --- |
+| tetraleaf-math | Scalars (`RealScalar`, `Complex`); Laplace's solid harmonics, rotation blocks and index layout; the Helmholtz family's orthonormal harmonics, radial functions and coaxial coefficients | none | none |
+| tetraleaf-ref | Trusted paths: reference operators and the f64 direct-sum oracle, Laplace's and the Helmholtz family's (`helmholtz`) | math | none |
+| tetraleaf-tables | Precomputed operator tables: Laplace's M2L families, rotations, plane waves and versioned cache; the Helmholtz family's (`helmholtz`); builds in parts (`parts`) | math, ref | none |
+| tetraleaf-octree | The distributed octree: Morton keys, MPI-parallel construction, the weighted partition, 2:1 balancing, locally essential trees | none | `strict` |
+| tetraleaf-plan | Kernel-agnostic plan of a distributed FMM: box index, interaction lists, ghost exchange, level-batched evaluation (`FmmOperator`) | octree | none |
+| tetraleaf-simd | Hand-written SIMD kernels of the host path (P2P of every kernel, the batched M2L's column accumulation, the plane-wave loops) on NEON, AVX2 + FMA, AVX-512 and scalar, with runtime dispatch | math | none |
+| tetraleaf-kernels | CubeCL device kernels of both FMMs, backends, buffers and data movement (member only) | math | `cpu`, `metal`, `cuda` |
+| tetraleaf-node | Read-only buffers shared by one node's ranks (MPI's shared windows, `NodeBuffer`) | none (`mpi` alone) | none |
+| tetraleaf-exec | The two FMMs: Laplace's `FmmBuilder` and `Fmm`, the Helmholtz family's `HelmholtzFmmBuilder` and `HelmholtzFmm` (real and complex k, Yukawa); host and device paths | math, ref, tables, plan, simd, octree, node; kernels (optional, `gpu`) | `gpu`; `cpu`, `metal`, `cuda` (each with `gpu`); `rustfft` |
+| tetraleaf-validate | Development tooling: error metrics, point distributions, accuracy, calibration, scaling and timing harnesses (its examples); no library crate depends on it | math, ref, tables, exec, simd, octree, test-support; kernels (optional, `gpu`) | `gpu`, `cpu`, `metal`, `cuda`, `rustfft` (passed to exec's) |
+| tetraleaf-bench | The one-command benchmark (`tools/bench/run.sh`); a binary | exec, tables, validate | `gpu`, `cpu`, `metal`, `cuda` |
+| tetraleaf-test-support | The seeded generator, point sets and relative L2 error the tests share | none | none |
+
+The normal dependencies between the crates (`cargo metadata --no-deps`; dashed: optional, behind
+`gpu`):
+
+```mermaid
+graph TD
+  ref[tetraleaf-ref] --> math[tetraleaf-math]
+  tables[tetraleaf-tables] --> math
+  tables --> ref
+  plan[tetraleaf-plan] --> octree[tetraleaf-octree]
+  simd[tetraleaf-simd] --> math
+  kernels[tetraleaf-kernels] --> math
+  exec[tetraleaf-exec] --> math
+  exec --> ref
+  exec --> tables
+  exec --> plan
+  exec --> simd
+  exec --> octree
+  exec --> node[tetraleaf-node]
+  exec -.-> kernels
+  validate[tetraleaf-validate] --> math
+  validate --> ref
+  validate --> tables
+  validate --> exec
+  validate --> simd
+  validate --> octree
+  validate --> support[tetraleaf-test-support]
+  validate -.-> kernels
+  bench[tetraleaf-bench] --> exec
+  bench --> tables
+  bench --> validate
+```
+
+Dev-dependencies, not drawn: tetraleaf-test-support of math, ref, tables, plan, simd, kernels and
+exec; ref of simd and kernels; tables of kernels. Outside the workspace: `mpi` in octree, plan,
+node, exec, validate and bench; `rlst` in octree, plan and exec; `rayon` in exec alone; CubeCL in
+kernels alone; `rustfft` in exec alone (optional).
+
+The Helmholtz modules:
+
+- tetraleaf-math: `radial` (scaled spherical Bessel, Hankel and modified Bessel functions),
+  `coaxial` (coaxial translation coefficients), `orthonormal` (real orthonormal harmonics and their
+  rotation blocks at any degree).
+- tetraleaf-ref `helmholtz`: `p2p` (the near-field operator and the f64 direct sum), `leaf` (P2M,
+  P2L, L2P, M2P), `direct` (translations by projection on a sphere), `rcr` (rotation, coaxial
+  translation, rotation back), `diagonal` (the diagonal form with its transfer functions in extended
+  precision), `plane_wave` (the exponential M2L's quadrature generator); private `level`, `workspace`.
+- tetraleaf-tables `helmholtz` (its RCR tables per level and the table-driven M2M, L2L, M2L):
+  `dense`, `classes`, `batched` (the matrix M2L families), `diagonal` (S → F, F → R, transfer
+  functions), `plane_wave` (quadratures, the pair chain, merge and shift), `leaf` (batched P2M and
+  L2P, the dipoles' P2M and P2L), `device` (the RCR arrays for a device), `range` (the f64 range),
+  `shared` (values held for the tables per node), `store` (the table store).
+- tetraleaf-exec `src/helmholtz/`: `mod.rs` (`Wavenumber`, the builder's k), `rules` (the leaf rule,
+  every constant and rule function), `degree` (p_l), `densities`, `operator` (with the private
+  `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`, `operator_plane_wave.rs`,
+  `operator_yukawa.rs`, `operator_buffers.rs`, `batched.rs`), `fmm` (with `fmm/build.rs`,
+  `fmm/report.rs`), `pruning`, `device` (feature `gpu`; `device/matrix.rs`, `device/plane_wave.rs`),
+  and crate-private `machine` (the machine classes), `near` (the V rule's counting), `names`
+  (`FromStr`/`Display` of the setting enums), `node_tables`, `node_signatures` (per node); outside
+  it `cost/helmholtz.rs` (the near rules' costs, the cost model per level and kind).
+- tetraleaf-simd: no module of its own; `P2pKernel::evaluate_helmholtz`, `evaluate_yukawa` and
+  their dipole forms (`HelmholtzCharges`, `HelmholtzMoments`) in `kernel.rs`, with `exp` (Yukawa's
+  e^x) and `sincos`, and `arch/{dipoles,exp,sincos}.rs` per ISA.
+- tetraleaf-kernels: `helmholtz_p2p`, `helmholtz_leaf` (P2M, L2P, P2L, M2P), `helmholtz_rcr` (M2M,
+  L2L, Rotation's M2L), `helmholtz_diagonal` (the diagonal form), `helmholtz_plane_wave` (the
+  exponential M2L).
+
+The rules of §5.1, as they hold now, are root `CLAUDE.md`'s ("Working rules", "Layout", "MPI",
+"Checks") and each crate's CLAUDE.md. Among them: `unsafe` only in tetraleaf-simd's `arch` modules
+and ISA dispatch, in tetraleaf-kernels, in `tetraleaf-node/src/window.rs` and in `spikes/`, enforced
+by `[lints.rust] unsafe_code`: `"forbid"` in eight crates (octree, math, ref, tables, exec, validate,
+bench, test-support), `"deny"` in tetraleaf-plan (the counting allocator of
+`examples/plan_build_cost.rs`) and tetraleaf-node (`src/window.rs`), each exception an
+`#[allow(unsafe_code)]` in its file; tetraleaf-simd and tetraleaf-kernels carry no table.
+
+## The record
+
 As of 2026-09-29; revised the same day after reading the `octree` and `fmm-plan` sources.
 Revised at the end of Phase 3 (2026-10-02; Sections 1.1, 3, 3.1, 4 and 6): `nd-fmm-plan`
 is rewritten around a batched operator interface, and `nd-fmm-exec` and the Phase 3
@@ -919,6 +1025,9 @@ another task.
 
 ### 5.2 Root `Cargo.toml` additions
 
+*Record of Phase 0's root manifest and its later pins; the manifests as they are: root
+`Cargo.toml`'s comments (and "As built (2026-12)" above).*
+
 Before Phase 0 the root manifest had only `members` and `resolver = "2"`. Phase 0 added
 the block below. *As of Phase 5S T1s* the CubeCL entries are pinned to `cubecl =0.11.0`
 (features `std`, `stdlib`), `cubek-matmul =0.3.0` (features `std`, `multi-level`)
@@ -990,6 +1099,9 @@ Phase and components: <e.g. Phase 0, C0.2 and C0.3>.
 ```
 
 ## 6. Order of creation and open questions
+
+*Record of how the crates were created; see the phase briefs and git history (the crates as
+they are: "As built (2026-12)" above).*
 
 Create a crate only when its phase starts; an empty crate adds build time and review
 noise without testing anything.

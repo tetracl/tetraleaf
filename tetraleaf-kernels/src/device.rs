@@ -34,8 +34,8 @@ pub enum BackendKind {
     Cpu,
     /// wgpu with the MSL compiler, feature `metal`: f32 only.
     Metal,
-    /// CUDA (LLVM NVPTX), feature `cuda`: f32 and f64, run by hand on locust's H100
-    /// (Phase 4S T2); type-checked in CI.
+    /// CUDA (LLVM NVPTX), feature `cuda`: f32 and f64, run by hand (root CLAUDE.md,
+    /// "Checks"); type-checked in CI.
     Cuda,
 }
 

@@ -39,7 +39,7 @@
 //! ```
 //!
 //! `--quick` runs the cell n_t = 24 alone. Timings are reported, never asserted, and never taken on
-//! the development Mac (`tools/helmholtz/ch9-0c2a-runs.sh pairs` on locust and Kathleen).
+//! the development Mac (`tools/helmholtz/tasks/ch9-0c2a-runs.sh pairs` on locust and Kathleen).
 
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::helmholtz::p2p::{

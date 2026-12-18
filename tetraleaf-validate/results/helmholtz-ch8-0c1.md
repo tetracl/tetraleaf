@@ -1,7 +1,7 @@
 # Helmholtz CH8.0c1: the diagonal form's tables per node
 
 Record: `docs/helmholtz/tasks/CH8.0c1.md`. Design: `docs/design/node-tables.md` (§5, §7). Runs:
-`tools/helmholtz/ch8-0c1-runs.sh`, tables by `tools/helmholtz/ch8-0c1-tables.py` (on `tools/helmholtz/common.py`); raw
+`tools/helmholtz/tasks/ch8-0c1-runs.sh`, tables by `tools/helmholtz/tasks/ch8-0c1-tables.py` (on `tools/helmholtz/common.py`); raw
 outputs in `~/projects/fmm-archive/kathleen/runs/ch8-0c1/`. Accuracy, bytes and checksums only; nothing here is timed
 (CH8.0d times), and the seconds quoted come from single launches.
 
@@ -50,7 +50,7 @@ ranks on the M6.
 ## 3. Kathleen, W1 at 40 × 1 and 1 × 40
 
 Job 690029 (node-c11a-112), W1 at kD = 500 (N = 1,989,437) and kD = 1000 (N = 7,957,748), ε = 10⁻⁶, the library's
-defaults with the pruning (`tools/helmholtz/ch8-0c1-runs.sh`; φ and ∇φ relative ℓ2 at the samples):
+defaults with the pruning (`tools/helmholtz/tasks/ch8-0c1-runs.sh`; φ and ∇φ relative ℓ2 at the samples):
 
 | stage | ranks × threads | kD | levels with the form (classes) | diagonal tables MB / MB on the node's leader (per node) | φ | ∇φ | checksum |
 | --- | --- | ---: | --- | --- | ---: | ---: | --- |

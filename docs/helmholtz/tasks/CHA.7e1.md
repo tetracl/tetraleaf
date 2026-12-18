@@ -173,7 +173,7 @@ Raw outputs: `~/projects/fmm-archive/m6/cha-7e1/` (outside the repository).
 **Helmholtz bit for bit.**
 - The four executables and `helmholtz_node`: at 2 and 4 (`run-mpi-tests.sh`, with the rest of the list: 34 of 34 runs passed),
   `helmholtz_fmm` at 1 and 6, the others at 6 (by hand): passed. Every check compares the one-rank FMM bit for bit.
-- Against `main`: `tools/helmholtz/cha-7a2-runs.sh` (`helmholtz_accuracy`'s checksums; CHA.7a2's stages real,
+- Against `main`: `tools/helmholtz/tasks/cha-7a2-runs.sh` (`helmholtz_accuracy`'s checksums; CHA.7a2's stages real,
   rules, after, yukawa, complex, complex300, w2, w3) on `main` and the branch at 1 and 2 ranks: 16 of 16 outputs
   equal, 1,280 rows, 20,240 cells; the V rule's second plan ran in 24 cells and Yukawa's Chosen replan in 216 M2L
   cells, so both replan paths are covered. 4 ranks not run (D6: the script reads `hw.perflevel0.physicalcpu`, 2

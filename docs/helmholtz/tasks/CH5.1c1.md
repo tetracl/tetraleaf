@@ -82,7 +82,7 @@ A pair study recommends; the FMM confirms before a PR asks to adopt a rule (the 
   measurement on the 34 classes, the factor's arithmetic E′ → E_d and the least β_a per point) and an
   MPI-free example `helmholtz_diagonal_pairs` (the sets `s6`, `w1` or both, the builds, threads; one row per
   (unit, build, placement, class), and the origins of each unit). No library crate changes; no Laplace path.
-- `tools/helmholtz/ch5-1c1-runs.sh` (stages `smoke`, `pairs`) and `ch5-1c1-tables.py` (`check`, `fit`,
+- `tools/helmholtz/tasks/ch5-1c1-runs.sh` (stages `smoke`, `pairs`) and `ch5-1c1-tables.py` (`check`, `fit`,
   `classes`, `worst`) on `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch5-1c1.md`. Conventions: none. Public API: the module's.
 

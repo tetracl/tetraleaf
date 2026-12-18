@@ -50,7 +50,7 @@ item 8 (the under-resolved W3), §9.1 (workloads, norms, the box measure), §10 
 ## 1. Method
 
 - **The tool.** The `helmholtz_boxes` example (one rank, release) of CH4.0b,
-  `tools/helmholtz/ch4-0c-runs.sh`: CH3.1c's harness (`helmholtz_accuracy`) on §9.1's
+  `tools/helmholtz/tasks/ch4-0c-runs.sh`: CH3.1c's harness (`helmholtz_accuracy`) on §9.1's
   workloads at D = 1, one complex charge vector, gradients on, the default degree rule
   (`Degrees::Tolerance(ε)`). Since this task it prints each run's degrees, errors and times
   to stderr as the run finishes (the tables print after the last run).
@@ -245,9 +245,9 @@ tools/kathleen/sync.sh
 for stage in w1-random w1-levels w1-smooth w3; do
     tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
         'cargo build --release -p nd-fmm-validate --example helmholtz_boxes' \
-        "tools/helmholtz/ch4-0c-runs.sh $stage <out>/$stage"
+        "tools/helmholtz/tasks/ch4-0c-runs.sh $stage <out>/$stage"
 done
 ```
 
 W3 at kD = 500 alone, one job per density: `ONLY=w3-500-<density>
-tools/helmholtz/ch4-0c-runs.sh w3 <out>/w3-500`.
+tools/helmholtz/tasks/ch4-0c-runs.sh w3 <out>/w3-500`.

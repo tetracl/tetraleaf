@@ -44,7 +44,7 @@ tables' build time per level.
 ## 1. Setup
 
 - **Runs.** `helmholtz_accuracy` (release, BLAS threads 1), launched by
-  `tools/helmholtz/ch4-2b2-runs.sh`. Each launch builds an FMM per setting and evaluates it twice;
+  `tools/helmholtz/tasks/ch4-2b2-runs.sh`. Each launch builds an FMM per setting and evaluates it twice;
   the rows are the second evaluation's.
   - W1 (§9.1, complex charges, 1,000 samples, gradients) at kD = 500 (N = 1,989,437) at 10⁻⁶ and
     10⁻⁸, and at kD = 1000 (N = 7,957,748) at 10⁻⁶.
@@ -54,7 +54,7 @@ tables' build time per level.
 - **Kathleen.** Job 653533 on node-c11a-025 (`singlenode`, 2 × 20 Cascade Lake cores), 1 × 40
   for the `w1` stage; 2 × 20 (one rank per socket) and 40 × 1 for `ranks`.
 - **locust.** The GH200's 72 Grace cores at 1 × 72; idle before the runs (load 0.00, GPU 0 %).
-- **Tables.** `tools/helmholtz/ch4-2b2-tables.py` makes them from the outputs. Raw outputs:
+- **Tables.** `tools/helmholtz/tasks/ch4-2b2-tables.py` makes them from the outputs. Raw outputs:
   `~/projects/fmm-archive/kathleen/runs/ch4-2b2/` and `~/projects/fmm-archive/locust/runs/ch4-2b2/`.
 - **What the harness reports** (new here, `--levels`' table "Diagonal M2L"). Per level:
   - the classes taken and the V pairs on each form;

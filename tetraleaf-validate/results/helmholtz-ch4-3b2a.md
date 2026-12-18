@@ -42,7 +42,7 @@ decides at matched accuracy"). This task keeps that degree.
 ## 1. Setup
 
 - **Runs.** `helmholtz_accuracy` (release, BLAS threads 1), one rank with every core, launched by
-  `tools/helmholtz/ch4-3b2a-runs.sh`: W1 at kD = 100, 200, 500 (10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸) and 1000
+  `tools/helmholtz/tasks/ch4-3b2a-runs.sh`: W1 at kD = 100, 200, 500 (10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸) and 1000
   (10⁻⁶); W3 at N = 10⁶, kD = 200 and 500 (the same ε). §9.1's complex charges and 1,000 samples,
   gradients, the near rules of the defaults, the interpolated build (the library's), two evaluations
   (the rows the second's). Each launch runs the library's defaults (`--m2l auto-pw`) with
@@ -62,7 +62,7 @@ decides at matched accuracy"). This task keeps that degree.
 - **Raw outputs**: `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-3b2a/` (first runs; locust's
   W1 at kD = 1000 from `ch4-3b2a-rerun/`, the contaminated one in `ch4-3b2a-contaminated/`) and
   `ch4-3b2a-final/` (final runs, with locust's `load.log`).
-- **Tables**: `tools/helmholtz/ch4-3b2a-tables.py errors|choices|summary <machine>=<dir>`. The
+- **Tables**: `tools/helmholtz/tasks/ch4-3b2a-tables.py errors|choices|summary <machine>=<dir>`. The
   evaluation is read from the per-level table's Σ row (0.1 ms), not the main table's 0.01 s.
 
 ## 2. The change

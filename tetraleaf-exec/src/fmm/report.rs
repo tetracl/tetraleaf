@@ -60,7 +60,7 @@ pub struct BuildTimings {
     pub redistribute: Duration,
     /// Building or loading the tables.
     pub tables: Duration,
-    /// The operator and `Evaluator::new` (stores and exchanges: since Phase 5S T5 the
+    /// The operator and `Evaluator::new` (stores and exchanges: the
     /// upward reduction's per level and the replicated top's, with the all-reduce and
     /// all-gathers that choose R; no part of its own).
     pub evaluator: Duration,
@@ -125,7 +125,7 @@ impl BuildTimings {
 pub struct StageTimings {
     /// Moving the charges to the ranks that own their sources, into leaf order: the
     /// forward of the sources' `Redistribution` (every rank: point to point along its
-    /// routes since Phase 5S T8, one all-to-all-v before, with the wait for other ranks;
+    /// routes (Phase 5S T8), with the wait for other ranks;
     /// Phase 5 T6, docs/design/distributed-fmm.md §4.4).
     pub forward_charges: Duration,
     /// Writing the charges, in leaf order, into the host's source chunks (on a device only

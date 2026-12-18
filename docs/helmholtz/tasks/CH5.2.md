@@ -51,14 +51,14 @@ outside target under S6's factor (CH5.1c2 §2). What none of them ran, and this 
 - `tetraleaf-validate/results/helmholtz-ch5-1b.md` (§1, §3, §6, §10 question 3), `helmholtz-ch5-1c2.md` (§1,
   §2, §4, §7); `docs/helmholtz/tasks/CH5.1b.md`, `CH5.1c2.md`.
 - `tetraleaf-validate/examples/helmholtz_boxes.rs` (options, the reference, the columns, `--diagonal`).
-- `tools/helmholtz/ch5-1c2-runs.sh`, `ch5-1c2-tables.py`; `tools/helmholtz/common.py` (`boxes_runs`,
+- `tools/helmholtz/tasks/ch5-1c2-runs.sh`, `ch5-1c2-tables.py`; `tools/helmholtz/common.py` (`boxes_runs`,
   `boxes_regimes`, `boxes_classes`).
 - `tetraleaf-exec/src/helmholtz/degree.rs` (`ComplexTerm`, `CH5_1B_COMPLEX`).
 
 ## Changes
-- `tools/helmholtz/ch5-2-runs.sh`: stages `smoke`, `weak` (the weak grid on every tree), `all` (the
+- `tools/helmholtz/tasks/ch5-2-runs.sh`: stages `smoke`, `weak` (the weak grid on every tree), `all` (the
   all-target references on the larger W1 and W2 cases), on CH5.1c2's script's pattern.
-- `tools/helmholtz/ch5-2-tables.py` on `tools/helmholtz/common.py`: summary per class and tree, the runs
+- `tools/helmholtz/tasks/ch5-2-tables.py` on `tools/helmholtz/common.py`: summary per class and tree, the runs
   outside target, the worst by Im kD (the ramp), the all-target ℓ2 against the samples, the classes and
   regimes per case, the 1.1 ratio with the added error. Anything a second script needs goes into
   `common.py` with a `selftest` case.

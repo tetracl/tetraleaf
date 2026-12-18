@@ -196,8 +196,8 @@ Helmholtz CH4.4a (docs/helmholtz/tasks/CH4.4a.md) added:
   ranks; Linux only). FMM3D's figure is the whole driver's, with its input and output arrays.
   `H_MAXRSS=0` runs the driver once at every eps, as before, without the memory.
 
-`tools/helmholtz/ch4-4a-runs.sh` runs CH4.4a's stages through this step, and
-`tools/helmholtz/ch4-4a-tables.py` makes its report's tables.
+`tools/helmholtz/tasks/ch4-4a-runs.sh` runs CH4.4a's stages through this step, and
+`tools/helmholtz/tasks/ch4-4a-tables.py` makes its report's tables.
 
 Helmholtz CH2.5 (docs/helmholtz/tasks/CH2.5.md; report
 `tetraleaf-validate/results/helmholtz-ch2-5.md`), Yukawa beside FMM3D, added:
@@ -211,15 +211,15 @@ Helmholtz CH2.5 (docs/helmholtz/tasks/CH2.5.md; report
 - `H_LEAF_SIZE`: our points per leaf (`compare --leaf-size n`; empty, the library's, by
   default), the case's names ending in `-n<n>` (the problem file is the same).
 
-`tools/helmholtz/ch2-5-runs.sh` runs CH2.5's stages through this step, and
-`tools/helmholtz/ch2-5-tables.py` makes its report's tables.
+`tools/helmholtz/tasks/ch2-5-runs.sh` runs CH2.5's stages through this step, and
+`tools/helmholtz/tasks/ch2-5-tables.py` makes its report's tables.
 
 Helmholtz CH5.3 (docs/helmholtz/tasks/CH5.3.md; report
 `tetraleaf-validate/results/helmholtz-ch5-3.md`), complex k beside FMM3D, added a complex k: a case's
 kD `<x>+<y>i` is k = x + i y (`w1@500+10i/constant`): the driver gets `ZK_RE ZK_IM` = `x y`, `problem`
 and `compare` `--kd x --kim y`, the names `kd<x>+<y>i` (`h-w1-kd500+10i-constant.bin`); W1, W2 and W3
-take N from x, as for a real kD. `tools/helmholtz/ch5-3-runs.sh` runs CH5.3's stages through this
-step, and `tools/helmholtz/ch5-3-tables.py` makes its report's tables.
+take N from x, as for a real kD. `tools/helmholtz/tasks/ch5-3-runs.sh` runs CH5.3's stages through this
+step, and `tools/helmholtz/tasks/ch5-3-tables.py` makes its report's tables.
 
 ```sh
 FMM3D_ROOT=... tools/fmm3d/build.sh driver          # relink for the driver's FULL output
@@ -245,9 +245,9 @@ Helmholtz CH4.5 (docs/helmholtz/tasks/CH4.5.md; report
   libgomp leaves the threads unbound unless the environment binds them).
 
 `helmholtz_fmm3d errors` prints both (the columns "tree s" and "memory GB") and a failed run
-as a row. `tools/helmholtz/ch4-5-runs.sh` runs CH4.5's stages (`grid`, `ours`, `cleaf`, `time`,
+as a row. `tools/helmholtz/tasks/ch4-5-runs.sh` runs CH4.5's stages (`grid`, `ours`, `cleaf`, `time`,
 `bind`) with the driver directly, one eps per launch under `maxrss.py`, and
-`tools/helmholtz/ch4-5-tables.py` makes the matches, the eps lists of the timed stages and the
+`tools/helmholtz/tasks/ch4-5-tables.py` makes the matches, the eps lists of the timed stages and the
 report's tables.
 
 ## Per level (CH6.2d)
@@ -272,15 +272,15 @@ FMM3D_ROOT=... VARIANTS="default fastker timed fastker-timed" tools/fmm3d/build.
   `pw_ts` and `list3_ts` the thread-seconds of its plane-wave and list-3 parts; on a
   point-and-shoot level `ps` (its M2L loop) and `ps_list3`; `hf_list4` (list 4 on
   point-and-shoot levels). The clock reads change no value: `timed` writes the same
-  output as `default`, byte for byte (`tools/helmholtz/ch6-2d-runs.sh check`).
+  output as `default`, byte for byte (`tools/helmholtz/tasks/ch6-2d-runs.sh check`).
 - **The switch** `FMM3D_PW_LEVEL` (environment, read in each call): unset, FMM3D's own
   regime per level; an integer l ≥ 2, only level l may take plane waves (where FMM3D's
   tests allow them) and every other plane-wave level takes FMM3D's point-and-shoot path
   (its M2L `h3dmploc`, list 3 and list 4 as on its high-frequency levels); −1, no level
   takes plane waves. Both paths are FMM3D's own; the switch only chooses.
 
-`tools/helmholtz/ch6-2d-runs.sh` (stages `check`, `times`, `scan`) runs CH6.2d's
-measurements with these builds and `helmholtz_fmm3d errors`; `tools/helmholtz/ch6-2d-tables.py`
+`tools/helmholtz/tasks/ch6-2d-runs.sh` (stages `check`, `times`, `scan`) runs CH6.2d's
+measurements with these builds and `helmholtz_fmm3d errors`; `tools/helmholtz/tasks/ch6-2d-tables.py`
 makes the report's tables.
 
 ## The final comparison (CH9.1)

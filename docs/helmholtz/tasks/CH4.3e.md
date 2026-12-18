@@ -58,8 +58,8 @@ How it is read:
 
 ## Changes
 - `tetraleaf-exec/tests/helmholtz_fmm.rs`: `check_form_leaves` (below), on a clusters scenario.
-- `tools/helmholtz/ch4-3e-runs.sh` (stages `w1`, `w2`, `w3`, `large`, `smoke`; each case in both
-  c_leaf orders) and `tools/helmholtz/ch4-3e-tables.py` (`census`, `summary`, `cases`, `errors`).
+- `tools/helmholtz/tasks/ch4-3e-runs.sh` (stages `w1`, `w2`, `w3`, `large`, `smoke`; each case in both
+  c_leaf orders) and `tools/helmholtz/tasks/ch4-3e-tables.py` (`census`, `summary`, `cases`, `errors`).
 - The report `tetraleaf-validate/results/helmholtz-ch4-3e.md`.
 - `DEFAULT_C_LEAF` changed only if the measurements propose it, built in this PR for sign-off and
   reverted if not signed off (as CH4.0d3).

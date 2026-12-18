@@ -43,7 +43,7 @@ kind times into the harness.
   least 20 ms (`bench::median_time_per_call`).
 - **The grid**: p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} (the leaf levels' degrees of CH4.6a2's
   cases under the defaults) × k̂ ∈ {0.5, 2, 4, 8, 16} (W1–W3's finest levels have k̂ 3.9–7.8),
-  f64 and f32; one precision and degree per launch (`tools/helmholtz/ch4-9a1-runs.sh parts`).
+  f64 and f32; one precision and degree per launch (`tools/helmholtz/tasks/ch4-9a1-runs.sh parts`).
 - **Kathleen**: job 673085, node-c11a-142, one core (`taskset -c 2`), 2026-11-26 20:45–20:51.
 - **locust**: 2026-11-26 20:45–20:52, one core (`taskset -c 2`), started by the quiet gate (no
   other process of this account above 20 % of a core, one-minute load below 2); load at most 2.7
@@ -51,7 +51,7 @@ kind times into the harness.
 - **The M6**: not timed (the user's word for CH4.6a2, "Skip the M6"; the example's smoke ran there
   for correctness only).
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-9a1/`. Tables:
-  `tools/helmholtz/ch4-9a1-tables.py {shares,summary}`.
+  `tools/helmholtz/tasks/ch4-9a1-tables.py {shares,summary}`.
 
 ## 2. The parts, f64 (median over k̂)
 

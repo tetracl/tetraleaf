@@ -56,7 +56,7 @@ counted and measured moves to a doc-hidden report.
 ## Tests that prove it
 - **The bits.** No getter's body changes, and the evaluations are untouched. The harness prints the report's getters in
   its rows (choices, counts, levels, timings' columns aside), so `tools/helmholtz/cha-5d-ab.py` over
-  `tools/helmholtz/cha-5e-lines.txt` (27 command lines, 5 at two ranks), with `main`'s and the branch's release
+  `tools/helmholtz/tasks/cha-5e-lines.txt` (27 command lines, 5 at two ranks), with `main`'s and the branch's release
   binaries, must give every row the same (timings excepted, as at CHA.5d/5e) and equal exit codes.
 - **The existing tests.** The Helmholtz FMM executables (`helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`,
   `helmholtz_yukawa`, `helmholtz_node`, `helmholtz_device`) at 1 rank (`cargo test --workspace`) and at 2 and 4 ranks
@@ -101,7 +101,7 @@ None.
   cannot compile. Doc links to moved getters became code text naming `HelmholtzReport::x` (110 lines; rustdoc refuses
   links from public docs to the hidden report). One of them sits in Laplace's `fmm.rs`, a doc comment of the
   crate-private `exchange_traffic`. One sits in a string the harness prints (below).
-- **The bits.** `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/cha-5e-lines.txt`, comparing `main`'s (a307accc)
+- **The bits.** `tools/helmholtz/cha-5d-ab.py` over `tools/helmholtz/tasks/cha-5e-lines.txt`, comparing `main`'s (a307accc)
   release `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d` with the branch's:
   - 25 of 27 lines are the same after masking times;
   - lines 26 and 27 (`helmholtz_fmm3d compare`, 1 and 2 ranks) differ in one printed caption only, which now names

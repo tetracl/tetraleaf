@@ -93,7 +93,7 @@ and locust; no `tetraleaf-simd` change (constraint 1).
   batch's first 16 points cycled over the targets; and the projected L2P with gradients:
   `derivative_columns` + the radial functions with derivatives + the factor's `exp` + that sum,
   over the reference's L2P with gradients. `tetraleaf-validate/CLAUDE.md`: a sentence.
-- `tools/helmholtz/ch4-9b1-runs.sh` (`smoke`, `parts`, as CH4.9a2a's), `ch4-9b1-tables.py` on
+- `tools/helmholtz/tasks/ch4-9b1-runs.sh` (`smoke`, `parts`, as CH4.9a2a's), `ch4-9b1-tables.py` on
   `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch4-9b1.md`.
 - Conventions: none (the derivatives are those of §3.15's harmonics and `harmonics_derivatives`'
@@ -132,7 +132,7 @@ plan or octree), `cargo deny` (no manifest change).
 
 ## Machine runs
 Kathleen (one core, `singlenode`, slow nodes excluded) and locust (one core, gated on a quiet
-node): `tools/helmholtz/ch4-9b1-runs.sh parts`, p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} × k̂ ∈
+node): `tools/helmholtz/tasks/ch4-9b1-runs.sh parts`, p ∈ {8, 12, 15, 17, 19, 26, 32, 41, 45} × k̂ ∈
 {0.5, 2, 4, 8, 16}, f64 and f32, one precision and degree per launch (B12). It decides how far the
 derivative routines fall against the reference's L2P parts and how much of the projected L2P with
 gradients is left to the sum, which CH4.9b2's kernel and its ISA question read. The M6 not timed

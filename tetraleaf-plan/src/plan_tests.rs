@@ -10,7 +10,7 @@ use tetraleaf_octree::{
     octree::{KeyType, PartitionMap},
 };
 
-use super::{Plan, PlanError};
+use super::{Plan, PlanError, PlanRules};
 use crate::interaction_manager::{
     V_LIST_DIRECTIONS,
     tests::{ListMaps, all_trees, key_types, uniform_leaves},
@@ -89,7 +89,8 @@ pub(crate) fn map_of(
 }
 
 pub(crate) fn plan(map: &HashMap<MortonKey, KeyType>) -> Plan {
-    Plan::from_key_types(map, nlevels(map), &one_rank_map(map)).unwrap()
+    Plan::from_key_types_with_rules(map, nlevels(map), &one_rank_map(map), &PlanRules::default())
+        .unwrap()
 }
 
 /// The same map, inserted in the order selected by `order`.
@@ -147,7 +148,12 @@ fn numbering_is_dense_morton_and_independent_of_insertion_order() {
         let plan = plan(&map);
         for order in 0..3 {
             assert_eq!(
-                Plan::from_key_types(&reinserted(&map, order), nlevels(&map), &one_rank_map(&map)),
+                Plan::from_key_types_with_rules(
+                    &reinserted(&map, order),
+                    nlevels(&map),
+                    &one_rank_map(&map),
+                    &PlanRules::default()
+                ),
                 Ok(plan.clone()),
                 "{name}: insertion order {order}"
             );
@@ -727,10 +733,11 @@ fn global_boxes_above_other_ranks_blocks_get_no_downward_rows() {
         every_block.sort_unstable();
         let nlevels = nlevels(&map);
         let nblocks = every_block.len();
-        let full = Plan::from_key_types(
+        let full = Plan::from_key_types_with_rules(
             &map,
             nlevels,
             &map_of(&map, every_block.clone(), 0..nblocks),
+            &PlanRules::default(),
         )
         .unwrap();
 
@@ -749,7 +756,9 @@ fn global_boxes_above_other_ranks_blocks_get_no_downward_rows() {
                 .binary_search(&morton::children(anchor).unwrap()[0])
                 .unwrap();
             let blocks = map_of(&map, every_block.clone(), first..first + 8);
-            let mine = Plan::from_key_types(&map, nlevels, &blocks).unwrap();
+            let mine =
+                Plan::from_key_types_with_rules(&map, nlevels, &blocks, &PlanRules::default())
+                    .unwrap();
             let needed = [Some(anchor), morton::parent(anchor), Some(morton::root())];
             // The owner of a `Global` box is the rank of its first block.
             let mut owned = vec![anchor];
@@ -924,8 +933,12 @@ fn the_plan_over_the_locally_essential_set_has_the_rows_of_the_whole_map() {
         sorted.sort_unstable();
         let b = sorted.binary_search(&own_block).unwrap();
         let partition = map_of(&whole, sorted, b..b + 1);
-        let full = Plan::from_key_types(&whole, nlevels, &partition).unwrap();
-        let reduced = Plan::from_key_types(&essential, nlevels, &partition).unwrap();
+        let full =
+            Plan::from_key_types_with_rules(&whole, nlevels, &partition, &PlanRules::default())
+                .unwrap();
+        let reduced =
+            Plan::from_key_types_with_rules(&essential, nlevels, &partition, &PlanRules::default())
+                .unwrap();
         assert_eq!(rows_by_key(&reduced), rows_by_key(&full), "{own_block}");
         let ghost_leaves = |plan: &Plan| {
             let leaves = plan.index().leaves();
@@ -948,7 +961,8 @@ fn malformed_maps_are_errors_not_panics() {
     let mut holed = key_types(&uniform_leaves(2));
     holed.remove(&at([3, 3, 3], 2));
     let nothing = |map: &HashMap<MortonKey, KeyType>| map_of(map, vec![morton::root()], 0..0);
-    let error = Plan::from_key_types(&holed, 3, &nothing(&holed)).unwrap_err();
+    let error = Plan::from_key_types_with_rules(&holed, 3, &nothing(&holed), &PlanRules::default())
+        .unwrap_err();
     assert!(matches!(error, PlanError::MalformedTree { .. }), "{error}");
 
     // An interior neighbour without its children, as without the ghost-children layer.
@@ -959,8 +973,13 @@ fn malformed_maps_are_errors_not_panics() {
     }
     childless.insert(refined, KeyType::GhostInterior(1));
     for order in 0..3 {
-        let error = Plan::from_key_types(&reinserted(&childless, order), 3, &nothing(&childless))
-            .unwrap_err();
+        let error = Plan::from_key_types_with_rules(
+            &reinserted(&childless, order),
+            3,
+            &nothing(&childless),
+            &PlanRules::default(),
+        )
+        .unwrap_err();
         // The first non-ghost box in Morton order whose list names a child is the level-1
         // leaf [0, 0, 1]. Its W-list, resolved before its U-list, starts with child 0 of
         // the refined octant.
@@ -978,14 +997,14 @@ fn malformed_maps_are_errors_not_panics() {
     let mut orphaned = childless.clone();
     orphaned.insert(refined, KeyType::LocalInterior);
     assert_eq!(
-        Plan::from_key_types(&orphaned, 3, &nothing(&orphaned)),
+        Plan::from_key_types_with_rules(&orphaned, 3, &nothing(&orphaned), &PlanRules::default()),
         Err(PlanError::MissingChild { key: refined })
     );
 
     // Too few levels.
     let uniform = key_types(&uniform_leaves(2));
     assert!(matches!(
-        Plan::from_key_types(&uniform, 2, &nothing(&uniform)),
+        Plan::from_key_types_with_rules(&uniform, 2, &nothing(&uniform), &PlanRules::default()),
         Err(PlanError::LevelOutOfRange { nlevels: 2, .. })
     ));
 
@@ -1000,7 +1019,12 @@ fn malformed_maps_are_errors_not_panics() {
     cells.sort_unstable();
     let deep = cells.binary_search(&at([5, 5, 5], 3)).unwrap();
     assert_eq!(
-        Plan::from_key_types(&uniform, 3, &map_of(&uniform, cells, deep..deep + 1)),
+        Plan::from_key_types_with_rules(
+            &uniform,
+            3,
+            &map_of(&uniform, cells, deep..deep + 1),
+            &PlanRules::default()
+        ),
         Err(PlanError::CoarseBlock {
             key: at([5, 5, 5], 3)
         })
@@ -1009,7 +1033,12 @@ fn malformed_maps_are_errors_not_panics() {
     let octants = morton::children(morton::root()).unwrap().to_vec();
     let b = octants.binary_search(&block).unwrap();
     assert_eq!(
-        Plan::from_key_types(&ghosts, 3, &map_of(&ghosts, octants, b..b + 1)),
+        Plan::from_key_types_with_rules(
+            &ghosts,
+            3,
+            &map_of(&ghosts, octants, b..b + 1),
+            &PlanRules::default()
+        ),
         Err(PlanError::CoarseBlock { key: block })
     );
 }

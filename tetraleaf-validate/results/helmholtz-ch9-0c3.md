@@ -1,8 +1,8 @@
 # Helmholtz CH9.0c3: a batched host dipole P2M and P2L
 
 Record: `docs/helmholtz/tasks/CH9.0c3.md`. Runs, 2026-12-15, ε 10⁻⁶ under the library's defaults (as CH9.0c2b's: the
-settings of `tools/helmholtz/ch8-6-runs.sh`, `--global-assignment assigned --work-cut off --top-bytes default`), one rank
-per core, `tools/helmholtz/ch9-0c2b-runs.sh`'s stages `ratios` and `kernel` (CH9.0c3 added `kernel`):
+settings of `tools/helmholtz/tasks/ch8-6-runs.sh`, `--global-assignment assigned --work-cut off --top-bytes default`), one rank
+per core, `tools/helmholtz/tasks/ch9-0c2b-runs.sh`'s stages `ratios` and `kernel` (CH9.0c3 added `kernel`):
 - **Kathleen** job 692691, node-c11b-039, 40 × 1: AVX-512, and AVX2 by `--p2p avx2`.
   - Branch binary 1ce5bbbe; `main`'s binary f733b1d2, built in its own tree in the same job.
   - The ratios 09:30–09:41 (AVX-512) and 09:35–09:41 (AVX2); the kernel A/B 09:41–09:47 (AVX-512).
@@ -12,7 +12,7 @@ per core, `tools/helmholtz/ch9-0c2b-runs.sh`'s stages `ratios` and `kernel` (CH9
 - **The cases**: W1 and W3 (w3:1000000) at kD 100 and 500 (complex charges and moments), and Yukawa on w1:1000000 at
   κD 10 and 100 (real charges and moments).
 
-Raw outputs: `fmm-archive/{kathleen,locust}/ch9-0c3/`. Tables: `tools/helmholtz/ch9-0c2b-tables.py kernel|ratios`.
+Raw outputs: `fmm-archive/{kathleen,locust}/ch9-0c3/`. Tables: `tools/helmholtz/tasks/ch9-0c2b-tables.py kernel|ratios`.
 
 ## 1. Summary
 
@@ -118,10 +118,10 @@ locust neon:
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy          # this branch, and main's in its own tree
 tools/kathleen/submit.sh --time=02:30:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch '<both builds>' \
-    'tools/helmholtz/ch9-0c2b-runs.sh <out>/avx512 ratios' "EXTRA='--p2p avx2' tools/helmholtz/ch9-0c2b-runs.sh <out>/avx2 ratios" \
-    'REFERENCE=<main tree>/target/release/examples/helmholtz_accuracy tools/helmholtz/ch9-0c2b-runs.sh <out>/avx512 kernel'
-GATE=1 tools/helmholtz/ch9-0c2b-runs.sh <out>/neon ratios                           # locust
-GATE=1 REFERENCE=<main's binary> tools/helmholtz/ch9-0c2b-runs.sh <out>/neon kernel
-tools/helmholtz/ch9-0c2b-tables.py kernel <out>/avx512 <out>/neon
-tools/helmholtz/ch9-0c2b-tables.py ratios <out>/avx512 <out>/avx2 <out>/neon
+    'tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/avx512 ratios' "EXTRA='--p2p avx2' tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/avx2 ratios" \
+    'REFERENCE=<main tree>/target/release/examples/helmholtz_accuracy tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/avx512 kernel'
+GATE=1 tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/neon ratios                           # locust
+GATE=1 REFERENCE=<main's binary> tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/neon kernel
+tools/helmholtz/tasks/ch9-0c2b-tables.py kernel <out>/avx512 <out>/neon
+tools/helmholtz/tasks/ch9-0c2b-tables.py ratios <out>/avx512 <out>/avx2 <out>/neon
 ```

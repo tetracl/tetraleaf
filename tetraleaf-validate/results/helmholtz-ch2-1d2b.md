@@ -4,8 +4,8 @@ Task: docs/helmholtz/tasks/CH2.1d2b.md (roadmap CH2.1d2b, added at CH2.1d2, its 
 the priority list, Yukawa on the host; proposal §10 CH2.1, §3.5, §5.5, §5.3). The code is
 `tetraleaf_exec::helmholtz::operator`'s `wave_tolerance` (module docs, "Yukawa"). Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-1d2b/` (`accuracy`, `worst`, `real`), CH2.1d2's beside them
-in `…/ch2-1d2/`; the launches are `tools/helmholtz/ch2-1d2-runs.sh`'s (CH2.1d2's script, with the
-stage `real` added), the tables `tools/helmholtz/ch2-1d2-tables.py` (`summary`, `accuracy`, `worst`,
+in `…/ch2-1d2/`; the launches are `tools/helmholtz/tasks/ch2-1d2-runs.sh`'s (CH2.1d2's script, with the
+stage `real` added), the tables `tools/helmholtz/tasks/ch2-1d2-tables.py` (`summary`, `accuracy`, `worst`,
 and `compare`, added).
 
 ## 0. Summary
