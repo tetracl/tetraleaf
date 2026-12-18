@@ -614,7 +614,7 @@ use thiserror::Error;
 
 use super::batched::Batched;
 use super::degree::LevelTolerances;
-use super::machine::MachineClass;
+use super::machine::{Machine, MachineClass};
 use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
@@ -903,8 +903,8 @@ impl PlaneWaveRaise {
 /// class chooses alike (proposal §2, constraint 9). Set from the end-to-end crossover sweeps
 /// of tetraleaf-validate/results/helmholtz-ch3-2d.md: NEON on the M6 and locust, AVX-512 and AVX2
 /// on Kathleen; the scalar kernel from its cost per pair on the M6 and Kathleen.
-pub fn auto_batched_max_degree(isa: Isa, planes: usize) -> usize {
-    MachineClass::of(isa).constants().batched_max_degree[usize::from(planes != 1)]
+pub fn auto_batched_max_degree(machine: impl Into<Machine>, planes: usize) -> usize {
+    MachineClass::of(machine).constants().batched_max_degree[usize::from(planes != 1)]
 }
 
 /// The smallest degree at which [`HelmholtzM2l::Auto`] with the exponential M2L
@@ -915,9 +915,10 @@ pub fn auto_batched_max_degree(isa: Isa, planes: usize) -> usize {
 /// to 15 (tetraleaf-validate/results/helmholtz-ch6-2b.md, §5; helmholtz-ch6-2h.md). A function
 /// of these two alone, so every rank of one machine class chooses alike (proposal §2,
 /// constraint 9).
-pub fn auto_plane_wave_min_degree(isa: Isa, planes: usize) -> usize {
-    MachineClass::of(isa).constants().plane_wave_min_degree[usize::from(planes != 1)]
-        .unwrap_or_else(|| auto_batched_max_degree(isa, planes) + 1)
+pub fn auto_plane_wave_min_degree(machine: impl Into<Machine>, planes: usize) -> usize {
+    let machine = machine.into();
+    MachineClass::of(machine).constants().plane_wave_min_degree[usize::from(planes != 1)]
+        .unwrap_or_else(|| auto_batched_max_degree(machine, planes) + 1)
 }
 
 /// Yukawa's crossover degree of [`HelmholtzM2l::Auto`] (Helmholtz CH2.1d3a; the operator module
@@ -931,8 +932,10 @@ pub fn auto_plane_wave_min_degree(isa: Isa, planes: usize) -> usize {
 /// locust) it loses most levels above 14 (x86) and 12 (NEON), so the crossover sits where the
 /// full-thread levels still win; on one thread that leaves some p = 15–18 levels' gains to
 /// Rotation (up to 1.8×), the price of a rule that reads no thread count.
-pub fn auto_yukawa_batched_max_degree(isa: Isa) -> usize {
-    MachineClass::of(isa).constants().yukawa_batched_max_degree
+pub fn auto_yukawa_batched_max_degree(machine: impl Into<Machine>) -> usize {
+    MachineClass::of(machine)
+        .constants()
+        .yukawa_batched_max_degree
 }
 
 /// The bound on Im κ_l, κ_l = k w_l the level's wavenumber in box widths, below which
@@ -1187,8 +1190,8 @@ impl LevelShape {
 /// [`LevelShape::batched_columns`] is at least this and p_l at most its crossover
 /// ([`auto_batched_max_degree`] or the degree named), a condition of its own. A function of
 /// the machine class and p alone (proposal §2, constraint 9).
-pub fn auto_batched_min_columns(isa: Isa, planes: usize, p: usize) -> f64 {
-    MachineClass::of(isa).constants().batched_min_columns[usize::from(planes != 1)]
+pub fn auto_batched_min_columns(machine: impl Into<Machine>, planes: usize, p: usize) -> f64 {
+    MachineClass::of(machine).constants().batched_min_columns[usize::from(planes != 1)]
         .get(p)
         .copied()
         .unwrap_or(M2L_BLOCK_TARGETS as f64)
@@ -1203,8 +1206,8 @@ pub fn auto_batched_min_columns(isa: Isa, planes: usize, p: usize) -> f64 {
 /// [`auto_yukawa_batched_max_degree`]'s. A function of the
 /// machine class and p alone (proposal §2, constraint 9). Set from
 /// tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
-pub fn auto_yukawa_batched_min_columns(isa: Isa, p: usize) -> f64 {
-    MachineClass::of(isa)
+pub fn auto_yukawa_batched_min_columns(machine: impl Into<Machine>, p: usize) -> f64 {
+    MachineClass::of(machine)
         .constants()
         .yukawa_batched_min_columns
         .get(p)

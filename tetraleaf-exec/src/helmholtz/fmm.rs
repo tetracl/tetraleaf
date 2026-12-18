@@ -230,6 +230,7 @@ use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
+use super::machine::Machine;
 use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
     ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError,
@@ -246,7 +247,7 @@ use crate::fmm::{
 };
 use crate::geometry::Domain;
 use crate::kinds::{Timed, TimedCalls, operator_enum};
-use crate::operator::{Isa, MulAdd, P2pChoice, SimdScalar};
+use crate::operator::{MulAdd, P2pChoice, SimdScalar};
 use crate::pipeline::{
     self, OtherRank, PointCounts, Points, agree, gather_output, load_source_charges, pack_charges,
     unpack_output_many,
@@ -312,8 +313,8 @@ pub const DEFAULT_C_LEAF: f64 = 4.0;
 /// assert_eq!(default_max_points_per_leaf(Some(1e-8), Isa::Neon), 256);
 /// assert_eq!(default_max_points_per_leaf(None, Isa::Neon), 128);
 /// ```
-pub fn default_max_points_per_leaf(tolerance: Option<f64>, isa: Isa) -> usize {
-    let [coarse, fine] = super::machine::MachineClass::of(isa)
+pub fn default_max_points_per_leaf(tolerance: Option<f64>, machine: impl Into<Machine>) -> usize {
+    let [coarse, fine] = super::machine::MachineClass::of(machine)
         .constants()
         .points_per_leaf;
     match tolerance {
@@ -876,7 +877,8 @@ impl HelmholtzFmmBuilder {
     /// ([`v_costs_for`], [`wx_costs_for`]), scaled for the sources by the dipoles' prices
     /// (`HelmholtzTuning::dipole_prices`). The build agrees what it derives from them over the
     /// ranks.
-    pub fn priced_near_costs(&self, isa: Isa) -> (VCosts, WxCosts) {
+    pub fn priced_near_costs(&self, machine: impl Into<Machine>) -> (VCosts, WxCosts) {
+        let isa = machine.into();
         let v = self
             .tuning
             .v_costs
@@ -898,7 +900,8 @@ impl HelmholtzFmmBuilder {
     /// named `HelmholtzTuning::cost_model` or the class's ([`helmholtz_costs`]), scaled for the
     /// sources by the dipoles' prices; the weights of the work-weighted cut and of the assigned
     /// `Global` locals.
-    pub fn priced_cost_model(&self, isa: Isa) -> HelmholtzCosts {
+    pub fn priced_cost_model(&self, machine: impl Into<Machine>) -> HelmholtzCosts {
+        let isa = machine.into();
         let costs = self
             .tuning
             .cost_model
@@ -911,7 +914,7 @@ impl HelmholtzFmmBuilder {
 
     /// The [`DipolePrices`] this builder applies on `isa`'s class, `None` where it prices every
     /// source point as a charge (charges alone, or [`DipolePricing::Charges`]).
-    pub(super) fn resolved_dipole_prices(&self, isa: Isa) -> Option<DipolePrices> {
+    pub(super) fn resolved_dipole_prices(&self, isa: Machine) -> Option<DipolePrices> {
         if self.sources == SourceType::Charges {
             return None;
         }
@@ -1231,9 +1234,9 @@ impl HelmholtzFmmBuilder {
                     && self.k.kind() != super::WavenumberKind::Yukawa =>
             {
                 operator.with_form_choice(
-                    &self.priced_cost_model(agreed.isa),
-                    &table_build_costs(agreed.isa),
-                    build_load_factor(agreed.isa),
+                    &self.priced_cost_model(agreed.machine),
+                    &table_build_costs(agreed.machine),
+                    build_load_factor(agreed.machine),
                     evaluations,
                     self.tuning.pair_calls,
                     self.gradients,
@@ -1393,7 +1396,7 @@ impl HelmholtzFmmBuilder {
             near_wx: self.tuning.near_wx,
             v_after_plan: self.tuning.v_after_plan,
             v_raised_price: self.tuning.v_raised_price,
-            dipole_prices: self.resolved_dipole_prices(agreed.isa),
+            dipole_prices: self.resolved_dipole_prices(agreed.machine),
             raised_v_shapes: chosen.v_shapes.or(near.raised_v_shapes),
             v_crossovers: chosen.crossovers,
             wx_crossovers: near.wx.as_chunks::<2>().0.to_vec(),
@@ -2188,7 +2191,7 @@ pub enum PointsPerThread {
 
 impl PointsPerThread {
     /// The points per thread under the P2P kernel's ISA `isa`, `None` without a cap.
-    pub fn resolve(self, isa: Isa) -> Option<usize> {
+    pub fn resolve(self, isa: impl Into<Machine>) -> Option<usize> {
         match self {
             Self::Machine => Some(default_points_per_thread(isa)),
             Self::Points(points) => Some(points.max(1)),
@@ -2230,8 +2233,8 @@ pub enum FormChoice {
 ///
 /// assert!(default_points_per_thread(Isa::Neon) > 0);
 /// ```
-pub fn default_points_per_thread(isa: Isa) -> usize {
-    super::machine::MachineClass::of(isa)
+pub fn default_points_per_thread(machine: impl Into<Machine>) -> usize {
+    super::machine::MachineClass::of(machine)
         .constants()
         .points_per_thread
 }

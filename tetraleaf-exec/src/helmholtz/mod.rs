@@ -50,6 +50,7 @@ pub mod densities;
 pub mod device;
 pub mod fmm;
 pub(crate) mod machine;
+pub use machine::Machine;
 mod names;
 mod near;
 mod node_signatures;

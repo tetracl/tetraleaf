@@ -96,7 +96,8 @@ use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
 
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
-use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
+use super::{Execution, HelmholtzOperator, Kernel, Scratch, SimdScalar};
+use crate::helmholtz::machine::Machine;
 
 /// The diagonal M2L of the high-frequency levels (Helmholtz CH4.2b1; module documentation of
 /// [`operator`](super), "M2L"). [`Auto`](Self::Auto) is the default of the enum and of
@@ -419,8 +420,8 @@ pub const DIAGONAL_COSTS_NEON: DiagonalCosts = DiagonalCosts {
 
 /// The [`DiagonalCosts`] of the machine class of `isa`: NEON's on NEON, x86's on AVX-512, AVX2 and the
 /// scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn diagonal_costs(isa: Isa) -> DiagonalCosts {
-    crate::helmholtz::machine::MachineClass::of(isa)
+pub fn diagonal_costs(machine: impl Into<Machine>) -> DiagonalCosts {
+    crate::helmholtz::machine::MachineClass::of(machine)
         .constants()
         .diagonal
 }
@@ -1654,6 +1655,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::operator::Isa;
 
     /// The uniform level: 189 V offsets per child, every class present, and each class's
     /// pairs over the 8 children by position: an offset with |d_k| = 3 along an axis lies in

@@ -21,11 +21,11 @@ use tetraleaf_tables::helmholtz::plane_wave::Precision;
 
 use super::{LevelCounts, visit_rows};
 use crate::fmm::OperatorKind;
-use crate::helmholtz::machine::MachineClass;
+use crate::helmholtz::machine::{Machine, MachineClass};
 use crate::helmholtz::{
     DiagonalCosts, DiagonalShape, HelmholtzM2l, LeafVShape, WavenumberKind, YukawaM2lCosts,
 };
-use crate::operator::{Isa, SourceType};
+use crate::operator::SourceType;
 
 /// The constants of [`VNear::CostModel`] for one machine class (Helmholtz CH4.0d2), in
 /// thread-nanoseconds: the P2P's per interaction (complex charges with gradients, f64), and
@@ -106,8 +106,8 @@ pub const WX_COSTS_NEON: WxCosts = WxCosts {
 
 /// The [`WxCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
 /// scalar kernel; the class tables of `helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn wx_costs(isa: Isa) -> WxCosts {
-    MachineClass::of(isa).constants().wx
+pub fn wx_costs(machine: impl Into<Machine>) -> WxCosts {
+    MachineClass::of(machine).constants().wx
 }
 
 /// The crossovers [W, X] of a level of degree `p` (Helmholtz CH4.0d3, [`WxNear::CostModel`]):
@@ -132,8 +132,8 @@ pub const V_P2P_POTENTIAL_SHARE: f64 = 0.67;
 
 /// The [`VCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
 /// scalar kernel; the class tables of `helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn v_costs(isa: Isa) -> VCosts {
-    MachineClass::of(isa).constants().v
+pub fn v_costs(machine: impl Into<Machine>) -> VCosts {
+    MachineClass::of(machine).constants().v
 }
 
 /// [`VCosts`] of Yukawa's path on x86 (Helmholtz CH2.1d3c1; AVX-512 and AVX2, measured on AVX-512 on
@@ -182,8 +182,8 @@ pub const YUKAWA_WX_COSTS_NEON: WxCosts = WxCosts {
 /// The [`VCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CH2.1d3c1): Yukawa's own
 /// ([`YUKAWA_V_COSTS_X86`], [`YUKAWA_V_COSTS_NEON`]) on Yukawa, [`v_costs`] (the complex path's,
 /// CH4.0d2) on real and complex k.
-pub fn v_costs_for(kind: WavenumberKind, isa: Isa) -> VCosts {
-    let class = MachineClass::of(isa).constants();
+pub fn v_costs_for(kind: WavenumberKind, machine: impl Into<Machine>) -> VCosts {
+    let class = MachineClass::of(machine).constants();
     match kind {
         WavenumberKind::Yukawa => class.yukawa_v,
         _ => class.v,
@@ -192,8 +192,8 @@ pub fn v_costs_for(kind: WavenumberKind, isa: Isa) -> VCosts {
 
 /// The [`WxCosts`] of the machine class of `isa` for k's `kind` (Helmholtz CH2.1d3c1): Yukawa's own
 /// on Yukawa, [`wx_costs`] (the complex path's, CH4.0d3) on real and complex k.
-pub fn wx_costs_for(kind: WavenumberKind, isa: Isa) -> WxCosts {
-    let class = MachineClass::of(isa).constants();
+pub fn wx_costs_for(kind: WavenumberKind, machine: impl Into<Machine>) -> WxCosts {
+    let class = MachineClass::of(machine).constants();
     match kind {
         WavenumberKind::Yukawa => class.yukawa_wx,
         _ => class.wx,
@@ -674,8 +674,8 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
 
 /// The [`HelmholtzCosts`] of the machine class of `isa`: NEON's for NEON, AVX2's for AVX2 (Helmholtz
 /// CHA.7d3), x86's (AVX-512's) for AVX-512 and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).
-pub fn helmholtz_costs(isa: Isa) -> HelmholtzCosts {
-    MachineClass::of(isa).constants().model
+pub fn helmholtz_costs(machine: impl Into<Machine>) -> HelmholtzCosts {
+    MachineClass::of(machine).constants().model
 }
 
 /// The cost of building one level's M2L tables, per family, for one machine class (Helmholtz
@@ -801,14 +801,14 @@ pub const BUILD_LOAD_NEON: f64 = 1.05;
 
 /// The load factor λ of the machine class of `isa` ([`BUILD_LOAD_X86`], [`BUILD_LOAD_NEON`];
 /// `helmholtz/machine.rs`; Helmholtz CH4.7b2a).
-pub fn build_load_factor(isa: Isa) -> f64 {
-    MachineClass::of(isa).constants().build_load
+pub fn build_load_factor(machine: impl Into<Machine>) -> f64 {
+    MachineClass::of(machine).constants().build_load
 }
 
 /// The [`TableBuildCosts`] of the machine class of `isa`: NEON's for NEON, x86's for AVX-512, AVX2
 /// and the scalar kernel (`helmholtz/machine.rs`; Helmholtz CH4.7b1b).
-pub fn table_build_costs(isa: Isa) -> TableBuildCosts {
-    MachineClass::of(isa).constants().table_build
+pub fn table_build_costs(machine: impl Into<Machine>) -> TableBuildCosts {
+    MachineClass::of(machine).constants().table_build
 }
 
 /// The work of every own block of a rank's plan per level (Helmholtz CHA.7e2): the rows of
@@ -1061,8 +1061,8 @@ pub const YUKAWA_DIPOLE_PRICES_NEON: DipolePrices = DipolePrices {
 
 /// The [`DipolePrices`] of the machine class of `isa` for k's `kind` (Helmholtz CH9.0c2b): NEON's,
 /// AVX2's, or x86's (AVX-512's, also the scalar ISA's), Yukawa's own on Yukawa.
-pub fn dipole_prices_for(kind: WavenumberKind, isa: Isa) -> DipolePrices {
-    let class = MachineClass::of(isa).constants();
+pub fn dipole_prices_for(kind: WavenumberKind, machine: impl Into<Machine>) -> DipolePrices {
+    let class = MachineClass::of(machine).constants();
     match kind {
         WavenumberKind::Yukawa => class.yukawa_dipoles,
         _ => class.dipoles,
@@ -1074,6 +1074,7 @@ mod tests {
     use super::*;
     use crate::cost::{KindCounts, LevelCounts};
     use crate::fmm::OperatorKind;
+    use crate::operator::Isa;
 
     /// Constants that make each form's terms easy to read: 1 for every first constant, 2 for
     /// every second and so on.
