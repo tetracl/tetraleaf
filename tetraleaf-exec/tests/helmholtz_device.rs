@@ -80,8 +80,8 @@ use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 #[cfg(feature = "gpu")]
-#[cfg(feature = "gpu")]
 use tetraleaf_exec::device::DataKind;
+#[cfg(feature = "gpu")]
 use tetraleaf_exec::fmm::Placement;
 use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
