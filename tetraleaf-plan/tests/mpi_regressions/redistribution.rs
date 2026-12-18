@@ -226,13 +226,37 @@ pub fn check_redistribution<C: CommunicatorCollectives>(
         redistribution.backward_into(&forwarded, 3, &mut into);
         assert_eq!(bits(&into), bits(&f64_payload), "{label}: backward_into");
 
-        check_paths(&label, octree, plan, &mine, &redistribution, distribution);
+        let owners = matches!(distribution, Distribution::Owners);
+        check_paths(&label, octree, plan, &mine, &redistribution, owners);
+        // Under the share on several ranks some item moves, so some rank is not local
+        // (agreed, asserted on every rank alike).
+        if matches!(distribution, Distribution::Share) && global.len() >= 16 {
+            let local = redistribution.stays_local();
+            let mut all_local = false;
+            comm.all_reduce_into(&local, &mut all_local, SystemOperation::logical_and());
+            assert!(
+                comm.size() == 1 || !all_local,
+                "{label}: some rank of the share is not local"
+            );
+        }
     }
+
+    // Contiguous ranges of the sorted keys (Helmholtz CHA.22): each rank's items are grouped
+    // by destination (the owners hold key ranges), so `forward` sends the caller's slice on a
+    // rank that is not local; each owner's arrivals come in key order, the leaf order where
+    // its leaves share a level, and then `backward` sends the caller's slice too.
+    let nranks = comm.size() as usize;
+    let range = |r: usize| r * sorted.len() / nranks..(r + 1) * sorted.len() / nranks;
+    let mine = &sorted[range(rank)];
+    let label = format!("{name}, {population}, sorted ranges");
+    let redistribution =
+        Redistribution::new(octree, plan, mine).unwrap_or_else(|error| panic!("{label}: {error}"));
+    check_paths(&label, octree, plan, mine, &redistribution, false);
 }
 
 /// The paths of Helmholtz CHA.22 against the full path (`with_full_paths`, every part on
 /// every rank): `stays_local` exactly where every item stays and every item received comes
-/// from this rank (on one rank and under `Owners` always), and `forward`, `forward_into`,
+/// from this rank (on one rank and on the `owners` always), and `forward`, `forward_into`,
 /// `backward`, `backward_into` and the timed variants bit for bit the full path's, for
 /// `f64` with three and four values per item and `u32` with one. Collective.
 fn check_paths<C: CommunicatorCollectives>(
@@ -241,7 +265,7 @@ fn check_paths<C: CommunicatorCollectives>(
     plan: &Plan,
     mine: &[u64],
     redistribution: &Redistribution,
-    distribution: Distribution,
+    owners: bool,
 ) {
     let comm = octree.comm();
     let rank = comm.rank() as u32;
@@ -257,7 +281,7 @@ fn check_paths<C: CommunicatorCollectives>(
             .all(|&(origin, _)| origin == rank);
     assert_eq!(redistribution.stays_local(), stays, "{label}: stays_local");
     assert_eq!(full.stays_local(), stays, "{label}: stays_local, full");
-    if comm.size() == 1 || matches!(distribution, Distribution::Owners) {
+    if comm.size() == 1 || owners {
         assert!(stays, "{label}: a rank of one or of the owners stays local");
     }
 

@@ -206,7 +206,7 @@ exchanges", are the contract.
 The root checks cover this crate. For this crate alone, add `-p tetraleaf-plan` (e.g.
 `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-plan`).
 
-`cargo test -p tetraleaf-plan` gives 72 unit tests plus the integration test **on one rank
+`cargo test -p tetraleaf-plan` gives 73 unit tests plus the integration test **on one rank
 only**. It exercises no ghost exchange and no ghost layer, which is where the
 interesting bugs are.
 

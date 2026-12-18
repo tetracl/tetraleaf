@@ -8,7 +8,8 @@
 #     tools/helmholtz/cha-22-parts.sh <out-dir> [ranks ...]          # default ranks: 1 2 40
 #
 # On Kathleen inside a job (`run.sbatch`; 80 ranks on two nodes in `test`), on locust through tools/gh200/remote.sh.
-# Ranks bound to cores (`--bind-to core`); N (default 10^6), REPEATS (default 7), MPIRUN_FLAGS (extra flags). Writes
+# Ranks bound to cores (`--bind-to core`); N (default 10^6), REPEATS (default 7), W and O (the example's values per item,
+# defaults 1 and 4, read by it from the environment), MPIRUN_FLAGS (extra flags). Writes
 # <out-dir>/parts-<ranks>.md and runs.log; <out-dir> outside every tree (sync.sh deletes what exists only remotely).
 set -u
 OUT=$1

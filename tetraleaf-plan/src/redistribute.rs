@@ -482,8 +482,9 @@ impl Redistribution {
     ///
     /// # Panics
     /// Panics on every rank, before communicating, if `per_item` exceeds
-    /// [`max_per_item`](Self::max_per_item); and after taking part in the exchange if
-    /// `payload` has the wrong length.
+    /// [`max_per_item`](Self::max_per_item); and after taking part in the exchange (a
+    /// [local](Self::stays_local) rank has none to take part in) if `payload` has the wrong
+    /// length.
     pub fn forward<T: Equivalence + Copy + Default>(
         &self,
         payload: &[T],
@@ -496,7 +497,9 @@ impl Redistribution {
     }
 
     /// [`forward`](Self::forward) into `received`, which must hold
-    /// `nreceived() · per_item` values. Allocates only the send buffer.
+    /// `nreceived() · per_item` values. Allocates at most the send buffer: none on a
+    /// [local](Self::stays_local) rank or where the items are already grouped by
+    /// destination rank.
     ///
     /// # Collective operation
     /// As [`forward`](Self::forward).
@@ -591,8 +594,9 @@ impl Redistribution {
     ///
     /// # Panics
     /// Panics on every rank, before communicating, if `per_item` exceeds
-    /// [`max_per_item`](Self::max_per_item); and after taking part in the exchange if
-    /// `results` has the wrong length.
+    /// [`max_per_item`](Self::max_per_item); and after taking part in the exchange (a
+    /// [local](Self::stays_local) rank has none to take part in) if `results` has the wrong
+    /// length.
     pub fn backward<T: Equivalence + Copy + Default>(
         &self,
         results: &[T],
@@ -605,7 +609,8 @@ impl Redistribution {
     }
 
     /// [`backward`](Self::backward) into `returned`, which must hold `nsent() · per_item`
-    /// values. Allocates only the send buffer.
+    /// values. Allocates at most the send buffer: none on a [local](Self::stays_local) rank
+    /// or where the received order is the arrival order.
     ///
     /// # Collective operation
     /// As [`backward`](Self::backward).
