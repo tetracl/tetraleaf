@@ -8,8 +8,22 @@ are HA tasks: no proposal §10 row, no issue, no `Part of`; acceptance is each l
 
 | Member | State | Commits |
 | --- | --- | --- |
-| CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers | next | – |
-| CHA.6d B42's anchor | next (the records search first; the runs after CHA.6c, on its head) | – |
+| CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers | code done (031e2ead); the M6's A/B 15/15 lines the same as `main`'s (e6ab258e); `/verify` and Kathleen's A/B next | 031e2ead |
+| CHA.6d B42's anchor | the records search done (below); the script `tools/helmholtz/group-a-anchor.sh`; locust queued (slot ledger), Kathleen next | – |
+
+### The records search (CHA.6d; a subagent, 2026-12-18; verified where marked)
+- CUDA f64 p = 8 at N = 10⁶: 25.72 ms median at Phase 4S T9 (#72), 23.21 ms at T11 (#74, `phase4s-t11-download-path.md`);
+  no CUDA row at N = 10⁶ from #74 to Phase 5S T1s (#99, 2026-10-11: f64 p = 6 45.75 ms, `phase5s-t1s.md` §2.2); Phase 6
+  T5 (#113, `phase6-rhs.md` §3.5) f64 p = 8 63.5 ms with the forward 14.0 and backward 28.6 ms; Phase 6 T7 (#115,
+  `phase6-device.md` §4.2) "other" 30.8–34.2 ms f64, "there in the Phase 4S build of this binary too ... reported for T11"
+  (T11 ran no CUDA).
+- The suspect: Phase 5 T6 (#83, 8a225ef0) made `evaluate` forward the charges and move the output back through
+  `Redistribution` (no one-rank shortcut then: `to_vec`, pack, `all_to_all_v`, unpack), which the bench counts in
+  "other" (verified in the code at 8a225ef0 and f4a2c71; that it accounts for the time inferred from T5's split).
+- The bench's settings did not change in the window (leaf size 64 on CUDA, the problem, gradients, one vector, the kind
+  timing, the output pass; the near rule and leaf defaults came after f4a2c71).
+- So the bisect is two points (decision 6): CUDA f64 p = 8 Dense at 04850724 (#83's parent) and 8a225ef0 (`PARTS=point`),
+  widened to #86–#88 only if the two do not show the step.
 
 ## Goal
 CHA.6c: the three chunked Helmholtz M2L buffers on one `SlotMap` and one `ChunkBudget`, every output bit for bit.
@@ -124,7 +138,8 @@ by CHA.6c (constraint 1: no Laplace path), so its D9 is CHA.6d's anchor, not a D
 5. The anchor's Kathleen set in normal and aligned builds (B33's "or read on aligned builds") (recommended; standing rule,
    2026-12-17).
 6. The bisect only where the records search finds no cause, at most ~8 steps on CUDA f64 p = 8 (recommended; standing
-   rule, 2026-12-17).
+   rule, 2026-12-17). The search names a suspect but no run proves it: the bisect becomes the two-point check of #83
+   against its parent, five launches a side (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
 None yet.

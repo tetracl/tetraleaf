@@ -1,0 +1,19 @@
+# The command lines of Helmholtz group A's A/B for CHA.6c (tools/helmholtz/cha-5d-ab.py, `main` against the branch): the
+# waves at every split and at small and whole buffer bounds, the diagonal form at small and large budgets, 1 and 4
+# threads, 1 and 2 ranks, and RCR by pairs and by boxes. <example> <ranks> <arguments…>; `@DIR@` a directory of the
+# side's own.
+helmholtz_accuracy 1 --kd 30 --eps 1e-6 --m2l planewave,planewave:1,planewave:2,planewave:3 --split auto,parents,children --raise rule,level,leaves,m2l --levels
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --m2l auto-pw --diagonal auto --diagonal-budget max --dense-node-budget 8 --phi-step product --levels
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --m2l auto-pw --diagonal auto --diagonal-budget 1 --threads 4 --levels
+helmholtz_accuracy 1 --kd 20 --kim 5 --m2l auto-pw --pruning default,2e-3 --diagonal auto
+helmholtz_accuracy 2 --kd 30 --m2l auto-pw --diagonal auto --node-tables node --signatures rank --diagonal-fill leader --dense-node-budget max --diagonal-budget 64 --plane-wave-budget whole --levels
+helmholtz_accuracy 2 --kd 20 --node-tables rank --signatures node --diagonal auto --plane-wave-budget 32 --levels
+helmholtz_accuracy 1 --kd 60 --eps 1e-6 --m2l rotation --rcr-split pairs,boxes,auto --threads 4 --levels
+helmholtz_accuracy 2 --kd 60 --eps 1e-8 --m2l rotation --rcr-split pairs --threads 2 --levels
+helmholtz_accuracy 1 --workload w1:20000 --kd 100 --eps 1e-6 --m2l planewave --split auto,parents,children --threads 4 --levels
+helmholtz_accuracy 1 --workload w2:20000 --kd 100 --eps 1e-6 --m2l planewave --split auto,parents,children --threads 4 --plane-wave-budget 1 --levels
+helmholtz_accuracy 1 --workload w3:20000 --kd 200 --eps 1e-8 --m2l auto-pw --diagonal auto --threads 4 --vectors 2 --levels
+helmholtz_accuracy 2 --workload w2:20000 --kd 100 --eps 1e-6 --m2l planewave --split children --threads 2 --levels
+helmholtz_accuracy 1 --workload w1:20000 --kd 0 --kim 20 --charges real --eps 1e-6 --m2l auto-pw --pruning off --threads 4 --levels
+helmholtz_fmm3d 1 compare --settings defaults --workload w3:20000 --kd 100 --eps 1e-6 --threads 4
+helmholtz_boxes 1 --kd 20 --kim 3 --eps 1e-6 --m2l defaults --diagonal off,s6,level,fmm
