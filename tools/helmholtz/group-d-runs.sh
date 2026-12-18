@@ -59,6 +59,11 @@
 #              against `halved`
 #   time-pred  CH2.1d3c3's time: CH2.1b's cases at 10⁻³, 10⁻⁶, 10⁻⁸ (W3 at 10⁶ at 10⁻⁶) and the sweep,
 #              `before`, `chosen`, `predicted`
+#   fit, ver   CHA.7d4's fit and held-out verification (and CH2.1d3c3's Rotation refit), as CHA.7d3's: one launch
+#              per kind and κD at RANKS (default every core) ranks × 1 thread, `--work --levels --evaluations 3`, ε
+#              10⁻⁶, Yukawa on W1 at FIT_N points (default 10⁶); kinds `w1` (the defaults), `bat` (`--m2l batched`),
+#              `den` (`--m2l dense`), `rot` (`--m2l rotation`) and, with FIT_AVX2=1, `avx2` (`--p2p avx2`); κD in
+#              FIT_KAPPAS (default 3 30 300) or VER_KAPPAS (default 10 100)
 # THREADS (default every core), TIMEOUT per launch (default 3600 s), ONLY (a regular expression on the
 # launch names), DRY_RUN (print the launches only), GATE=1 (wait for a quiet machine before each launch
 # and repeat a contended one; QUIET, DURING and RETRIES in % of a core, default 150, 200, 2). Each launch
@@ -97,6 +102,10 @@ SWEEP_TREES=${SWEEP_TREES:-w1:$N w3:$N w4-cube:$N w4-clusters:$N}
 SWEEP_KAPPAS=${SWEEP_KAPPAS:-1 3 10 30 100 300}
 SWEEP_EPS=${SWEEP_EPS:-1e-3 1e-6 1e-8}
 CANDIDATES=${CANDIDATES:---pruning-spacing on --wave-halving on}
+RANKS=${RANKS:-$cores}
+FIT_N=${FIT_N:-1000000}
+FIT_KAPPAS=${FIT_KAPPAS:-3 30 300}
+VER_KAPPAS=${VER_KAPPAS:-10 100}
 QUIET=${QUIET:-150}
 DURING=${DURING:-200}
 RETRIES=${RETRIES:-2}
@@ -430,6 +439,27 @@ for stage in "$@"; do
         per_setting "tpred-$P2P" w3:1000000 "$KAPPAS" 1e-6 "before chosen predicted"
         per_setting "tpreds-$P2P" "$SWEEP_TREES" "$SWEEP_KAPPAS" "$SWEEP_EPS" \
             "before chosen predicted"
+        ;;
+    fit | ver)
+        kappas=$FIT_KAPPAS
+        [ "$stage" = ver ] && kappas=$VER_KAPPAS
+        kinds="w1 bat den rot"
+        [ "${FIT_AVX2:-0}" = 1 ] && kinds="$kinds avx2"
+        for kind in $kinds; do
+            case $kind in
+            w1) extra=() ;;
+            bat) extra=(--m2l batched) ;;
+            den) extra=(--m2l dense) ;;
+            rot) extra=(--m2l rotation) ;;
+            avx2) extra=(--p2p avx2) ;;
+            esac
+            for kappa in $kappas; do
+                # shellcheck disable=SC2046
+                record "$stage-$kind-$kappa" $(mpi "$RANKS") "$B" --settings defaults --charges real --kd 0 \
+                    --workload "w1:$FIT_N" --kim "$kappa" --eps 1e-6 ${extra[@]+"${extra[@]}"} --work --levels \
+                    --evaluations 3 --threads 1
+            done
+        done
         ;;
     *)
         echo "group-d-runs.sh: unknown stage $stage" >&2
