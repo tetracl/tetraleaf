@@ -10053,6 +10053,22 @@ request, using this template:
   back after it (slot ledger); group H next.
 - **Follow-ups:** CH7.9a (the device's leaf size by N), CH7.10 (the one-rank device build's pipeline); both off the lanes.
 
+## 2026-12-18: Group B fix: the machine class with every kind on the host fallback
+- **Done** (the locust lane, asked by the coordinating session `fmm-8a` before CHA.19): `HelmholtzFmmBuilder::machine_backend`
+  (the class-chosen constants, the points per leaf included, are the device's only where a kind runs on the device; with
+  every kind on the host fallback the host's), the hidden oracle setting `HelmholtzTuning::machine_class_backend` and
+  `helmholtz_device`'s `host_reference` for the device-against-host comparisons, a unit test. Record:
+  `docs/helmholtz/tasks/group-b.md`, "Fix after the merge".
+- **Findings:** CH7.9's CUDA class (NEON's table) made a CUDA build with every kind on the host fallback choose other M2L
+  forms than the host FMM on an x86 host, so `helmholtz_device`'s `check_host_bits` failed on dps31 since #413 (found by
+  `fmm-solo-cha-6e`); locust (NEON) and CI (the CPU runtime, the host's class) could not see it.
+- **Checks:** see the PR (dps31: `helmholtz_device` with `cuda` at 1, 2 and 4 ranks; the M6: fmt, Clippy with `cuda`, the
+  unit test).
+- **Decisions:** the full fallback's class in the library (the crate's rule holds as stated), the partial placements'
+  references by the oracle setting (recommended; standing rule, 2026-12-17).
+- **Laplace:** not touched.
+- **Follow-ups:** none; CHA.19 moves `helmholtz_device`'s device runs to CUDA and makes this check `/verify`'s.
+
 ## 2026-12-18: CH4.6b The optional FFTW back end of the φ step
 - **Done** (`/next-task CH4.6b`, a solo session beside the lanes): `HelmholtzPhiStep::Fftw` behind `tetraleaf-exec`'s
   `fftw = ["rlst/fftw_system"]` (CHR.3's wrapper with it): per level and direction one in-place c2c plan of N_φ points over a

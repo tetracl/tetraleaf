@@ -596,7 +596,7 @@ impl HelmholtzFmmBuilder {
             _ => Isa::Scalar,
         };
         let max_points_per_leaf = self.max_points_per_leaf.unwrap_or_else(|| {
-            super::default_max_points_per_leaf(tolerance, Machine::new(isa, self.backend))
+            super::default_max_points_per_leaf(tolerance, Machine::new(isa, self.machine_backend()))
         });
         // The tables per node as set, and the largest number of ranks on one node, which resolves
         // `NodeTables::Auto` (Helmholtz CH8.0d): one all-reduce on every rank, whatever the setting,
@@ -683,7 +683,7 @@ impl HelmholtzFmmBuilder {
             points: agreed[0] as usize,
             supplied,
             tolerance,
-            machine: Machine::new(isa, self.backend),
+            machine: Machine::new(isa, self.machine_backend()),
             node_tables,
             ranks_per_node,
             node_id,
