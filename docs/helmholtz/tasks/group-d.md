@@ -242,15 +242,14 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    on (decision 9); D-4 the halving on (host); D-5 `Before` stays, `Predicted` an opt-in.
 
 ## Pending runs
-- **locust** (queued in the ledger behind CHA.22's and CHA.19's D9s): NEON's `fit` and `ver` (`group-d-runs.sh
-  /data/ucahtbe/runs/group-d/neon-fit fit ver`, RANKS 72 × 1), for `YUKAWA_COSTS_NEON` (now the complex path's) and NEON's
-  Rotation pair (its intercept 270 already below the bound).
-- **Kathleen 693736** (`check.sbatch root strict`), **693737** (`mpi.sbatch 1 2 4 8`), **693738** (exec with `--features cpu`:
-  Clippy, the device operator tests, `helmholtz_device`), each 2 nodes `small` (both `singlenode` slots held by CH9.1d's chain),
-  tree at b144df39.
-- Done: Kathleen 693680 (accuracy), 693689 (time stages, `halve` on the final pricing), 693735 (the fits); locust's accuracy
-  and time stages (outputs copied to the M6's scratchpad, to be archived under `~/projects/fmm-archive/`). Discarded: 693670,
-  693673, 693674 and the first NEON stream (the harness's dropped flags).
+PR #420 (draft). Still pending:
+- **locust** (queued in the ledger behind CHA.19's D9): NEON's `fit` and `ver` (`tools/helmholtz/tasks/group-d-runs.sh
+  /data/ucahtbe/runs/group-d/neon-fit fit ver`, RANKS 72 × 1), for `YUKAWA_COSTS_NEON` (now the complex path's).
+- **Kathleen 693749** (`check.sbatch root strict`), **693750** (`mpi.sbatch 1 2 4 8`, after 693749), **693751** (exec with
+  `--features cpu`: Clippy, the device operator tests, `helmholtz_device`), each 2 nodes `small`, tree at 1cc87693 (merged with main).
+- Done: Kathleen 693680, 693689, 693735; locust's accuracy and time stages; outputs archived under
+  `~/projects/fmm-archive/{kathleen,locust}/group-d/`. Discarded: 693670, 693673, 693674, the first NEON stream; the checks 693736–38
+  and 693740–42 (cancelled for later merges; 693742 found `helmholtz_device`'s mixed diagonal case, fixed in 1cc87693).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).

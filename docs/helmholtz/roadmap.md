@@ -472,7 +472,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.1d3b Auto's waves on Yukawa.** Report: `tetraleaf-validate/results/helmholtz-ch2-1d3b.md`. The
   waves by a cost model per class; 0.945× (AVX-512) Auto without waves, worst box 70.51 → 36.05 ε. Signed
   off 2026-12-03 ("Q1-4 as recommended"); §5.5 amended; CH2.1d3d off the list.
-- [x] **CH2.1d3d The waves' halving on Yukawa.** Group D (#PR): halved by the conjugate symmetry on the host (`wave_halving`, the
+- [x] **CH2.1d3d The waves' halving on Yukawa.** Group D (#420): halved by the conjugate symmetry on the host (`wave_halving`, the
   default; priced at the full count, decision 8), errors the full waves' to three digits on every class, build plus one evaluation
   0.955× and 0.985× (Kathleen, 10⁵ and 10⁶), 0.984× and 0.988× (NEON) where the waves run. Report `helmholtz-group-d.md` §6 (D-4).
 - CH2.1d3c The near rules' costs on Yukawa. Split on 2026-12-03 into CH2.1d3c1–c2.
@@ -483,7 +483,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   `tetraleaf-validate/results/helmholtz-ch2-1d3c2.md`. `YukawaVPrice::Chosen` opt-in (evaluation
   0.97–0.98×, build 1.20–1.42×). Signed off 2026-12-03 ("Q1–3 as recommended"): `Before` stays, CH2.1d3c3
   off the list.
-- [x] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** Group D (#PR): `YukawaVPrice::Predicted`, `Chosen`'s choice
+- [x] **CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan.** Group D (#420): `YukawaVPrice::Predicted`, `Chosen`'s choice
   from the keys before one plan (bit for bit `Chosen`'s on the checks; the plan's own shapes differ on 0 of 186 cases on AVX-512, 2
   on NEON): build plus one evaluation 0.995–1.003× `Before`'s, short of D-5's 0.98, so `Before` stays and `Predicted` is an opt-in.
   B23: Yukawa's Rotation pair 800 + 4.29 q³ (x86). Report `helmholtz-group-d.md` §7–§8.
@@ -550,7 +550,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   (the user on #302, 2026-12-04: "Q1-4 as recommended"): the term kept, so no default changes and the calibrations made under its degrees (CH2.1d3a,
   CH2.1d3b, CH2.1d3c1) still bind; proposal §3.5 and §5.5 as measured, named Rotation with the near rules
   off stated as outside the term's cover.
-- [x] **CH2.3g Pruning by the points' spacing.** Group D (#PR): the second clause at s = w_leaf / n̄^{1/3}, on by default: within ε on
+- [x] **CH2.3g Pruning by the points' spacing.** Group D (#420): the second clause at s = w_leaf / n̄^{1/3}, on by default: within ε on
   CH2.3c's 1,128 cases; one sparse tree's miss (W1, 2 points per leaf, κD = 1000) is the first clause's and the unpruned FMM's too
   (CH2.3i); the evaluation 0.80×, W3 at κD = 1000 0.34×. Report `helmholtz-group-d.md` §5 (D-3, decision 9).
 - [ ] **CH2.3i Yukawa's degrees on trees sparser than the calibration's.** Group D's CH2.3g runs: W1 at 10⁵ with 2 points per leaf, κD
@@ -559,7 +559,7 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   points per leaf, CH2.3d2, or the near rules on two-point leaves) and mended or stated as a limit of the defaults, within ε and the
   bound on W1 and W3 at 2 and 4 points per leaf over κD 30–1000. *Needs:* group D. *Machines:* Kathleen. Off the list (group D,
   taken as recommended).
-- [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#PR): without gradients no term (`PotentialDegrees::Plateau`,
+- [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#420): without gradients no term (`PotentialDegrees::Plateau`,
   Yukawa on the plateau, complex k at Re(k) a): φ ≤ 0.19 ε, worst box ≤ 16.4 ε on every class, the evaluation 0.87×; A23: complex k's
   term without the ramp (`CH2_3H_COMPLEX`), ∇φ ≤ 0.75 ε, box ≤ 62 ε. Report `tetraleaf-validate/results/helmholtz-group-d.md` §3–§4,
   record `docs/helmholtz/tasks/group-d.md` (D-1, D-2 taken as recommended, the standing rule of 2026-12-17).
@@ -1575,7 +1575,7 @@ item is removed only where the task names it.
   launch 10.9 %); outside NEON 13–17 %, Dense 9–24 %, 2 × 40 13–19 %. *Sign-off:* signed off 2026-12-11: "Q1-3 as
   recommended" (PR #330: the model CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40
   the model's stated limits).
-- [x] **CHA.7d4 Yukawa's cost model constants.** Group D (#PR): `YUKAWA_COSTS_X86`, `_AVX2`, `_NEON` fitted on Yukawa's W1 at 10⁶
+- [x] **CHA.7d4 Yukawa's cost model constants.** Group D (#420): `YUKAWA_COSTS_X86`, `_AVX2`, `_NEON` fitted on Yukawa's W1 at 10⁶
   (κD 3, 30, 300), held out at κD 10, 100 (x86 0.068 against the complex path's 0.746), read by k's kind (`helmholtz_costs_for`).
   Report `helmholtz-group-d.md` §8 (D-6).
 - [x] **CHA.7d5 NEON's small diagonal levels in the cost model.** `HelmholtzCosts::diagonal_cache` (s q² per diagonal pair
