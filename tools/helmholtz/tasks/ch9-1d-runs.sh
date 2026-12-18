@@ -18,6 +18,7 @@
 #   c      T3: 8 vectors, M21 (with B24)
 #   d      Laplace (B14, B15, and B15's sphere under Batched, T9's strategy), B16, W1 at kD = 1000
 #   e      the plane wave at kD = 1000
+#   m6     the M6's NEON accuracy (ours only, untimed) on the real-k accuracy rows closed on locust
 #   nodes2, nodes4   CH9.1b's multi-node rows at the closing defaults, ours only (Kathleen, a 4-node `small` job)
 # Ours at two splits, the node's (CH9.1c2: 4 × 10 on Kathleen, 4 × 18 on locust) and one rank of every core; the
 # crosscheck at the node's split. FMM3D's timed launches at REPEAT 1 (A and B). Other settings pass through (GATE=1 on
@@ -95,10 +96,24 @@ for s in "$@"; do
             > "$root/d/laplace-b15-const-batched.log" 2>&1
         ;;
     e) step e T3 "$E" problems ours eps time ;;
+    m6)
+        # The M6 (NEON, ours only; the user, 2026-12-18, relayed by fmm-8a): the real-k accuracy rows closed on locust, the
+        # defaults' box measure and §9.1's samples (`helmholtz_boxes --study single`), one launch at a time. A copy of the
+        # matrix gives them the run `boxes`; m21-1000 (12.8 million points, 17-32 GB on Kathleen) does not fit the M6's
+        # 24 GB, m16-700 and m21-750 run 10⁻³ and 10⁻⁶ only (10⁻⁸ 17.8 and 19.2 GB on Kathleen). The stage `boxes` takes
+        # the rows whose problem file the store holds (`problems` writes them); FMM3D_ROOT names a directory for the store.
+        m6_matrix=$root/m6-matrix.txt
+        mkdir -p "$root"
+        awk '$2 ~ /^(m16|m18|m21|m22|m26-re)-/ { $7 = "boxes"; sub(/:fastker/, "", $8) } { print }' \
+            "$here/../ch9-1-matrix.txt" > "$m6_matrix"
+        MATRIX=$m6_matrix BOXES_STUDY=single step m6 T3 'm22-100|m26-re-30|m26-re-100|m18-30|m18-40|m16-350|m22-500|m18-250' \
+            problems boxes
+        MATRIX=$m6_matrix BOXES_STUDY=single step m6 1e-3,1e-6 'm16-700|m21-750' problems boxes
+        ;;
     nodes2) NODES=2 SPLITS='80x1 8x10' step nodes2 T3 "$MULTI" problems ours ;;
     nodes4) NODES=4 SPLITS='160x1 16x10' step nodes4 T3 "$MULTI" problems ours ;;
     *)
-        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b a b c d e nodes2 nodes4)" >&2
+        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b a b c d e m6 nodes2 nodes4)" >&2
         exit 2
         ;;
     esac

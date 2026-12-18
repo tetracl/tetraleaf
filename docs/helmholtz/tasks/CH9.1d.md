@@ -191,8 +191,20 @@ about 15 h (tier 6's closed rows out).
   its loop does not copy (`--wave-sources`, group D's new ones) until group D's 4d27b913 merges; d2's CH6.1i runs through
   `helmholtz_accuracy` after that merge.
 
+- Kathleen findings so far (for the report): steps `t1b` (693714 step 1, 24 min, 932 launches) and `d` (5.1 h, 32 launches,
+  `helmholtz_boxes` on W2 at kD = 500 about an hour per ε) exit 0; step `e` cut by the job's limit and resubmitted alone
+  (693813). The merged comparison (`fmm-archive/kathleen/runs/ch9-1d/merged`): 213 node runs, ours ÷ FMM3D gmean 0.36
+  (closest), 8 flagged; the trace (693815, `trace/`): seven the build on small trees (CH4.7's cause), one `v8-w3-100` at
+  10⁻³ (8 vectors: ours' P2P 11.3 s against FMM3D's 5.5 and the RCR levels 4–5 9.3 s against 0.9 at level 5, linear in the
+  vectors where FMM3D's vectorised call amortises; a follow-up). `v8-w1-500` at 10⁻³ matched 2,057× off (FMM3D's coarse eps
+  out of memory): off matched, named. B15: PlaneWave 0.95–1.20× Batched's errors on the constant-density sphere (within
+  the plan's 1.5×). Laplace's sphere at p = 8 builds in 1.8 s (the plan 1.45 s) against p = 12's 0.66 s: a note for group G.
+- M6 (the user, 2026-12-18, relayed by fmm-8a): NEON accuracy, ours only, on the real-k accuracy rows closed on locust
+  (`ch9-1d-runs.sh m6`, `helmholtz_boxes --study single`), running from 17:25 into `fmm-archive/m6/runs/ch9-1d/m6`;
+  m21-1000 not run (does not fit 24 GB), m16-700 and m21-750 at 10⁻³ and 10⁻⁶ only; `m26-yk-*` with CH9.1d2.
+
 ## Pending runs
-- Kathleen, `singlenode`, archived as each ends: `t1b` + `d` + `e` (submitted 11:12),
+- Kathleen, `singlenode`: `e` alone (693813, resubmitted 17:12 after 693714's limit),
   Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
 - Do not sync Kathleen's tree before its queued jobs end: they call the script's old path `tools/helmholtz/ch9-1d-runs.sh`

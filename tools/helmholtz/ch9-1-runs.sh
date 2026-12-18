@@ -55,7 +55,8 @@
 #             the matched eps, every core, into levels/ and levels-<id>.md (`levels`)
 #   boxes     `helmholtz_boxes --m2l defaults --pruning default --study levels,m2l --refine 8
 #             --refine-faces --worst 8` at one rank with every core, one ε per launch (CH4.4b's mapping
-#             under the default; `boxes`)
+#             under the default; `boxes`); BOXES_STUDY in place of `levels,m2l` (`single`: the defaults' run alone,
+#             Helmholtz CH9.1d's M6 rows)
 #   dry       the dry run: per row its problem, then each kind of launch once or twice: ours at
 #             DRY_SPLIT (default the second split of SPLITS) at the row's first and last ε (and 1 × 1
 #             where `t1`, the rustfft φ step where `rustfft`), FMM3D's grid at its first and last eps
@@ -652,7 +653,7 @@ do_boxes() {
         [ "${1:-}" = dry ] && n=dry-$id-boxes-$e
         # shellcheck disable=SC2086
         launch "$n" "$out/$n.md" $launcher "$X" --m2l defaults --pruning default \
-            --study levels,m2l --refine 8 --refine-faces --worst 8 --reference-cache "$FMM3D_STORE/boxes" \
+            --study "${BOXES_STUDY:-levels,m2l}" --refine 8 --refine-faces --worst 8 --reference-cache "$FMM3D_STORE/boxes" \
             --threads "$cores" --workload "$workload" --kd "$kd" --kim "$kim" --density "$density" --eps "$e"
     done
 }
