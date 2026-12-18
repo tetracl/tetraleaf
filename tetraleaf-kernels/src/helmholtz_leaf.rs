@@ -138,7 +138,8 @@
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceFloat, DeviceSlice, DeviceSliceMut};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::common::require_f64;
+use crate::device::{BackendKind, Device, DeviceInfo};
 use crate::error::KernelError;
 use crate::leaf::LeafLayout;
 use crate::p2p::cube_grid;
@@ -441,18 +442,6 @@ fn check_layout(
         }
     }
     Ok((units, tile))
-}
-
-/// The device's f64 check.
-fn check_precision<T: DeviceFloat>(device: &Device) -> Result<(), KernelError> {
-    if T::FLOAT == Precision::F64 {
-        Ok(())
-    } else {
-        Err(KernelError::UnsupportedPrecision {
-            backend: device.backend(),
-            precision: T::FLOAT,
-        })
-    }
 }
 
 // --- Routines --------------------------------------------------------------------------
@@ -2756,7 +2745,7 @@ pub fn helmholtz_p2m<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    check_precision::<T>(device)?;
+    require_f64::<T>(device)?;
     let info = device.info().clone();
     let (units, tile) = check_layout(&info, layout, p, true, source_kind.has_dipoles())?;
     kind.check("helmholtz_p2m", true);
@@ -2915,7 +2904,7 @@ pub fn helmholtz_l2p<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    check_precision::<T>(device)?;
+    require_f64::<T>(device)?;
     let info = device.info().clone();
     let (units, _) = check_layout(&info, layout, p, false, false)?;
     kind.check("helmholtz_l2p", false);
@@ -3154,7 +3143,7 @@ pub fn helmholtz_p2l<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    check_precision::<T>(device)?;
+    require_f64::<T>(device)?;
     let info = device.info().clone();
     let (units, tile) = check_layout(&info, layout, p, true, source_kind.has_dipoles())?;
     kind.check("helmholtz_p2l", false);
@@ -3330,7 +3319,7 @@ pub fn helmholtz_m2p<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    check_precision::<T>(device)?;
+    require_f64::<T>(device)?;
     let info = device.info().clone();
     let (units, _) = check_layout(&info, layout, p, false, false)?;
     kind.check("helmholtz_m2p", true);

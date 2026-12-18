@@ -43,3 +43,21 @@ pub(crate) fn centre<F: Float>(ls: u32, is: u32, lt: u32, it: u32) -> F {
 pub(crate) fn ratio<F: Float>(ls: u32, lt: u32) -> F {
     pow2::<F>(i32::cast_from(lt) - i32::cast_from(ls))
 }
+
+/// Component k of the frame centre ĉ(s|t) of leaf s seen from leaf t, exact ([`centre`]):
+/// `leaves` holds per leaf its level and its three index components (`LeafCoordinates`).
+#[cube]
+pub(crate) fn leaf_centre<F: Float>(leaves: &[u32], s: usize, t: usize, k: usize) -> F {
+    centre::<F>(
+        leaves[4 * s],
+        leaves[4 * s + 1 + k],
+        leaves[4 * t],
+        leaves[4 * t + 1 + k],
+    )
+}
+
+/// The frame ratio r̂(s|t) = 2^(l_t − l_s) of leaf s seen from leaf t, exact ([`ratio`]).
+#[cube]
+pub(crate) fn leaf_ratio<F: Float>(leaves: &[u32], s: usize, t: usize) -> F {
+    ratio::<F>(leaves[4 * s], leaves[4 * t])
+}

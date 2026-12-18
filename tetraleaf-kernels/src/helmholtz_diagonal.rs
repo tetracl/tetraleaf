@@ -86,6 +86,7 @@ use cubecl::prelude::*;
 use crate::buffer::{
     DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer, IndexSlice,
 };
+use crate::common::{require_f64, times_i_pow};
 use crate::device::{BackendKind, Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 
@@ -858,7 +859,7 @@ pub fn diagonal_s2f<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    refuse_f32::<T>(device)?;
+    require_f64::<T>(device)?;
     layout.check(device.info(), T::FLOAT)?;
     let what = "diagonal_s2f";
     let p = conversions.p;
@@ -1027,7 +1028,7 @@ pub fn diagonal_f2r<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    refuse_f32::<T>(device)?;
+    require_f64::<T>(device)?;
     layout.check(device.info(), T::FLOAT)?;
     let what = "diagonal_f2r";
     let p = conversions.p;
@@ -1210,7 +1211,7 @@ pub fn diagonal_pairs<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    refuse_f32::<T>(device)?;
+    require_f64::<T>(device)?;
     let what = "diagonal_pairs";
     assert!(
         (0..OFFSET_COUNT).all(|d| !pairs.used[d] || transfers.has_offset(d)),
@@ -1290,17 +1291,6 @@ pub fn diagonal_pairs<T: DeviceFloat>(
     }
     device.count_launch();
     Ok(())
-}
-
-fn refuse_f32<T: DeviceFloat>(device: &Device) -> Result<(), KernelError> {
-    if T::FLOAT == Precision::F64 {
-        Ok(())
-    } else {
-        Err(KernelError::UnsupportedPrecision {
-            backend: device.backend(),
-            precision: T::FLOAT,
-        })
-    }
 }
 
 fn check_samples(samples: usize, stride: SampleColumns, columns: usize, len: usize, what: &str) {
@@ -1501,24 +1491,6 @@ fn rings_eo<T: DeviceFloat>(
 }
 
 // --- Kernels ------------------------------------------------------------------------------------
-
-/// (re + i im) iᵏ, exactly, k in 0..4.
-#[cube]
-fn times_i_pow<F: Float>(re: F, im: F, k: usize) -> (F, F) {
-    let mut out_re = re;
-    let mut out_im = im;
-    if k == 1 {
-        out_re = -im;
-        out_im = re;
-    } else if k == 2 {
-        out_re = -re;
-        out_im = -im;
-    } else if k == 3 {
-        out_re = im;
-        out_im = -re;
-    }
-    (out_re, out_im)
-}
 
 /// The batched GEMM (module documentation, "Layout"): per descriptor entry z (the cubes along
 /// z, from `first`), C = A B, each element one accumulator from zero, an `fma` per inner index
