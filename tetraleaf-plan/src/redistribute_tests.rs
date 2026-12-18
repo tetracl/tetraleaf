@@ -1,7 +1,7 @@
 //! Pure local tests of the redistribution: bucketing, in-place permutations, count
 //! arithmetic, and the grouping, order and round trip of `Sender` and `Receiver` on
 //! hand-made routing data, with the all-to-all-v simulated. No MPI.
-use super::{Cycles, Receiver, Sender, bucket, max_per_item};
+use super::{Cycles, Order, Receiver, Sender, bucket, max_per_item};
 use tetraleaf_test_support::SplitMix64;
 
 /// The draws of these tests beyond the shared [`SplitMix64`]'s.
@@ -95,6 +95,50 @@ fn max_per_item_keeps_every_count_in_i32() {
     }
 }
 
+#[test]
+fn a_local_receiver_reorders_between_slices_as_the_cycles_in_place() {
+    // Helmholtz CHA.22: one pass from the caller's slice (a gather by origin forward,
+    // by slot backward) gives the bits of a copy reordered in place by the cycles.
+    let mut rng = SplitMix64::new(13);
+    for n in 0..60 {
+        let nleaves = 1 + rng.below(8);
+        let mut leaves: Vec<u32> = (0..n).map(|_| rng.below(nleaves) as u32).collect();
+        if n % 7 == 3 {
+            leaves.sort_unstable();
+        }
+        let positions: Vec<u32> = (0..n as u32).collect();
+        let local = Receiver::new(vec![n], &positions, &leaves, nleaves, true);
+        let in_place = Receiver::new(vec![n], &positions, &leaves, nleaves, false);
+        assert_eq!(local.origins, in_place.origins, "n = {n}");
+        assert_eq!(local.leaf_counts, in_place.leaf_counts, "n = {n}");
+        assert!(matches!(local.order, Order::Slots(_)));
+        let sorted = leaves.is_sorted();
+        assert_eq!(local.is_identity(), sorted, "n = {n}");
+        assert_eq!(in_place.is_identity(), sorted, "n = {n}");
+        if sorted {
+            assert_eq!(local.order, Order::Slots(Vec::new()), "identity: no slots");
+        }
+        for size in [0, 1, 2, 3, 4, 5, 7] {
+            let values: Vec<f64> = (0..n * size).map(|i| i as f64 + 0.25).collect();
+            let mut unpacked = values.clone();
+            in_place.unpack(&mut unpacked, size);
+            let mut scattered = vec![f64::NAN; n * size];
+            local.forward_local(&values, &mut scattered, size);
+            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&scattered), bits(&unpacked), "n = {n}, size = {size}");
+
+            let mut packed = values.clone();
+            in_place.pack(&mut packed, size);
+            let mut gathered = vec![f64::NAN; n * size];
+            local.backward_local(&values, &mut gathered, size);
+            assert_eq!(bits(&gathered), bits(&packed), "n = {n}, size = {size}");
+        }
+        let mut converted = local.clone();
+        converted.keep_cycles();
+        assert_eq!(converted, in_place, "the full path's cycles, n = {n}");
+    }
+}
+
 /// One rank's items of a simulated redistribution: (destination rank, leaf there).
 type Items = Vec<(u32, u32)>;
 
@@ -150,7 +194,7 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
             let counts = (0..nranks).map(|r| send_counts[r][d]).collect();
             let positions: Vec<u32> = arrived[d].chunks(2).map(|c| c[0]).collect();
             let leaves: Vec<u32> = arrived[d].chunks(2).map(|c| c[1]).collect();
-            Receiver::new(counts, &positions, &leaves, nleaves[d])
+            Receiver::new(counts, &positions, &leaves, nleaves[d], false)
         })
         .collect();
 
