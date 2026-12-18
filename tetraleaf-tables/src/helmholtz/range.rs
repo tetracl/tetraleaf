@@ -31,16 +31,29 @@
 //! level pair and the M2L of every level a caller names. It reads k̂₀, the degrees and the levels
 //! alone (constraint 9 of the proposal's §2), so every rank that passes the same agreed inputs
 //! refuses or none does. [`translation_limit`] and [`m2l_limit`] give the largest degree in range
-//! below a refused one. f32 tables are the f64 tables rounded, and their range is not stated or
-//! checked here (their M2L coefficients overflow f32 from q = 18 on level 2, silently, CH2.3b's
-//! probe): CONVENTIONS §3.15 reserves f32 (D3), and CH7.1 states and refuses its ranges.
+//! below a refused one.
+//!
+//! **f32** (Helmholtz CH7.7). f32 tables are the f64 tables rounded entry by entry, so a
+//! coefficient finite in f64 may still leave f32's range: the M2L coefficients overflow f32 from
+//! q = 18 on level 2 at k̂₂ = 10⁻⁶i, 0.01i and 0.3 (CH2.3b's probe), silently, as an infinity
+//! after the rounding. [`check_for`] with [`Width::F32`] refuses them before the build: the f64
+//! check first, then every stored coefficient of the parts it names formed in f64 as the build
+//! forms it (the tables of [`translations_in_range_for`] and [`m2l_in_range_for`]) and each real
+//! and imaginary part held to f32's largest finite value. The translations' check reads the
+//! child level's M2L degree q_{l+1} for its P2M degree p_{l+1} ≤ q_{l+1}, a superset of the
+//! build's entries, so it refuses no fewer; measured, the translations' f32 limit is f64's (their
+//! coefficients stay of order one where the factor is large, Ê being of order s_c^{q_l} there),
+//! and the M2L's is q = 17 at s < 1, 31 at k̂₂ = 3 + 0.5i (`tests/helmholtz/range.rs`). With [`Width::F64`] every function here is the f64
+//! check above, unchanged. The stored coefficients' underflow below f32's smallest normal value is
+//! not refused: the term a flushed coefficient carries is below f32's rounding of the sum
+//! (CONVENTIONS §3.15, "Precision and range").
 
-use tetraleaf_math::Complex;
-use tetraleaf_math::coaxial;
-use tetraleaf_ref::helmholtz::Level;
+use tetraleaf_math::coaxial::{self, CoaxialTable};
+use tetraleaf_math::{Complex, RealScalar};
+use tetraleaf_ref::helmholtz::{Level, rcr};
 use thiserror::Error;
 
-use super::power_ratio;
+use super::{four_pi_ik, power_ratio};
 use crate::geometry::m2l_offsets;
 
 /// Which part of a level's tables leaves f64's range.
@@ -63,10 +76,47 @@ impl std::fmt::Display for RangeLimit {
     }
 }
 
-/// A level whose tables would leave f64's range ([`check`]).
+/// The scalar whose range a check reads (Helmholtz CH7.7): the stored tables' type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Width {
+    /// f64: the build's own range.
+    F64,
+    /// f32: the f64 tables rounded to f32.
+    F32,
+}
+
+impl Width {
+    /// The width of `T`: f32 for a 4-byte scalar, else f64.
+    pub fn of<T: RealScalar>() -> Self {
+        if std::mem::size_of::<T>() == 4 {
+            Self::F32
+        } else {
+            Self::F64
+        }
+    }
+
+    /// The largest finite value of the width, in f64.
+    pub fn largest(self) -> f64 {
+        match self {
+            Self::F64 => f64::MAX,
+            Self::F32 => f64::from(f32::MAX),
+        }
+    }
+}
+
+impl std::fmt::Display for Width {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::F64 => write!(f, "f64"),
+            Self::F32 => write!(f, "f32"),
+        }
+    }
+}
+
+/// A level whose tables would leave the stored width's range ([`check`], [`check_for`]).
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
 #[error(
-    "level {level}'s {limit} leave f64's range at degree {degree} ({})",
+    "level {level}'s {limit} leave {width}'s range at degree {degree} ({})",
     match max_degree {
         Some(max) => format!("the largest degree in range is {max}"),
         None => "no degree is in range".to_string(),
@@ -81,6 +131,8 @@ pub struct RangeError {
     pub degree: usize,
     /// The largest degree below it in range, `None` if none is.
     pub max_degree: Option<usize>,
+    /// The width whose range the tables leave (Helmholtz CH7.7).
+    pub width: Width,
 }
 
 /// Whether M2M and L2L between a parent level of degree `parent_degree` (q_l, its M2L degree)
@@ -154,6 +206,23 @@ pub fn check(
     m2l_degrees: &[usize],
     m2l_levels: &[bool],
 ) -> Result<(), RangeError> {
+    check_for(Width::F64, k_root, m2l_degrees, m2l_levels)
+}
+
+/// [`check`] for tables stored in `width` (Helmholtz CH7.7; the [module documentation](self),
+/// "f32"): with [`Width::F64`] it is [`check`]; with [`Width::F32`] each level's translations
+/// ([`translations_in_range_for`], the child's q_{l+1} its P2M degree) and M2L tables
+/// ([`m2l_in_range_for`]) as stored in f32. The first level out of range is the error.
+///
+/// # Panics
+///
+/// If `m2l_levels` does not have one entry per level.
+pub fn check_for(
+    width: Width,
+    k_root: Complex<f64>,
+    m2l_degrees: &[usize],
+    m2l_levels: &[bool],
+) -> Result<(), RangeError> {
     let nlevels = m2l_degrees.len();
     assert_eq!(
         m2l_levels.len(),
@@ -162,24 +231,124 @@ pub fn check(
     );
     let k_hat = |l: usize| k_root * (0.5f64).powi(l as i32);
     for (l, &q) in m2l_degrees.iter().enumerate() {
-        if l + 1 < nlevels && !translations_in_range(k_hat(l + 1), q) {
-            return Err(RangeError {
-                level: l,
-                limit: RangeLimit::Translations,
-                degree: q,
-                max_degree: translation_limit(k_hat(l + 1), q),
-            });
+        if l + 1 < nlevels {
+            let child = m2l_degrees[l + 1];
+            if !translations_in_range_for(width, k_hat(l + 1), q, child) {
+                return Err(RangeError {
+                    level: l,
+                    limit: RangeLimit::Translations,
+                    degree: q,
+                    max_degree: largest_below(q, |q| {
+                        translations_in_range_for(width, k_hat(l + 1), q, child)
+                    }),
+                    width,
+                });
+            }
         }
-        if l >= 2 && m2l_levels[l] && !m2l_in_range(k_hat(l), q) {
+        if l >= 2 && m2l_levels[l] && !m2l_in_range_for(width, k_hat(l), q) {
             return Err(RangeError {
                 level: l,
                 limit: RangeLimit::M2l,
                 degree: q,
-                max_degree: m2l_limit(k_hat(l), q),
+                max_degree: largest_below(q, |q| m2l_in_range_for(width, k_hat(l), q)),
+                width,
             });
         }
     }
     Ok(())
+}
+
+/// [`translations_in_range`] for tables stored in `width` (Helmholtz CH7.7): with
+/// [`Width::F32`] also every M2M and L2L coefficient between the parent of degree
+/// `parent_degree` (q_l) and its children of degree `child_degree`, formed in f64 as
+/// `HelmholtzTables::build` forms it (Ê of `rcr::m2m_table` and `rcr::l2l_table` times the power
+/// scales' factor, L2L's ½), with each real and imaginary part at most f32's largest finite
+/// value. Monotone in each degree (a larger degree's coefficients hold a smaller's).
+pub fn translations_in_range_for(
+    width: Width,
+    child_k_hat: Complex<f64>,
+    parent_degree: usize,
+    child_degree: usize,
+) -> bool {
+    if !translations_in_range(child_k_hat, parent_degree) {
+        return false;
+    }
+    if width == Width::F64 {
+        return true;
+    }
+    let largest = width.largest();
+    let child = Level::new(child_k_hat, 1.0);
+    let parent = Level::new(child_k_hat, 2.0);
+    let (sc, sp) = (child.scale(), parent.scale());
+    let (q, p) = (parent_degree, child_degree);
+    let m2m = rcr::m2m_table(p, q, &child);
+    let l2l = rcr::l2l_table(q, p, &child);
+    let part = |e: Complex<f64>, factor: f64| e.re.abs().max(e.im.abs()) * factor;
+    for m in 0..=p.min(q) {
+        for n_parent in m..=q {
+            for n_child in m..=p {
+                // M2M: from the child's degree n into the parent's n′.
+                let up = part(
+                    m2m.get(m, n_parent, n_child),
+                    power_ratio(sc, n_child, sp, n_parent),
+                );
+                // L2L: from the parent's degree n into the child's n′, with ½.
+                let down = part(
+                    l2l.get(m, n_child, n_parent),
+                    power_ratio(sc, n_child, sp, n_parent) * 0.5,
+                );
+                if up.is_nan() || down.is_nan() || up > largest || down > largest {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// [`m2l_in_range`] for tables stored in `width` (Helmholtz CH7.7): with [`Width::F32`] also
+/// every coefficient of the level's coaxial M2L tables at the 15 distances, Ê of
+/// `CoaxialTable::m2l` times 4π ik̂ e^{2β − Im(k̂)|t|} (Yukawa: 4πκ̂ e^{2β − κ̂|t|} on a real or
+/// imaginary part of Ê) as `HelmholtzTables::build` forms it, with each real and imaginary part
+/// at most f32's largest finite value; on every level, also where the tables do not come from the
+/// recursion. Monotone in the degree.
+pub fn m2l_in_range_for(width: Width, k_hat: Complex<f64>, degree: usize) -> bool {
+    if !m2l_in_range(k_hat, degree) {
+        return false;
+    }
+    if width == Width::F64 {
+        return true;
+    }
+    let largest = width.largest();
+    let level = Level::new(k_hat, 1.0);
+    let (k, a, s, beta) = (
+        level.k(),
+        level.circumradius(),
+        level.scale(),
+        level.damping(),
+    );
+    let yukawa = k.re == 0.0;
+    let q = degree;
+    distances().into_iter().all(|t| {
+        let table = CoaxialTable::m2l(k, t, a, s, q, q);
+        let damping = (beta + beta - k.im * t).exp();
+        let factor = four_pi_ik(k) * damping;
+        let kappa_factor = 4.0 * core::f64::consts::PI * k.im * damping;
+        (0..=q).all(|m| {
+            (m..=q).all(|n_out| {
+                (m..=q).all(|n_in| {
+                    let e = table.get(m, n_out, n_in);
+                    let value = if yukawa {
+                        e.re.abs().max(e.im.abs()) * kappa_factor.abs()
+                    } else {
+                        let c = e * factor;
+                        c.re.abs().max(c.im.abs())
+                    };
+                    !value.is_nan() && value <= largest
+                })
+            })
+        })
+    })
 }
 
 /// The 15 distances |t| = 2√|d|² of the V offsets in level units, as the build forms them.

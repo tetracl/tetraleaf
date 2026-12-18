@@ -12,7 +12,7 @@ use tetraleaf_exec::helmholtz::{
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
-use tetraleaf_tables::helmholtz::range::{m2l_limit, translation_limit};
+use tetraleaf_tables::helmholtz::range::{Width, m2l_limit, translation_limit};
 
 /// The unit cube: level l has half-width 2^{−(l+1)}.
 fn domain() -> Domain {
@@ -55,6 +55,7 @@ fn the_m2l_limit_is_refused_before_the_tables() {
                 limit: RangeLimit::M2l,
                 degree: limit + 1,
                 max_degree: Some(limit),
+                width: Width::F64,
             },
             "{k:?}"
         );
@@ -80,6 +81,7 @@ fn the_translation_limit_is_refused_before_the_tables() {
             limit: RangeLimit::Translations,
             degree: limit + 1,
             max_degree: Some(limit),
+            width: Width::F64,
         }
     );
     // The finest level has no translations to check.

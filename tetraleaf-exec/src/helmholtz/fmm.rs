@@ -303,6 +303,17 @@ const DEEPEST: usize = DEEPEST_LEVEL as usize;
 /// cosine's tested 2¹⁰), and the leaves' x = Re(k) a ≤ 5.4 c_leaf (21.8).
 pub const DEFAULT_C_LEAF: f64 = 4.0;
 
+/// The smallest tolerance of an f32 FMM (Helmholtz CH7.7; decision D3's floor, proposal §6.5):
+/// [`HelmholtzFmmBuilder::build`] refuses a smaller one in f32
+/// ([`HelmholtzFmmError::F32Tolerance`]). Measured on W1 at 3·10⁴ points (real k at kD 10, 100 and
+/// 500, complex k at 100 + i and 100 + 10i, Yukawa at κD 1 and 30, the constant density at the
+/// high-frequency and complex corners): every case within ε at 10⁻³ and 10⁻⁴, φ and ∇φ at the
+/// samples, f32's errors within 0.95–2.9× f64's; at 10⁻⁵ the constant density under complex k
+/// misses (∇φ 1.4·10⁻⁵), at 10⁻⁶ Yukawa's degrees leave f32's range
+/// (tetraleaf-validate/results/helmholtz-ch7-7.md). Degrees named per level have no tolerance
+/// and are checked by the range alone.
+pub const F32_MIN_TOLERANCE: f64 = 1e-4;
+
 /// The points per leaf of [`HelmholtzFmmBuilder`] when it names none: 256 on x86 (`isa`
 /// AVX-512, AVX2 or scalar); on NEON 128 at a tolerance of at least 10⁻⁷ or named degrees, 256
 /// below. Each is the fastest build plus one evaluation under the W and X rule and the V rule
@@ -414,6 +425,10 @@ pub enum HelmholtzFmmError {
         "the global assignment differs over the ranks: set global_assignment alike on every rank"
     )]
     GlobalAssignment,
+    /// A tolerance below [`F32_MIN_TOLERANCE`] for an f32 FMM (Helmholtz CH7.7): f32 meets it on
+    /// no measured regime alike. Agreed in step 1.
+    #[error("an f32 FMM takes a tolerance of at least {F32_MIN_TOLERANCE:e}, got {0:e}")]
+    F32Tolerance(f64),
 }
 
 /// Which V pairs between two leaves the plan makes near pairs (Helmholtz CH4.0d2;
@@ -1108,6 +1123,20 @@ impl HelmholtzFmmBuilder {
             self.degrees.resolve(&self.k, &unit_domain(), 0)?;
         }
         Ok(())
+    }
+
+    /// In f32, a tolerance of at least [`F32_MIN_TOLERANCE`] (Helmholtz CH7.7); f64 and degrees
+    /// named per level pass.
+    fn check_precision<T: 'static>(&self) -> Result<(), HelmholtzFmmError> {
+        match self.degrees {
+            Degrees::Tolerance(epsilon)
+                if crate::precision::of::<T>() == crate::precision::Width::F32
+                    && epsilon < F32_MIN_TOLERANCE =>
+            {
+                Err(HelmholtzFmmError::F32Tolerance(epsilon))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// With more than one thread asked for: checks that MPI provides `provided` ≥
