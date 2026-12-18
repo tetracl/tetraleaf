@@ -225,6 +225,10 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    on locust to ε 10⁻⁶ only", to finish this afternoon): not taken, since the split jobs showed a launch takes about a second
    and the full stages finish this afternoon too; NEON runs every ε, the plan as written (fmm-8a told).
 
+8. CH2.1d3d's pricing: the halved waves priced at their full count, so that every choice is the full waves' (the measured
+   option over the plan's halved count, which 693680 refuted: Auto then moved W3 at κD = 3, 10⁻⁸ and W4's clusters at
+   κD = 1, 10⁻⁶ to one more waves level, 1.037× and 1.031× build plus one evaluation). D-4 is read on the cases with waves.
+
 ## Pending runs
 - **Discarded, 07:15** (outputs kept aside as `runs/group-d/k1-bad`, `k2-bad` on Kathleen, `neon-bad` on locust): job 693670
   (cancelled), the finished split jobs 693673 and 693674, and the first NEON stream. `helmholtz_accuracy` built each run's
@@ -239,7 +243,12 @@ Risks: the group is large; each member is its own commits and its own checkpoint
   `auto:deg-y,prune,prune-boxes`, `auto:deg-c,norm,halve`, `avx2:deg-y,deg-c,norm,halve`,
   `auto:time-deg,time-prune,time-halve,time-pred` (`DEG_C_RULES=ch2-3h-plateau`: the field-norm candidate only if the plateau
   fails D-1). A launch at 10⁵ takes seconds, so the time stages fit one stream (decision 6's split jobs not needed again).
-- **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at 4d27b913): NEON accuracy `group-d-runs.sh
+- **Kathleen job 693689** (4 nodes, `small`, `afterany:693680`; built in the job at e9d0b073, decision 8's pricing):
+  `group-d-campaign.sh .../runs/group-d/k4` with streams `auto:time-halve,time-halve-large,halve`, `auto:time-pred`,
+  `auto:time-deg,time-prune`, `avx2:halve`: the time stages and the halving's errors on the final code (693680's time
+  stages and `halve` ran the halved pricing; its accuracy stages stand, the pricing moving only Auto's choice of the waves).
+- **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at 4d27b913, rebuilt at e9d0b073 at 07:45 under
+  the running stream: its later launches and the time stages run decision 8's pricing): NEON accuracy `group-d-runs.sh
   /data/ucahtbe/runs/group-d/neon deg-y deg-c norm halve`, then in the same chain `time-halve` and `time-pred` at every ε with
   GATE=1 into `neon-time/` (decision 7 not taken).
 - After both: the defaults per D-1 to D-5, then the fits (5, and 4's Rotation) on the final code, Kathleen and locust.
