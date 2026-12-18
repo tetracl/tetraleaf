@@ -1,0 +1,158 @@
+# Group H: CHA.4, the rest of CHA.8
+
+Started 2026-12-18 on `tbetcke/h-group-h` (Mac lane; `/next-task group-h`). Roadmap: "The merged groups (2026-12-17)",
+group H ("CHA.8 makes `mpi_exec.rs` and `mpi_regressions.rs` directories of modules; CHA.4 moves the same tests' `union`,
+`share` and `union_points`. CHA.8's 'one PR per file' is dropped. It lands early or in a quiet hour: it moves files every
+lane touches."). Both members are HA tasks: no proposal §10 row, no issue, no `Part of`; acceptance is each line's *Done
+when* with constraint 1. "The rest of CHA.8" is CHA.8 without group B's part (`device_shared.rs`, the
+`helmholtz/device/` split; review 2026-12-16, C19) and group E's (`tetraleaf-plan/src/exchange.rs`, C22).
+
+## Members
+
+| Member | State | Commits |
+| --- | --- | --- |
+| H1 CHA.4: the crate `tetraleaf-test-support` | next | |
+| H2 CHA.4: the copies of the generator, `relative_l2`, `cube`, `plummer` replaced | | |
+| H3 CHA.4: the device examples' helpers (K9); the MPI tests' `union`, `share`, `union_points` in one place | | |
+| H4 CHA.8: `mpi_exec.rs` and `mpi_regressions.rs` as directories of modules, one `Tally` each | | |
+| H5 CHA.8: `fmm.rs`'s option enums and report types, `translate.rs`, `implementation.rs` into submodules | | |
+| H6 CHA.8: `checks.rs`'s `check` under the defaults; `default_builder` without `NodeTables::PerRank` | | |
+| H7 CHA.8: `device.rs` into modules, `DeviceOperator::new` in two phases | | |
+| H8 D9 on locust (host, CUDA) and Kathleen | | |
+
+## Goal
+CHA.4: one test-support crate holding the scaffolding the test directories copy, and the copies replaced where their
+values stay bit for bit. CHA.8: the large files of tetraleaf-exec, tetraleaf-plan's MPI test, tetraleaf-kernels'
+`translate.rs` and tetraleaf-octree's `implementation.rs` split into modules, moving code only, every output bit for
+bit and Laplace's benchmarks within D9.
+
+## Acceptance (the roadmap's *Done when*, verbatim)
+- **CHA.4:** "the copies of the generator (41 at the first review, 52 files at the second, review 2026-11-19) and the
+  copies of `relative_l2` (eleven), `plummer` and `cube` replaced where the draws stay the same (checked per file by the
+  tests' own fixed values); `workspace-structure.md` has the crate." Also (the H4 gate's second run; review 2026-11-25,
+  K9, T1): "the device examples' shared helpers (`time` and `warm_up` …; the spike reference constants; `relative_l2`) in
+  one `gpu`-gated module of tetraleaf-validate; the MPI tests' `union`, `share` and `union_points` (`mpi_exec.rs`,
+  `helmholtz_common/mod.rs`, `multi_rank.rs`, `device_ranks.rs`) in one place."
+- **CHA.8 (its rest):** "`device.rs` into modules and `DeviceOperator::new` into staged constructors; `fmm.rs`'s option
+  enums and report types into submodules; `tests/mpi_exec.rs` into `tests/mpi_exec/main.rs` with one module per
+  scenario, and the same for … `tetraleaf-plan/tests/mpi_regressions.rs` … Moves only. *Done when:* bit for bit; within
+  D9 with the placement checked (`-align-loops=64` where a time moves)." Alsos: `DeviceOperator::new` in two phases;
+  `mpi_exec.rs` and `mpi_regressions.rs` on CHA.8a's pattern, with one `Tally` for the scenarios' counts (review
+  2026-12-06, C2, K4); `tetraleaf-kernels/src/translate.rs` and `tetraleaf-octree/src/octree/implementation.rs` into
+  submodules by heading, moves only; `checks.rs`'s `check` (direct sum, 2 threads, one rank) once more per Helmholtz
+  scenario family under `HelmholtzFmmBuilder::new` with only the tree named, its test time measured at opt-level 1
+  (review 2026-12-08, C14, T10); `default_builder` no longer pinning `NodeTables::PerRank`; `mpi_regressions.rs` and
+  `mpi_exec.rs` as directories of modules (review 2026-12-14, T10, T11). *Machines:* locust, Kathleen.
+
+## Read first
+- Reviews (checked against the tree on 2026-12-18): 2026-11-12-H6 C2, C3, K4, T1, T2, U2; 2026-11-19-H1 T1 (52 files,
+  eleven `relative_l2`); 2026-11-25-H4 K9, T1; 2026-12-06-H5 K4 (`mpi_exec.rs` tallies in about 20 process-global
+  statics); 2026-12-08-H5 C14, T10; 2026-12-14-H8 T10, T11. Today: `device.rs` 6,370 lines, `fmm.rs` 4,893,
+  `mpi_exec.rs` 5,837, `mpi_regressions.rs` 4,996, `translate.rs` 3,910, `implementation.rs` 3,382; the SplitMix64
+  constant in 61 `.rs` files of nine crates (some of them hashes, not generators: `mix`, `Mixer`); `relative_l2`
+  defined ten times (three on `&[f64]`, the others on complex values, `Output<T>`, f32, `Value`, `DeviceScalar`, or an
+  MPI reduction); `cube` and `plummer` in tetraleaf-validate's `points`, `device_cuda.rs`, `device_metal.rs` and
+  `mpi_regressions.rs` (other `cube`s are different functions).
+- CHA.8a's record `docs/helmholtz/tasks/CHA.8a.md` (the pattern: executable names kept, shared modules, the moves
+  checked by script, the output compared).
+- Group B's branch (`tbetcke/h-group-b`, in flight): it moves `Link`, `point_offsets`, `source_kind`, `same_type` out of
+  `device.rs` into `device_shared.rs` and splits `helmholtz/device.rs`; it edits `helmholtz_common/checks.rs` (8 lines).
+  Group C's edits `helmholtz_fmm.rs`, `helmholtz_m2l.rs` and Helmholtz library files this group does not move.
+
+## Decisions taken as recommended (standing rule, 2026-12-17)
+1. The crate's name: `tetraleaf-test-support` (library `tetraleaf_test_support`), no dependencies, `publish = false`,
+   `unsafe_code = "forbid"`, a member and default member, in `[workspace.dependencies]`; tetraleaf-octree names it by
+   path (it declares its own dependencies). (recommended; standing rule, 2026-12-17)
+2. Its contents: `SplitMix64` (tetraleaf-validate's, moved; validate re-exports it at `tetraleaf_validate::SplitMix64`),
+   `points::{cube, plummer}` (validate's, moved; `tetraleaf_validate::points` re-exports them, so every path and draw
+   stays), `relative_l2` on `&[f64]`. The machine facts and `ErrorAccumulator` stay in tetraleaf-validate:
+   tetraleaf-bench needs validate's `Workload`, `Oracle`, `Distribution` and `Precision` too, so the "where that is all
+   it needs" clause finds no case and bench keeps its dependency. (recommended; standing rule, 2026-12-17)
+3. A copy is replaced only where its values stay bit for bit: the same `next_u64` and the same float map
+   (`(x >> 11) as f64 * 2⁻⁵³` and `/ 2⁵³` are the same number), call sites renamed (`next` → `next_u64`/`uniform`); a
+   copy with another map or another use of the constant (a hash) stays and is listed in the record. The tests' own fixed
+   values and every test passing are the per-file check. (recommended; standing rule, 2026-12-17)
+4. The MPI tests' `union`, `share`, `union_points` in one shared test module of tetraleaf-exec,
+   `tests/ranks_common/mod.rs` (every user is a tetraleaf-exec test, so the crate stays free of MPI).
+   (recommended; standing rule, 2026-12-17)
+5. The device examples' helpers in `tetraleaf_validate::device_examples`, gated on `gpu`. (recommended; standing
+   rule, 2026-12-17)
+6. `mpi_exec` and `mpi_regressions` keep their executable names (`run-mpi-tests.sh` and the records' commands run
+   unchanged): `tests/<name>/main.rs` with the `#[test]` and one module per scenario family; the process-global tallies
+   become one `Tally` passed to the scenarios, asserted with the same values at the end. (recommended; standing rule,
+   2026-12-17)
+7. `fmm.rs`'s option enums into `fmm/options.rs` and report types into `fmm/report.rs`, re-exported at their paths
+   (public API unchanged); the option enums are not gated on `gpu` (review 2026-11-12, U2), which would change the
+   host-only API, so U2 stays open as a note. (recommended; standing rule, 2026-12-17)
+8. `device.rs` last: after group B's merge if it lands first (B moves four items out of it); if not, split `main`'s
+   and message the locust lane (B merges `main` and moves its four items from their new module). One D9 set after
+   every move (H8). (recommended; standing rule, 2026-12-17)
+9. `default_builder` drops the `NodeTables::PerRank` pin (the per-node default then runs under every check; node tables
+   change where tables live, not values, which the checks' bit-for-bit assertions show). (recommended; standing rule,
+   2026-12-17)
+
+## Changes
+**H1–H3 (CHA.4):** the crate `tetraleaf-test-support/` (`lib.rs`, `rng.rs`, `points.rs`, `norms.rs`), manifests,
+`deny.toml` unaffected (no dependency), root `CLAUDE.md` (the `forbid` list, the crates), `workspace-structure.md`;
+tetraleaf-validate's `rng.rs` and `points.rs`' two functions re-exported; the copies replaced in the test files and
+`#[cfg(test)]` modules of tetraleaf-math, -ref, -tables, -simd, -plan, -exec, -kernels, -node, -validate (dev-dependency
+each); `tetraleaf_validate::device_examples` for `m2l_kernels.rs`, `rotation_kernels.rs`, `gemm_variants.rs`,
+`translation_kernels.rs` (and `leaf_kernels.rs`' `relative_l2` where equal); `tetraleaf-exec/tests/ranks_common/mod.rs`.
+No library code path changes but validate's re-exports.
+
+**H4–H7 (CHA.8):** moves only, but for `Tally` (H4), the two phases of `DeviceOperator::new` (H7) and the added checks
+(H6):
+- `tetraleaf-exec/tests/mpi_exec/main.rs` + modules; `tetraleaf-plan/tests/mpi_regressions/main.rs` + modules.
+- `tetraleaf-exec/src/fmm/{options,report}.rs` (`fmm.rs` stays the module root, as `helmholtz/fmm.rs` does).
+- `tetraleaf-kernels/src/translate/` and `tetraleaf-octree/src/octree/implementation/` by heading, tests apart.
+- `tetraleaf-exec/src/device/` (`device.rs` the root) by type group; `DeviceOperator::new` a host phase (layouts,
+  lists, the plan's views) and a device phase (uploads, kernels), each a private function, the same order of work.
+- `tetraleaf-exec/tests/helmholtz_common/{checks.rs,mod.rs}`: `check` once more per scenario family under
+  `HelmholtzFmmBuilder::new` with only the tree named, called from the executables that run the families.
+- Data movement (the H7 gate's rule): none changes; every move keeps the transfers of the device path as they are.
+
+## Tests that prove it
+- **Moves:** `tools/helmholtz/group-h-check.py moves <old> <new files>` per split file (every item of the old file once
+  in the new files, its text equal but for visibility and whitespace; impl members one by one), the old file from
+  `git show origin/main:<path>` rustfmt-ed. Allowed differences named per file: `Tally` (H4: the statics and the
+  functions that touch them), `new` and its two phases (H7), the `#[test]`s' call paths.
+- **Same results:** `mpi_exec` and `mpi_regressions` at 1 rank (opt-level 1) print the same lines as `main`'s
+  executables (timings masked; `cha-8a-check.py output`), and pass at 2 and 4 ranks (`run-mpi-tests.sh`).
+- **CHA.4's draws:** every test of every touched crate passes with its fixed values unchanged (no expected value edited);
+  the shared `SplitMix64` keeps validate's reference-sequence test.
+- **H6:** the new `check` calls pass (direct sum, 2 threads, one rank, bit for bit as `check` asserts); their time at
+  opt-level 1 recorded; every existing check passes without the `PerRank` pin (bit for bit where they assert it).
+- **H5, H7 bits:** the existing bit-for-bit tests of the moved code (the operator, device, kernel and octree tests), and
+  D9's runs' checksums equal between `main` and the branch.
+
+## Checks
+`/verify` on the M6 (fmt, Clippy default, workspace, `cpu,metal`, `rustfft`, the CUDA check, docs, the tests at
+opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_device` on the CPU runtime, the kernel tests on the CPU runtime;
+Metal's ignored kernel tests unsandboxed for `translate.rs`); the SIMD crate's other-architecture Clippy (H2 touches its
+tests); `cargo deny --locked check licenses` (a manifest change); the moves script per file.
+
+## Machine runs
+- **H8 D9** (correctness and time of Laplace's paths moved in H5 and H7): locust (slot ledger, queued behind group C),
+  `tools/helmholtz/group-a-anchor.sh` with A = the branch's `origin/main` merge base and B = the branch, part `chr2`
+  (host and CUDA), five runs a side, `GATE=1`; Kathleen, `tools/helmholtz/group-a-kathleen.sh`'s `chr2` part, one
+  `singlenode` job, c11b-004 and c11b-013 excluded.
+- Decision rule, before the runs (D9 as signed off): a row fails when B's median is slower than A's by more than A's
+  spread (max − min of A's five run medians); a failing row is repeated once and the repeat counts; a row that still
+  moves is rerun with both sides at `-C llvm-args=-align-loops=64` (placement, B33), and a move that vanishes there is
+  placement, recorded as such (CH8.1d's and CHA.5f's reading). Checksums equal or the move is not a move.
+
+## Constraints and risks
+- Constraint 1: Laplace's code moves (H5, H7) but no line of it changes but for paths, visibility and `new`'s two
+  phases; outputs bit for bit (the tests, D9's checksums), times by D9.
+- Conflicts: group B edits `device.rs` (decision 8) and `checks.rs`; group C edits `helmholtz_fmm.rs` and
+  `helmholtz_m2l.rs` (H2's generator edits there are a few lines). The splits go first and fast; the other lanes merge
+  `main` after.
+- Risk: a copy replaced whose draws differ: caught by its test's fixed values, and avoided by decision 3's reading.
+- Risk: dead code warnings in shared test modules: the scoped `allow(dead_code, reason = …)` on the `mod` declaration
+  (CHA.8a's precedent).
+
+## Pending runs
+None yet.
+
+## Open questions
+None (standing rule: every question takes the recommended option).
