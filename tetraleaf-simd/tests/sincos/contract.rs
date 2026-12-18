@@ -7,7 +7,9 @@
 
 use tetraleaf_simd::Isa;
 
-use crate::common::{BATCH, MaxError, Precision, Rng, THETA_MAX, bits, isas, sincos, sincos_dd};
+use crate::common::{
+    BATCH, Draws, MaxError, Precision, SplitMix64, THETA_MAX, bits, isas, sincos, sincos_dd,
+};
 
 /// Asserts sin(−θ) = −sin θ and cos(−θ) = cos θ bit for bit, given both runs, for θ ≠ 0
 /// (at ±0 the sine is +0 on both sides; `special_values`).
@@ -112,7 +114,7 @@ fn f32_contract_exhaustive() {
 /// negations for the symmetries.
 fn f64_sampled(test: &str, n: usize) {
     for isa in isas::<f64>(test) {
-        let mut rng = Rng(0x51c0_5f64_5eed);
+        let mut rng = SplitMix64::new(0x51c0_5f64_5eed);
         let mut max = MaxError::default();
         let mut remaining = n;
         let mut theta = Vec::with_capacity(BATCH);
@@ -270,7 +272,7 @@ fn f64_oracle() {
             );
         }
     }
-    let mut rng = Rng(0x0dd0_51c0);
+    let mut rng = SplitMix64::new(0x0dd0_51c0);
     for _ in 0..10_000 {
         let theta: f64 = rng.domain();
         let (s, c) = sincos_dd(theta);

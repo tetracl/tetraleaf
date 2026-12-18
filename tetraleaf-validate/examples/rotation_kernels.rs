@@ -101,6 +101,7 @@ use tetraleaf_tables::rotation::Operator;
 use tetraleaf_tables::{M2lTables, TableCache};
 use tetraleaf_validate::SplitMix64;
 use tetraleaf_validate::bench::{cores, cpu_model, median_time_per_call, target, toolchain};
+use tetraleaf_validate::device_examples::{relative_l2, time, warm_up};
 use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Problem};
 use tetraleaf_validate::peaks::{self, Peaks};
 
@@ -326,43 +327,6 @@ impl<T: DeviceScalar> DegreeTables<T> {
     fn n(&self) -> usize {
         (self.p + 1) * (self.p + 1)
     }
-}
-
-/// Median seconds of `run`, queued between syncs.
-fn time(device: &mut Device, mut run: impl FnMut(&mut Device)) -> f64 {
-    run(device);
-    device.sync().unwrap();
-    median_time_per_call(|calls| {
-        let start = Instant::now();
-        for _ in 0..calls {
-            run(device);
-        }
-        device.sync().unwrap();
-        start.elapsed()
-    })
-}
-
-/// Keeps the device busy for half a second, so that the first timed launch does not meet a
-/// GPU clocked down while the host built the tables.
-fn warm_up(device: &mut Device) {
-    let mut buffer = device.alloc::<f32>(1 << 22).unwrap();
-    let start = Instant::now();
-    while start.elapsed().as_secs_f64() < 0.5 {
-        for _ in 0..16 {
-            tetraleaf_kernels::movement::zero(device, buffer.as_slice_mut()).unwrap();
-        }
-        device.sync().unwrap();
-    }
-}
-
-/// The relative L2 difference of `a` from `b`.
-fn relative_l2<T: DeviceScalar>(a: &[T], b: &[T]) -> f64 {
-    let (mut d, mut r) = (0.0f64, 0.0f64);
-    for (&x, &y) in a.iter().zip(b) {
-        d += (RealScalar::to_f64(x) - RealScalar::to_f64(y)).powi(2);
-        r += RealScalar::to_f64(y).powi(2);
-    }
-    if r > 0.0 { (d / r).sqrt() } else { d.sqrt() }
 }
 
 /// Rotation flops per pair, as the spike counts them: (20/3)(p + 1)³.

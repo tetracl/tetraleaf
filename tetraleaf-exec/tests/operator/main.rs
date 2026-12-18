@@ -9,7 +9,7 @@
 //! and the host operator's error (Phase 4 / T9, C4.5), and the device rotation M2L against
 //! the reference, the host rotation and the device dense M2L (Phase 4 / T10, C4.6).
 //!
-//! None of these tests initialises MPI (tests/mpi_exec.rs does). Every test names its
+//! None of these tests initialises MPI (tests/mpi_exec/ does). Every test names its
 //! error measure and prints its worst error with `--nocapture`.
 
 mod allocation;

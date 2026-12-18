@@ -1,6 +1,6 @@
 //! The checks of the core executable (`helmholtz_fmm.rs`) that Yukawa's (`helmholtz_yukawa.rs`)
 //! repeats on its scenarios: [`check`] (the direct sum, the output pass, threads, the pair calls
-//! and the one-rank FMM), the P2P kernels, the batched P2M and L2P, several vectors, and the
+//! and the one-rank FMM; [`check_shipped`] the same under the library's defaults), the P2P kernels, the batched P2M and L2P, several vectors, and the
 //! pruning ([`check_pruning`]: Yukawa's in `helmholtz_yukawa.rs`, complex k's in the core since
 //! Helmholtz CH5.1a). What each
 //! checks is in `helmholtz_fmm.rs`'s module docs and the function's.
@@ -89,6 +89,61 @@ pub fn check(scenario: &Scenario, comm: &SimpleCommunicator) {
             scenario.name,
             start.elapsed()
         );
+    }
+}
+
+/// [`check`]'s guarantees under the library's defaults ([`shipped_builder`]: only the tree named;
+/// review 2026-12-08, T10; Helmholtz group H): the errors against the direct sum within the
+/// scenario's bound, the output pass against `write_leaf_output`, 2 threads (both pool caps off for
+/// that run, so that a small tree keeps them) and on P ranks the one-rank FMM bit for bit. The pair
+/// calls are left out: under the defaults' waves and diagonal form they agree to rounding only. Real
+/// k's family is `helmholtz_fmm.rs`'s `check_defaults`; this runs complex k's (the core) and Yukawa's
+/// (`helmholtz_yukawa.rs`).
+pub fn check_shipped(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let start = Instant::now();
+    let name = &format!("{}, the library's defaults", scenario.name);
+    let inputs = Inputs::new(scenario, 1, comm);
+    let builder = shipped_builder(scenario);
+    let kind = scenario.charges;
+    let (fmm, output) = run(&builder, &inputs, kind, comm);
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: {} levels, degrees {:?}, {} points per leaf: relative L2 φ {phi:.2e}, \
+             ∇φ {grad:.2e} (bound {:.1e})",
+            fmm.nlevels(),
+            fmm.degrees(),
+            fmm.max_points_per_leaf(),
+            scenario.bound,
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum, bound {:.1e}",
+        scenario.bound
+    );
+    assert_same(
+        &format!("{name}: the output pass against write_leaf_output"),
+        &output,
+        &fmm.reference_output(),
+        comm,
+    );
+    drop(fmm);
+    let two = builder.clone().threads(2).tune(|t| {
+        t.points_per_thread(PointsPerThread::Off)
+            .work_per_thread(WorkPerThread::Off)
+    });
+    let (fmm, threaded) = run(&two, &inputs, kind, comm);
+    assert!(
+        everywhere(fmm.report().threads() == 2, comm),
+        "{name}: {} threads with both caps off",
+        fmm.report().threads()
+    );
+    drop(fmm);
+    assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
+    check_one_rank(name, &builder, &inputs, kind, &output, comm);
+    if comm.rank() == 0 {
+        println!("{name}: checks passed in {:.1?}", start.elapsed());
     }
 }
 
@@ -311,7 +366,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let inputs = Inputs::new(scenario, 1, comm);
     let off = builder(scenario);
     let pruning = off.clone().tune(|t| t.pruning(Pruning::Threshold(1.0)));
-    let (fmm_off, unpruned) = run(&off, &inputs, kind, comm);
+    let (mut fmm_off, unpruned) = run(&off, &inputs, kind, comm);
     assert_eq!(fmm_off.report().pruning(), Pruning::Off);
     assert_eq!(
         fmm_off.report().pruned_levels(),
@@ -319,7 +374,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         "{}: off",
         scenario.name
     );
-    let (fmm, output) = run(&pruning, &inputs, kind, comm);
+    let (mut fmm, output) = run(&pruning, &inputs, kind, comm);
     assert_eq!(fmm.report().pruning(), Pruning::Threshold(1.0));
     let n = fmm.report().pruned_levels();
 
@@ -389,14 +444,14 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     for level in 0..fmm.nlevels() {
         if level < n {
             let (multipoles, locals) = fmm.expansions(level);
-            ok &= multipoles.iter().chain(locals).all(|&x| x == 0.0);
+            ok &= multipoles.iter().chain(&locals).all(|&x| x == 0.0);
             ok &= far
                 .iter()
                 .all(|times| times.get(level).is_none_or(Duration::is_zero));
             let (multipoles, locals) = fmm_off.expansions(level);
             nonzero_off += multipoles
                 .iter()
-                .chain(locals)
+                .chain(&locals)
                 .filter(|&&x| x != 0.0)
                 .count();
         } else {

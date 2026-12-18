@@ -9,7 +9,7 @@
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_ref::helmholtz::p2p;
 
-use crate::common::{C, SplitMix64, complexify};
+use crate::common::{C, Draws, SplitMix64, complexify};
 
 const KAPPAS: [f64; 3] = [0.5, 25.0, 300.0];
 

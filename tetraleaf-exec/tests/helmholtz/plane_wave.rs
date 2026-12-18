@@ -34,7 +34,7 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::RHO_MAX;
 use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::MergeGeometry;
 
-use super::common::Rng;
+use super::common::{Signed, SplitMix64};
 
 use Precision::{Iprec1, Iprec2, Iprec3};
 
@@ -1011,15 +1011,15 @@ fn the_raised_levels_translations_keep_the_degrees_given() {
     let mut rotation = given().with_m2l(HelmholtzM2l::Rotation, 0);
     // A leaf of level 4 (degree 15 given) with 8 sources and targets in its units.
     let leaf = morton::from_index_and_level([3, 5, 6], 4);
-    let mut rng = Rng(5);
+    let mut rng = SplitMix64::new(5);
     let n = 8;
-    let mut chunk: Vec<f64> = (0..3 * n).map(|_| 0.9 * rng.next()).collect();
-    let charges: Vec<[f64; 2]> = (0..n).map(|_| [rng.next(), rng.next()]).collect();
+    let mut chunk: Vec<f64> = (0..3 * n).map(|_| 0.9 * rng.signed()).collect();
+    let charges: Vec<[f64; 2]> = (0..n).map(|_| [rng.signed(), rng.signed()]).collect();
     for (j, &[re, im]) in charges.iter().enumerate() {
         chunk.extend([re, im]);
         assert_eq!(densities.charge_index(n, j, 0, 1), 3 * n + 2 * j + 1);
     }
-    let targets: Vec<f64> = (0..3 * n).map(|_| 0.9 * rng.next()).collect();
+    let targets: Vec<f64> = (0..3 * n).map(|_| 0.9 * rng.signed()).collect();
     for (tolerance, d) in [(1e-6, 0), (1e-7, 28), (1e-8, 32)] {
         let raised: Vec<usize> = DEGREES
             .iter()
@@ -1043,7 +1043,7 @@ fn the_raised_levels_translations_keep_the_degrees_given() {
         assert_eq!(translation_degrees(&default), DEGREES);
         let rule = PlaneWaveRaise::Rule.resolved(Some(tolerance));
         let multipole_size = level.multipole_size(4);
-        let local: Vec<f64> = (0..level.local_size(4)).map(|_| rng.next()).collect();
+        let local: Vec<f64> = (0..level.local_size(4)).map(|_| rng.signed()).collect();
         let mut level_multipole = vec![0.0; multipole_size];
         level.p2m(leaf, &chunk, &mut level_multipole);
         let mut level_output = vec![0.0; level.target_output_point_size() * n];
@@ -1068,10 +1068,10 @@ fn the_raised_levels_translations_keep_the_degrees_given() {
             // bits.
             for level_index in 2..DEGREES.len() {
                 let multipole: Vec<f64> = (0..op.multipole_size(level_index))
-                    .map(|_| rng.next())
+                    .map(|_| rng.signed())
                     .collect();
                 let start: Vec<f64> = (0..op.local_size(level_index))
-                    .map(|_| rng.next())
+                    .map(|_| rng.signed())
                     .collect();
                 let (source, target) = pair(level_index, 100);
                 let (mut a, mut b) = (start.clone(), start);
@@ -1166,19 +1166,19 @@ fn the_raised_levels_leaf_operators_by_the_form() {
         assert_eq!((level.degree(4), level.degree(5)), (32, 32), "{kind:?}");
         assert_eq!(m2l.translation_degree(4), 15, "{kind:?}");
         // 8 sources and targets in the leaf's units; the charges after the positions.
-        let mut rng = Rng(9);
+        let mut rng = SplitMix64::new(9);
         let n = 8;
         let columns = densities.source_point_size() - 3;
         let chunk: Vec<f64> = (0..(3 + columns) * n)
             .map(|i| {
                 if i < 3 * n {
-                    0.9 * rng.next()
+                    0.9 * rng.signed()
                 } else {
-                    rng.next()
+                    rng.signed()
                 }
             })
             .collect();
-        let targets: Vec<f64> = (0..3 * n).map(|_| 0.9 * rng.next()).collect();
+        let targets: Vec<f64> = (0..3 * n).map(|_| 0.9 * rng.signed()).collect();
         let output_len = level.target_output_point_size() * n;
         type Ops<'a> = [&'a mut HelmholtzOperator<f64>; 3];
         let what = |name: &str| format!("{kind:?}: {name}");
@@ -1204,8 +1204,8 @@ fn the_raised_levels_leaf_operators_by_the_form() {
             check_first_degrees(&at_m2l, &want, plane_count, 15, 32, &what(name));
         }
         // L2P from the leaf's local, M2P from the W box's multipole.
-        let local: Vec<f64> = (0..level.local_size(4)).map(|_| rng.next()).collect();
-        let multipole: Vec<f64> = (0..level.multipole_size(5)).map(|_| rng.next()).collect();
+        let local: Vec<f64> = (0..level.local_size(4)).map(|_| rng.signed()).collect();
+        let multipole: Vec<f64> = (0..level.multipole_size(5)).map(|_| rng.signed()).collect();
         for (name, from, plane_count, p) in
             [("L2P", &local, 2, 15), ("M2P", &multipole, planes, 22)]
         {
@@ -1337,14 +1337,16 @@ fn the_pair_body_is_the_pair_translation() {
         } else {
             (densities.multipole_planes(), densities.vectors(), 2)
         };
-        let mut rng = Rng(7);
+        let mut rng = SplitMix64::new(7);
         for (level, &p) in DEGREES.iter().enumerate().take(5).skip(2) {
             let n = Layout::new(p).len();
             let precision = op.plane_wave_precision(level).expect("a level with waves");
             let k_hat = Complex::new(re * 0.5, im * 0.5) * 0.5f64.powi(level as i32);
             let merge = MergeLevel::<f64>::new(k_hat, p, precision, &geometry).unwrap();
             let mut scratch = merge.tables().scratch();
-            let multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+            let multipole: Vec<f64> = (0..op.multipole_size(level))
+                .map(|_| rng.signed())
+                .collect();
             // At opt-level 0 (`tetraleaf_unoptimized`) every offset of the finest level, every
             // fourth elsewhere; every offset of every level in optimised builds.
             let step = if cfg!(tetraleaf_unoptimized) && level < 4 {
@@ -1354,7 +1356,7 @@ fn the_pair_body_is_the_pair_translation() {
             };
             for d in (0..M2L_OFFSET_COUNT).step_by(step) {
                 let (source, target) = pair(level, d);
-                let start: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+                let start: Vec<f64> = (0..op.local_size(level)).map(|_| rng.signed()).collect();
                 let mut got = start.clone();
                 op.m2l(source, target, d, &multipole, &mut got);
                 let direction =

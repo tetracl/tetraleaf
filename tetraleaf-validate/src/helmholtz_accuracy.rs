@@ -80,8 +80,8 @@
 //!   [`Case::diagonal_build`] (Helmholtz CH4.2c2) the transfer functions' build
 //!   (`HelmholtzTuning::diagonal_build`, direct or interpolated), [`Row::diagonal_build_kind`]
 //!   as built; [`Case::phi_step`] (Helmholtz CH4.6a2) the φ step of the form's conversions
-//!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft with this crate's feature
-//!   `rustfft`), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
+//!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft or FFTW with this crate's feature
+//!   `rustfft` or `fftw`, Helmholtz CH4.6b), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
 //!   [`Case::empty_boxes`] (Helmholtz CH4.0d1) whether the plan leaves out the work of boxes
 //!   whose subtree holds no target or no source point (on by default, the library's);
 //!   [`Row::left_out`] what it left out and [`Row::remote_multipoles`] the multipoles the
@@ -284,7 +284,7 @@ pub struct Case {
     pub diagonal_tolerance: Option<DiagonalTolerance>,
     /// The φ step of the diagonal form's conversions (`HelmholtzFmmBuilder::phi_step`, Helmholtz
     /// CH4.6a2; [`HelmholtzPhiStep::Product`] in [`Case::new`] and [`Case::defaults`], the
-    /// library's default, named always; `RustFft` with the feature `rustfft`).
+    /// library's default, named always; `RustFft` with the feature `rustfft`, `Fftw` with `fftw`).
     pub phi_step: HelmholtzPhiStep,
     /// The diagonal form's time rule's costs (`HelmholtzTuning::diagonal_costs`, Helmholtz
     /// CH4.3b1; `None` in [`Case::new`], the machine class's; [`FORM_COSTS`] and [`RCR_COSTS`]
@@ -341,6 +341,10 @@ pub struct Case {
     /// (`HelmholtzTuning::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
+    /// With a device backend, a sync after every device level call, so that the kind timings are
+    /// a breakdown (`HelmholtzTuning::device_kind_sync`, a measurement setting; Helmholtz CH7.8): off
+    /// in both constructors.
+    pub device_kind_sync: bool,
     /// Whether the time rule prices the waves per source a rank computes
     /// (`HelmholtzTuning::rank_wave_sources`; Helmholtz CH4.3f): off in both constructors (the
     /// library's default).
@@ -491,6 +495,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
+            device_kind_sync: false,
             rank_wave_sources: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
@@ -1669,7 +1674,7 @@ pub struct Row {
     pub phi_step: HelmholtzPhiStep,
     /// Per level, the φ step that ran (`HelmholtzOperator::phi_step_on`; Helmholtz CH4.6a2):
     /// `None` without the diagonal form, the setting's, or the product where the ranks'
-    /// rustfft builds differ (the build's agreement), the same on every rank.
+    /// FFT builds or plans differ (the build's agreement), the same on every rank.
     pub phi_steps: Vec<Option<HelmholtzPhiStep>>,
     /// Per level, the offset classes that took the diagonal form (0 where the level has none;
     /// `HelmholtzOperator::diagonal_classes`), the same on every rank.
@@ -1861,6 +1866,14 @@ pub struct DeviceSummary {
     /// levels whose M2L the device takes; the M2L launches above say which families did), the
     /// same on every rank.
     pub placement: [Placement; 8],
+    /// Per kind in [`OperatorKind::ALL`] order, the last evaluation's level calls with work that
+    /// ran on the host operator, summed over the ranks (`HelmholtzDeviceCounters::host_calls`;
+    /// Helmholtz CH7.8, review 2026-12-16, B44).
+    pub host_calls: [u64; 8],
+    /// The last evaluation's S → F nanoseconds inside the diagonal levels' M2L calls under
+    /// `--device-kind-sync on` (`HelmholtzDeviceCounters::diagonal_s2f`; Helmholtz CH7.8, review
+    /// 2026-12-16, A33), the slowest rank's; zero without it.
+    pub diagonal_s2f_ns: u64,
 }
 
 impl DeviceSummary {
@@ -2551,6 +2564,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .tune(|t| {
             t.node_tables(case.node_tables)
                 .work_cut(case.work_cut)
+                .device_kind_sync(case.device_kind_sync)
                 .rank_wave_sources(case.rank_wave_sources)
                 .signatures_per_rank(case.signatures_per_rank)
                 .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
@@ -3208,7 +3222,7 @@ fn device_summary<C: CommunicatorCollectives>(
         return None;
     }
     #[cfg(feature = "gpu")]
-    let local: [u64; 18] = {
+    let local: [u64; 26] = {
         let c = fmm.device_counters().unwrap_or_default();
         let counts = |k: tetraleaf_kernels::Counters| {
             [
@@ -3221,28 +3235,40 @@ fn device_summary<C: CommunicatorCollectives>(
                 k.windows,
             ]
         };
-        let mut all = [0u64; 18];
+        let mut all = [0u64; 26];
         all[..7].copy_from_slice(&counts(c.build));
         all[7..14].copy_from_slice(&counts(c.evaluation));
-        all[14..].copy_from_slice(&[
+        all[14..18].copy_from_slice(&[
             c.diagonal_launches,
             c.diagonal_host_pairs,
             c.matrix_launches,
             c.plane_wave_launches,
         ]);
+        all[18..].copy_from_slice(&c.host_calls);
         all
     };
     // Without the feature no device backend builds (`SettingsError::BackendNotCompiled`), so this
     // is not reached; the collective stays the same on every rank.
     #[cfg(not(feature = "gpu"))]
-    let local = [0u64; 18];
-    let mut summed = [0u64; 18];
+    let local = [0u64; 26];
+    let mut summed = [0u64; 26];
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
+    // The S → F seconds, the slowest rank's (Helmholtz CH7.8).
+    #[cfg(feature = "gpu")]
+    let s2f = fmm
+        .device_counters()
+        .map_or(0, |c| c.diagonal_s2f.as_nanos() as u64);
+    #[cfg(not(feature = "gpu"))]
+    let s2f = 0u64;
+    let mut slowest = 0u64;
+    comm.all_reduce_into(&s2f, &mut slowest, SystemOperation::max());
     Some(DeviceSummary {
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
         placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
+        host_calls: core::array::from_fn(|i| summed[18 + i]),
+        diagonal_s2f_ns: slowest,
     })
 }
 

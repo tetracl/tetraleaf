@@ -20,7 +20,7 @@ use tetraleaf_ref::Frame;
 use tetraleaf_tables::geometry::m2l_offsets;
 
 use crate::common::{
-    Basis, Kind, LEVELS, STRATEGIES, SplitMix64, Worst, degree_error, dense, dyadic_domain,
+    Basis, Draws, Kind, LEVELS, STRATEGIES, SplitMix64, Worst, degree_error, dense, dyadic_domain,
     evaluation_terms, grid_points, len, neighbours, norm, operator, p2p_choices, p2p_terms,
     point_terms, random_coefficients, random_pair, source_chunk, split_output, sub, target_chunk,
     terms, touches,

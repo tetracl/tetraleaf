@@ -15,8 +15,8 @@ use tetraleaf_tables::rotation::{
 use tetraleaf_tables::symmetry::Expansion;
 
 use crate::common::{
-    DEBUG_DEGREES, Kind, OPERATORS, P_DEBUG, REFERENCE_TOL, SplitMix64, Worst, degree_norms, dense,
-    error, input_kind, len, random_coefficients, reference, run, tables, translate,
+    DEBUG_DEGREES, Draws, Kind, OPERATORS, P_DEBUG, REFERENCE_TOL, SplitMix64, Worst, degree_norms,
+    dense, error, input_kind, len, random_coefficients, reference, run, tables, translate,
 };
 
 /// The signature of `ShiftTables::rotate` and `ShiftTables::rotate_back`.

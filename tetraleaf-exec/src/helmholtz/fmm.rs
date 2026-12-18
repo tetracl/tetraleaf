@@ -232,6 +232,7 @@ use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
+use super::machine::Machine;
 use super::operator::FormsWeighed;
 use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
@@ -249,7 +250,7 @@ use crate::fmm::{
 };
 use crate::geometry::Domain;
 use crate::kinds::{Timed, TimedCalls, operator_enum};
-use crate::operator::{Isa, MulAdd, P2pChoice, SimdScalar};
+use crate::operator::{MulAdd, P2pChoice, SimdScalar};
 use crate::pipeline::{
     self, OtherRank, PointCounts, Points, agree, gather_output, load_source_charges, pack_charges,
     unpack_output_many,
@@ -316,8 +317,8 @@ pub const DEFAULT_C_LEAF: f64 = 4.0;
 /// assert_eq!(default_max_points_per_leaf(Some(1e-8), Isa::Neon), 256);
 /// assert_eq!(default_max_points_per_leaf(None, Isa::Neon), 128);
 /// ```
-pub fn default_max_points_per_leaf(tolerance: Option<f64>, isa: Isa) -> usize {
-    let [coarse, fine] = super::machine::MachineClass::of(isa)
+pub fn default_max_points_per_leaf(tolerance: Option<f64>, machine: impl Into<Machine>) -> usize {
+    let [coarse, fine] = super::machine::MachineClass::of(machine)
         .constants()
         .points_per_leaf;
     match tolerance {
@@ -893,7 +894,8 @@ impl HelmholtzFmmBuilder {
     /// ([`v_costs_for`], [`wx_costs_for`]), scaled for the sources by the dipoles' prices
     /// (`HelmholtzTuning::dipole_prices`). The build agrees what it derives from them over the
     /// ranks.
-    pub fn priced_near_costs(&self, isa: Isa) -> (VCosts, WxCosts) {
+    pub fn priced_near_costs(&self, machine: impl Into<Machine>) -> (VCosts, WxCosts) {
+        let isa = machine.into();
         let v = self
             .tuning
             .v_costs
@@ -916,7 +918,8 @@ impl HelmholtzFmmBuilder {
     /// own since Helmholtz CHA.7d4), scaled for the
     /// sources by the dipoles' prices; the weights of the work-weighted cut and of the assigned
     /// `Global` locals.
-    pub fn priced_cost_model(&self, isa: Isa) -> HelmholtzCosts {
+    pub fn priced_cost_model(&self, machine: impl Into<Machine>) -> HelmholtzCosts {
+        let isa = machine.into();
         let costs = self
             .tuning
             .cost_model
@@ -929,7 +932,7 @@ impl HelmholtzFmmBuilder {
 
     /// The [`DipolePrices`] this builder applies on `isa`'s class, `None` where it prices every
     /// source point as a charge (charges alone, or [`DipolePricing::Charges`]).
-    pub(super) fn resolved_dipole_prices(&self, isa: Isa) -> Option<DipolePrices> {
+    pub(super) fn resolved_dipole_prices(&self, isa: Machine) -> Option<DipolePrices> {
         if self.sources == SourceType::Charges {
             return None;
         }
@@ -979,6 +982,22 @@ impl HelmholtzFmmBuilder {
     /// own (Helmholtz CH7.4b; the user at CH7.4a, 2026-12-15: "Per rank on device (Recommended)"):
     /// the device's diagonal level calls hold no collective over the node, and the host-fallback
     /// ones form theirs per rank too, the outputs the per-node signatures' bits.
+    /// The backend whose machine class chooses the class-read constants (Helmholtz CH7.9;
+    /// `helmholtz::machine`): the FMM's backend, but the host's where every kind runs on the host
+    /// fallback (`host_fallback` naming all of `OperatorKind::ALL`), so that such a build makes the
+    /// host FMM's choices and gives its output bit for bit on every host ISA (the group B fix: on
+    /// x86 CUDA's class, NEON's table, chose other M2L forms than the host's).
+    pub(super) fn machine_backend(&self) -> Backend {
+        let every_kind_on_the_host = OperatorKind::ALL
+            .iter()
+            .all(|kind| self.host_fallback.contains(kind));
+        if every_kind_on_the_host {
+            Backend::Host
+        } else {
+            self.tuning.machine_class_backend.unwrap_or(self.backend)
+        }
+    }
+
     pub(super) fn signatures_per_node(&self, node_tables: NodeTables) -> bool {
         node_tables == NodeTables::PerNode
             && !self.tuning.pair_calls
@@ -987,13 +1006,25 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The φ step of the diagonal form's conversions (default [`HelmholtzPhiStep::Product`];
-    /// Helmholtz CH4.6a1; `HelmholtzOperator::with_phi_step`): the product, or with the feature
-    /// `rustfft` rustfft's FFT per box and ring, the product to rounding. At build every rank's
-    /// fingerprint of each diagonal level's φ step (rustfft's version, the architecture, the CPU
-    /// features it dispatches on, N_φ and the precision) is agreed (all-reduce min and max), and
-    /// where they differ every rank runs that level's product, so the output on P ranks stays the
+    /// Helmholtz CH4.6a1, CH4.6b; `HelmholtzOperator::with_phi_step`): the product, or with the
+    /// feature `rustfft` rustfft's FFT per box and ring, or with the feature `fftw` FFTW's per
+    /// box, the product to rounding. At build every rank's fingerprint of each diagonal level's φ
+    /// step (the back end's version, the architecture, N_φ and the precision; rustfft's CPU
+    /// features; FFTW's plans' own fingerprints) is agreed (all-reduce min and max), and where
+    /// they differ every rank runs that level's product, so the output on P ranks stays the
     /// one-rank FMM's bit for bit (constraints 2 and 9); `HelmholtzOperator::phi_step_on` reports
     /// what each level runs. The time rule's costs are the product's.
+    ///
+    /// > **Warning: FFTW is licensed under the GNU General Public License (version 2 or later).**
+    /// > The optional `fftw` feature links FFTW and the GPL-licensed fftw-sys bindings through
+    /// > RLST. tetraleaf itself is licensed MIT OR
+    /// > Apache-2.0, but a program built with this feature links a GPL-licensed library, and
+    /// > distributing such a program is subject to the terms of the GPL unless you hold a non-free
+    /// > FFTW licence from MIT's Technology Licensing Office. Cargo enables a feature for the whole
+    /// > build when any crate in the dependency graph requests it, so check your graph (for
+    /// > example with `cargo tree -e features`). The feature is off by default; without it the
+    /// > library uses its own transforms. This note is not legal advice; check the licences that
+    /// > apply to your use.
     pub fn phi_step(mut self, step: HelmholtzPhiStep) -> Self {
         self.phi_step = step;
         self
@@ -1033,7 +1064,7 @@ impl HelmholtzFmmBuilder {
     /// M2P and P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b; M2L on the levels
     /// whose M2L is Rotation's, the others' on the host per level) run on the device; with every
     /// kind on the host ([`host_fallback`](Self::host_fallback)) the output is the host path's
-    /// bit for bit.
+    /// bit for bit (the machine class then the host's too).
     pub fn backend(mut self, backend: Backend) -> Self {
         self.backend = backend;
         self
@@ -1042,8 +1073,9 @@ impl HelmholtzFmmBuilder {
     /// Runs these operator kinds on the host fallback even with a device backend (Helmholtz
     /// CH7.2c; Laplace's `FmmBuilder::host_fallback`): a test aid. Every kind has a device kernel
     /// (P2P CH7.2c; P2M, L2P, M2P, P2L CH7.3d; M2M, L2L, M2L CH7.1b); with all eight named every
-    /// kind runs on the host, and the output is the host path's bit for bit. Set it alike on
-    /// every rank. Ignored by [`Backend::Host`].
+    /// kind runs on the host, and the output is the host path's bit for bit: the class-read
+    /// constants are then the host's machine class's, not the device's (Helmholtz CH7.9). Set it
+    /// alike on every rank. Ignored by [`Backend::Host`].
     pub fn host_fallback(mut self, kinds: impl IntoIterator<Item = OperatorKind>) -> Self {
         self.host_fallback = kinds.into_iter().collect();
         self
@@ -1263,7 +1295,7 @@ impl HelmholtzFmmBuilder {
         // chosen plan, the V rule after the plan and the tables: Auto on real and complex k only.
         // The machine class's choice on the agreed ISA (Helmholtz CH4.7b2b).
         let form_choice = match self.tuning.form_choice {
-            FormChoice::Machine => default_form_choice(agreed.isa),
+            FormChoice::Machine => default_form_choice(agreed.machine),
             choice => choice,
         };
         let weighed = match form_choice {
@@ -1278,9 +1310,9 @@ impl HelmholtzFmmBuilder {
                     && self.k.kind() != super::WavenumberKind::Yukawa =>
             {
                 operator.with_form_choice(
-                    &self.priced_cost_model(agreed.isa),
-                    &table_build_costs(agreed.isa),
-                    build_load_factor(agreed.isa),
+                    &self.priced_cost_model(agreed.machine),
+                    &table_build_costs(agreed.machine),
+                    build_load_factor(agreed.machine),
                     (evaluations, forms),
                     self.tuning.pair_calls,
                     self.gradients,
@@ -1347,6 +1379,7 @@ impl HelmholtzFmmBuilder {
                 device,
                 &self.host_fallback,
                 self.tuning.diagonal_rcr_on_host,
+                self.tuning.device_kind_sync,
             )),
             #[cfg(not(feature = "gpu"))]
             Some(never) => match never {},
@@ -1389,10 +1422,30 @@ impl HelmholtzFmmBuilder {
             let target_input = evaluator.target_input_store().clone();
             // The plan's views for the device P2P and leaf operators (Helmholtz CH7.2c, CH7.3d).
             let views = super::device::PlanArrays::of(evaluator.plan());
+            // The evaluator's stores' shapes and its exchanges' lists, for the expansions on the
+            // device (Helmholtz CH7.8).
+            let shapes = [
+                super::device::Shape::of(evaluator.multipoles()),
+                super::device::Shape::of(evaluator.locals()),
+            ];
+            let exchanges = super::device::ExchangeIndices::new(
+                evaluator.reduction_exchange(),
+                evaluator.multipole_exchange(),
+                evaluator.top_exchange(),
+                evaluator.local_exchange(),
+            );
             let Calls::Device(driver) = &mut evaluator.operator_mut().inner else {
                 unreachable!("matched above")
             };
-            let attached = driver.attach(&source_counts, local, &target_input, &views);
+            let [multipole_shape, local_shape] = &shapes;
+            let attached = driver.attach(
+                &source_counts,
+                local,
+                &target_input,
+                &views,
+                [multipole_shape, local_shape],
+                &exchanges,
+            );
             agree(comm, attached)?;
         }
         timings.load = lap(&mut clock);
@@ -1424,7 +1477,7 @@ impl HelmholtzFmmBuilder {
             near_wx: self.tuning.near_wx,
             v_after_plan: self.tuning.v_after_plan,
             v_raised_price: self.tuning.v_raised_price,
-            dipole_prices: self.resolved_dipole_prices(agreed.isa),
+            dipole_prices: self.resolved_dipole_prices(agreed.machine),
             raised_v_shapes: chosen.v_shapes.or(near.raised_v_shapes),
             v_crossovers: chosen.crossovers,
             wx_crossovers: near.wx.as_chunks::<2>().0.to_vec(),
@@ -1515,6 +1568,12 @@ pub struct HelmholtzTuning {
     /// With a device backend, a diagonal level's other pairs on the host after its download, for
     /// the tests (Helmholtz CH7.4b).
     diagonal_rcr_on_host: bool,
+    /// With a device backend, a sync after every level call on the device, for the kind timings'
+    /// breakdown (Helmholtz CH7.8).
+    device_kind_sync: bool,
+    /// For tests: the backend whose machine class chooses the class-read constants, in place of
+    /// the FMM's own (the group B fix).
+    machine_class_backend: Option<Backend>,
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
@@ -1581,6 +1640,8 @@ impl Default for HelmholtzTuning {
             pruning_spacing: true,
             pair_calls: false,
             diagonal_rcr_on_host: false,
+            device_kind_sync: false,
+            machine_class_backend: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
         }
@@ -2202,6 +2263,29 @@ impl HelmholtzTuning {
         self
     }
 
+    /// With a device backend, waits for the device after every level call (Helmholtz CH7.8;
+    /// default false), so that [`HelmholtzFmm::kind_timings`] are a breakdown of the device's work
+    /// by kind: a measurement setting, which adds a sync per level call and changes no output.
+    /// Without it a level call on the device only queues its launches, and its time lands in the
+    /// next call that waits. Ignored by [`Backend::Host`].
+    #[doc(hidden)]
+    pub fn device_kind_sync(mut self, on: bool) -> Self {
+        self.device_kind_sync = on;
+        self
+    }
+
+    /// For tests: reads the class-chosen constants (Helmholtz CH7.9; the near rules' costs, the
+    /// points per leaf, Batched's crossover, the waves' smallest degree, the cost model) as a build
+    /// on `backend` with this builder's host fallback would, in place of the FMM's own backend, so
+    /// that a host FMM is the reference of a device FMM of the same settings (the group B fix: on an
+    /// x86 host CUDA's class, NEON's table, differs from the host's). An oracle setting: off by
+    /// default, and on the FMM's own backend it changes nothing.
+    #[doc(hidden)]
+    pub fn machine_class_backend(mut self, backend: Backend) -> Self {
+        self.machine_class_backend = Some(backend);
+        self
+    }
+
     /// Under [`NodeTables::PerNode`], forms the diagonal form's source signatures on every rank
     /// that reads them, as under `PerRank`, rather than once per node (Helmholtz CH8.0c2a; default
     /// false), for the measurement of what the node's signatures cost and save: a measurement setting,
@@ -2224,7 +2308,7 @@ impl HelmholtzTuning {
         self
     }
 
-    /// A test hook (Helmholtz CH4.6a1): `salt` is xored into this rank's φ-step fingerprints
+    /// A test hook (Helmholtz CH4.6a1; FFTW's levels too since CH4.6b): `salt` is xored into this rank's φ-step fingerprints
     /// before the agreement, so that a test can make one rank's differ. 0, the default, in every
     /// real build.
     #[doc(hidden)]
@@ -2282,7 +2366,7 @@ pub enum PointsPerThread {
 
 impl PointsPerThread {
     /// The points per thread under the P2P kernel's ISA `isa`, `None` without a cap.
-    pub fn resolve(self, isa: Isa) -> Option<usize> {
+    pub fn resolve(self, isa: impl Into<Machine>) -> Option<usize> {
         match self {
             Self::Machine => Some(default_points_per_thread(isa)),
             Self::Points(points) => Some(points.max(1)),
@@ -2335,9 +2419,9 @@ pub enum FormChoice {
 
 /// The form choice of [`FormChoice::Machine`] by machine class (Helmholtz CH4.7b2b): the rule the
 /// class's campaign adopted (`helmholtz/machine.rs`'s tables, each with its reading). It reads the
-/// ISA alone (constraint 9) and is never [`FormChoice::Machine`].
-pub fn default_form_choice(isa: Isa) -> FormChoice {
-    super::machine::MachineClass::of(isa)
+/// ISA and the backend (constraint 9; Helmholtz CH7.9) and is never [`FormChoice::Machine`].
+pub fn default_form_choice(machine: impl Into<Machine>) -> FormChoice {
+    super::machine::MachineClass::of(machine)
         .constants()
         .form_choice
 }
@@ -2351,8 +2435,8 @@ pub fn default_form_choice(isa: Isa) -> FormChoice {
 ///
 /// assert!(default_points_per_thread(Isa::Neon) > 0);
 /// ```
-pub fn default_points_per_thread(isa: Isa) -> usize {
-    super::machine::MachineClass::of(isa)
+pub fn default_points_per_thread(machine: impl Into<Machine>) -> usize {
+    super::machine::MachineClass::of(machine)
         .constants()
         .points_per_thread
 }
@@ -2399,7 +2483,7 @@ impl WorkPerThread {
     /// # Panics
     ///
     /// If `Seconds` is not positive and finite.
-    pub fn resolve(self, isa: Isa) -> Option<f64> {
+    pub fn resolve(self, isa: impl Into<Machine>) -> Option<f64> {
         match self {
             Self::Machine => default_work_per_thread(isa),
             Self::Seconds(seconds) => {
@@ -2424,8 +2508,8 @@ impl WorkPerThread {
 ///
 /// assert!(default_work_per_thread(Isa::Neon).is_none_or(|w| w > 0.0));
 /// ```
-pub fn default_work_per_thread(isa: Isa) -> Option<f64> {
-    super::machine::MachineClass::of(isa)
+pub fn default_work_per_thread(machine: impl Into<Machine>) -> Option<f64> {
+    super::machine::MachineClass::of(machine)
         .constants()
         .work_per_thread
 }
@@ -2534,6 +2618,33 @@ pub struct GlobalLocalsReport {
     pub sent: usize,
     /// The locals this rank receives per evaluation.
     pub received: usize,
+}
+
+/// The values the evaluator's exchanges of the expansions move on one rank per evaluation, by
+/// exchange (Helmholtz CH7.8): from the exchanges' box lists and the stores' sizes per level, the
+/// oracle of the Helmholtz device operator's transfers (`HelmholtzDeviceCounters`'
+/// `evaluation_traffic`). All zero on one rank.
+///
+/// Doc-hidden with its one source, `HelmholtzReport::exchange_values`.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExchangeValues {
+    /// The multipoles the upward reduction sends, over its levels.
+    pub sent_reduction: usize,
+    /// The children it receives.
+    pub received_reduction: usize,
+    /// This rank's boxes of the replicated top and the multipole exchange's sent boxes.
+    pub sent_multipoles: usize,
+    /// The other ranks' boxes of the replicated top that this rank holds.
+    pub received_top: usize,
+    /// The ghost multipoles the multipole exchange receives.
+    pub received_multipoles: usize,
+    /// The assigned `Global` locals the local exchange sends.
+    pub sent_locals: usize,
+    /// The ones it receives.
+    pub received_locals: usize,
+    /// The levels at which the upward reduction sends; at which the local exchange sends.
+    pub send_levels: [usize; 2],
 }
 
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
@@ -2788,6 +2899,15 @@ impl<T: SimdScalar + Equivalence + Default> TimedCalls for Calls<T> {
             Self::Pairs(PerPair(operator)) => operator.skips(kind, level, true),
             #[cfg(feature = "gpu")]
             Self::Device(driver) => driver.host().skips(kind, level, false),
+        }
+    }
+
+    // A device level call only queues its launches; under `device_kind_sync` (Helmholtz CH7.8)
+    // the timer waits for them.
+    fn sync(&mut self) {
+        #[cfg(feature = "gpu")]
+        if let Self::Device(driver) = self {
+            driver.sync();
         }
     }
 }
@@ -3275,11 +3395,19 @@ where
     /// locals of the
     /// level's local window only, from box [`local_window`](HelmholtzReport::local_window)`(level).start`
     /// (Helmholtz CH8.1d).
+    ///
+    /// With a device backend the expansions live on the device (Helmholtz CH7.8): this downloads
+    /// the level (two syncs), counted in no evaluation's transfers (the next one starts its counts
+    /// afresh).
     #[doc(hidden)]
-    pub fn expansions(&self, level: usize) -> (&[T], &[T]) {
+    pub fn expansions(&mut self, level: usize) -> (Vec<T>, Vec<T>) {
+        #[cfg(feature = "gpu")]
+        if let Calls::Device(driver) = &mut self.evaluator.operator_mut().inner {
+            return driver.expansions(level);
+        }
         (
-            self.evaluator.multipoles().level(level).as_slice(),
-            self.evaluator.locals().level(level).as_slice(),
+            self.evaluator.multipoles().level(level).as_slice().to_vec(),
+            self.evaluator.locals().level(level).as_slice().to_vec(),
         )
     }
 }
@@ -3291,6 +3419,43 @@ mod tests {
     /// The diagonal form's source signatures once per node only on the host backend under
     /// `NodeTables::PerNode` with level calls (Helmholtz CH7.4b): a device backend forms them per
     /// rank, as `signatures_per_rank` and `pair_calls` do.
+    /// The machine class's backend (the group B fix): the device's, but the host's where every kind
+    /// runs on the host fallback; a partial fallback keeps the device's.
+    #[test]
+    fn the_machine_class_follows_where_the_kinds_run() {
+        let k = Wavenumber::new(10.0, 0.0).unwrap();
+        let builder = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6));
+        assert_eq!(builder.machine_backend(), Backend::Host);
+        let cuda = builder.clone().backend(Backend::Cuda);
+        assert_eq!(cuda.machine_backend(), Backend::Cuda);
+        assert_eq!(
+            cuda.clone()
+                .host_fallback([OperatorKind::P2p, OperatorKind::M2l])
+                .machine_backend(),
+            Backend::Cuda
+        );
+        assert_eq!(
+            cuda.clone()
+                .host_fallback(OperatorKind::ALL)
+                .machine_backend(),
+            Backend::Host
+        );
+        assert_eq!(
+            builder
+                .clone()
+                .host_fallback(OperatorKind::ALL)
+                .machine_backend(),
+            Backend::Host
+        );
+        // The test setting: a host FMM read as CUDA's, but where every kind is on the host.
+        let as_cuda = builder.tune(|t| t.machine_class_backend(Backend::Cuda));
+        assert_eq!(as_cuda.machine_backend(), Backend::Cuda);
+        assert_eq!(
+            as_cuda.host_fallback(OperatorKind::ALL).machine_backend(),
+            Backend::Host
+        );
+    }
+
     #[test]
     fn signatures_per_node_only_on_the_host() {
         let k = Wavenumber::new(10.0, 0.0).unwrap();

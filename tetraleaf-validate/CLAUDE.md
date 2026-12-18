@@ -10,7 +10,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 `git show 340c8665:tetraleaf-validate/CLAUDE.md`.
 
 ## Map
-- Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line),
+- Shared: `points`, `metrics`, `SplitMix64` (no `rand`; it and `points::{cube, plummer}` are
+  tetraleaf-test-support's, re-exported, Helmholtz CHA.4), `bench` (timing helpers, the machine line),
   `node_memory` (the resident memory per node, Helmholtz CH8.0d).
 - Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
   the leaf size), `p2p_kernels`, `p2p_device` and `device_fmm` (both feature `gpu`), `peaks`
@@ -25,7 +26,9 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `p2p_fmm`, `p2p_kernels`, `scaling`, `node_tables`, `collectives`, `dipole_cost`,
   `helmholtz_accuracy`, `helmholtz_boxes` (one rank), `helmholtz_calibrate`, `helmholtz_fmm3d`, and the
   device examples (feature `gpu`, one rank): `device_fallback`, `leaf_kernels`, `translation_kernels`,
-  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
+  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`; their
+  shared helpers (`time`, `warm_up`, `relative_l2`, the GEMM spike's figures) in the module
+  `device_examples` (feature `gpu`, Helmholtz CHA.4).
 - MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`, `helmholtz_table_build`,
   `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
   `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`.
@@ -208,6 +211,10 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `Row::device` (`DeviceSummary`: transfers, launches, placement; feature `gpu`), `helmholtz_fmm3d compare --backend
   host|cpu|cuda` and its tables "Work" (counts per level and kind) and "Device"; `ch9-1-runs.sh`'s `DEVICE_SPLITS`,
   `F_DEVICE`; `ch9-1c-tables.py device`, `kinds`; `tests/device_fmm.rs`' Helmholtz check (feature `cpu`, any rank count).
+- The device's resident expansions and constants (Helmholtz group B: CH7.8, CH7.9, CH7.5g; `docs/helmholtz/tasks/group-b.md`):
+  `Case::device_kind_sync` (off in both constructors), `--device-kind-sync`, `DeviceSummary::host_calls` and
+  `diagonal_s2f_ns` (the "Device" table's last two columns); `ch9-1-runs.sh`'s `DEVICE_ARGS`, `DEVICE_MEMORY_MS`;
+  `tools/helmholtz/group-b-runs.sh`, `group-b-tables.py`.
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,
   the library's in `Case::defaults`), `--points-per-thread`, the build part "pool" and `Row::pool_threads`;
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.
@@ -241,8 +248,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `scaling.rs`'s other tests need no MPI), `helmholtz_leaves.rs`, the ignored `helmholtz_leaves_sweep.rs`,
   and `device_fmm.rs` (feature `cpu`; its Laplace smoke on one rank, its Helmholtz check on any, CH7.6).
   `tests/accuracy.rs`, `p2p_kernels.rs` and `helmholtz_diagonal_pairs.rs` need no MPI.
-- CI's `run-tests` runs the default ones at one rank; `run-tests-rustfft` runs Clippy with `--features
-  rustfft`; `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
+- CI's `run-tests` runs the default ones at one rank; `run-tests-fft` runs Clippy with `--features
+  rustfft,fftw` (Helmholtz CH4.6b; `fftw` links the GPL-licensed FFTW); `run-tests-kernels` type-checks every target with `--features cpu` (`cargo check`, with
   tetraleaf-bench; Helmholtz CHA.15); no CI job runs `tests/device_fmm.rs`, the ignored sweep or `check_rustfft`, and
   `run-tests-mpi` runs no executable of this crate. `fmm_accuracy` and `scaling` pass at 1 and 2 ranks,
   by hand under an external timeout.
@@ -255,7 +262,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 ## Before finishing
 - `cargo clippy -p tetraleaf-validate --all-targets -- -D warnings` and
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate`.
-- With `--features rustfft` where the φ step's option is touched (CI's `run-tests-rustfft` runs Clippy
+- With `--features rustfft,fftw` where the φ step's option is touched (CI's `run-tests-fft` runs Clippy
   with it); with `--features cpu` for a `gpu` module or example (`cargo clippy -p tetraleaf-validate
   --all-targets --features cpu -- -D warnings`, `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate
   --features cpu --test device_fmm`).

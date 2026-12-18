@@ -19,7 +19,7 @@
 
 use tetraleaf_ref::{Frame, Workspace, leaf, p2p};
 
-use crate::common::{SQRT3, SplitMix64, degree_error, len, norm, place};
+use crate::common::{Draws, SQRT3, SplitMix64, degree_error, len, norm, place};
 
 /// Tolerance of the coefficients, per degree, relative.
 const EXPANSION_TOL: f64 = 1e-10;

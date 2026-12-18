@@ -5,7 +5,8 @@
 //! Yukawa (Helmholtz CH2.1b, `yukawa_scenarios`, `check_yukawa`): the cube at κD = 1 (real
 //! charges, gradients, rank 0 empty) and κD = 0.01 (degree 8, the Laplace limit) and the
 //! clusters at κD = 30 (complex charges, separate targets), each with `check`'s and
-//! `check_vectors`' checks; the library's Auto by Yukawa's Batched rule (Helmholtz CH2.1d3a: its
+//! `check_vectors`' checks, and `check`'s under the library's defaults on the κD = 1 cube
+//! (`check_shipped`, group H); the library's Auto by Yukawa's Batched rule (Helmholtz CH2.1d3a: its
 //! own crossover and m*, agreed; Batched exactly where the rule says, Rotation elsewhere, no waves;
 //! within `DENSE_TOLERANCE` of Rotation); the library's defaults by the same rule with no diagonal
 //! class, within the bound and on P ranks the one-rank FMM; `check_auto` on the κD = 0.01 cube and
@@ -1677,6 +1678,9 @@ fn helmholtz_yukawa() {
         check_yukawa(&scenario, &comm);
         check_leaf_kernel(&scenario, &comm);
     }
+    // `check`'s guarantees under the library's defaults, only the tree named (review 2026-12-08,
+    // T10; group H): κD = 1 with rank 0 empty.
+    check_shipped(&yukawa_scenarios()[0], &comm);
     // Auto's Batched rule on Yukawa (CH2.1d3a): the split by degree on the κD = 0.01 cube (levels
     // 2 and 3 with M2L), the term on the κD = 1 cube with rank 0 empty.
     check_auto(&yukawa_scenarios()[2], &comm);

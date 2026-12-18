@@ -16,25 +16,9 @@ use tetraleaf_math::radial::bessel_j;
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::plane_wave::{Quadrature, generate, generate_for_degree, kernel};
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf, rcr};
+use tetraleaf_test_support::SplitMix64;
 
 type C = Complex<f64>;
-
-/// A seeded generator (SplitMix64), so every sample is reproducible.
-struct SplitMix(u64);
-
-impl SplitMix {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
 
 /// The chain's sources in the source box [−½, ½]³: its centre, its corners and
 /// `interior` seeded points (S4's `Pairs::up`).
@@ -44,9 +28,13 @@ fn sources(interior: usize) -> Vec<[f64; 3]> {
         let h = |bit: usize| if b & bit != 0 { 0.5 } else { -0.5 };
         sources.push([h(4), h(2), h(1)]);
     }
-    let mut rng = SplitMix(0x5eed_c404);
+    let mut rng = SplitMix64::new(0x5eed_c404);
     for _ in 0..interior {
-        sources.push([rng.unit() - 0.5, rng.unit() - 0.5, rng.unit() - 0.5]);
+        sources.push([
+            rng.uniform() - 0.5,
+            rng.uniform() - 0.5,
+            rng.uniform() - 0.5,
+        ]);
     }
     sources
 }
@@ -128,13 +116,13 @@ fn check(kw: C, eps: f64) {
     );
     let on_grid = q.kernel_error();
     assert!(on_grid <= eps, "{kw} at {eps:e}: grid {on_grid:.2e}");
-    let mut rng = SplitMix(7);
+    let mut rng = SplitMix64::new(7);
     let off = (0..200)
         .map(|_| {
             let u = [
-                8.0 * rng.unit() - 4.0,
-                8.0 * rng.unit() - 4.0,
-                1.0 + 3.0 * rng.unit(),
+                8.0 * rng.uniform() - 4.0,
+                8.0 * rng.uniform() - 4.0,
+                1.0 + 3.0 * rng.uniform(),
             ];
             (q.evaluate(u) - kernel(kw, u)).norm()
         })
@@ -286,8 +274,8 @@ fn rcr_value(kappa: C, p: usize, s: [f64; 3], y: [f64; 3], d: [f64; 3]) -> C {
 /// (3, 3, 3), box widths per unit charge.
 fn degree_error(q: &Quadrature, pairs: usize) -> f64 {
     let p = q.degree().expect("a degree-matched quadrature");
-    let mut rng = SplitMix(0x0c46_1f00 + p as u64);
-    let mut point = || [(); 3].map(|_| rng.unit() - 0.5);
+    let mut rng = SplitMix64::new(0x0c46_1f00 + p as u64);
+    let mut point = || [(); 3].map(|_| rng.uniform() - 0.5);
     let points: Vec<([f64; 3], [f64; 3])> = (0..pairs).map(|_| (point(), point())).collect();
     let mut worst = 0.0f64;
     for d in [

@@ -18,38 +18,21 @@ use tetraleaf_exec::fmm::{Backend, FmmBuilder, Output, OutputPass, Placement};
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::SplitMix64;
 
 /// The degree of the check.
 pub const DEGREE: usize = 6;
-
-/// SplitMix64, as in the other tests.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64))
-    }
-}
 
 /// The C3.2 problem of `tests/accuracy.rs`: its 10⁵ points (seed `0xc32`) and its first
 /// charge vector (seed `0xc33`).
 #[allow(dead_code, reason = "tests/accuracy.rs draws the problem itself")]
 pub fn c32_problem() -> (Vec<[f64; 3]>, Vec<f64>) {
     let n = 100_000;
-    let mut rng = SplitMix64(0xc32);
+    let mut rng = SplitMix64::new(0xc32);
     let points = (0..n)
         .map(|_| core::array::from_fn(|_| rng.range(-1.0, 1.0)))
         .collect();
-    let mut rng = SplitMix64(0xc33);
+    let mut rng = SplitMix64::new(0xc33);
     let charges = (0..n).map(|_| rng.range(-1.0, 1.0)).collect();
     (points, charges)
 }

@@ -34,7 +34,7 @@ use tetraleaf_ref::{Frame, Workspace, direct, leaf, p2p};
 use tetraleaf_tables::geometry::m2l_offsets;
 
 use crate::common::{
-    Basis, Kind, SplitMix64, Worst, absolute_frame, degree_error, dense, evaluation_terms,
+    Basis, Draws, Kind, SplitMix64, Worst, absolute_frame, degree_error, dense, evaluation_terms,
     generic_domain, len, neighbours, norm, operator, p2p_terms, point_terms, random_coefficients,
     random_pair, random_points, source_chunk, split_output, sub, target_chunk, terms,
 };

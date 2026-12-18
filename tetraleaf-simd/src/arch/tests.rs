@@ -33,6 +33,7 @@ use super::p2p::{
 };
 use super::{Simd, scalar::Scalar};
 use crate::{Isa, SimdScalar};
+use tetraleaf_test_support::SplitMix64;
 
 /// Random vectors per ISA, precision and test.
 const TRIALS: usize = 2000;
@@ -81,32 +82,26 @@ macro_rules! on_every_isa {
     }};
 }
 
-/// SplitMix64, seeded.
-struct Rng(u64);
-
-impl Rng {
-    /// The next 64 random bits.
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * 2f64.powi(-53)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Draws {
     /// A finite value of either sign with a random significand, of magnitude in
     /// [2⁻⁸, 2⁸), or ±0 one time in eight.
+    fn value<T: SimdScalar>(&mut self) -> T;
+
+    /// A value in the kernel domain 2⁻¹⁰⁸ ≤ x ≤ 2⁷, log-uniform.
+    fn domain<T: SimdScalar>(&mut self) -> T;
+
+    /// `n` random values.
+    fn values<T: SimdScalar>(&mut self, n: usize) -> Vec<T>;
+}
+
+impl Draws for SplitMix64 {
     fn value<T: SimdScalar>(&mut self) -> T {
         let bits = self.next_u64();
         if bits.is_multiple_of(8) {
             return T::from_f64(if bits & 8 == 0 { 0.0 } else { -0.0 });
         }
-        let magnitude = (16.0 * self.unit() - 8.0).exp2();
+        let magnitude = (16.0 * self.uniform() - 8.0).exp2();
         T::from_f64(if bits & 16 == 0 {
             magnitude
         } else {
@@ -114,12 +109,10 @@ impl Rng {
         })
     }
 
-    /// A value in the kernel domain 2⁻¹⁰⁸ ≤ x ≤ 2⁷, log-uniform.
     fn domain<T: SimdScalar>(&mut self) -> T {
-        T::from_f64((115.0 * self.unit() - 108.0).exp2())
+        T::from_f64((115.0 * self.uniform() - 108.0).exp2())
     }
 
-    /// `n` random values.
     fn values<T: SimdScalar>(&mut self, n: usize) -> Vec<T> {
         (0..n).map(|_| self.value()).collect()
     }
@@ -151,7 +144,7 @@ fn assert_bits<T: SimdScalar, S: Simd<T>>(what: &str, got: &[T], want: &[T]) {
 
 /// Splat, load and store, and the arithmetic, lane by lane against the scalar path.
 fn arithmetic<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0001);
+    let mut rng = SplitMix64::new(0x5eed_0001);
     let w = S::W;
     for _ in 0..TRIALS {
         let a: Vec<T> = rng.values(w);
@@ -195,7 +188,7 @@ fn arithmetic<T: SimdScalar, S: Simd<T>>(s: S) {
 /// path: `max` (without zeros of opposite signs, whose result is unspecified), and
 /// `scale_pow2`, which on the scalar path is also checked against x · 2ⁿ.
 fn exponent_operations<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0005);
+    let mut rng = SplitMix64::new(0x5eed_0005);
     let w = S::W;
     let sc = Scalar;
     // c = 1.5 · 2^m, m the explicit significand bits.
@@ -237,7 +230,7 @@ fn exponent_operations<T: SimdScalar, S: Simd<T>>(s: S) {
 
 /// Load and store touch exactly the first W values of a longer slice.
 fn load_store_prefix<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0002);
+    let mut rng = SplitMix64::new(0x5eed_0002);
     let w = S::W;
     for _ in 0..TRIALS / 10 {
         let long: Vec<T> = rng.values(w + 3);
@@ -252,7 +245,7 @@ fn load_store_prefix<T: SimdScalar, S: Simd<T>>(s: S) {
 /// Compare-equal and and-not against the scalar path, with equal lanes, ±0 and
 /// non-finite values behind the mask.
 fn masks<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0003);
+    let mut rng = SplitMix64::new(0x5eed_0003);
     let w = S::W;
     let specials = [T::infinity(), T::neg_infinity(), T::nan()];
     for _ in 0..TRIALS {
@@ -292,7 +285,7 @@ fn rsqrt_error<T: SimdScalar>(x: T, y: T) -> f64 {
 /// The kernel's inverse square root (unmasked and masked) and the estimate, on the
 /// kernel domain and at 0.
 fn inverse_square_roots<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0004);
+    let mut rng = SplitMix64::new(0x5eed_0004);
     let w = S::W;
     let u = unit_roundoff::<T>();
     // The contract (4 u_T), plus the f64 reference's own error for f64 inputs.
@@ -353,7 +346,7 @@ fn inverse_square_roots<T: SimdScalar, S: Simd<T>>(s: S) {
 /// The interleaved block load and store against the triples, touching exactly the
 /// first W of a longer slice, and the broadcast of one source.
 fn blocks<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0005);
+    let mut rng = SplitMix64::new(0x5eed_0005);
     let w = S::W;
     for _ in 0..TRIALS / 10 {
         let points: Vec<[T; 3]> = (0..w + 2)
@@ -484,15 +477,22 @@ struct P2pProblem<T> {
     gradient: Vec<[T; 3]>,
 }
 
-impl Rng {
+/// The P2P draws of these tests.
+trait ProblemDraws {
     /// Uniform in [−1, 1), rounded to `T`.
-    fn signed<T: SimdScalar>(&mut self) -> T {
-        T::from_f64(2.0 * self.unit() - 1.0)
-    }
+    fn signed<T: SimdScalar>(&mut self) -> T;
 
     /// A random P2P problem.
+    fn p2p_problem<T: SimdScalar>(&mut self, n_s: usize, n_t: usize) -> P2pProblem<T>;
+}
+
+impl ProblemDraws for SplitMix64 {
+    fn signed<T: SimdScalar>(&mut self) -> T {
+        T::from_f64(2.0 * self.uniform() - 1.0)
+    }
+
     fn p2p_problem<T: SimdScalar>(&mut self, n_s: usize, n_t: usize) -> P2pProblem<T> {
-        let point = |rng: &mut Rng| [0; 3].map(|_| rng.signed::<T>());
+        let point = |rng: &mut SplitMix64| [0; 3].map(|_| rng.signed::<T>());
         P2pProblem {
             sources: (0..n_s).map(|_| point(self)).collect(),
             charges: (0..n_s).map(|_| self.signed()).collect(),
@@ -535,7 +535,7 @@ fn output_bits<T: SimdScalar>((potential, gradient): &(Vec<T>, Vec<[T; 3]>)) -> 
 /// per-lane instruction sequence does not depend on K, which is what lets the tail of
 /// a call run smaller blocks than the whole ones.
 fn p2p_k_invariance<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0006);
+    let mut rng = SplitMix64::new(0x5eed_0006);
     for n_t in 0..=3 * 4 * S::W + 1 {
         let p = rng.p2p_problem::<T>(23, n_t);
         let k1 = output_bits(&body::<T, S, 1, false>(s, &p));
@@ -602,7 +602,7 @@ fn dipole_body<T: SimdScalar, S: Simd<T>, const K: usize, const G: bool>(
 /// Every K (1, 2, 4) of the dipole body gives the same bits, at every n_t from 0 to
 /// 3 · 4 · W + 1, as [`p2p_k_invariance`] for the charge body.
 fn dipole_k_invariance<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_0008);
+    let mut rng = SplitMix64::new(0x5eed_0008);
     for n_t in 0..=3 * 4 * S::W + 1 {
         let p = rng.p2p_problem::<T>(19, n_t);
         let k1 = output_bits(&dipole_body::<T, S, 1, false>(s, &p));
@@ -673,7 +673,7 @@ fn yukawa_body<T: SimdScalar, S: Simd<T>, const K: usize, const G: bool>(
 /// 3 · 4 · W + 1, as [`p2p_k_invariance`]; and at κ = 0 the Yukawa skeleton gives
 /// [`p2p_body`]'s bits on every layer, the scalar layer's generic body included.
 fn yukawa_k_invariance<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_000b);
+    let mut rng = SplitMix64::new(0x5eed_000b);
     let kappa = T::from_f64(0.875);
     for n_t in 0..=3 * 4 * S::W + 1 {
         let p = rng.p2p_problem::<T>(21, n_t);
@@ -837,7 +837,7 @@ fn real_plane_bits<T: SimdScalar>(
 /// [`p2p_k_invariance`]; and with real charges its real plane at k = 0 is [`p2p_body`]'s
 /// and at k = iκ the Yukawa skeleton's, bit for bit, on every layer.
 fn helmholtz_k_invariance<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_000c);
+    let mut rng = SplitMix64::new(0x5eed_000c);
     let kappa = T::from_f64(0.875);
     for n_t in 0..=3 * 4 * S::W + 1 {
         let p = rng.p2p_problem::<T>(21, n_t);
@@ -1046,7 +1046,7 @@ fn helmholtz_dipole_k_case<T: SimdScalar, S: Simd<T>, const QP: usize, const DAM
 /// Yukawa dipole skeleton's, and that at κ = 0 is [`p2p_dipoles_body`]'s, bit for bit, on
 /// every layer.
 fn helmholtz_dipole_k_invariance<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_000d);
+    let mut rng = SplitMix64::new(0x5eed_000d);
     let kappa = T::from_f64(0.875);
     for n_t in 0..=3 * 4 * S::W + 1 {
         let p = rng.p2p_problem::<T>(21, n_t);
@@ -1161,7 +1161,7 @@ fn many<T: SimdScalar, S: Simd<T>, const K: usize, const VG: usize, const G: boo
 /// vector bit for bit, for every K (1, 2, 4) and group (1, 2, 4, 8), at target counts
 /// across every block and tail and vector counts across every group and its tails.
 fn p2p_many_matches_single<T: SimdScalar, S: Simd<T>>(s: S) {
-    let mut rng = Rng(0x5eed_7105);
+    let mut rng = SplitMix64::new(0x5eed_7105);
     for n_t in [0, 1, S::W - 1, S::W, 2 * S::W + 1, 4 * S::W, 4 * S::W + 3] {
         for m in [1, 2, 3, 5, 8, 11] {
             let p = rng.p2p_problem::<T>(13, n_t);
@@ -1242,7 +1242,7 @@ fn p2p_many_body_is_the_single_body_vector_by_vector() {
 /// is not the reference bit for bit: it forms r² with fma and the gradient as
 /// (q ρ) ρ² d.
 fn p2p_body_at_w1<T: SimdScalar>() {
-    let mut rng = Rng(0x5eed_0007);
+    let mut rng = SplitMix64::new(0x5eed_0007);
     let u = unit_roundoff::<T>();
     let sum_tol = if u < 1e-10 { 1e-14 } else { 1e-6 };
     let mut differing = 0usize;

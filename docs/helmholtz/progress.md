@@ -9978,3 +9978,155 @@ request, using this template:
 - **Coordination:** locust from 02:47 to 03:25 (after fmm-lane-locust's correctness hold); Kathleen beside the Mac lane's D9.
 - **Follow-ups:** CH4.3g (first touch), CH4.7d (NEON's waves at iprec 3), CH4.7e (NEON's leaf size), CH8.10 (the waves'
   tables per node), all off the list.
+
+## 2026-12-18: Group H (CHA.4, CHA.8b) A test-support crate; the large files split
+- **Done** (`/next-task group-h`, the Mac lane): CHA.4 (`tetraleaf-test-support`: `SplitMix64`, `points::{cube, plummer}`,
+  `relative_l2`, no dependencies; validate re-exporting; the copies replaced where their draws stay; the device examples'
+  helpers in `tetraleaf_validate::device_examples`; `tests/ranks_common/`) and CHA.8's rest as CHA.8b (`mpi_exec` and
+  `mpi_regressions` as directories of modules, `mpi_exec`'s counters in one `Tally`; `fmm.rs`' options and reports,
+  `translate.rs`, `implementation.rs`, `device.rs` into submodules, `DeviceOperator::new` a host and a device phase;
+  `check_shipped`; `default_builder` without `NodeTables::PerRank`). CHA.8 keeps groups B's and E's parts. Record
+  `docs/helmholtz/tasks/group-h.md`, report `tetraleaf-validate/results/helmholtz-group-h.md`.
+- **Findings:**
+  - Moves only, by `tools/helmholtz/group-h-check.py` (every item of the old file once in the new ones, impl members one
+    by one): the differences are rustfmt reflows, `self#` → `super#` doc links, inherent impls in several blocks, and the
+    stated changes (`Tally`, `new`'s phases). `mpi_exec` at one rank prints the same 162 lines as before.
+  - CHA.4: 39 of the 61 files with SplitMix64's constant now on the shared generator, every draw bit for bit; 22 keep
+    theirs (hashes, xorshift seeds, other maps). No test's expected value changed.
+  - Dropping `default_builder`'s `PerRank` pin met five checks that read each rank's tables or budgets (the dense budget's
+    division, `helmholtz_node`'s base, the diagonal build times, two table-store checks) on several ranks per node; each
+    names `PerRank` now. The 2-thread and one-rank guarantees otherwise run under the per-node default.
+  - D9: Kathleen (job 693647) every row within `main`'s spread, errors equal; locust (host and CUDA, the branch with every member) every row within `main`'s spread, errors equal.
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace, release, `cpu`, `cpu,metal`, `rustfft`, x86 SIMD), the
+  CUDA checks, docs, `cargo test` and `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with
+  `rustfft` at 1 and 2, the device tests and every ignored gate on the CPU runtime, Metal's device gates, `device_ranks` at
+  2 ranks, `cargo deny`; Kathleen and locust: D9.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–10: the crate's name and contents; bench
+  keeping validate; replacement only where bit for bit; `ranks_common` in exec's tests; `device_examples`; the executables'
+  names kept; the option enums not gpu-gated (U2 open); `device.rs` split without waiting for group B, its hunks kept in
+  the root (a trial merge clean); `PerRank` named where a check needs it; the `Tally`'s scope.
+- **Self-review** (a subagent): no blocking finding; fixed: the report's duplicated aligned tables, two stale paths, the
+  claim that tetraleaf-octree depends on the crate, a leftover doc line.
+- **Laplace:** library code moved, not changed (constraint 1); `DeviceOperator::new`'s two phases keep the order of work
+  (two pure closures evaluated earlier); outputs bit for bit by the tests, times by D9.
+- **Coordination:** `device.rs` keeps every item group B's branch edits, so B's merge of `main` applies its hunks (B's own
+  conflict with `main` in `operator_diagonal.rs` is not this group's); Kathleen one `singlenode` job; locust after group C.
+- **Follow-ups:** none new; U2 (the option enums without `gpu`) stays a note of CHA.8.
+
+## 2026-12-18: Group B (CHA.8c, CH7.8, CH7.9, CH7.5g) The device's structure, resident expansions and constants
+- **Done** (`/next-task group-b`, the locust lane's first merged group): CHA.8's device part as CHA.8c (`device_shared.rs`:
+  `Link`, `point_offsets`, `source_kind`, `same_type` for both device operators; `helmholtz/device/` in `mod`, `leaf`,
+  `views`, `rcr`, `diagonal`, `exchange`, `matrix`, `plane_wave`); CH7.8's resident expansions (per-level device buffers in
+  the evaluator's layout, every `HostData` exchange event mirrored by gathers and scatters, a host mirror only where a host
+  level call has work, transfers by `DataKind` with `SentLocals`/`ReceivedLocals` added, `HelmholtzReport::exchange_values`
+  the oracle, `HelmholtzDeviceCounters::{build_traffic, evaluation_traffic, host_calls, diagonal_s2f}`,
+  `HelmholtzTuning::device_kind_sync`, no source-signature store for the device's diagonal levels); CH7.9's
+  `helmholtz::Machine` and CUDA's class (NEON's table); the harness's `--device-kind-sync`, the "Device" table's host calls
+  and S → F; `ch9-1-runs.sh`'s `DEVICE_ARGS`, `DEVICE_MEMORY_MS`; `tools/helmholtz/group-b-runs.sh`, `group-b-tables.py`.
+  Report `tetraleaf-validate/results/helmholtz-group-b.md`, record `docs/helmholtz/tasks/group-b.md`.
+- **Findings:**
+  - Residency: the CUDA evaluation 0.560× `main`'s (27 cases, 0.326–0.916), bit for bit; transfers per evaluation from up to
+    14 GB up and 7.7 GB down to MBs (one upload, one download, one sync on one rank); the GPU's peak memory up to +2.4 GB.
+  - The one-rank device build (B39) is the point pipeline (routes ≤ 2.0 s, plan ≤ 1.9 s), not the tables (≤ 0.28 s).
+  - The device's costs: P2P 2.8 thread-ns per interaction (host 12), M2P and P2L per point about the host's, so the W/X
+    crossovers on CUDA 2–20× the host's; the host's own refit reproduces NEON's table. The φ step 10–36 % of a diagonal call.
+  - Laplace's device crossovers (CH7.5g) N_W 14–85, N_X 12–31, against the host model's 217–1,780 and 73–855.
+  - Three candidates, none faster beyond the noise: CUDA's W/X costs × 5 (0.989× median), Laplace's device crossovers
+    (0.945–1.060×), 256 points per leaf (the large W3 0.78–0.91×, the small trees 1.4–1.8× slower).
+- **Checks:** the M6: fmt, Clippy (default, `cpu,metal`, workspace crates), the CUDA check, docs with `cpu`, the exec unit and
+  non-MPI tests at opt-level 1, `cargo test -p tetraleaf-validate` (and `--features cpu --test device_fmm`), the MPI list at 2
+  and 4 ranks (opt-level 1), `helmholtz_device` on the CPU runtime at 1, 2 and 4 ranks; locust: Clippy `cpu,cuda`, `cargo test
+  -p tetraleaf-exec --features cuda --release` and `-- --ignored`, `helmholtz_device` on CUDA at 2 and 4 ranks, Laplace's
+  device A/B 18 files bit for bit, the Helmholtz device lines `main`'s fingerprints; D9 on CUDA within noise.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–11: Laplace's `Link` shared; the per-call
+  regions removed; the host mirror (a separate one, a recorded deviation); per-level columns; CUDA's own class; the decision
+  rule; the three candidates refused by it; B39 to a follow-up; D9 on CUDA alone.
+- **Self-review** (a subagent): no blocking finding; fixed: `check_exchanges` (2 and 4 ranks, `Assigned`/`Shared` locals,
+  `Shared`/`PerLevel` buffers, the one-rank bits, `device_kind_sync` the same bits), the one-rank minimum asserted to run,
+  the launch bound derived, the diagonal host pairs counted as a host call, `expansions`' doc; decision 3's deviation and
+  B3's bit-for-bit scope (NEON hosts) recorded.
+- **Deviations:** a separate host mirror (the batches' inputs are read-only); B5 adopted no constant; the device's per-unit
+  costs refitted with a per-call term (the small calls carry the launch).
+- **Laplace:** `device.rs`'s moves and two new `DataKind`s (Laplace never moves them): bit for bit, D9 within noise on CUDA;
+  its host path untouched.
+- **Coordination:** locust held 01:17–02:43 (correctness) and 03:26–05:25 (the campaign); handed to group C at 02:43 and
+  back after it (slot ledger); group H next.
+- **Follow-ups:** CH7.9a (the device's leaf size by N), CH7.10 (the one-rank device build's pipeline); both off the lanes.
+
+## 2026-12-18: Group B fix: the machine class with every kind on the host fallback
+- **Done** (the locust lane, asked by the coordinating session `fmm-8a` before CHA.19): `HelmholtzFmmBuilder::machine_backend`
+  (the class-chosen constants, the points per leaf included, are the device's only where a kind runs on the device; with
+  every kind on the host fallback the host's), the hidden oracle setting `HelmholtzTuning::machine_class_backend` and
+  `helmholtz_device`'s `host_reference` for the device-against-host comparisons, a unit test. Record:
+  `docs/helmholtz/tasks/group-b.md`, "Fix after the merge".
+- **Findings:** CH7.9's CUDA class (NEON's table) made a CUDA build with every kind on the host fallback choose other M2L
+  forms than the host FMM on an x86 host, so `helmholtz_device`'s `check_host_bits` failed on dps31 since #413 (found by
+  `fmm-solo-cha-6e`); locust (NEON) and CI (the CPU runtime, the host's class) could not see it.
+- **Checks:** see the PR (dps31: `helmholtz_device` with `cuda` at 1, 2 and 4 ranks; the M6: fmt, Clippy with `cuda`, the
+  unit test).
+- **Decisions:** the full fallback's class in the library (the crate's rule holds as stated), the partial placements'
+  references by the oracle setting (recommended; standing rule, 2026-12-17).
+- **Laplace:** not touched.
+- **Follow-ups:** none; CHA.19 moves `helmholtz_device`'s device runs to CUDA and makes this check `/verify`'s.
+
+## 2026-12-18: CH4.6b The optional FFTW back end of the φ step
+- **Done** (`/next-task CH4.6b`, a solo session beside the lanes): `HelmholtzPhiStep::Fftw` behind `tetraleaf-exec`'s
+  `fftw = ["rlst/fftw_system"]` (CHR.3's wrapper with it): per level and direction one in-place c2c plan of N_φ points over a
+  box's 2p + 1 rings (`rlst::fftw::Planner::new()`: `Rigor::Estimate`, class 0, one thread), run on the 64-byte-aligned window
+  of the thread's scratch (copy in, transform, copy back), so the plan never sees the signature buffer's alignment; the
+  level's fingerprint holds FFTW's version, the architecture, N_φ, the rings, the precision and both plans'
+  `Plan::fingerprint`, agreed as rustfft's (min and max all-reduce). `PhiTransform::plan_fingerprint`, `transform` with the
+  rings; `rules::fftw_version`; `fftw` parsed and printed; the harness's `--phi-step fftw` and FFTW's version in its header
+  (tetraleaf-validate's pass-through feature `fftw`). The GPL warning in the crate docs, the variant, the builder option,
+  `tetraleaf-exec/Cargo.toml` (with docs.rs metadata) and the README. CI: `run-tests-rustfft` → `run-tests-fft` (both
+  features, `pkg-config`, FFTW's version printed); `run-licence-check` checks no fftw-sys in the default graph and that
+  `cargo deny` with `tetraleaf-exec/fftw` rejects fftw-sys (GPL-2.0-or-later) and nothing else. Record
+  `docs/helmholtz/tasks/CH4.6b.md`.
+- **Tests:** `phi_tests` per back end the build has (renamed `the_fft_*`): FFTW against the product S → F ≤ 1.7 u and
+  F → R ≤ 0.9 u at p ≤ 24 (f64, f32), ≤ 3.6 u and ≤ 1.0 u at p = 41–245 in release (bound 256 u); a box's bits in batches
+  of 1, 2, 7, 33 on 1, 2, 4 threads and, new, at every element offset 0–7 of a buffer (f64, f32): bit for bit; the form's
+  own rounding (FFTW within the product's 1 u sensitivity: 8.97·10⁻¹⁰ against 8.80·10⁻¹⁰ at the closest, bound 8×). The
+  fingerprint test (N_φ, rings, precision, plans, salt). `check_phi_step` per back end in `helmholtz_m2l`: FFTW
+  4.17·10⁻¹² (cube) and 2.67·10⁻⁸ (clusters) from the product, errors 1.0000× and 1.0001×; threads, chunks, the one-rank
+  FMM at 2 ranks and the salted agreement bit for bit (1 rank 133 s, 2 ranks 145 s at opt-level 1 with both features).
+- **Checks** (the M6, Homebrew FFTW 3.3.11 without SIMD codelets; CI's runner has Ubuntu's FFTW with SIMD): `/verify`
+  all passed: fmt, Clippy (default, examples, workspace; `tetraleaf-exec` and `tetraleaf-validate` with `fftw`, `rustfft`
+  and both), docs (also with both features, `-D warnings`), `cargo check --workspace --all-targets`, `cargo test` and
+  `--workspace` at opt-level 1 (650 s, 665 s on the shared M6), the MPI list at 2 and 4 ranks (every executable passed),
+  `helmholtz_m2l` with `rustfft,fftw` at 1 and 2 ranks, the ignored large-p φ tests in release; `cargo deny` (default
+  passes; with the feature one rejection, fftw-sys); `cargo tree -i fftw-sys` (no match). No machine runs.
+- **Self-review** (a subagent): no blocking finding; fixed: planning errors give `None` (fingerprint 0, so the agreement
+  puts the level on the product) instead of a panic before the collective; the offset test slides the scratch too; the
+  window's panic text; the harness's header names each back end only where it runs; stale docs naming rustfft alone.
+  Residual, recorded: RLST exposes FFTW's double-precision version only (no `fftwf_version`, no `fftw_cc`), so two FFTW
+  builds of one version with other compiler options share the version part of a fingerprint; the plans' own fingerprints
+  (FFTW's algorithm descriptions) still differ where the codelets do. A note for RLST (the user maintains it), not a task.
+  The aligned window needs a 16-byte-aligned scratch allocation (every system allocator of the machines; a custom global
+  allocator that gives less makes the FFTW step panic with that message).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the all-gather as CH4.6a1's min and max all-reduce; one
+  CI job for both back ends; the negative cargo-deny step in `run-licence-check`; the aligned per-thread copy; the harness's
+  `--phi-step fftw` here.
+- **Laplace:** not touched (no Laplace path; the product's Helmholtz path unchanged; the default graph without fftw-sys).
+- **Follow-ups:** none. FFTW's times against the product and rustfft are not taken (D7: the product the default, an FFT
+  saves 1–2 % of a run; S9 timed FFTW per box on all three machines).
+
+## 2026-12-18: CHA.6e The Helmholtz device's slot step on the `SlotMap`
+- Done: the device's diagonal level call (`helmholtz/device/diagonal.rs`, built at attach) numbers its slots with
+  `take_slots` on one `SlotMap` of `HelmholtzDevice`, reserved once in `upload_translations` for the largest level; the
+  two vectors per call (`slot_of`, `slots`) are gone, kept as the unit test's oracle. `SlotMap` (and the `buffers`
+  module) visible in `crate::helmholtz`. A solo session off the lanes (group A's follow-up). Record
+  `docs/helmholtz/tasks/CHA.6e.md`.
+- Tests: `take_slots_is_the_old_slot_step` (the old builder, one map over growing and shrinking levels, its capacity
+  unchanged after the reserve). The Helmholtz device A/B against `main` (`cha-5d-ab.py`, CHA.6b's 8 lines): the M6's CPU
+  runtime and dps31's CUDA, 0 differ (lines 1–4 on the diagonal form: 24–144 diagonal launches). `helmholtz_device` on
+  the CPU runtime at 1, 2 and 4 ranks.
+- Checks: fmt, Clippy (default, examples, workspace, tetraleaf-exec `cpu,metal`; `cpu,cuda` on dps31), the CUDA check,
+  docs (and `--features cpu`), `cargo test --workspace` at opt-level 1 (the M6); the MPI list at 2 and 4 ranks; the PR
+  names each result. dps31's CUDA `helmholtz_device` fails since group B (#413), on `main` as on the branch, passing at
+  311ebdae: reported to the locust lane, fixed in #417 (838ca7f8, the machine class follows where the kinds run);
+  `helmholtz_device` on dps31's CUDA after merging it: passed at 1, 2 and 4 ranks (234, 528, 384 s).
+- Decisions: the map on the device operator, reserved at attach; CHA.6b's A/B lines reused (both recommended; standing
+  rule, 2026-12-17).
+- Laplace: not touched (the Helmholtz device path only).
+- Follow-ups: none (the CUDA `helmholtz_device` failure fixed in #417).
+

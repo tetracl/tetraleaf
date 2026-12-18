@@ -19,7 +19,7 @@
 use tetraleaf_ref::p2p::{direct_sum_dipoles, p2p_dipoles};
 use tetraleaf_simd::{Isa, P2pKernel};
 
-use crate::common::{DOMAIN_MAX, DOMAIN_MIN, Precision, Rng, Worst, kernels, widen};
+use crate::common::{DOMAIN_MAX, DOMAIN_MIN, Draws, Precision, SplitMix64, Worst, kernels, widen};
 
 /// The potential term's tolerance, in u_T relative to |d| / r².
 const POTENTIAL_TERM_U: f64 = 32.0;
@@ -67,21 +67,21 @@ fn norm(v: [f64; 3]) -> f64 {
 
 /// One pair with r² log-uniform in [`r2_min`, 2⁷], as `terms::pair`, and a moment in
 /// [−1, 1)³.
-fn pair<T: Precision>(rng: &mut Rng, r2_min: f64) -> Problem<T> {
+fn pair<T: Precision>(rng: &mut SplitMix64, r2_min: f64) -> Problem<T> {
     loop {
-        let r = rng.uniform(r2_min.log2(), DOMAIN_MAX.log2()).exp2().sqrt();
-        let direction = [0; 3].map(|_| rng.uniform(-1.0, 1.0));
+        let r = rng.range(r2_min.log2(), DOMAIN_MAX.log2()).exp2().sqrt();
+        let direction = [0; 3].map(|_| rng.range(-1.0, 1.0));
         let n = norm(direction);
         if n < 0.1 {
             continue;
         }
         let side = (16.0 * r).min(1.0);
-        let y: [T; 3] = [0; 3].map(|_| T::from_f64(side * rng.uniform(-1.0, 1.0)));
+        let y: [T; 3] = [0; 3].map(|_| T::from_f64(side * rng.range(-1.0, 1.0)));
         let x: [T; 3] = [0, 1, 2].map(|k| T::from_f64(y[k].to_f64() + r * direction[k] / n));
         let r2: f64 = (0..3)
             .map(|k| (x[k].to_f64() - y[k].to_f64()).powi(2))
             .sum();
-        let d: [T; 3] = [0; 3].map(|_| T::from_f64(rng.uniform(-1.0, 1.0)));
+        let d: [T; 3] = [0; 3].map(|_| T::from_f64(rng.range(-1.0, 1.0)));
         if !(r2_min..=DOMAIN_MAX).contains(&r2) || d.iter().all(|c| *c == T::zero()) {
             continue;
         }
@@ -101,7 +101,7 @@ fn terms<T: Precision>(test: &str, n: usize, r2_min: f64) {
         std::any::type_name::<T>()
     ));
     for kernel in kernels::<T>(test) {
-        let mut rng = Rng(0xd1b0_1e00);
+        let mut rng = SplitMix64::new(0xd1b0_1e00);
         for _ in 0..n {
             let p = pair::<T>(&mut rng, r2_min);
             let (kp, kg) = run(kernel, &p, true);
@@ -160,13 +160,13 @@ fn dipole_terms_f64_large() {
 /// `n_sources` dipoles and `n_targets` targets uniform in [−1, 1)³, moments in [−1, 1)³,
 /// initial outputs uniform in [−1, 1).
 fn uniform<T: Precision>(n_sources: usize, n_targets: usize, seed: u64) -> Problem<T> {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     Problem {
         sources: (0..n_sources).map(|_| rng.point()).collect(),
         dipoles: (0..n_sources).map(|_| rng.point()).collect(),
         targets: (0..n_targets).map(|_| rng.point()).collect(),
         potential: (0..n_targets)
-            .map(|_| T::from_f64(rng.uniform(-1.0, 1.0)))
+            .map(|_| T::from_f64(rng.range(-1.0, 1.0)))
             .collect(),
         gradient: (0..n_targets).map(|_| rng.point()).collect(),
     }

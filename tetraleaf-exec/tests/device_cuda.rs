@@ -92,6 +92,7 @@ use tetraleaf_exec::tune::{
 };
 use tetraleaf_kernels::{BackendKind, Precision};
 use tetraleaf_ref::p2p::direct_sum;
+use tetraleaf_test_support::{SplitMix64, points};
 
 mod device_common;
 mod kind_common;
@@ -102,29 +103,10 @@ mod tune_common;
 use device_common::{check_backend, output_bits};
 use tune_common::Real;
 
-/// SplitMix64, as in the other tests.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64))
-    }
-}
-
-/// `n` points uniform in the unit cube.
+/// `n` points uniform in the unit cube: the shared cube of centre ½ and half-width ½, whose
+/// coordinates ½ + ½ (2u − 1) are u bit for bit, the values of `rng.range(0.0, 1.0)`.
 fn cube(rng: &mut SplitMix64, n: usize) -> Vec<[f64; 3]> {
-    (0..n)
-        .map(|_| core::array::from_fn(|_| rng.range(0.0, 1.0)))
-        .collect()
+    points::cube(rng, n, [0.5; 3], 0.5)
 }
 
 /// `n` charges uniform in [−1, 1), in T.
@@ -641,7 +623,7 @@ fn cuda_device_path() {
 
     // f64 is accepted on CUDA, on every rank (Metal refuses it).
     assert!(info.supports(Precision::F64), "CUDA does f64 arithmetic");
-    let mut rng = SplitMix64(0x3e7a1);
+    let mut rng = SplitMix64::new(0x3e7a1);
     let points = cube(&mut rng, 2000);
     let built = FmmBuilder::<f64>::new(4)
         .backend(Backend::Cuda)
@@ -690,7 +672,7 @@ fn cuda_device_path() {
     eprintln!("rank {}: {}", comm.rank(), kind_common::summary());
 
     eprintln!(
-        "rank {}: backends run: cuda (f32, f64); not run: cpu (tests/mpi_exec.rs with \
+        "rank {}: backends run: cuda (f32, f64); not run: cpu (tests/mpi_exec/ with \
          --features cpu), metal (tests/device_metal.rs, by hand on the M3 Max)",
         comm.rank()
     );

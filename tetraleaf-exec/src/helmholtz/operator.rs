@@ -333,9 +333,10 @@
 //! ([`PairOperator`]) takes a diagonal offset by S → F, the pair and F → R of the pair alone,
 //! the level call to rounding. Its tables are built in the table store where the operator has
 //! one ("The table store"); their build time is [`TableTimings::diagonal`]. The φ step of its
-//! S → F and F → R is the product by default; with the feature `rustfft`, [`with_phi_step`](HelmholtzOperator::with_phi_step)'s
-//! [`HelmholtzPhiStep`] may make it rustfft's FFT per box and ring (Helmholtz CH4.6a1; proposal
-//! §6.7, D7), the product to rounding, with the same guarantees of bits;
+//! S → F and F → R is the product by default; with the feature `rustfft` or `fftw`,
+//! [`with_phi_step`](HelmholtzOperator::with_phi_step)'s [`HelmholtzPhiStep`] may make it rustfft's
+//! FFT per box and ring (Helmholtz CH4.6a1) or FFTW's per box (CH4.6b, GPL-licensed; proposal §6.7,
+//! D7), the product to rounding, with the same guarantees of bits;
 //! [`phi_step_on`](HelmholtzOperator::phi_step_on) reports each level's, and
 //! [`phi_fingerprints`](HelmholtzOperator::phi_fingerprints) and
 //! [`with_phi_product`](HelmholtzOperator::with_phi_product) are the builder's agreement of the
@@ -616,7 +617,7 @@ use thiserror::Error;
 
 use super::batched::Batched;
 use super::degree::LevelTolerances;
-use super::machine::MachineClass;
+use super::machine::{Machine, MachineClass};
 use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
@@ -627,7 +628,7 @@ use crate::geometry::{Domain, radius, relative_frame};
 use crate::operator::{M2L_BLOCK_TARGETS, P2pChoice};
 
 #[path = "operator_buffers.rs"]
-mod buffers;
+pub(super) mod buffers;
 #[path = "operator_diagonal.rs"]
 pub(super) mod diagonal;
 #[path = "operator_phi.rs"]
@@ -648,6 +649,8 @@ pub use diagonal::{
     diagonal_rule_classes, offset_class, wave_level_choice,
 };
 use diagonal::{DiagonalBuffer, DiagonalLevel, DiagonalScratch, DiagonalSettings};
+#[cfg(feature = "fftw")]
+pub use phi::fftw_version;
 pub use phi::{HelmholtzPhiStep, RUSTFFT_VERSION, rustfft_cpu_features};
 pub use plane_wave::{MIN_BUFFER_BOXES, PlaneWaveCounts, PlaneWaveSplit, PlaneWaveTimes};
 use plane_wave::{PlaneBuffer, PlaneScratch, WavesLeftOut};
@@ -907,8 +910,8 @@ impl PlaneWaveRaise {
 /// class chooses alike (proposal §2, constraint 9). Set from the end-to-end crossover sweeps
 /// of tetraleaf-validate/results/helmholtz-ch3-2d.md: NEON on the M6 and locust, AVX-512 and AVX2
 /// on Kathleen; the scalar kernel from its cost per pair on the M6 and Kathleen.
-pub fn auto_batched_max_degree(isa: Isa, planes: usize) -> usize {
-    MachineClass::of(isa).constants().batched_max_degree[usize::from(planes != 1)]
+pub fn auto_batched_max_degree(machine: impl Into<Machine>, planes: usize) -> usize {
+    MachineClass::of(machine).constants().batched_max_degree[usize::from(planes != 1)]
 }
 
 /// The smallest degree at which [`HelmholtzM2l::Auto`] with the exponential M2L
@@ -919,9 +922,10 @@ pub fn auto_batched_max_degree(isa: Isa, planes: usize) -> usize {
 /// to 15 (tetraleaf-validate/results/helmholtz-ch6-2b.md, §5; helmholtz-ch6-2h.md). A function
 /// of these two alone, so every rank of one machine class chooses alike (proposal §2,
 /// constraint 9).
-pub fn auto_plane_wave_min_degree(isa: Isa, planes: usize) -> usize {
-    MachineClass::of(isa).constants().plane_wave_min_degree[usize::from(planes != 1)]
-        .unwrap_or_else(|| auto_batched_max_degree(isa, planes) + 1)
+pub fn auto_plane_wave_min_degree(machine: impl Into<Machine>, planes: usize) -> usize {
+    let machine = machine.into();
+    MachineClass::of(machine).constants().plane_wave_min_degree[usize::from(planes != 1)]
+        .unwrap_or_else(|| auto_batched_max_degree(machine, planes) + 1)
 }
 
 /// Yukawa's crossover degree of [`HelmholtzM2l::Auto`] (Helmholtz CH2.1d3a; the operator module
@@ -935,8 +939,10 @@ pub fn auto_plane_wave_min_degree(isa: Isa, planes: usize) -> usize {
 /// locust) it loses most levels above 14 (x86) and 12 (NEON), so the crossover sits where the
 /// full-thread levels still win; on one thread that leaves some p = 15–18 levels' gains to
 /// Rotation (up to 1.8×), the price of a rule that reads no thread count.
-pub fn auto_yukawa_batched_max_degree(isa: Isa) -> usize {
-    MachineClass::of(isa).constants().yukawa_batched_max_degree
+pub fn auto_yukawa_batched_max_degree(machine: impl Into<Machine>) -> usize {
+    MachineClass::of(machine)
+        .constants()
+        .yukawa_batched_max_degree
 }
 
 /// The bound on Im κ_l, κ_l = k w_l the level's wavenumber in box widths, below which
@@ -1196,8 +1202,8 @@ impl LevelShape {
 /// [`LevelShape::batched_columns`] is at least this and p_l at most its crossover
 /// ([`auto_batched_max_degree`] or the degree named), a condition of its own. A function of
 /// the machine class and p alone (proposal §2, constraint 9).
-pub fn auto_batched_min_columns(isa: Isa, planes: usize, p: usize) -> f64 {
-    MachineClass::of(isa).constants().batched_min_columns[usize::from(planes != 1)]
+pub fn auto_batched_min_columns(machine: impl Into<Machine>, planes: usize, p: usize) -> f64 {
+    MachineClass::of(machine).constants().batched_min_columns[usize::from(planes != 1)]
         .get(p)
         .copied()
         .unwrap_or(M2L_BLOCK_TARGETS as f64)
@@ -1212,8 +1218,8 @@ pub fn auto_batched_min_columns(isa: Isa, planes: usize, p: usize) -> f64 {
 /// [`auto_yukawa_batched_max_degree`]'s. A function of the
 /// machine class and p alone (proposal §2, constraint 9). Set from
 /// tetraleaf-validate/results/helmholtz-ch2-1d3a.md.
-pub fn auto_yukawa_batched_min_columns(isa: Isa, p: usize) -> f64 {
-    MachineClass::of(isa)
+pub fn auto_yukawa_batched_min_columns(machine: impl Into<Machine>, p: usize) -> f64 {
+    MachineClass::of(machine)
         .constants()
         .yukawa_batched_min_columns
         .get(p)
@@ -3194,9 +3200,11 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .collect()
     }
 
-    /// Runs the diagonal form's φ step by `step` (Helmholtz CH4.6a1; module documentation,
-    /// "M2L"; default [`HelmholtzPhiStep::Product`]): the product, or with the feature `rustfft`
-    /// rustfft's FFT per box and ring on every diagonal level, the product to rounding. The
+    /// Runs the diagonal form's φ step by `step` (Helmholtz CH4.6a1, CH4.6b; module
+    /// documentation, "M2L"; default [`HelmholtzPhiStep::Product`]): the product, or with the
+    /// feature `rustfft` rustfft's FFT per box and ring, or with the feature `fftw` FFTW's per box
+    /// (GPL-licensed: the crate documentation's warning), on every diagonal level, the product to
+    /// rounding. The
     /// tables are chosen again. The agreement of the ranks is `HelmholtzFmmBuilder::build`'s: an
     /// operator run on several ranks without the builder agrees
     /// [`phi_fingerprints`](Self::phi_fingerprints) over them itself and passes the levels that
@@ -3221,21 +3229,27 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             .map(|d| d.phi_step(self.kernel.diagonal_settings.phi))
     }
 
-    /// Each level's fingerprint of its φ step (Helmholtz CH4.6a1; the `phi` module docs): 0 on a
-    /// level without the diagonal form or with the product, else a hash of the FFT back end, its
-    /// version, the architecture, the CPU features it dispatches on, N_φ and the precision, xor
+    /// Each level's fingerprint of its φ step (Helmholtz CH4.6a1, CH4.6b; the `phi` module docs):
+    /// 0 on a level without the diagonal form or with the product, else a hash of the FFT back
+    /// end, its version, the architecture, N_φ and the precision, with rustfft the CPU features
+    /// it dispatches on, with FFTW the rings and its plans' own fingerprints, xor
     /// `salt` (a test hook: 0 in every real build). Ranks whose fingerprints of a level differ
     /// may give a box other bits there; `HelmholtzFmmBuilder` agrees them and puts such a level
     /// on the product ([`with_phi_product`](Self::with_phi_product)).
     pub fn phi_fingerprints(&self, salt: u64) -> Vec<u64> {
         (0..self.kernel.tables.nlevels())
             .map(|l| match self.kernel.diagonal_level(l) {
-                Some(d) if d.phi.is_some() => phi::fingerprint(
-                    self.kernel.diagonal_settings.phi,
-                    d.conversions.azimuths(),
-                    size_of::<T>(),
-                    salt,
-                ),
+                Some(d) => match d.phi.as_deref() {
+                    Some(fft) => phi::fingerprint(
+                        self.kernel.diagonal_settings.phi,
+                        d.conversions.azimuths(),
+                        size_of::<T>(),
+                        fft.plan_fingerprint(),
+                        diagonal::rings_of(&d.conversions),
+                        salt,
+                    ),
+                    None => 0,
+                },
                 _ => 0,
             })
             .collect()
@@ -4233,6 +4247,22 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             return None;
         }
         kernel.diagonal_level(level)
+    }
+
+    /// With a device backend (Helmholtz CH7.8; the roadmap's CH7.4b Also): the rank's store of
+    /// source signatures sized again for the diagonal levels that `on_host` names alone (the levels
+    /// whose M2L the host operator still runs), the store sized at build dropped; the buffer's peak
+    /// its bytes from here. A level the device takes never fills it.
+    #[cfg(feature = "gpu")]
+    pub(in crate::helmholtz) fn size_host_signatures(&mut self, on_host: impl Fn(usize) -> bool) {
+        let kernel = &self.kernel;
+        self.diagonal_buffer.size_signatures(
+            &kernel.diagonal,
+            &kernel.diagonal_settings,
+            kernel.densities.vectors(),
+            on_host,
+        );
+        self.diagonal_buffer.budget.peak = self.diagonal_buffer.bytes();
     }
 
     /// The exponential M2L's tables of `level` and the merge's geometry where

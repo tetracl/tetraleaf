@@ -17,6 +17,7 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::{
     rectangle,
 };
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+use tetraleaf_test_support::SplitMix64;
 
 type C = Complex<f64>;
 
@@ -153,14 +154,8 @@ fn chain_errors(q: &Quadrature, interior: usize, reach: f64) -> [f64; 2] {
         let h = |bit: usize| if b & bit != 0 { 0.5 } else { -0.5 };
         sources.push([h(4), h(2), h(1)]);
     }
-    let mut state = 0x5eed_c404_u64;
-    let mut unit = || {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
-    };
+    let mut rng = SplitMix64::new(0x5eed_c404);
+    let mut unit = || rng.uniform();
     for _ in 0..interior {
         sources.push([unit() - 0.5, unit() - 0.5, unit() - 0.5]);
     }

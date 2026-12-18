@@ -92,6 +92,7 @@ use crate::cost::level_counts;
 use crate::fmm::OperatorKind;
 use crate::fmm::{Backend, FmmError, PointSet};
 use crate::geometry::{Domain, radius};
+use crate::helmholtz::machine::Machine;
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, predicted_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{
     PlannedBuild, TableState, Unbuilt, WaveSettings, level_quadrature, wave_levels,
@@ -128,8 +129,9 @@ pub(super) struct Agreed {
     pub(super) supplied: Option<Domain>,
     /// The FMM's tolerance, if the degrees come from one.
     pub(super) tolerance: Option<f64>,
-    /// This rank's P2P kernel's ISA ([`Isa::Scalar`] for the reference).
-    pub(super) isa: Isa,
+    /// The machine every class-chosen constant is read for (Helmholtz CH7.9): this rank's P2P
+    /// kernel's ISA ([`Isa::Scalar`] for the reference) and the backend.
+    pub(super) machine: Machine,
     /// Where the tables live, resolved (Helmholtz CH8.0d): [`NodeTables::PerRank`] or
     /// [`NodeTables::PerNode`], never [`NodeTables::Auto`].
     pub(super) node_tables: NodeTables,
@@ -501,7 +503,7 @@ where
         let shapes = builder.plan_shapes(plan, counts, self.densities, self.domain, agreed, comm);
         let operator =
             builder.operator::<T>(*self.densities, self.domain, levels, agreed, shapes)?;
-        let costs = builder.agreed_level_costs(&operator, agreed.isa, &[], comm);
+        let costs = builder.agreed_level_costs(&operator, agreed.machine, &[], comm);
         drop(operator);
         let exchange = SourceExchange::<u8>::new(plan, comm, &counts.0, 1)
             .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
@@ -636,9 +638,9 @@ impl HelmholtzFmmBuilder {
             Ok(P2pChoice::Isa(isa)) => isa,
             _ => Isa::Scalar,
         };
-        let max_points_per_leaf = self
-            .max_points_per_leaf
-            .unwrap_or_else(|| super::default_max_points_per_leaf(tolerance, isa));
+        let max_points_per_leaf = self.max_points_per_leaf.unwrap_or_else(|| {
+            super::default_max_points_per_leaf(tolerance, Machine::new(isa, self.machine_backend()))
+        });
         // The tables per node as set, and the largest number of ranks on one node, which resolves
         // `NodeTables::Auto` (Helmholtz CH8.0d): one all-reduce on every rank, whatever the setting,
         // before the flags below that the resolved setting decides. A rank whose setting differs
@@ -724,7 +726,7 @@ impl HelmholtzFmmBuilder {
             points: agreed[0] as usize,
             supplied,
             tolerance,
-            isa,
+            machine: Machine::new(isa, self.machine_backend()),
             node_tables,
             ranks_per_node,
             node_id,
@@ -750,7 +752,7 @@ impl HelmholtzFmmBuilder {
         agreed: &mut Agreed,
         comm: &C,
     ) -> Result<(), HelmholtzFmmError> {
-        let per_thread = self.tuning.points_per_thread.resolve(agreed.isa);
+        let per_thread = self.tuning.points_per_thread.resolve(agreed.machine);
         let threads = capped_threads(self.threads, agreed.points, per_thread);
         agreed.pool = agree(comm, Self::pool(threads))?;
         Ok(())
@@ -786,9 +788,9 @@ impl HelmholtzFmmBuilder {
         T: SimdScalar + Equivalence + Default,
         C: CommunicatorCollectives,
     {
-        let cap = self.tuning.work_per_thread.resolve(agreed.isa);
+        let cap = self.tuning.work_per_thread.resolve(agreed.machine);
         let work = match cap {
-            Some(_) => self.planned_pool_work(&operator, plan, leaf_points, levels, agreed.isa),
+            Some(_) => self.planned_pool_work(&operator, plan, leaf_points, levels, agreed.machine),
             None => 0.0,
         };
         let built = agreed
@@ -844,7 +846,7 @@ impl HelmholtzFmmBuilder {
         plan: &Plan,
         (sources, targets): &LeafPoints,
         levels: &Levels,
-        isa: Isa,
+        isa: Machine,
     ) -> f64
     where
         T: SimdScalar + Equivalence + Default,
@@ -951,7 +953,7 @@ impl HelmholtzFmmBuilder {
         agreed: &Agreed,
         comm: &C,
     ) -> Result<Levels, HelmholtzFmmError> {
-        let isa = agreed.isa;
+        let isa = agreed.machine;
         let local = sources.iter().copied().max().unwrap_or(0);
         let mut max_leaf_points = 0usize;
         comm.all_reduce_into(&local, &mut max_leaf_points, SystemOperation::max());
@@ -1111,7 +1113,7 @@ impl HelmholtzFmmBuilder {
         let n = levels.degrees.len();
         NearPrices {
             counts: None,
-            v_cost_model: self.priced_near_costs(agreed.isa).0,
+            v_cost_model: self.priced_near_costs(agreed.machine).0,
             wx: vec![0.0; 2 * n],
             raised_waves: vec![false; n],
             crossovers: vec![0.0; n],
@@ -1131,7 +1133,7 @@ impl HelmholtzFmmBuilder {
         agreed: &Agreed,
         comm: &C,
     ) -> Result<NearPrices, HelmholtzFmmError> {
-        let (isa, degrees, waves) = (agreed.isa, &levels.degrees, &levels.waves);
+        let (isa, degrees, waves) = (agreed.machine, &levels.degrees, &levels.waves);
         // The W and X crossovers of each level (Helmholtz CH4.0d3), by the finer leaf's
         // level: named, or the cost model's at the level's degree; agreed over the ranks.
         // The near rules' cost model: named, or the machine class's for k's kind.
@@ -1267,7 +1269,7 @@ impl HelmholtzFmmBuilder {
     pub(super) fn agreed_level_costs<T, S, C>(
         &self,
         operator: &HelmholtzOperator<T, S>,
-        isa: Isa,
+        machine: Machine,
         uncounted: &[bool],
         comm: &C,
     ) -> Vec<LevelCosts>
@@ -1279,7 +1281,7 @@ impl HelmholtzFmmBuilder {
         let work = operator.planned_level_work_counting(self.tuning.pair_calls, uncounted);
         // Dipole sources scale P2P, P2M and P2L (Helmholtz CH9.0c2b).
         let local = self
-            .priced_cost_model(isa)
+            .priced_cost_model(machine)
             .level_costs(&work, self.gradients);
         let flat: Vec<f64> = local
             .iter()
@@ -1343,7 +1345,7 @@ impl HelmholtzFmmBuilder {
         agreed: &Agreed,
         comm: &C,
     ) -> (Vec<f64>, usize) {
-        let isa = agreed.isa;
+        let isa = agreed.machine;
         // And m* by degree, agreed alike (the largest), so that ranks of different ISAs
         // choose the same levels (constraints 2 and 9).
         let local: Vec<f64> = (0..=MAX_TERM_DEGREE)
@@ -2000,9 +2002,10 @@ impl HelmholtzFmmBuilder {
         };
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level
         // whose fingerprints differ over the ranks (or that runs the product on some rank) runs
-        // the product on every rank. Without the feature every level runs the product and there
-        // is nothing to agree.
-        #[cfg(feature = "rustfft")]
+        // the product on every rank (an all-gather's decision: the levels whose fingerprints are
+        // not all equal). Without an FFT feature (`rustfft`, `fftw`; Helmholtz CH4.6b) every level
+        // runs the product and there is nothing to agree.
+        #[cfg(any(feature = "rustfft", feature = "fftw"))]
         let operator = {
             let local = operator.phi_fingerprints(self.tuning.phi_salt);
             let low = reduced(comm, &local, SystemOperation::min());
@@ -2194,7 +2197,7 @@ impl HelmholtzFmmBuilder {
                 Some(free) if !self.tuning.m2l_tables_everywhere => &free[..],
                 _ => &[],
             };
-            self.agreed_level_costs(operator, agreed.isa, uncounted, comm)
+            self.agreed_level_costs(operator, agreed.machine, uncounted, comm)
         });
         let leaf_points = agreed.max_points_per_leaf;
         let weight = |global: GlobalBox| {

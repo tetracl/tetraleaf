@@ -41,9 +41,39 @@ use crate::cost::helmholtz::{
     YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
     YUKAWA_WX_COSTS_X86,
 };
+use crate::fmm::Backend;
 use crate::operator::Isa;
 
-/// A machine class: the class of the column kernel's ISA.
+/// The machine a constant is chosen for (Helmholtz CH7.9; review 2026-12-16, L18): the column
+/// kernel's ISA and the FMM's backend. Every rule function that reads a machine class takes
+/// `impl Into<Machine>`; an [`Isa`] alone is the host's ([`Backend::Host`]). With
+/// [`Backend::Cuda`] every kind runs on the device by default, so the class is the device's
+/// (`MachineClass::Cuda`), whatever the host's ISA; the CPU runtime (correctness only) keeps the
+/// host's class, and so does a CUDA build with every kind on the host fallback (the builder passes
+/// `Backend::Host` then, `HelmholtzFmmBuilder::machine_backend`; the group B fix).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Machine {
+    /// The column kernel's ISA.
+    pub isa: Isa,
+    /// The FMM's backend.
+    pub backend: Backend,
+}
+
+impl Machine {
+    /// The machine of `isa` and `backend`.
+    pub fn new(isa: Isa, backend: Backend) -> Self {
+        Self { isa, backend }
+    }
+}
+
+impl From<Isa> for Machine {
+    /// The host's machine of `isa`.
+    fn from(isa: Isa) -> Self {
+        Self::new(isa, Backend::Host)
+    }
+}
+
+/// A machine class: the class of the column kernel's ISA, or of the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MachineClass {
     /// The portable scalar kernel (the reference).
@@ -54,12 +84,20 @@ pub(crate) enum MachineClass {
     Avx2,
     /// AVX-512 (Kathleen).
     Avx512,
+    /// CUDA (locust's H100; Helmholtz CH7.9): NEON's table until the device's constants are
+    /// measured, so that a build on locust chooses as before, bit for bit.
+    Cuda,
 }
 
 impl MachineClass {
-    /// The class of `isa`, one per ISA; an ISA added later takes NEON's class until measured (the
-    /// crossovers' and m* tables' fallback before Helmholtz CHA.13).
-    pub(crate) fn of(isa: Isa) -> Self {
+    /// The class of `machine`: CUDA's with [`Backend::Cuda`], else the ISA's, one per ISA; an ISA
+    /// added later takes NEON's class until measured (the crossovers' and m* tables' fallback
+    /// before Helmholtz CHA.13).
+    pub(crate) fn of(machine: impl Into<Machine>) -> Self {
+        let Machine { isa, backend } = machine.into();
+        if backend == Backend::Cuda {
+            return Self::Cuda;
+        }
         match isa {
             Isa::Scalar => Self::Scalar,
             Isa::Neon => Self::Neon,
@@ -76,6 +114,7 @@ impl MachineClass {
             Self::Neon => &NEON,
             Self::Avx2 => &AVX2,
             Self::Avx512 => &AVX512,
+            Self::Cuda => &CUDA,
         }
     }
 }
@@ -275,6 +314,10 @@ const NEON: MachineConstants = MachineConstants {
     build_load: BUILD_LOAD_NEON,
     form_choice: FORM_CHOICE_NEON,
 };
+
+/// CUDA's class (Helmholtz CH7.9): NEON's, locust's host class, until the H100's constants are
+/// measured (docs/helmholtz/tasks/group-b.md).
+const CUDA: MachineConstants = NEON;
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
 /// and two-plane crossover; NEON's one-plane crossover.

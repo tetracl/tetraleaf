@@ -9,27 +9,22 @@
 //! lane count, so every tail runs. Every test prints the ISAs it ran.
 
 use tetraleaf_simd::{Isa, SimdScalar, WaveBlock, WaveKernel};
+use tetraleaf_test_support::SplitMix64;
 
-/// SplitMix64, seeded.
-struct Rng(u64);
-
-impl Rng {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * 2f64.powi(-53)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Draws {
     /// A value of either sign with a random significand, of magnitude in [2⁻⁶, 2⁶).
+    fn value<T: SimdScalar>(&mut self) -> T;
+
+    fn values<T: SimdScalar>(&mut self, n: usize) -> Vec<T>;
+
+    /// Below `bound`.
+    fn below(&mut self, bound: usize) -> usize;
+}
+
+impl Draws for SplitMix64 {
     fn value<T: SimdScalar>(&mut self) -> T {
-        let magnitude = 2f64.powf(12.0 * self.unit() - 6.0);
+        let magnitude = 2f64.powf(12.0 * self.uniform() - 6.0);
         let sign = if self.next_u64() & 1 == 0 { 1.0 } else { -1.0 };
         T::from_f64(sign * magnitude)
     }
@@ -38,7 +33,6 @@ impl Rng {
         (0..n).map(|_| self.value()).collect()
     }
 
-    /// Below `bound`.
     fn below(&mut self, bound: usize) -> usize {
         (self.next_u64() % bound as u64) as usize
     }
@@ -123,7 +117,7 @@ struct Layout<T> {
 }
 
 impl<T: SimdScalar> Layout<T> {
-    fn new(nodes: usize, max_modes: usize, rng: &mut Rng) -> Self {
+    fn new(nodes: usize, max_modes: usize, rng: &mut SplitMix64) -> Self {
         let (mut blocks, mut start, mut mode_start, mut trig) = (Vec::new(), 0, 0, 0);
         for _ in 0..nodes {
             let (len, modes) = (1 + rng.below(31), 1 + rng.below(max_modes));
@@ -194,7 +188,7 @@ impl<T: SimdScalar> Layout<T> {
 fn merge_and_gather<T: SimdScalar>() {
     let kernels = kernels::<T>("merge and gather");
     for (case, &h) in [0, 1, 3, 7, 8, 15, 16, 17, 33, 100, 281].iter().enumerate() {
-        let mut rng = Rng(0x3e7 + case as u64);
+        let mut rng = SplitMix64::new(0x3e7 + case as u64);
         let len = 2 * h;
         let sources = 1 + rng.below(9);
         let waves = rng.values::<T>(len * 5 + 3);
@@ -248,7 +242,7 @@ fn fourier_passes<T: SimdScalar>() {
         .into_iter()
         .enumerate()
     {
-        let mut rng = Rng(0xf0 + case as u64);
+        let mut rng = SplitMix64::new(0xf0 + case as u64);
         let layout = Layout::<T>::new(nodes, max_modes, &mut rng);
         let modes = rng.values::<T>(4 * layout.modes);
         let (mut up, mut down) = (vec![T::zero(); 2 * layout.h], vec![T::zero(); 2 * layout.h]);
@@ -288,7 +282,7 @@ fn fourier_passes_equal_the_reference_loops_on_every_isa() {
 #[test]
 #[should_panic(expected = "another kernel's lanes")]
 fn tables_belong_to_their_kernel() {
-    let mut rng = Rng(7);
+    let mut rng = SplitMix64::new(7);
     let layout = Layout::<f64>::new(3, 4, &mut rng);
     let tables = WaveKernel::<f64>::new(Isa::Scalar).unwrap().tables(
         &layout.blocks,

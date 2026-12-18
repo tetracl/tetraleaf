@@ -51,6 +51,7 @@
 //! | `--signatures` | `rank`, `node` | `signatures_per_rank` |
 //! | `--diagonal-fill` | `leader`, `node` | `diagonal_tables_by_leader` |
 //! | `--work-cut` | `on`, `off` | `work_cut` |
+//! | `--device-kind-sync` | `on`, `off` | `device_kind_sync` |
 //! | `--wave-sources` | `targets`, `ranks` | `rank_wave_sources` |
 //! | `--pruning-spacing` | `on`, `off` | `pruning_spacing` |
 //! | `--wave-halving` | `on`, `off` | `wave_halving` |
@@ -325,6 +326,8 @@ pub struct HarnessFlags {
     pub diagonal_tables_by_leader: Option<bool>,
     /// `--work-cut`.
     pub work_cut: Option<bool>,
+    /// `--device-kind-sync` (Helmholtz CH7.8).
+    pub device_kind_sync: Option<bool>,
     /// `--wave-sources` (`true`: `ranks`; Helmholtz CH4.3f).
     pub rank_wave_sources: Option<bool>,
     /// `--pruning-spacing` (Helmholtz CH2.3g).
@@ -612,6 +615,7 @@ impl HarnessFlags {
         "--signatures",
         "--diagonal-fill",
         "--work-cut",
+        "--device-kind-sync",
         "--wave-sources",
         "--pruning-spacing",
         "--wave-halving",
@@ -771,6 +775,9 @@ impl HarnessFlags {
                 .map(|w| self.pruning_spacing = Some(w))
                 .is_some(),
             "--wave-halving" => on_off(value).map(|w| self.wave_halving = Some(w)).is_some(),
+            "--device-kind-sync" => on_off(value)
+                .map(|s| self.device_kind_sync = Some(s))
+                .is_some(),
             "--wave-sources" => match value {
                 "targets" => Some(false),
                 "ranks" => Some(true),
@@ -1081,6 +1088,7 @@ impl HarnessFlags {
             &self.diagonal_tables_by_leader,
         );
         set(&mut case.work_cut, &self.work_cut);
+        set(&mut case.device_kind_sync, &self.device_kind_sync);
         set(&mut case.rank_wave_sources, &self.rank_wave_sources);
         if let Some(on) = self.pruning_spacing {
             case.pruning_spacing = Some(on);
@@ -1265,6 +1273,10 @@ mod tests {
                 Box::new(|c| c.diagonal_tables_by_leader = true),
             ),
             ("--work-cut on", Box::new(|c| c.work_cut = true)),
+            (
+                "--device-kind-sync on",
+                Box::new(|c| c.device_kind_sync = true),
+            ),
             (
                 "--wave-sources ranks",
                 Box::new(|c| c.rank_wave_sources = true),

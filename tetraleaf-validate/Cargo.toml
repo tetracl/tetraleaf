@@ -21,6 +21,10 @@ cuda = ["gpu", "tetraleaf-exec/cuda", "tetraleaf-kernels/cuda"]
 # The diagonal form's φ step by rustfft, passed through (Helmholtz CH4.6a2: `helmholtz_accuracy`'s
 # `--phi-step rustfft`); off by default, so the default graph holds no rustfft.
 rustfft = ["tetraleaf-exec/rustfft"]
+# The φ step by FFTW, passed through (Helmholtz CH4.6b: `--phi-step fftw`); off by default, so the
+# default graph holds no FFTW. WARNING: FFTW is GPL-licensed (version 2 or later); a program built
+# with this feature links it (tetraleaf-exec's `Cargo.toml` and crate documentation have the note).
+fftw = ["tetraleaf-exec/fftw"]
 
 [dependencies]
 tetraleaf-math = { workspace = true }
@@ -31,6 +35,8 @@ tetraleaf-simd = { workspace = true }
 # The trees of the Helmholtz leaf rule on the reference workloads (Helmholtz CH3.0b).
 tetraleaf-octree = { workspace = true }
 mpi = { workspace = true }
+# `SplitMix64` and the cube and Plummer points, re-exported (Helmholtz CHA.4).
+tetraleaf-test-support = { workspace = true }
 # The device P2P rows of `p2p_kernels` (Phase 4 T6), feature `gpu`.
 tetraleaf-kernels = { workspace = true, optional = true }
 

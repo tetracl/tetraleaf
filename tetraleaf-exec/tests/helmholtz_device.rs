@@ -80,12 +80,16 @@ use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 #[cfg(feature = "gpu")]
+use tetraleaf_exec::device::DataKind;
+#[cfg(feature = "gpu")]
 use tetraleaf_exec::fmm::Placement;
 use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     HelmholtzM2l, Output, PlaneWaveRaise, SourceType, Wavenumber,
 };
+#[cfg(feature = "gpu")]
+use tetraleaf_exec::helmholtz::{GlobalAssignment, MultipoleBuffers};
 
 #[allow(
     dead_code,
@@ -240,14 +244,12 @@ const ERROR_RATIO: f64 = 1e-3;
 /// Every kind on the host fallback: the host FMM's bits.
 const EVERY_KIND: [OperatorKind; 8] = OperatorKind::ALL;
 
-/// The leaf operators with device kernels (Helmholtz CH7.3d), on the device by default.
-#[cfg(feature = "gpu")]
-const LEAF_KINDS: [OperatorKind; 4] = [
-    OperatorKind::P2m,
-    OperatorKind::P2l,
-    OperatorKind::L2p,
-    OperatorKind::M2p,
-];
+/// The host FMM that is the reference of `builder`'s FMM on `backend`: the same settings, its
+/// class-chosen constants read as `backend`'s with the builder's host fallback (the group B fix:
+/// CUDA's machine class differs from an x86 host's).
+fn host_reference(builder: &HelmholtzFmmBuilder, backend: Backend) -> HelmholtzFmmBuilder {
+    builder.clone().tune(|t| t.machine_class_backend(backend))
+}
 
 /// The kinds that read or write the expansions: the leaf operators (Helmholtz CH7.3d) and the
 /// translations (CH7.1b: M2M, L2L, and M2L on the levels whose M2L is Rotation's). P2P alone on
@@ -275,18 +277,27 @@ fn on_device(fallback: &[OperatorKind]) -> Vec<OperatorKind> {
         .collect()
 }
 
-/// The transfers of the last evaluation of `fmm`, agreed by every rank, with the kinds
-/// `device` on the device and every other kind on the host (`placement`). At most one upload of
-/// the local source store and one zeroing launch (none where the rank holds no value); per level
-/// whose local leaves hold a target a download and an upload for each of L2P, M2P and P2P on the
-/// host (a call whose leaves hold no target moves nothing: a balanced tree has empty leaves);
-/// per level at most one launch for each kind on the device (M2M one per pass, two), one upload
-/// for each leaf kind on the device and one download for P2M and P2L on the device, and per level
-/// two uploads and one download for each translation call on the device (M2M's two passes, L2L,
-/// M2L: Helmholtz CH7.1b); the output's download; on several ranks at most one upload of the ghost
-/// tail; one sync per download. Without a kind that moves the expansions on the device, the
-/// downloads of the host-fallback calls come in whole levels (CH7.2a's count). The bytes are not
-/// asserted.
+/// The transfers of the last evaluation of `fmm`, agreed by every rank, with the kinds `device`
+/// on the device and every other kind on the host (`placement`), the expansions resident on the
+/// device (Helmholtz CH7.8), by kind of data (`evaluation_traffic`):
+/// - the local source store's values up at most once, the ghost tail at most once, the output down
+///   once and nothing else of the output;
+/// - each exchange's packed values exactly its values ([`HelmholtzReport::exchange_values`]): the
+///   sent ones down (one download per reduction level and local-exchange level that sends, one for
+///   the top and the multipole exchange), the received ones up;
+/// - the host-fallback level calls (`host_calls`) alone move the expansions: per call at most two
+///   regions down and one up (a diagonal level's other pairs on the host two down and one up), and
+///   only where they ran; the kinds that move the target output at most a download and an upload
+///   per level whose local leaves hold a target;
+/// - no host call of P2P on the device; of another kind at most one per level (M2M per pass): a level
+///   above its kernels' degree (31 for RCR on a 32 kB CPU runtime) or an M2L family the device does
+///   not take;
+/// - one sync per download; on one rank with every kind on the device and no host call, Laplace's
+///   minimum: one upload, one download, one sync.
+///
+/// The launches: at most the zeroing ones (the output's, and each level's multipoles and locals),
+/// one per level and kind on the device (M2M one per pass), the exchanges' gathers and scatters,
+/// beside the diagonal, matrix and exponential level calls' own.
 #[cfg(feature = "gpu")]
 fn check_transfers(
     fmm: &HelmholtzFmm<'_, f64>,
@@ -296,6 +307,7 @@ fn check_transfers(
 ) {
     let counters = fmm.device_counters().expect("a device FMM");
     let evaluation = counters.evaluation;
+    let traffic = counters.evaluation_traffic;
     let leaves = fmm.plan().index().leaves();
     let nlevels = fmm.plan().nlevels() as u64;
     let levels = (0..fmm.plan().nlevels())
@@ -306,14 +318,24 @@ fn check_transfers(
     let count = |kinds: &[OperatorKind]| kinds.iter().filter(|&&kind| placed(kind)).count() as u64;
     // The host-fallback kinds that move the target output: a download and an upload per level.
     let output_kinds = 3 - count(&[OperatorKind::L2p, OperatorKind::M2p, OperatorKind::P2p]);
-    let leaf_kinds = count(&LEAF_KINDS);
-    let expanding = count(&[OperatorKind::P2m, OperatorKind::P2l]);
-    // The translation calls per level: M2M's two passes, L2L, M2L.
-    let translations =
-        2 * count(&[OperatorKind::M2m]) + count(&[OperatorKind::L2l, OperatorKind::M2l]);
-    let fallback = evaluation.downloads.saturating_sub(1);
-    let uploads = evaluation.uploads;
-    let launches = 1 + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels;
+    let host_calls: u64 = counters.host_calls.iter().sum();
+    let expansion_calls = host_calls - counters.host_calls[OperatorKind::P2p as usize];
+    let x = fmm.report().exchange_values();
+    let bytes = |values: usize| 8 * values as u64;
+    let get = |data: DataKind| traffic.get(data);
+    // The zeroing launches (the output's, each level's multipoles and locals), a launch per level
+    // and kind on the device (M2M's two passes), and per level at most one gather or scatter for each
+    // of the seven exchange events (the reduction's send and receive, the sent multipoles, the top,
+    // the received multipoles, the locals' send and receive).
+    let launches = 1
+        + 2 * nlevels
+        + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels
+        + 7 * nlevels;
+    let fallback = [DataKind::FallbackMultipoles, DataKind::FallbackLocals]
+        .map(get)
+        .iter()
+        .fold((0, 0), |(down, up), t| (down + t.downloads, up + t.uploads));
+    let output = get(DataKind::FallbackTargetOutput);
     let mut checks = vec![
         (
             evaluation.launches
@@ -321,8 +343,9 @@ fn check_transfers(
                 - counters.matrix_launches
                 - counters.plane_wave_launches
                 <= launches,
-            "at most the zeroing launch and a launch per level and kind on the device, beside the \
-             diagonal, matrix and exponential level calls' launches",
+            "at most the zeroing launches, a launch per level and kind on the device and the \
+             exchanges' gathers and scatters, beside the diagonal, matrix and exponential level \
+             calls' launches",
         ),
         (
             counters.diagonal_launches == 0 || placed(OperatorKind::M2l),
@@ -340,16 +363,63 @@ fn check_transfers(
             evaluation.syncs == evaluation.downloads,
             "one sync per download",
         ),
-        (evaluation.downloads >= 1, "the output's download"),
         (
-            fallback <= output_kinds * levels + (expanding + translations) * nlevels,
-            "at most a download per level and kind (M2M per pass)",
+            traffic.total().uploads == evaluation.uploads
+                && traffic.total().downloads == evaluation.downloads,
+            "every transfer counted by its kind of data",
         ),
         (
-            uploads
-                <= 1 + ghosts + output_kinds * levels + (leaf_kinds + 2 * translations) * nlevels,
-            "the uploads: the fallbacks', the leaf calls', the translations', the sources' and the \
-             ghosts'",
+            get(DataKind::Output).downloads == 1 && get(DataKind::Output).uploads == 0,
+            "the output's one download",
+        ),
+        (
+            get(DataKind::Charges).uploads <= 1 && get(DataKind::Charges).downloads == 0,
+            "the local source store's one upload",
+        ),
+        (
+            get(DataKind::GhostSources).uploads <= ghosts,
+            "the ghost tail's one upload",
+        ),
+        (
+            get(DataKind::SentReduction).download_bytes == bytes(x.sent_reduction)
+                && get(DataKind::SentReduction).downloads == x.send_levels[0] as u64
+                && get(DataKind::ReceivedReduction).upload_bytes == bytes(x.received_reduction),
+            "the upward reduction's values",
+        ),
+        (
+            get(DataKind::SentMultipoles).download_bytes == bytes(x.sent_multipoles)
+                && get(DataKind::SentMultipoles).downloads == u64::from(x.sent_multipoles > 0)
+                && get(DataKind::TopMultipoles).upload_bytes == bytes(x.received_top)
+                && get(DataKind::ReceivedMultipoles).upload_bytes == bytes(x.received_multipoles),
+            "the multipole exchange's and the replicated top's values",
+        ),
+        (
+            get(DataKind::SentLocals).download_bytes == bytes(x.sent_locals)
+                && get(DataKind::SentLocals).downloads == x.send_levels[1] as u64
+                && get(DataKind::ReceivedLocals).upload_bytes == bytes(x.received_locals),
+            "the assigned Global locals' values",
+        ),
+        (
+            fallback.0 <= 2 * expansion_calls && fallback.1 <= expansion_calls,
+            "the expansions move only for host-fallback level calls",
+        ),
+        (
+            output.downloads <= output_kinds * levels && output.uploads <= output_kinds * levels,
+            "the target output's regions only for host-fallback leaf-output kinds",
+        ),
+        (
+            !placed(OperatorKind::P2p) || counters.host_calls[OperatorKind::P2p as usize] == 0,
+            "no host call of P2P on the device",
+        ),
+        (
+            OperatorKind::ALL.iter().all(|&kind| {
+                // A kind on the device runs a level on the host only above its kernels' degree
+                // (the leaf kernels', the RCR kernels': 31 on a 32 kB CPU runtime) or, for M2L,
+                // under a family the device does not take: at most once per level and pass.
+                let passes = if kind == OperatorKind::M2m { 2 } else { 1 };
+                counters.host_calls[kind as usize] <= passes * nlevels
+            }),
+            "at most one host call per level and kind (M2M per pass)",
         ),
         (
             OperatorKind::ALL.iter().all(|&kind| {
@@ -363,21 +433,21 @@ fn check_transfers(
             "each kind where placed",
         ),
     ];
-    if count(&EXPANSION_KINDS) == 0 {
-        let extra = uploads.checked_sub(fallback);
+    if comm.size() == 1
+        && count(&DEVICE_KINDS) == DEVICE_KINDS.len() as u64
+        && host_calls == 0
+        && counters.diagonal_host_pairs == 0
+    {
         checks.push((
-            output_kinds == 0 || fallback.is_multiple_of(output_kinds),
-            "a download per host-fallback kind and level",
+            evaluation.uploads <= 1 && evaluation.downloads == 1 && evaluation.syncs == 1,
+            "one rank, every kind on the device: one upload, one download, one sync",
         ));
-        checks.push((
-            extra.is_some_and(|extra| extra <= 1 + ghosts),
-            "the uploads: the fallbacks', the sources' and the ghosts'",
-        ));
+        MINIMUM_CHECKED.with(|checked| checked.set(checked.get() + 1));
     }
     if comm.rank() == 0 {
         println!(
-            "{what}: rank 0 evaluation: {} launches, {} uploads, {} downloads",
-            evaluation.launches, evaluation.uploads, evaluation.downloads
+            "{what}: rank 0 evaluation: {} launches, {} uploads, {} downloads, host calls {:?}",
+            evaluation.launches, evaluation.uploads, evaluation.downloads, counters.host_calls
         );
     }
     let failed: Vec<&str> = checks
@@ -386,9 +456,89 @@ fn check_transfers(
         .map(|(_, why)| *why)
         .collect();
     if !failed.is_empty() {
-        eprintln!("rank {}: {what}: {failed:?}; {evaluation:?}", comm.rank());
+        eprintln!(
+            "rank {}: {what}: {failed:?}; {evaluation:?}; {traffic:?}; {x:?}",
+            comm.rank()
+        );
     }
     assert!(everywhere(failed.is_empty(), comm), "{what}: the transfers");
+}
+
+#[cfg(feature = "gpu")]
+thread_local! {
+    /// The evaluations whose transfers `check_transfers` held to Laplace's minimum (one rank, every
+    /// kind on the device, no host call): at least one per backend on one rank.
+    static MINIMUM_CHECKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The exchanges of the expansions on the device (Helmholtz CH7.8), on several ranks: the defaults
+/// (`library_defaults`) on the cube at kD = 20 + 2i (rank 0 empty) and the clusters at kD = 100 under the
+/// assigned `Global` locals with
+/// the multipole buffers shared (the library's), and under `GlobalAssignment::Shared` with
+/// `MultipoleBuffers::PerLevel`, every kind on the device: the transfers ([`check_transfers`]), each case's
+/// exchanges moving multipoles on some rank, locals under `Assigned` only and on some rank in one of the
+/// cases, the one-rank device FMM bit for bit, and `device_kind_sync` (a measurement setting) the same
+/// bits.
+#[cfg(feature = "gpu")]
+fn check_exchanges(backend: Backend, comm: &SimpleCommunicator) {
+    if comm.size() == 1 {
+        if comm.rank() == 0 {
+            println!("{backend}: the exchanges on the device: several ranks only");
+        }
+        return;
+    }
+    let mut assigned_locals = 0.0;
+    for scenario in [&scenarios()[0], &scenarios()[5]] {
+        let inputs = Inputs::new(scenario, 1, comm);
+        let kind = scenario.charges;
+        for (global, buffers) in [
+            (GlobalAssignment::Assigned, MultipoleBuffers::Shared),
+            (GlobalAssignment::Shared, MultipoleBuffers::PerLevel),
+        ] {
+            let what = format!(
+                "{backend}: exchanges, {global:?} locals, {buffers:?} buffers: {}",
+                scenario.name
+            );
+            let builder = library_defaults(scenario)
+                .tune(|t| t.global_assignment(global).multipole_buffers(buffers))
+                .backend(backend);
+            let (fmm, device) = run(&builder, &inputs, kind, comm);
+            check_transfers(&fmm, &what, &DEVICE_KINDS, comm);
+            let x = fmm.report().exchange_values();
+            let multipoles = global_sum(
+                (x.sent_reduction + x.sent_multipoles + x.received_top + x.received_multipoles)
+                    as f64,
+                comm,
+            );
+            let locals = global_sum((x.sent_locals + x.received_locals) as f64, comm);
+            assert!(multipoles > 0.0, "{what}: no multipole exchanged");
+            assert!(
+                global == GlobalAssignment::Assigned || locals == 0.0,
+                "{what}: locals exchanged without the assigned Global locals"
+            );
+            if global == GlobalAssignment::Assigned {
+                assigned_locals += locals;
+            }
+            if comm.rank() == 0 {
+                println!(
+                    "{what}: {multipoles} multipole and {locals} local values exchanged (all ranks)"
+                );
+            }
+            drop(fmm);
+            let (_, synced) = run(
+                &builder.clone().tune(|t| t.device_kind_sync(true)),
+                &inputs,
+                kind,
+                comm,
+            );
+            assert_same(&format!("{what}: device_kind_sync"), &synced, &device, comm);
+            check_one_rank(&what, &builder, &inputs, kind, &device, comm);
+        }
+    }
+    assert!(
+        assigned_locals > 0.0,
+        "{backend}: no assigned Global local exchanged in any case"
+    );
 }
 
 /// On `backend`, every kind on the host: the device FMM against the host FMM of `builder`, bit
@@ -530,7 +680,7 @@ fn check_device(
     let inputs = Inputs::new(scenario, m, comm);
     let kind = scenario.charges;
     let builder = builder.clone().vectors(m).host_fallback(fallback.to_vec());
-    let (_, host) = run(&builder, &inputs, kind, comm);
+    let (_, host) = run(&host_reference(&builder, backend), &inputs, kind, comm);
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     #[cfg(feature = "gpu")]
     check_transfers(&fmm, &what, &device_kinds, comm);
@@ -592,9 +742,9 @@ fn check_diagonal_device(
     let inputs = Inputs::new(scenario, m, comm);
     let kind = scenario.charges;
     let builder = builder.clone().vectors(m);
-    let (_, host) = run(&builder, &inputs, kind, comm);
+    let (_, host) = run(&host_reference(&builder, backend), &inputs, kind, comm);
     let without = builder.clone().diagonal(HelmholtzDiagonal::Off);
-    let (_, plain) = run(&without, &inputs, kind, comm);
+    let (_, plain) = run(&host_reference(&without, backend), &inputs, kind, comm);
     let (fmm, device) = run_twice(&builder, backend, &inputs, kind, comm);
     #[cfg(feature = "gpu")]
     check_transfers(&fmm, &what, &on_device(&[]), comm);
@@ -684,7 +834,7 @@ fn check_device_dipoles(
     let inputs = DipoleInputs::new(scenario, comm);
     let how = (scenario.charges, sources);
     let builder = default_builder(scenario).host_fallback(fallback.to_vec());
-    let (_, host) = run_sources(&builder, &inputs, how, comm);
+    let (_, host) = run_sources(&host_reference(&builder, backend), &inputs, how, comm);
     let device_builder = builder.backend(backend);
     let (fmm, device) = run_sources(&device_builder, &inputs, how, comm);
     #[cfg(feature = "gpu")]
@@ -783,6 +933,15 @@ fn check_diagonal_launch(
             .expect("a device FMM")
             .diagonal_host_pairs;
         let host_pairs = global_sum(host_pairs as f64, comm) as u64;
+        // The host operator holds no store of source signatures for the levels the device takes
+        // (Helmholtz CH7.8, the roadmap's CH7.4b Also): with M2L on the device every diagonal level
+        // of these cases is the device's.
+        let signatures = fmm.report().operator().diagonal_buffer_peak_bytes();
+        assert!(
+            everywhere(signatures == 0, comm),
+            "{backend}: {}: a store of source signatures beside the device's diagonal levels",
+            scenario.name
+        );
         drop(fmm);
         assert!(
             !everywhere(with == 0, comm),
@@ -984,8 +1143,13 @@ fn check_matrix_locals(
         .filter(|&kind| kind != OperatorKind::M2l)
         .collect();
     let builder = builder.clone().vectors(m).host_fallback(fallback);
-    let (host, _) = run(&builder, &inputs, scenario.charges, comm);
-    let (device, _) = run(
+    let (mut host, _) = run(
+        &host_reference(&builder, backend),
+        &inputs,
+        scenario.charges,
+        comm,
+    );
+    let (mut device, _) = run(
         &builder.clone().backend(backend),
         &inputs,
         scenario.charges,
@@ -996,6 +1160,7 @@ fn check_matrix_locals(
     let mut worst = (0.0f64, 0);
     for &(level, _) in &levels {
         let (d, h) = (device.expansions(level).1, host.expansions(level).1);
+        let (d, h) = (d.as_slice(), h.as_slice());
         // Agreed before the sums, so that a failure stops every rank.
         assert!(
             everywhere(d.len() == h.len(), comm),
@@ -1138,8 +1303,13 @@ fn check_plane_wave_locals(
         .filter(|&kind| kind != OperatorKind::M2l)
         .collect();
     let builder = builder.clone().vectors(m).host_fallback(fallback);
-    let (host, _) = run(&builder, &inputs, scenario.charges, comm);
-    let (device, _) = run(
+    let (mut host, _) = run(
+        &host_reference(&builder, backend),
+        &inputs,
+        scenario.charges,
+        comm,
+    );
+    let (mut device, _) = run(
         &builder.clone().backend(backend),
         &inputs,
         scenario.charges,
@@ -1150,6 +1320,7 @@ fn check_plane_wave_locals(
     let mut worst = (0.0f64, 0);
     for &(level, _) in &levels {
         let (d, h) = (device.expansions(level).1, host.expansions(level).1);
+        let (d, h) = (d.as_slice(), h.as_slice());
         assert!(
             everywhere(d.len() == h.len(), comm),
             "{what}: level {level}'s locals differ in length on some rank"
@@ -1593,6 +1764,18 @@ fn helmholtz_device() {
         }
         check_dipoles(backend, &comm);
         check_device_error(backend, &comm);
+        #[cfg(feature = "gpu")]
+        {
+            check_exchanges(backend, &comm);
+            let minimum = MINIMUM_CHECKED.with(std::cell::Cell::take);
+            assert!(
+                comm.size() > 1 || minimum > 0,
+                "{backend}: no evaluation held to the one-rank minimum"
+            );
+            if comm.rank() == 0 {
+                println!("{backend}: {minimum} evaluations at the one-rank minimum");
+            }
+        }
     }
     if comm.rank() == 0 {
         let names: Vec<String> = backends.iter().map(ToString::to_string).collect();

@@ -16,6 +16,8 @@ num-traits = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
+# The tests' generator (Helmholtz CHA.4).
+tetraleaf-test-support = { workspace = true }
 serde_json = { workspace = true }
 
 # No `unsafe` in any target of this crate (root CLAUDE.md, "Working rules"; Helmholtz CHA.2).

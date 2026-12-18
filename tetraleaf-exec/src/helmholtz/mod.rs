@@ -50,6 +50,7 @@ pub mod densities;
 pub mod device;
 pub mod fmm;
 pub(crate) mod machine;
+pub use machine::Machine;
 mod names;
 mod near;
 mod node_signatures;
@@ -72,7 +73,7 @@ pub use densities::{
     Split,
 };
 pub use fmm::{
-    DipolePrices, DipolePricing, FormChoice, GlobalAssignment, GlobalLocalsReport,
+    DipolePrices, DipolePricing, ExchangeValues, FormChoice, GlobalAssignment, GlobalLocalsReport,
     HelmholtzBuildTimings, HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     HelmholtzReport, HelmholtzTuning, LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork,
     MultipoleBuffers, PointsPerThread, TableBuildCosts, TableStores, TopBytes, TopCap, VAfterPlan,

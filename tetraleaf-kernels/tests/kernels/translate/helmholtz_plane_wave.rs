@@ -49,7 +49,7 @@ use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
 use tetraleaf_tables::plane_wave::geometry::{child_bits, slot_of};
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
-use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_same_or_split, fma_may_split, tests_on};
 
 type C = Complex<f64>;
 
@@ -391,7 +391,7 @@ fn multipoles(case: &Case, boxes: usize, vectors: usize, seed: u64) -> Vec<f64> 
     let level = Level::new(k_hat, 1.0);
     let frame = Frame::new([0.0; 3], 1.0);
     let mut ws = Workspace::new(p);
-    let mut rng = Rng::new(seed);
+    let mut rng = SplitMix64::new(seed);
     let mut unit = move || (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0;
     let mut out = vec![0.0; boxes * vectors * planes * nc];
     for column in out.chunks_exact_mut(planes * nc) {
@@ -963,7 +963,7 @@ fn check_region(device: &mut Device, case: &Case, side: i64, adaptive: bool, vec
     let multipoles = multipoles(case, region.boxes(), vectors, side as u64 + 7);
     let zeros = vec![0.0; columns * len];
     let mut initial = zeros.clone();
-    let mut rng = Rng::new(11);
+    let mut rng = SplitMix64::new(11);
     initial
         .iter_mut()
         .for_each(|x| *x = (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 - 0.5);

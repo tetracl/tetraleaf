@@ -5,7 +5,7 @@
 use tetraleaf_ref::{Frame, Workspace, leaf};
 
 use crate::common::{
-    Basis, Kind, P_MAX, SplitMix64, Worst, degree_error, frames, len, norm, place, relative,
+    Basis, Draws, Kind, P_MAX, SplitMix64, Worst, degree_error, frames, len, norm, place, relative,
     term_magnitudes,
 };
 

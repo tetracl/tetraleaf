@@ -8,7 +8,7 @@
 use tetraleaf_math::Complex;
 use tetraleaf_ref::helmholtz::p2p;
 
-use crate::common::{C, SplitMix64, Worst, gradient_error, magnitudes};
+use crate::common::{C, Draws, SplitMix64, Worst, gradient_error, magnitudes};
 
 /// One k of each kind, moderate and large.
 const KS: [(f64, f64); 6] = [

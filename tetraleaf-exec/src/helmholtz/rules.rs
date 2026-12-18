@@ -51,6 +51,9 @@ pub use super::fmm::{
     v_after_plan_crossover, v_costs, v_costs_for, v_crossover, work_capped_threads, wx_costs,
     wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
+#[cfg(feature = "fftw")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fftw")))]
+pub use super::operator::fftw_version;
 pub use super::operator::{
     AUTO_PLANE_WAVE_MAX_IM_KAPPA, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD,
     DEFAULT_DIAGONAL_DAMPING, DEFAULT_RCR_BUFFER, DIAGONAL_AUTO_MIN_KA, DIAGONAL_COST_CONSTANTS,

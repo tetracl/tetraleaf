@@ -2,12 +2,13 @@
 
 Fast multipole methods in Rust. Workspace crates: tetraleaf-octree (distributed octree),
 tetraleaf-plan, the tetraleaf-* transfer-operator crates, tetraleaf-node (buffers shared by
-a node's ranks; Helmholtz CH8.0a), and tetraleaf-bench (the one-command benchmark; Phase 4S
-T6). Each crate has its own CLAUDE.md for crate-specific
-rules; everything here applies to all of them. The project was nd-project/fmm with crates
-nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the records
-(progress log, task plans, reports, reviews, phase briefs) keep those names
-(docs/design/workspace-structure.md, "The tetraleaf rename").
+a node's ranks; Helmholtz CH8.0a), tetraleaf-bench (the one-command benchmark; Phase 4S
+T6), and tetraleaf-test-support (the generator, point sets and error norm the tests share;
+no dependencies, a dev-dependency of any crate; Helmholtz CHA.4). Each crate has its own
+CLAUDE.md for crate-specific rules; everything here applies to all of them. The project
+was nd-project/fmm with crates nd-fmm-* and nd-octree in directories fmm-* and octree/
+until 2026-11-21; the records (progress log, task plans, reports, reviews, phase briefs)
+keep those names (docs/design/workspace-structure.md, "The tetraleaf rename").
 
 ## Source of truth
 - docs/CONVENTIONS.md defines every basis function, phase, storage layout and scaling.
@@ -102,8 +103,8 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
   every public function stays safe; all other crates, tetraleaf-exec included, are free
   of `unsafe` but for the one exception below (docs/design/simd-p2p.md §5.4). The
   compiler enforces it (Helmholtz CHA.2): `[lints.rust] unsafe_code = "forbid"` in the
-  `Cargo.toml` of tetraleaf-octree, tetraleaf-math, -ref, -tables, -exec, -validate and -bench,
-  `"deny"` in tetraleaf-plan's and tetraleaf-node's, every target of the package. The exceptions, each
+  `Cargo.toml` of tetraleaf-octree, tetraleaf-math, -ref, -tables, -exec, -validate, -bench and
+  -test-support, `"deny"` in tetraleaf-plan's and tetraleaf-node's, every target of the package. The exceptions, each
   `#[allow(unsafe_code)]` in its file with its reason: the counting allocator of
   `tetraleaf-plan/examples/plan_build_cost.rs`, and `tetraleaf-node/src/window.rs`. A new crate free of `unsafe`
   gets the `forbid` table; an exception in a `forbid` crate means moving it to `deny`.
@@ -291,14 +292,18 @@ may hold permissive licences only, so a GPL crate (fftw-sys through rlst's `fftw
 features) entering it fails. It installs no packages and caches the cargo-deny binary.
 Run it locally after any manifest change.
 
-A sixth job, `run-tests-rustfft` (Helmholtz CH4.6a1), builds tetraleaf-exec with its optional
-feature `rustfft` (the diagonal form's φ step by rustfft, pinned `=6.4.1`): Clippy with the
-feature (also of tetraleaf-validate, whose feature `rustfft` passes it through for the harness's
-`--phi-step`, Helmholtz CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz
-FMM executable with a check under the feature (`check_phi_step`), built by `run-mpi-tests.sh` with
-`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft` and run at 1 and 2 ranks (the
-fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo tree --workspace -e normal -i
-rustfft` finds rustfft in the default graph.
+A sixth job, `run-tests-fft` (`run-tests-rustfft` from Helmholtz CH4.6a1 to CH4.6b), builds
+tetraleaf-exec with its optional features `rustfft` (the diagonal form's φ step by rustfft,
+pinned `=6.4.1`) and `fftw` (the same by FFTW through `rlst/fftw_system`, GPL-licensed; CH4.6b),
+with `pkg-config` and the runner's FFTW version printed: Clippy with each feature and both (also
+of tetraleaf-validate, whose features pass them through for the harness's `--phi-step`, Helmholtz
+CH4.6a2), the φ step's unit tests, and `helmholtz_m2l`, the one Helmholtz FMM executable with a
+check under the features (`check_phi_step`, per back end), built by `run-mpi-tests.sh` with
+`MPI_TESTS_ONLY=helmholtz_m2l MPI_TESTS_FEATURES=rustfft,fftw` and run at 1 and 2 ranks (the
+fingerprints' agreement; Helmholtz CHA.8a's question 1). `run-licence-check` also fails if `cargo
+tree --workspace -e normal -i` finds rustfft or fftw-sys in the default graph, and unless `cargo
+deny` with `--features tetraleaf-exec/fftw` rejects fftw-sys (GPL-2.0-or-later, `deny.toml`'s
+clarification) and nothing else.
 
 A separate workflow, `fftw-probe` (Helmholtz CHR.4), runs `tools/fftw/probe.sh` (the
 runner's FFTW and RLST's own tests with `fftw_system`) on pull requests that change

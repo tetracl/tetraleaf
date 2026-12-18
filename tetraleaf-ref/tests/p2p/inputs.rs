@@ -2,7 +2,7 @@
 
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
-use crate::common::{SplitMix64, bits, gradient_bits, naive};
+use crate::common::{Draws, SplitMix64, bits, gradient_bits, naive};
 
 #[test]
 fn accumulates_onto_initial_values() {

@@ -18,7 +18,7 @@
 use tetraleaf_ref::helmholtz::p2p as helmholtz;
 use tetraleaf_ref::p2p as laplace;
 
-use crate::common::{C, SplitMix64, Worst, complexify, distance};
+use crate::common::{C, Draws, SplitMix64, Worst, complexify, distance};
 
 const ROUND_OFF: f64 = 1e-14;
 

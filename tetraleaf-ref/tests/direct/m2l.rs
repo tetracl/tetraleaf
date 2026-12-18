@@ -43,8 +43,8 @@ use tetraleaf_ref::p2p::direct_sum;
 use tetraleaf_ref::{Frame, Workspace, direct, leaf};
 
 use crate::common::{
-    EXACT_TOL, Kind, P_MAX_M2L, SQRT3, SplitMix64, Worst, degree_error, degree_norms, l2l_shift,
-    len, m2l_scale, norm, p2m_magnitudes, place, random_coefficients, sub,
+    Draws, EXACT_TOL, Kind, P_MAX_M2L, SQRT3, SplitMix64, Worst, degree_error, degree_norms,
+    l2l_shift, len, m2l_scale, norm, p2m_magnitudes, place, random_coefficients, sub,
 };
 
 /// Rounding floor of the M2L chain, relative to the potential magnitude.

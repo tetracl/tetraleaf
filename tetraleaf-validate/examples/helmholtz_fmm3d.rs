@@ -94,8 +94,9 @@
 //! kept in DIR for reuse (`helmholtz_accuracy::Oracle::cached`, a file named by the problem's
 //! fingerprint, k and the gradients; the same values bit for bit), a log line `oracle: computed in
 //! <s> s, written to <file>` or `oracle: read from <file>`, a cache file that disagrees with its name
-//! stopping every rank; and to `compare` `--phi-step product|rustfft` (`Case::phi_step`; `rustfft`
-//! only in a build with the feature `rustfft`, refused before MPI otherwise), the header's settings
+//! stopping every rank; and to `compare` `--phi-step product|rustfft|fftw` (`Case::phi_step`;
+//! `rustfft` and `fftw` only in a build with the feature of that name, refused before MPI
+//! otherwise; `fftw` Helmholtz CH4.6b), the header's settings
 //! line ending in `the φ step: <step>` and the log naming each ε's φ step as built
 //! (`tools/helmholtz/ch9-1-runs.sh`).
 //!
@@ -125,8 +126,9 @@
 //! L2L in boxes, M2L in V pairs, P2P in interactions, P2L and M2P in their entries), so that a level
 //! call's seconds in "Levels" over its count is its cost per unit at one rank; and with a device
 //! backend a table "Device": per ε the placement of each kind, the build's and the last evaluation's
-//! transfers, launches and syncs summed over the ranks, and the M2L launches by family
-//! (`Row::device`, `HelmholtzDeviceCounters`).
+//! transfers, launches and syncs summed over the ranks, the M2L launches by family, and (Helmholtz
+//! CH7.8) the level calls with work that ran on the host operator by kind (`Row::device`,
+//! `HelmholtzDeviceCounters`).
 //!
 //! Helmholtz CH9.1a2a: `--vectors m` and `--no-gradients` for `problem`, `errors` and `compare`
 //! (`Case::vectors`, `Case::gradients`): `problem` writes m vectors as the driver's `NDFMMHV1`
@@ -245,7 +247,7 @@ fn arguments() -> Arguments {
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
-             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cpu|cuda] \
+             [--oracle-cache DIR] [--phi-step product|rustfft|fftw] [--backend host|cpu|cuda] \
              [the other settings of helmholtz_flags]; \
              got {args:?}"
         );
@@ -1186,18 +1188,19 @@ fn main() {
             println!(
                 "The Helmholtz device path (`Row::device`, `HelmholtzDeviceCounters`): the kinds on \
                  the device (M2L on the levels whose M2L it takes), the build's and the last \
-                 evaluation's counts summed over the ranks (bytes in MB), and the last evaluation's \
-                 M2L launches by family."
+                 evaluation's counts summed over the ranks (bytes in MB), the last evaluation's \
+                 M2L launches by family, its level calls on the host operator by kind, and \
+                 (with --device-kind-sync on) the diagonal levels' S → F seconds."
             );
             println!();
             println!(
-                "| ε | on the device | build {} | evaluation {} | {} |",
+                "| ε | on the device | build {} | evaluation {} | {} | host calls | S → F s |",
                 DeviceSummary::COUNTS.join(" | build "),
                 DeviceSummary::COUNTS.join(" | evaluation "),
                 DeviceSummary::M2L.join(" | ")
             );
             println!(
-                "| --- | --- |{}",
+                "| --- | --- |{} --- | ---: |",
                 " ---: |".repeat(2 * DeviceSummary::COUNTS.len() + DeviceSummary::M2L.len())
             );
             for line in &device_table {
@@ -1282,7 +1285,7 @@ fn device_row(device: &DeviceSummary, token: &str) -> String {
             .join(" | ")
     };
     format!(
-        "| {token} | {} | {} | {} | {} |",
+        "| {token} | {} | {} | {} | {} | {} | {:.6} |",
         if on.is_empty() {
             "none".to_string()
         } else {
@@ -1290,6 +1293,23 @@ fn device_row(device: &DeviceSummary, token: &str) -> String {
         },
         counts(&device.build),
         counts(&device.evaluation),
-        device.m2l.map(|n| n.to_string()).join(" | ")
+        device.m2l.map(|n| n.to_string()).join(" | "),
+        host_calls(device),
+        device.diagonal_s2f_ns as f64 * 1e-9
     )
+}
+
+/// The level calls on the host operator by kind (`DeviceSummary::host_calls`), `none` without one.
+fn host_calls(device: &DeviceSummary) -> String {
+    let calls: Vec<String> = OperatorKind::ALL
+        .iter()
+        .zip(&device.host_calls)
+        .filter(|(_, n)| **n > 0)
+        .map(|(k, n)| format!("{} {n}", k.name()))
+        .collect();
+    if calls.is_empty() {
+        "none".to_string()
+    } else {
+        calls.join(", ")
+    }
 }

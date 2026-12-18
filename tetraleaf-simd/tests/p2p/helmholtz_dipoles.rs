@@ -34,7 +34,9 @@ use tetraleaf_ref::helmholtz::p2p::{
 };
 use tetraleaf_simd::{HelmholtzMoments, Isa, P2pKernel};
 
-use crate::common::{DOMAIN_MAX, DOMAIN_MIN, Precision, Rng, Worst, kernels, seeded, widen};
+use crate::common::{
+    DOMAIN_MAX, DOMAIN_MIN, Draws, Precision, SplitMix64, Worst, kernels, seeded, widen,
+};
 
 /// Each part of the potential term's tolerance at k = 0, in u_T relative to
 /// |d| (1 + |k| r) e^{−Im(k) r} / r².
@@ -150,13 +152,13 @@ fn random<T: Precision>(
     initial: bool,
     seed: u64,
 ) -> DProblem<T> {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     let per = if complex { 6 } else { 3 };
-    let value = |rng: &mut Rng| T::from_f64(rng.uniform(-1.0, 1.0));
+    let value = |rng: &mut SplitMix64| T::from_f64(rng.range(-1.0, 1.0));
     let sources = (0..ns).map(|_| rng.point()).collect();
     let moments = (0..ns * per).map(|_| value(&mut rng)).collect();
     let targets = (0..nt).map(|_| rng.point()).collect();
-    let output = |rng: &mut Rng| if initial { value(rng) } else { T::zero() };
+    let output = |rng: &mut SplitMix64| if initial { value(rng) } else { T::zero() };
     let potential = (0..2 * nt).map(|_| output(&mut rng)).collect();
     let gradient = (0..2 * nt)
         .map(|_| [0; 3].map(|_| output(&mut rng)))
@@ -322,24 +324,21 @@ fn real_plane<T: Precision>((phi, grad): &Outputs<T>, n: usize) -> Outputs<T> {
 /// `gradient`, within the gradient's range. Returns the problem, k, |d| and, in f64 from the
 /// rounded k and the exact distance, r², Re(k) r and Im(k) r.
 fn pair<T: Contract>(
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
     i: usize,
     complex: bool,
     gradient: bool,
     yukawa: bool,
 ) -> (DProblem<T>, Complex<T>, f64, [f64; 3]) {
     loop {
-        let r = rng
-            .uniform(T::R2_MIN.log2(), DOMAIN_MAX.log2())
-            .exp2()
-            .sqrt();
-        let direction = [0; 3].map(|_| rng.uniform(-1.0, 1.0));
+        let r = rng.range(T::R2_MIN.log2(), DOMAIN_MAX.log2()).exp2().sqrt();
+        let direction = [0; 3].map(|_| rng.range(-1.0, 1.0));
         let n = direction.iter().map(|c| c * c).sum::<f64>().sqrt();
         if n < 0.1 {
             continue;
         }
         let side = (16.0 * r).min(1.0);
-        let y: [T; 3] = [0; 3].map(|_| T::from_f64(side * rng.uniform(-1.0, 1.0)));
+        let y: [T; 3] = [0; 3].map(|_| T::from_f64(side * rng.range(-1.0, 1.0)));
         let x: [T; 3] = [0, 1, 2].map(|k| T::from_f64(y[k].to_f64() + r * direction[k] / n));
         let r2: f64 = (0..3)
             .map(|k| (x[k].to_f64() - y[k].to_f64()).powi(2))
@@ -351,12 +350,12 @@ fn pair<T: Contract>(
         let re_k = if yukawa || (i / 4).is_multiple_of(16) {
             T::zero()
         } else {
-            T::from_f64(rng.uniform(1e-6f64.ln(), RE_KR_MAX.ln()).exp() / r)
+            T::from_f64(rng.range(1e-6f64.ln(), RE_KR_MAX.ln()).exp() / r)
         };
         let im_k = if i.is_multiple_of(3) {
             T::zero()
         } else {
-            T::from_f64(rng.uniform(1e-6f64.ln(), T::IM_KR_MAX.ln()).exp() / r)
+            T::from_f64(rng.range(1e-6f64.ln(), T::IM_KR_MAX.ln()).exp() / r)
         };
         let (re_kr, im_kr) = (re_k.to_f64() * r, im_k.to_f64() * r);
         let kr = re_kr.hypot(im_kr);
@@ -369,9 +368,9 @@ fn pair<T: Contract>(
             continue;
         }
         // |d| log-uniform in [2⁻²⁰, 1], a random direction, and random phases if complex.
-        let magnitude = rng.uniform(-20.0, 0.0).exp2();
+        let magnitude = rng.range(-20.0, 0.0).exp2();
         let dir = loop {
-            let v = [0; 3].map(|_| rng.uniform(-1.0, 1.0));
+            let v = [0; 3].map(|_| rng.range(-1.0, 1.0));
             let n = v.iter().map(|c| c * c).sum::<f64>().sqrt();
             if (0.1..=1.0).contains(&n) {
                 break v.map(|c| c / n);
@@ -380,7 +379,7 @@ fn pair<T: Contract>(
         let moments: Vec<T> = if complex {
             dir.iter()
                 .flat_map(|&c| {
-                    let phase = rng.uniform(-std::f64::consts::PI, std::f64::consts::PI);
+                    let phase = rng.range(-std::f64::consts::PI, std::f64::consts::PI);
                     [
                         T::from_f64(magnitude * c * phase.cos()),
                         T::from_f64(magnitude * c * phase.sin()),
@@ -470,7 +469,7 @@ fn terms<T: Contract>(test: &str, n: usize, yukawa: bool) {
         T::IM_KR_MAX
     ));
     for kernel in kernels::<T>(test) {
-        let mut rng = Rng(0x7e4a_3a02);
+        let mut rng = SplitMix64::new(0x7e4a_3a02);
         let mut decades = [Decades::default(), Decades::default()];
         for i in 0..n {
             let with_gradient = i % 2 == 1;

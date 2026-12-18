@@ -6,7 +6,7 @@ use tetraleaf_math::Layout;
 use tetraleaf_math::harmonics::{irregular, regular};
 use tetraleaf_tables::symmetry::{CoefficientTransform, Expansion, SignedPermutation};
 
-use crate::common::{Kind, P_MAX_M2L, SplitMix64, Worst, len, transform, weight};
+use crate::common::{Draws, Kind, P_MAX_M2L, SplitMix64, Worst, len, transform, weight};
 
 /// K = diag(+1 for m ≥ 0, −1 for m < 0), conjugation in real storage (§3.11).
 fn conjugate(p: usize, x: &mut [f64]) {

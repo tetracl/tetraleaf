@@ -78,6 +78,10 @@ fn the_m2l_settings_parse_their_display() {
     round_trip(&[HelmholtzPhiStep::RustFft]);
     #[cfg(not(feature = "rustfft"))]
     refused::<HelmholtzPhiStep>(&["rustfft"]);
+    #[cfg(feature = "fftw")]
+    round_trip(&[HelmholtzPhiStep::Fftw]);
+    #[cfg(not(feature = "fftw"))]
+    refused::<HelmholtzPhiStep>(&["fftw"]);
     refused::<HelmholtzPhiStep>(&["", "fft"]);
 }
 

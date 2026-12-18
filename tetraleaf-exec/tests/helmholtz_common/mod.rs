@@ -15,23 +15,30 @@ pub mod checks;
 pub mod dipoles;
 pub mod m2l;
 
+// The MPI tests' share and gathers (Helmholtz CHA.4), shared with `multi_rank.rs` and
+// `device_ranks.rs`; re-exported, so the executables' and the submodules' paths stay.
+#[path = "../ranks_common/mod.rs"]
+mod ranks_common;
+
+pub use ranks_common::{share, union, union_points};
+
 use std::f64::consts::PI;
 use std::time::Duration;
 
 use mpi::collective::SystemOperation;
-use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
-use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
+use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, FormChoice,
-    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output,
-    PointsPerThread, Pruning, VNear, Wavenumber, WorkPerThread, WxNear,
+    HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PointsPerThread,
+    Pruning, VNear, Wavenumber, WorkPerThread, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::p2p;
+use tetraleaf_test_support::SplitMix64;
 
 pub type C = Complex<f64>;
 
@@ -47,7 +54,7 @@ pub const P8_BOUND: f64 = 1e-3;
 /// Every ISA's output may differ from `Reference`'s by this much (relative L2 of φ and of
 /// ∇φ over every rank's targets): the P2P kernel's contract (docs/design/simd-p2p.md §4.12)
 /// is a few tens of u_T per term at these k r; measured at most 6.9e-16 on the M6
-/// (NEON). As Laplace's tolerance for its kernels in f64 (`tests/mpi_exec.rs`).
+/// (NEON). As Laplace's tolerance for its kernels in f64 (`tests/mpi_exec/`).
 pub const KERNEL_TOLERANCE: f64 = 1e-13;
 
 /// The batched P2M's and L2P's FMM output may differ from the reference's by this much (relative
@@ -83,20 +90,6 @@ pub const PLANE_WAVE_RATIO: f64 = 1.1;
 /// (docs/helmholtz/roadmap.md).
 pub const DIAGONAL_RATIO: f64 = 1.1;
 
-/// SplitMix64, uniform in [0, 1).
-pub struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        (z >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
-
 /// How the points lie in the unit cube (the domain [0, 1]³ is supplied).
 #[derive(Clone, Copy, Debug)]
 pub enum Layout {
@@ -115,7 +108,7 @@ pub enum Layout {
 
 /// `n` points of `layout` strictly inside the unit cube, from `seed`.
 pub fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     let centres = [
         [0.2, 0.3, 0.25],
         [0.7, 0.75, 0.3],
@@ -124,21 +117,23 @@ pub fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
     ];
     (0..n)
         .map(|i| match layout {
-            Layout::Cube => core::array::from_fn(|_| 0.001 + 0.998 * rng.next()),
+            Layout::Cube => core::array::from_fn(|_| 0.001 + 0.998 * rng.uniform()),
             Layout::Clusters => {
                 let c = centres[i % 4];
                 core::array::from_fn(|a| {
                     // Box–Muller, clamped inside the cube.
-                    let (u, v) = (rng.next().max(1e-12), rng.next());
+                    let (u, v) = (rng.uniform().max(1e-12), rng.uniform());
                     let g = (-2.0 * u.ln()).sqrt() * (2.0 * PI * v).cos();
                     (c[a] + 0.05 * g).clamp(0.001, 0.999)
                 })
             }
-            Layout::CubeAndBlob if i % 2 == 1 => core::array::from_fn(|_| 0.02 + 0.08 * rng.next()),
-            Layout::CubeAndBlob => core::array::from_fn(|_| 0.001 + 0.998 * rng.next()),
+            Layout::CubeAndBlob if i % 2 == 1 => {
+                core::array::from_fn(|_| 0.02 + 0.08 * rng.uniform())
+            }
+            Layout::CubeAndBlob => core::array::from_fn(|_| 0.001 + 0.998 * rng.uniform()),
             Layout::Sphere => {
-                let z = 2.0 * rng.next() - 1.0;
-                let phi = 2.0 * PI * rng.next();
+                let z = 2.0 * rng.uniform() - 1.0;
+                let phi = 2.0 * PI * rng.uniform();
                 let r = (1.0 - z * z).sqrt();
                 [
                     0.5 + 0.4 * r * phi.cos(),
@@ -152,14 +147,8 @@ pub fn points(layout: Layout, n: usize, seed: u64) -> Vec<[f64; 3]> {
 
 /// `n` values uniform in [−1, 1), from `seed`.
 pub fn values(n: usize, seed: u64) -> Vec<f64> {
-    let mut rng = Rng(seed);
-    (0..n).map(|_| 2.0 * rng.next() - 1.0).collect()
-}
-
-/// This rank's share of `items`: every `size`-th item from `rank`.
-pub fn share<V: Copy>(items: &[V], comm: &SimpleCommunicator) -> Vec<V> {
-    let (rank, size) = (comm.rank() as usize, comm.size() as usize);
-    items.iter().skip(rank).step_by(size).copied().collect()
+    let mut rng = SplitMix64::new(seed);
+    (0..n).map(|_| 2.0 * rng.uniform() - 1.0).collect()
 }
 
 /// This rank's share of `items`, with `empty`: on several ranks, rank 0 has none and the
@@ -178,36 +167,6 @@ pub fn share_of<V: Copy>(items: &[V], empty: bool, comm: &SimpleCommunicator) ->
             .copied()
             .collect()
     }
-}
-
-/// The values of every rank's `local`, in rank order, and the position of this rank's
-/// first value among them.
-pub fn union<V: Equivalence + Copy + Default>(
-    local: &[V],
-    comm: &SimpleCommunicator,
-) -> (Vec<V>, usize) {
-    let size = comm.size() as usize;
-    let mut counts = vec![0i32; size];
-    comm.all_gather_into(&(local.len() as i32), &mut counts[..]);
-    let displacements: Vec<i32> = counts
-        .iter()
-        .scan(0, |start, &count| {
-            let first = *start;
-            *start += count;
-            Some(first)
-        })
-        .collect();
-    let total = counts.iter().map(|&n| n as usize).sum();
-    let mut all = vec![V::default(); total];
-    let mut partition = PartitionMut::new(&mut all[..], &counts[..], &displacements[..]);
-    comm.all_gather_varcount_into(local, &mut partition);
-    (all, displacements[comm.rank() as usize] as usize)
-}
-
-/// The points of every rank in rank order, and the position of this rank's first point.
-pub fn union_points(local: &[[f64; 3]], comm: &SimpleCommunicator) -> (Vec<[f64; 3]>, usize) {
-    let (flat, first) = union(local.as_flattened(), comm);
-    (flat.as_chunks::<3>().0.to_vec(), first / 3)
 }
 
 /// The sum of `x` over every rank.
@@ -324,9 +283,7 @@ pub fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// before Helmholtz CH2.3d2's (`DegreeRule::CH4_8B`: Yukawa on the plateau; real k the default's
 /// degrees, complex k those before Helmholtz CH5.1b's default, at Re(k) a), and on Yukawa Auto without waves, as before Helmholtz CH2.1d3b's
 /// default (real and complex k keep D8's), and the form's classes at the FMM's ε
-/// (`DiagonalTolerance::Fmm`, before Helmholtz CH5.4b2's default), and the tables per rank
-/// (`NodeTables::PerRank`, before Helmholtz CH8.0d's `Auto`, which takes them per node on more than
-/// one rank per node; `helmholtz_node` checks both), and the pool of every thread asked for
+/// (`DiagonalTolerance::Fmm`, before Helmholtz CH5.4b2's default), and the pool of every thread asked for
 /// (`PointsPerThread::Off`, before Helmholtz CH4.7a's cap by the points, which a small scenario's
 /// pool would otherwise shrink below the threads a check counts on, by the machine class;
 /// `check_thread_cap` checks the cap), and the pruning by the first clause alone and Yukawa's full waves
@@ -348,13 +305,23 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
                 .pruning(Pruning::Off)
                 .degree_rule(DegreeRule::CH4_8B)
                 .auto_plane_wave(scenario.k.0 != 0.0)
-                .node_tables(NodeTables::PerRank)
                 .points_per_thread(PointsPerThread::Off)
                 .work_per_thread(WorkPerThread::Off)
                 .form_choice(FormChoice::Rules)
                 .pruning_spacing(false)
                 .wave_halving(false)
         })
+}
+
+/// The library's defaults with only the tree named (review 2026-12-08, T10; Helmholtz group H):
+/// `HelmholtzFmmBuilder::new` with the scenario's wavenumber and degrees, its charges and gradients
+/// (the problem) and the unit cube as the domain; every setting the library's.
+pub fn shipped_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
+        .charges(scenario.charges)
+        .gradients(scenario.gradients)
+        .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
 }
 
 /// Builds and evaluates; panics on an error.
@@ -522,7 +489,7 @@ pub const FREE_DIAGONAL: DiagonalCosts = DiagonalCosts {
 };
 
 /// The errors of the V pairs' near rule may be this many times the rule off's (Helmholtz
-/// CH4.0d2; the near rule's bound of Phase 6 T12, `NEAR_ERROR_BOUND` of `tests/mpi_exec.rs`):
+/// CH4.0d2; the near rule's bound of Phase 6 T12, `NEAR_ERROR_BOUND` of `tests/mpi_exec/`):
 /// a converted pair is exact, but the truncation errors of pairs may cancel.
 pub const NEAR_ERROR_BOUND: f64 = 1.1;
 

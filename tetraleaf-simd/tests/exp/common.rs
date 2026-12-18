@@ -191,32 +191,22 @@ impl MaxError {
     }
 }
 
-/// SplitMix64, seeded.
-pub struct Rng(pub u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl Rng {
-    /// The next 64 random bits.
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    pub fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * 2f64.powi(-53)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Draws {
     /// A value of the domain [x_min, 0]: uniform in it, or (every other draw) −2^t with t
     /// uniform in [−200, log₂ |x_min|), for small arguments, rounded to `T`.
-    pub fn domain<T: Precision>(&mut self) -> T {
+    fn domain<T: Precision>(&mut self) -> T;
+}
+
+impl Draws for SplitMix64 {
+    fn domain<T: Precision>(&mut self) -> T {
         let x_min = T::X_MIN.to_f64();
         let x = if self.next_u64().is_multiple_of(2) {
-            x_min * self.unit()
+            x_min * self.uniform()
         } else {
-            -((x_min.abs().log2() + 200.0) * self.unit() - 200.0).exp2()
+            -((x_min.abs().log2() + 200.0) * self.uniform() - 200.0).exp2()
         };
         T::from_f64(x).max(T::X_MIN)
     }

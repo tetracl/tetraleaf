@@ -13,8 +13,9 @@ use tetraleaf_exec::helmholtz::rules::{
     auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
 };
 use tetraleaf_exec::helmholtz::{
-    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PlaneWaveCounts,
-    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes, RcrSplit,
+    ChargeKind, Degrees, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, HelmholtzTuning,
+    NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
+    PlaneWaveTimes, RcrSplit,
 };
 use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
@@ -531,8 +532,12 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     }
 
     // The node budget: the default per rank (read from a build without tables), and a node
-    // budget of the finest level's tables per rank, which batches the finest level alone.
+    // budget of the finest level's tables per rank, which batches the finest level alone. The
+    // tables per rank (`NodeTables::PerRank`), whose budget is divided by the ranks per node (under
+    // the default's per node it is not; `default_builder` names no node tables since group H).
+    let per_rank = |t: HelmholtzTuning| t.node_tables(NodeTables::PerRank);
     let fmm = builder(scenario)
+        .tune(per_rank)
         .dense_budget(0)
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
@@ -540,6 +545,7 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     assert_eq!(fmm.report().dense_budget(), 0);
     drop(fmm);
     let fmm = builder(scenario)
+        .tune(per_rank)
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
         .unwrap_or_else(|error| panic!("rank {rank}: the build: {error}"));
     assert_eq!(
@@ -552,7 +558,8 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     let fmm = auto
         .clone()
         .tune(|t| {
-            t.batched_term(false)
+            per_rank(t)
+                .batched_term(false)
                 .dense_node_budget(finest_bytes * ranks)
         })
         .build::<f64, _>(&inputs.sources, &inputs.targets, comm)

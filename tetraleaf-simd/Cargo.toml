@@ -17,3 +17,5 @@ thiserror = { workspace = true }
 [dev-dependencies]
 tetraleaf-ref = { workspace = true }
 proptest = { workspace = true }
+# The tests' generator (Helmholtz CHA.4).
+tetraleaf-test-support = { workspace = true }

@@ -38,7 +38,7 @@ use tetraleaf_kernels::{BackendKind, Device, DeviceBuffer, Precision, SourceKind
 use tetraleaf_math::{Layout, RealScalar, harmonics as host};
 use tetraleaf_ref::{Frame, Workspace, leaf as reference};
 
-use crate::common::{Rng, TestFloat, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, assert_same_or_split, fma_may_split, tests_on};
 
 /// The float types of the tests.
 trait Real: TestFloat + RealScalar {}
@@ -338,25 +338,25 @@ fn children(key: Key) -> Vec<Key> {
 }
 
 /// An interior index on `level` (every neighbour and the parent's neighbours exist).
-fn interior(rng: &mut Rng, level: u32) -> [u32; 3] {
+fn interior(rng: &mut SplitMix64, level: u32) -> [u32; 3] {
     let n = 1usize << level;
     [0; 3].map(|_| (2 + rng.below(n.saturating_sub(4).max(1))).min(n - 1) as u32)
 }
 
 /// A uniform leaf-scaled coordinate in [−1, 1] on the grid 2⁻⁵².
-fn coordinate(rng: &mut Rng) -> f64 {
+fn coordinate(rng: &mut SplitMix64) -> f64 {
     let u = (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0;
     (u * 2f64.powi(52)).round() / 2f64.powi(52)
 }
 
 /// A uniform charge in [−1, 1).
-fn charge(rng: &mut Rng) -> f64 {
+fn charge(rng: &mut SplitMix64) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
 }
 
 /// `n` points of a leaf: with `special`, first the centre, two face points and a corner,
 /// then uniform ones.
-fn points<T: Real>(rng: &mut Rng, n: usize, special: bool) -> Vec<[T; 3]> {
+fn points<T: Real>(rng: &mut SplitMix64, n: usize, special: bool) -> Vec<[T; 3]> {
     let fixed: [[f64; 3]; 4] = [
         [0.0, 0.0, 0.0],
         [1.0, 0.25, -0.5],
@@ -375,7 +375,7 @@ fn points<T: Real>(rng: &mut Rng, n: usize, special: bool) -> Vec<[T; 3]> {
 }
 
 /// Random coefficients of degree ≤ p whose weighted entries are uniform in [−1, 1].
-fn random_coefficients<T: Real>(rng: &mut Rng, p: usize, multipole: bool) -> Vec<T> {
+fn random_coefficients<T: Real>(rng: &mut SplitMix64, p: usize, multipole: bool) -> Vec<T> {
     let layout = Layout::new(p);
     (0..layout.len())
         .map(|i| {
@@ -624,7 +624,7 @@ fn download<T: Real>(device: &mut Device, buffer: &DeviceBuffer<T>) -> Vec<T> {
 
 /// A P2M case on `level`: six boxes, each its own leaf with the point counts of
 /// [`COUNTS`] (the first with the special points), and a seventh box without a row.
-fn p2m_case<T: Real>(rng: &mut Rng, level: u32) -> SourceCase<T> {
+fn p2m_case<T: Real>(rng: &mut SplitMix64, level: u32) -> SourceCase<T> {
     let mut boxes: Vec<[u32; 3]> = Vec::new();
     while boxes.len() < COUNTS.len() + 1 {
         let n = 1usize << level;
@@ -657,7 +657,7 @@ fn p2m_case<T: Real>(rng: &mut Rng, level: u32) -> SourceCase<T> {
 /// on the level above that touch its parent but not it; at most `max_sources` of them,
 /// in ascending order) and two same-level leaves two boxes away; and a fourth box
 /// without a row.
-fn p2l_case<T: Real>(rng: &mut Rng, level: u32, max_sources: usize) -> SourceCase<T> {
+fn p2l_case<T: Real>(rng: &mut SplitMix64, level: u32, max_sources: usize) -> SourceCase<T> {
     let mut case = SourceCase {
         level,
         boxes: Vec::new(),
@@ -949,7 +949,7 @@ fn launch_targets<T: Real>(
 /// An L2P case on `level`: six target leaves with the point counts of [`COUNTS`] (the
 /// first with the special points), each its own box, random locals; a seventh leaf
 /// without a row.
-fn l2p_case<T: Real>(rng: &mut Rng, level: u32, p: usize) -> TargetCase<T> {
+fn l2p_case<T: Real>(rng: &mut SplitMix64, level: u32, p: usize) -> TargetCase<T> {
     let source = p2m_case::<T>(rng, level);
     let targets: Vec<Vec<[T; 3]>> = (0..source.leaves.len())
         .map(|j| points(rng, *COUNTS.get(j).unwrap_or(&3), j == 0))
@@ -971,7 +971,12 @@ fn l2p_case<T: Real>(rng: &mut Rng, level: u32, p: usize) -> TargetCase<T> {
 /// [`COUNTS`] (the first with the special points), each with at most `max_sources` of its
 /// W list (children of its neighbours that do not touch it, ascending), random
 /// multipoles; a fourth leaf without a row.
-fn m2p_case<T: Real>(rng: &mut Rng, level: u32, p: usize, max_sources: usize) -> TargetCase<T> {
+fn m2p_case<T: Real>(
+    rng: &mut SplitMix64,
+    level: u32,
+    p: usize,
+    max_sources: usize,
+) -> TargetCase<T> {
     let mut case = TargetCase {
         level,
         leaves: Vec::new(),
@@ -1021,7 +1026,7 @@ fn harmonics_match_tetraleaf_math(device: &mut Device) {
 
 /// The harmonics check at `degrees`.
 fn harmonics_at<T: Real>(device: &mut Device, degrees: &[usize]) {
-    let mut rng = Rng::new(0x7e57_7001);
+    let mut rng = SplitMix64::new(0x7e57_7001);
     let count = 400;
     for basis in [Basis::Regular, Basis::Irregular] {
         let mut pts: Vec<[T; 3]> = points(&mut rng, count, true);
@@ -1132,7 +1137,7 @@ fn p2m_and_l2p(device: &mut Device) {
 }
 
 fn p2m_and_l2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
-    let mut rng = Rng::new(0x7e57_7002);
+    let mut rng = SplitMix64::new(0x7e57_7002);
     for layout in layouts(device) {
         for &level in &LEVELS {
             let mut worst_p2m = Worst::default();
@@ -1185,7 +1190,7 @@ fn p2l_x_list(device: &mut Device) {
 }
 
 fn p2l_at<T: Real>(device: &mut Device, degrees: &[usize]) {
-    let mut rng = Rng::new(0x7e57_7003);
+    let mut rng = SplitMix64::new(0x7e57_7003);
     for layout in layouts(device) {
         for &level in &LEVELS {
             let mut worst = Worst::default();
@@ -1216,7 +1221,7 @@ fn m2p_w_list(device: &mut Device) {
 }
 
 fn m2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
-    let mut rng = Rng::new(0x7e57_7004);
+    let mut rng = SplitMix64::new(0x7e57_7004);
     for layout in layouts(device) {
         for level in [2u32, 9, 15] {
             let mut worst = [Worst::default(); 2];
@@ -1252,8 +1257,8 @@ fn m2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
 /// opposite corners of the domain.
 fn frames(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_7005);
-        let key = |rng: &mut Rng, level: u32| -> Key {
+        let mut rng = SplitMix64::new(0x7e57_7005);
+        let key = |rng: &mut SplitMix64, level: u32| -> Key {
             (level, [0; 3].map(|_| rng.below(1 << level) as u32))
         };
         let mut checked = 0;
@@ -1345,7 +1350,7 @@ fn frames(device: &mut Device) {
 /// launches nothing.
 fn accumulation_and_empty_calls(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_7006);
+        let mut rng = SplitMix64::new(0x7e57_7006);
         let p = 3;
         for layout in layouts(device) {
             // P2M and P2L onto random coefficients.
@@ -1440,7 +1445,7 @@ fn accumulation_and_empty_calls(device: &mut Device) {
 /// gives the bits of one call (P2L, M2P).
 fn invariance_and_determinism(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_7007);
+        let mut rng = SplitMix64::new(0x7e57_7007);
         let p = 8;
         let same = |a: &[T], b: &[T]| a.iter().zip(b).all(|(x, y)| x.bits() == y.bits());
         for layout in layouts(device) {
@@ -1528,7 +1533,7 @@ fn invariance_and_determinism(device: &mut Device) {
 /// random initial values, with and without gradients.
 fn several_vectors(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_7105);
+        let mut rng = SplitMix64::new(0x7e57_7105);
         let (p, m) = (3, 3);
         let n = coefficients(p);
         let split = fma_may_split(device.backend());
@@ -1706,7 +1711,7 @@ fn several_vectors(device: &mut Device) {
 /// reported, not part of the contract (contraction may differ between kernels).
 fn layouts_agree(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_7008);
+        let mut rng = SplitMix64::new(0x7e57_7008);
         let p = 8;
         let all = layouts(device);
         let source = p2l_case::<T>(&mut rng, 9, 12);
