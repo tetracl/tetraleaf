@@ -14,17 +14,23 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH2.3h Yukawa's plateau (and complex k's) when no gradients are asked | next | – |
-| 2 | CH2.3g Pruning by the points' spacing | – | – |
-| 3 | CH2.1d3d The waves' halving on Yukawa | – | – |
-| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | – | – |
+| 1 | CH2.3h Yukawa's plateau (and complex k's) when no gradients are asked | code done (default waits for D-1, D-2) | 43c1e30f |
+| 2 | CH2.3g Pruning by the points' spacing | code done (opt-in until D-3) | bf1934af |
+| 3 | CH2.1d3d The waves' halving on Yukawa | code done (opt-in until D-4) | feac66e4 |
+| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | next | – |
 | 5 | CHA.7d4 Yukawa's cost model constants | – | – |
 
 The code of 1–4 first (each its own commits, tests first), then one accuracy campaign and one timing campaign per
 machine for 1–4, then the fits of 4 (Rotation) and 5 on the final code, then their held-out verification.
 
 ### Results so far
-(none yet)
+- **The M6's checks of 1–3** (one rank, opt-level 1): `helmholtz_yukawa`'s `check_potentials_degrees` (Yukawa's sphere and
+  clusters at κD = 30: degrees 15 against 19–20 with gradients, φ 1.6·10⁻⁸ and 1.4·10⁻⁷ at ε = 10⁻⁶; complex k at
+  20 + 2i: 9 (plateau) or 11 (field norm) against 11), `check_pruning_spacing` (the dense cube at κD = 300: 4 of 4 levels
+  pruned against 3, φ 3.6·10⁻¹⁶; the cube and blob: 4 of 8 against 3, its level-3 leaves pruned, φ 7.7·10⁻⁸),
+  `check_wave_halving` (four Yukawa trees, errors equal to the full waves' to three digits).
+- **print_the_hashes** (CH2.1d3d): the plane waves' four hashes main's (bc43acd5…, 2b62dea0…, 38d11660…, b9419e1b…) once
+  the new `Debug` fields (`NodeBlock::full`, `halved`) are stripped from the text: the full waves' values unchanged.
 
 ## Goal
 One PR that settles Yukawa's host path: degrees that serve the outputs asked (1), the far field dropped where the
