@@ -328,8 +328,10 @@ impl<T: DeviceScalar> FmmOperator for DeviceOperator<T> {
             return;
         }
         if self.placement(OperatorKind::M2m) == Placement::Device {
+            // The device's view holds a column per charge vector (`views::Columns`): m pairs
+            // per pair of the batch.
             debug_assert_eq!(
-                batch.children.len(),
+                batch.children.len() * self.host.vectors(),
                 self.translation(OperatorKind::M2m, level, Some(batch.pass))
                     .0
                     .len()
@@ -359,7 +361,7 @@ impl<T: DeviceScalar> FmmOperator for DeviceOperator<T> {
         if self.placement(OperatorKind::M2l) == Placement::Device {
             debug_assert!(
                 self.tables.plane_wave.is_some()
-                    || batch.pairs.len()
+                    || batch.pairs.len() * self.host.vectors()
                         == match self.tables.rotation {
                             Some(_) => self.translations.rotation[level].len(),
                             None => self.translations.m2l[level].plan.len(),
@@ -410,7 +412,7 @@ impl<T: DeviceScalar> FmmOperator for DeviceOperator<T> {
         }
         if self.placement(OperatorKind::L2l) == Placement::Device {
             debug_assert_eq!(
-                batch.parents.len(),
+                batch.parents.len() * self.host.vectors(),
                 self.translation(OperatorKind::L2l, level, None).0.len()
             );
             self.translate_on_device(OperatorKind::L2l, level, None);

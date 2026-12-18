@@ -173,3 +173,18 @@ locust released in the ledger at 14:35.
 
 ## Open questions
 - None (every question takes the recommended option; decisions above).
+
+## Fix after the merge (2026-12-18, `tbetcke/h-cha-19-fix`)
+
+`mpi_exec` with `--features cuda` at opt-level 1 (debug assertions on) failed on `main` at every rank count, found by CH7.7's
+device check on dps31. Bisected on dps31: passes at #418 (91c1ca36) and its parent, fails at #419's merge (087d8095).
+CHA.19 moved `mpi_exec`'s device repeats from the CPU runtime to CUDA, and the first debug build that ran them on a device
+reached three debug assertions of Laplace's device operator that could not hold:
+
+- `device/calls.rs`, M2M, L2L and M2L: the batch's pairs against the device view's, whose `Columns` hold one pair per charge
+  vector (pairs × m): wrong for m > 1. Now pairs × `vectors()`.
+- `device/build.rs`: the host mirrors' offsets (nlevels + 1 of them) against `level_offsets[..nlevels]`: never equal where
+  the mirrors exist. Now the whole `level_offsets`.
+
+Release code is unchanged (debug assertions only), so outputs are bit for bit and D9 is not needed. Checks: Clippy with
+`cuda`; on dps31 `mpi_exec` with `cuda` at opt-level 1 at 1, 2 and 4 ranks passed (119, 221, 194 s).
