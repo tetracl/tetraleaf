@@ -163,9 +163,9 @@ path check. I10 changes `.github/`: every CI job runs.
   read `launch`'s global `status` and suspended `set -e`: now `is_record_sweep`, then a plain call; dry runs identical
   again), N2 (17 short sibling names qualified), N3, N4, N5; B2 (the ticks before I5's device part and D9) is the draft
   state recorded here.
-- Kathleen job 693675 (`singlenode`, c11b-004 and c11b-013 excluded): `STAGES='anchor aligned'
-  tools/helmholtz/tasks/group-a-kathleen.sh` with A = `src/detached-311ebdae` (`main`, the merge base) and B =
-  `src/tbetcke_h-group-i` at 167bfc60; output `/scratch/scratch/ucahtbe/fmm/runs/group-i/d9`. Decides D9 on AVX-512.
+- Kathleen job 693675: **done** (1,707 s, node-c11a-023; A `main` 311ebdae, B 167bfc60): D9 passes on every row of the
+  normal set, errors equal; aligned set f64 p = 8 B +4.10 ms against A's spread 3.59 (ranges overlap), recorded as group
+  H's; the report §1; raw outputs `~/projects/fmm-archive/kathleen/group-i/d9/`; the ledger hold removed.
 - locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`): queued in the ledger behind group D's
   hold (to 20:00).
 - `/verify` on the M6: fmt, Clippy (default, examples, workspace, octree `strict`, validate `rustfft`, exec `rustfft`,
