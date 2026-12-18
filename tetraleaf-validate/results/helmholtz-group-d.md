@@ -223,17 +223,22 @@ timed: the group's campaigns ran before both.
 
 ## 10. Checks
 
-On the final tree (merged with main at 087d8095, CHA.19 and CHA.22), unless named:
+On the final tree (bdf0d11d: merged with main at f4cb349a, CHA.19, CHA.22, group F and CH7.7), unless named:
 
 - **The M6** (correctness only; tests at opt-level 1, `target/opt1`): `cargo fmt --all -- --check`; Clippy `-D warnings` of
   tetraleaf-tables, -exec and -validate (all targets) and of exec with `--features cuda`; rustdoc `-D warnings` of exec and
-  validate; exec's lib and `tests/helmholtz` (196 passed, 1 ignored); validate's tests; tetraleaf-tables' tests (before the
-  merge with CHA.19, unchanged since); the Helmholtz MPI executables `helmholtz_fmm`, `_m2l`, `_near`, `_yukawa`, `_node`,
+  validate; exec's lib and `tests/helmholtz` (198 passed, 1 ignored); validate's tests; tetraleaf-tables' tests; the Helmholtz MPI executables `helmholtz_fmm`, `_m2l`, `_near`, `_yukawa`, `_node`,
   `_device` at 1, 2 and 4 ranks (18 passed, `run-mpi-tests.sh`); `.github/scripts/repo-checks.py`; `group-d-tables.py selftest`.
 - **Kathleen** (2-node `small` jobs, tree 1cc87693: the code but NEON's constants, which no x86 class reads, and the merge with
   CHA.19/CHA.22): `check.sbatch root strict` (693749, node-c11b-[040-041], every step passed, 46 min), `mpi.sbatch 1 2 4 8`
   (693750, the same nodes, passed, 59 min), exec with `--features cpu` before CHA.19 removed it: Clippy, the `device_` operator
   tests, `helmholtz_device` (693751, node-c11a-[077,080], passed).
-- **dps31** (`/verify`'s device check, CUDA on the RTX A4000, correctness only): DPS31_RESULT
-- **CI** on the PR: every job green or skipped on each push (the last before this merge 47decd9f's).
+- **dps31** (`/verify`'s device check, CUDA on the RTX A4000, correctness only): on 1a12c0bc (merged with CHA.19, CHA.22)
+  `cargo test -p tetraleaf-exec --features cuda --release` (every executable passed, `helmholtz_device` 234.7 s) and the same with
+  `-- --ignored` (every ignored test passed, the longest 2,171 s); on bdf0d11d `helmholtz_device` at one rank (release, 233.5 s)
+  and at 2 and 4 ranks (`run-mpi-tests.sh`, opt-level 1, `RUN_TIMEOUT=900`: 366.6 s, 353.9 s), passed. `mpi_exec` with `cuda`
+  at 2 and 4 ranks fails on Laplace's debug assertion `device/calls.rs:331` (children 32 against 96), which CH7.7's record
+  reports on `main` at dae85a58 identically; group D changes no Laplace or device-exec file (the diff against the merge base is
+  empty there): pre-existing, not group D's. tetraleaf-kernels' CUDA suite not run (the crate is unchanged).
+- **CI** on the PR: every job green or skipped on bdf0d11d (run 50366356178) and on each earlier push.
 

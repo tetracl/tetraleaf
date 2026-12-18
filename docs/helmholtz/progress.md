@@ -10302,8 +10302,9 @@ request, using this template:
     campaign (Kathleen 693670, 693673, 693674, locust's first stream) discarded and rerun.
 - **Checks:** see the PR (the M6: fmt, Clippy of tables, exec, validate, rustdoc `-D warnings`, the tables' and exec's unit
   tests, validate's tests, the six Helmholtz MPI executables at 1, 2 and 4 ranks, `print_the_hashes`; Kathleen:
-  `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu` before CHA.19; dps31: the CUDA device tests).
-- **Decisions:** D-1 to D-6 and 1–10 of the record, taken as recommended under the standing rule (2026-12-17); the user's
+  `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu` before CHA.19; dps31: exec's CUDA suite with the
+  ignored, `helmholtz_device` at 1, 2, 4 ranks; `mpi_exec` with `cuda` fails on `device/calls.rs:331` as on `main`, CH7.7's).
+- **Decisions:** D-1 to D-6 and 1–11 of the record, taken as recommended under the standing rule (2026-12-17); the user's
   instructions relayed by fmm-8a (decisions 6, 7) recorded; none to the user.
 - **Deviations:** D-3 read on the clause's own misses (decision 9); D-4's reading fixed after 693680's first runs and before the
   final ones (decision 8); the field-norm candidate of D-1 not run (the plateau passed); the fit set has no waves or W/X pair

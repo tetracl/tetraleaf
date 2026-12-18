@@ -247,13 +247,11 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    constants on every class (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
-PR #420 (draft). Still pending:
-- Done: **locust**'s NEON `fit` and `ver` (14:35–14:37, 72 × 1, merged tree; archived `~/projects/fmm-archive/locust/group-d/neon-fit/`).
-- **Kathleen 693749** (`check.sbatch root strict`), **693750** (`mpi.sbatch 1 2 4 8`, after 693749), **693751** (exec with
-  `--features cpu`: Clippy, the device operator tests, `helmholtz_device`), each 2 nodes `small`, tree at 1cc87693 (merged with main).
-- Done: Kathleen 693680, 693689, 693735; locust's accuracy and time stages; outputs archived under
-  `~/projects/fmm-archive/{kathleen,locust}/group-d/`. Discarded: 693670, 693673, 693674, the first NEON stream; the checks 693736–38
-  and 693740–42 (cancelled for later merges; 693742 found `helmholtz_device`'s mixed diagonal case, fixed in 1cc87693).
+None. PR #420. Done: Kathleen 693680, 693689, 693735 (campaigns, fits), 693749 (`check.sbatch root strict`), 693750 (`mpi.sbatch
+1 2 4 8`), 693751 (exec with `--features cpu`, before CHA.19); locust's accuracy, time and fit stages; dps31's device check on
+the merged trees (report §10). Outputs archived under `~/projects/fmm-archive/{kathleen,locust}/group-d/`. Discarded: 693670,
+693673, 693674, the first NEON stream; the checks 693736–38 and 693740–42 (cancelled for later merges; 693742 found
+`helmholtz_device`'s mixed diagonal case, fixed in 1cc87693).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).
