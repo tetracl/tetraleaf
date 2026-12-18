@@ -738,8 +738,38 @@ pub const YUKAWA_COSTS_AVX2: HelmholtzCosts = HelmholtzCosts {
     ..YUKAWA_COSTS_X86
 };
 
-/// Yukawa's [`HelmholtzCosts`] on NEON (Helmholtz CHA.7d4): [`HELMHOLTZ_COSTS_NEON`] until the NEON fit (locust).
-pub const YUKAWA_COSTS_NEON: HelmholtzCosts = HELMHOLTZ_COSTS_NEON;
+/// Yukawa's [`HelmholtzCosts`] on NEON (Helmholtz CHA.7d4, group D; `tetraleaf-validate/results/helmholtz-group-d.md` §8):
+/// fitted as [`YUKAWA_COSTS_X86`] on the same cases, 72 ranks × 1 thread on locust's Grace; held out at κD = 10 and 100 its
+/// measure is 0.098 against the complex path's constants' 1.378. P2L and M2P are [`YUKAWA_WX_COSTS_NEON`]'s; the
+/// translations' top and zero terms, their knees, the waves and the diagonal form are [`HELMHOLTZ_COSTS_NEON`]'s.
+pub const YUKAWA_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
+    p2m: [175.657, 0.91192],
+    l2p: [282.142, 1.63628],
+    p2l: YUKAWA_WX_COSTS_NEON.p2l,
+    m2p: YUKAWA_WX_COSTS_NEON.m2p,
+    m2m: [
+        2511.84,
+        0.673679,
+        0.401808,
+        HELMHOLTZ_COSTS_NEON.m2m[3],
+        HELMHOLTZ_COSTS_NEON.m2m[4],
+    ],
+    l2l: [
+        2389.21,
+        0.768024,
+        0.400585,
+        HELMHOLTZ_COSTS_NEON.l2l[3],
+        HELMHOLTZ_COSTS_NEON.l2l[4],
+    ],
+    p2p: 7.72498,
+    rotation: 1.46556,
+    batched: 0.339835,
+    batched_step: [0.190833, 25.0],
+    batched_call: 0.0,
+    dense: 0.499458,
+    dense_step: [0.63036, 21.0],
+    ..HELMHOLTZ_COSTS_NEON
+};
 
 /// The [`HelmholtzCosts`] of the machine class of `isa`: NEON's for NEON, AVX2's for AVX2 (Helmholtz
 /// CHA.7d3), x86's (AVX-512's) for AVX-512 and the scalar kernel (`helmholtz/machine.rs`, Helmholtz CHA.13).

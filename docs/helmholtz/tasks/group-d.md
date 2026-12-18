@@ -18,7 +18,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 2 | CH2.3g Pruning by the points' spacing | **done** (D-3, decision 9: on by default) | bf1934af, 291c8754 |
 | 3 | CH2.1d3d The waves' halving on Yukawa | **done** (D-4: on, the host; priced at the full count, decision 8) | feac66e4, e9d0b073, 291c8754 |
 | 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | **done** (D-5: `Before` stays, `Predicted` an opt-in; B23's refit x86 800 + 4.29 q³) | 70d5b883, bb394068 |
-| 5 | CHA.7d4 Yukawa's cost model constants | x86 and AVX2 **done** (held out 0.068 against 0.746); NEON next (locust queue) | 7b1f00e4, bb394068 |
+| 5 | CHA.7d4 Yukawa's cost model constants | **done**: x86 held out 0.068 against 0.746, AVX2's P2P 0.010 against 0.263, NEON 0.098 against 1.378 | 7b1f00e4, bb394068, the NEON commit |
 
 The code of 1–4 first (each its own commits, tests first), then one accuracy campaign and one timing campaign per
 machine for 1–4, then the fits of 4 (Rotation) and 5 on the final code, then their held-out verification.
@@ -240,11 +240,15 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    clause makes. The clause is the default; the tree becomes CH2.3i (recommended: a follow-up line off the list).
 10. The decisions D-1 to D-5 as the runs read them: D-1 the plateau (both kinds); D-2 the field-norm part alone; D-3 the clause
    on (decision 9); D-4 the halving on (host); D-5 `Before` stays, `Predicted` an opt-in.
+11. CHA.7d4's fit on NEON read two ways after its first output (recorded as such): the waves' rows left out (two rows against
+   three wave terms made the solve singular and its fallback set Rotation's constant to 0), and the translations offered only
+   the hinges `HelmholtzCosts::translation` expresses (the fit otherwise adopts a regular step it cannot express). x86's
+   constants are the same under both; NEON's taken: held out 0.098 against 1.378 (report §8). D-6 then takes the refitted
+   constants on every class (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
 PR #420 (draft). Still pending:
-- **locust** (queued in the ledger behind CHA.19's D9): NEON's `fit` and `ver` (`tools/helmholtz/tasks/group-d-runs.sh
-  /data/ucahtbe/runs/group-d/neon-fit fit ver`, RANKS 72 × 1), for `YUKAWA_COSTS_NEON` (now the complex path's).
+- Done: **locust**'s NEON `fit` and `ver` (14:35–14:37, 72 × 1, merged tree; archived `~/projects/fmm-archive/locust/group-d/neon-fit/`).
 - **Kathleen 693749** (`check.sbatch root strict`), **693750** (`mpi.sbatch 1 2 4 8`, after 693749), **693751** (exec with
   `--features cpu`: Clippy, the device operator tests, `helmholtz_device`), each 2 nodes `small`, tree at 1cc87693 (merged with main).
 - Done: Kathleen 693680, 693689, 693735; locust's accuracy and time stages; outputs archived under

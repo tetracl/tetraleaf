@@ -8,7 +8,10 @@ the complex path's `HelmholtzCosts`, which Yukawa took before CHA.7d4).
     python3 tools/helmholtz/tasks/group-d-fit.py <dir>…
 
 Each directory holds one class's `fit-*.md` and `ver-*.md` (`common.cost_class`: x86 and NEON; AVX2's `*-avx2-*` files are
-P2P's alone, evaluated with x86's constants and its own P2P). Python 3.9 standard library only.
+P2P's alone, evaluated with x86's constants and its own P2P). The waves' rows are left out of the fit and of both measures:
+their terms stay the complex path's (the record's deviation), and two such rows against three wave terms make the solve
+singular, whose fallback in `cha-7d3-fit.py` then drops the last-named term, Rotation's (NEON, 2026-12-18). Python 3.9 standard
+library only.
 """
 
 import importlib.util
@@ -23,6 +26,10 @@ import common  # noqa: E402
 _spec = importlib.util.spec_from_file_location("cha_7d3_fit", HERE / "cha-7d3-fit.py")
 fit = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fit)
+# The translations' candidates are the forms `HelmholtzCosts::translation` expresses (CHA.7d3's hinges): NEON's fit
+# otherwise adopts the regular step at Q ≥ 20 (M2M 0.070 → 0.049, L2L 0.057 → 0.040), a term the model has not.
+for _kind in ("M2M", "L2L"):
+    fit.SLOTS[_kind] = {"regular": ("hinge",), "top": ("top_hinge",)}
 
 
 def harness_modelled(path):
@@ -30,6 +37,8 @@ def harness_modelled(path):
     t = common.find_table(common.tables(path), heading="Work per level and kind")
     out = {}
     for r in t.rows if t else []:
+        if r.get("ran", "").startswith("planewave"):
+            continue
         m, s = common.number(r.get("modelled s")), common.number(r.get("seconds"))
         if m is None or s is None:
             continue
@@ -39,6 +48,11 @@ def harness_modelled(path):
     return out
 
 
+def waveless(rows):
+    """The rows but the waves' (their terms the complex path's; see the module's docs)."""
+    return [r for r in rows if r.part() != "M2L waves"]
+
+
 def main(dirs):
     for d in dirs:
         fits = sorted(str(p) for p in Path(d).glob("fit-*.md") if "-avx2-" not in p.name)
@@ -46,10 +60,10 @@ def main(dirs):
         if not fits or not vers:
             continue
         cls = common.cost_class(fits[0])
-        rows = fit.rows_of(fits)
+        rows = waveless(fit.rows_of(fits))
         groups = sorted({r.group for r in rows})
         results = {g: fit.select([r for r in rows if r.group == g], g) for g in groups}
-        held = fit.rows_of(vers)
+        held = waveless(fit.rows_of(vers))
         print(f"## {cls}: refitted on {len(fits)} outputs, held out {len(vers)}")
         print()
         print("| part | measured s | the runs' constants | refitted |")

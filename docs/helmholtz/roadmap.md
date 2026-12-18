@@ -1576,7 +1576,7 @@ item is removed only where the task names it.
   recommended" (PR #330: the model CHA.7e's input with its deviations stated; CHA.7d5 off the list; Dense and 2 × 40
   the model's stated limits).
 - [x] **CHA.7d4 Yukawa's cost model constants.** Group D (#420): `YUKAWA_COSTS_X86`, `_AVX2`, `_NEON` fitted on Yukawa's W1 at 10⁶
-  (κD 3, 30, 300), held out at κD 10, 100 (x86 0.068 against the complex path's 0.746), read by k's kind (`helmholtz_costs_for`).
+  (κD 3, 30, 300), held out at κD 10, 100 (x86 0.068 against the complex path's 0.746, NEON 0.098 against 1.378), read by k's kind (`helmholtz_costs_for`).
   Report `helmholtz-group-d.md` §8 (D-6).
 - [x] **CHA.7d5 NEON's small diagonal levels in the cost model.** `HelmholtzCosts::diagonal_cache` (s q² per diagonal pair
   where the level's boxes with a V row × q² reach K = 1.76 × 10⁶), NEON's RCR and diagonal constants refitted with it in place

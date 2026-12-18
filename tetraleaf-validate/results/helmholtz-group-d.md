@@ -14,14 +14,14 @@ node), tables `tools/helmholtz/tasks/group-d-tables.py` (`errors`, `halve`, `tim
 | CH2.3g, pruning by the spacing | D-3: within ε on CH2.3c's 1,128 cases and sparse trees, boxes within 100 ε | one tree misses (W1 at 2 points per leaf, κD = 1000, constant density), the same bits with the clause off and with pruning off | **on**; the evaluation 0.797× (W1, W3 at 10⁶, κD 300 and 1000) |
 | CH2.1d3d, the waves halved | D-4: errors within 1.01× of the full waves', no time above 1.02× beyond the spread | errors the full waves' to three digits; build plus one evaluation 0.955× and 0.985× (Kathleen, 10⁵ and 10⁶), 0.984× and 0.988× (NEON) on the cases with waves | **on** (host; priced at the full count, decision 8) |
 | CH2.1d3c3, the V rule predicted | D-5: build plus one evaluation ≤ 0.98× `Before`'s | 1.002× and 1.009× (Kathleen), 0.997× and 0.995× (NEON); `Chosen` 1.09× and 1.20× | **`Before` stays**; `Predicted` an opt-in, `Chosen`'s plan in one build |
-| CHA.7d4, Yukawa's cost model | D-6: held out below the complex path's | x86 0.068 against 0.746; AVX2's P2P 0.010 against 0.263; NEON (§8) | **Yukawa's own constants** per class (`helmholtz_costs_for`); B23's Rotation pair 800 + 4.29 q³ (x86) |
+| CHA.7d4, Yukawa's cost model | D-6: held out below the complex path's | x86 0.068 against 0.746; AVX2's P2P 0.010 against 0.263; NEON 0.098 against 1.378 | **Yukawa's own constants** per class (`helmholtz_costs_for`); B23's Rotation pair 800 + 4.29 q³ (x86) |
 
 ## 2. Machines and runs
 
 Kathleen (Xeon Gold 6248, 2 × 20 cores, AVX-512; AVX2 as `--p2p avx2`): job 693680 (4 nodes, `small`, 5 h 26 min: the
 accuracy stages and the first time stages), 693689 (4 nodes: the time stages and `halve` on the final pricing, decision 8),
 693735 (2 nodes: the fits). locust (Neoverse-V2, 72 cores, NEON): the accuracy stages, then `time-halve`, `time-pred` and
-`time-halve-large` with the quiet gate. Every launch one rank with every core (1 × 40, 1 × 72), `--settings defaults` with the
+`time-halve-large` with the quiet gate, and the fits (`fit`, `ver`, 72 ranks × 1, 14:35–14:37). Every launch one rank with every core (1 × 40, 1 × 72), `--settings defaults` with the
 setting under test named and the other candidates on (`--pruning-spacing on --wave-halving on`), release builds, BLAS at one
 thread. A time stage runs each case's settings in the order A B B A A B, one setting per launch, and reads the median of
 three launches per setting (build, one evaluation, build plus one evaluation).
@@ -181,6 +181,28 @@ constants' own total over the same levels (1.130, so that the V rule's P2P compa
 (the intercept at its bound; free, 1,073 in these units). The same price within 1 % at q = 17–24, 0.78× at q = 8; held out 1.13 %
 against the old constants' 1.23 % (D-6). NEON's (270 + 1.46 q³) already has its intercept below the complex path's. AVX2 held out:
 its P2P (its one own constant) 0.010 against the complex path's AVX2 constant's 0.263.
+
+NEON (locust, the same stages at 72 ranks × 1 thread on the merged tree, 2026-12-18), held out:
+
+| part | measured s | complex path's | refitted |
+| --- | ---: | ---: | ---: |
+| L2L | 2.48 | 1.045 | 0.050 |
+| L2P | 8.04 | 0.124 | 0.026 |
+| M2L | 317.53 | 1.670 | 0.125 |
+| M2M | 2.35 | 0.979 | 0.049 |
+| P2M | 4.56 | 0.156 | 0.031 |
+| P2P | 80.80 | 0.447 | 0.007 |
+| **all** | 415.76 | 1.378 | 0.098 |
+
+**`YUKAWA_COSTS_NEON` takes them**: P2P 7.72 ns (the complex path's 11.24), Rotation 1.47 q³ (its V pair's 1.46 q³ agrees within
+0.4 %, so B23 leaves NEON's pair as it is), Batched 0.34 q⁴ with 0.19 q⁴ from q = 25, Dense 0.50 q⁴ with 0.63 q⁴ from q = 21; P2L
+and M2P `YUKAWA_WX_COSTS_NEON`'s, the rest `HELMHOLTZ_COSTS_NEON`'s, as on x86. Two readings of the fit, fixed in
+`group-d-fit.py` before the constants were taken (deviations from the plan's "CHA.7d3's fit as it is"): (1) the waves' rows are
+left out (two rows on NEON, `fit-w1-300`'s, against three wave terms made the solve singular, and `cha-7d3-fit.py`'s fallback then
+dropped the last-named term, Rotation's, to 0; the waves keep the complex path's constant, as on x86, where no fit run kept them);
+(2) the translations' candidates are the hinges `HelmholtzCosts::translation` expresses: NEON's fit otherwise adopts a regular step
+at Q ≥ 20 (M2M 0.070 → 0.049, L2L 0.057 → 0.040 on the fit set), a form the model has not; under the hinges none is adopted, and
+held out M2M and L2L are still 0.049 and 0.050 against 0.98 and 1.05. x86's constants are the same under both readings.
 
 Neither change has a time run on the final code: Yukawa's cost model moves only the work-weighted cut's partition, the assigned
 `Global` locals' rows and the pool's thread count (never a bit), and the Rotation pair moves Yukawa's V crossovers on x86 at low

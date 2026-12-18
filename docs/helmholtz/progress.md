@@ -10176,7 +10176,8 @@ request, using this template:
     slower (1.037×), so the rules price the full count; then 0.955–0.988× build plus one evaluation where waves run.
   - `Predicted` is `Chosen`'s plan in one build (bit for bit on the checks), but its 2.0–4.1 % evaluation gain is spent on the
     probe (build 1.5–2.2 %): 0.995–1.003× `Before`.
-  - Yukawa's own cost model held out 0.068 against the complex path's 0.746 (x86).
+  - Yukawa's own cost model held out 0.068 against the complex path's 0.746 (x86), 0.098 against 1.378 (NEON); AVX2's P2P
+    0.010 against 0.263. NEON's fit leaves out the waves' rows and offers only the model's hinges (decision 11).
   - `helmholtz_accuracy` dropped `--pruning-spacing`, `--wave-halving` and `--wave-sources` (parsed, never applied): the first
     campaign (Kathleen 693670, 693673, 693674, locust's first stream) discarded and rerun.
 - **Checks:** see the PR (the M6: fmt, Clippy of tables, exec, validate, rustdoc `-D warnings`, the tables' and exec's unit
