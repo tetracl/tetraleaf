@@ -192,33 +192,18 @@ Under the lane rules of 2026-12-17 (#405: "every question takes the recommended 
    rule) and the adoption failed at both (W1 at kD = 10, 1.26 and 1.24); no re-reading at AVX2's best mean (2 ms), which
    would change the reading after the data. 4 ms stays opt-in.
 3. The pool's placement as built (above): the evidence called for it; the large cases unchanged.
-4. NEON's default by the same readings once locust's runs read; until then the points cap.
+4. NEON by the same readings: 4 ms read (1.108), the adoption failed (1.064; W2 at kD = 10 1.31–1.34): NEON keeps the
+   points cap, 4 ms opt-in.
 
-## State (checkpoint 2026-12-17 23:35)
+## State (checkpoint 2026-12-18 00:30)
 
-- Draft PR #406. Code, tests and Kathleen's runs are done on the final code (c11f8c2c; report 20e7cbe4). x86's
-  `WORK_PER_THREAD_X86` is `Some(8e-3)`; AVX2 and NEON are `None`.
-- To resume:
-  1. When locust is free (`/Volumes/data/agentt/projects/fmm-slots.md`: this lane is second in the queue, after the
-     locust lane's CH4.7b2a), sync to locust and build release.
-  2. Run `GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2d1/neon threads <bin>`, then read w with
-     `ch4-7b2d1-tables.py threads`.
-  3. Run `W_SECONDS=<w> … cap` and `large-ab`, then read the adoption with `ch4-7b2d1-tables.py cap`.
-  4. If NEON passes: set `WORK_PER_THREAD_NEON`, pin it in `the_work_per_thread_by_class`, and run `ab` against a
-     c824185c build on locust.
-  5. Fill in report §5, the roadmap tick, the progress entry and the PR. Merge origin/main, mark the PR ready, and merge
-     on green.
-  6. Write the handoff memory, message fmm-8a "CH4.7b2d1 merged (#406), next group-c", and stop.
+Every run done: Kathleen (jobs 693587, 693588; checks 693589 passed) and locust (NEON, 00:06–00:21, ledger hold released).
+x86 adopts 8 ms; AVX2 and NEON keep the points cap. Next: the records (roadmap tick, Status, progress entry), merge
+origin/main, PR ready, merge on green; then the handoff memory, the message to fmm-8a and stop.
 
 ## Pending runs
 
-- Kathleen: `check.sbatch root strict`, job 693589 on c11f8c2c: passed (fmt, Clippy root and workspace, tests at opt-level
-  1, rustdoc; 2,607 s, node-c11a-026).
-- locust: both release builds done (branch `/data/ucahtbe/fmm/tbetcke/h-ch4-7b2d1`, `main` c824185c
-  `/data/ucahtbe/fmm/detached-c824185c`). locust held in the ledger from 00:06. `threads` started 00:06, PID 1383593,
-  out `/data/ucahtbe/fmm/runs/ch4-7b2d1/neon/threads` (log `neon/threads.log`, `neon/runs.log`): done 00:14, NEON's w
-  4 ms (1.108 against 2 ms's 1.092). `cap` (4 ms), `large-ab`, `ab` started 00:16, PID 1406294, log `neon/rest.log`.
-- locust (NEON): `threads`, `cap`, `large-ab`, `ab` (above). Waits: NEON's default, report §5, the PR's readiness.
+None.
 
 ## Open questions
 

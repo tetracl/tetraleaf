@@ -17,15 +17,16 @@ Task record `docs/helmholtz/tasks/CH4.7b2d1.md`; roadmap CH4.7b2d1 (CH4.7b2d spl
 2. **w per class** (§2, the plan's reading, the final code):
    - **AVX-512 8 ms** (1.020 against 4 ms's 1.013, a tie within 2 % going to the larger);
    - **AVX2 4 ms** (1.051 against 2 ms's 1.038);
-   - 8 ms is the edge of the grid;
-   - NEON: §5.
+   - **NEON 4 ms** (1.108 against 2 ms's 1.092);
+   - 8 ms is the edge of the grid.
 3. **Adoption** (§3: work cap ÷ points cap over the fit and held-out cases, medians of three):
    - **AVX-512 passes**: 0.893 over 13 cases, no case above 1.05 net of its spread. W3 at kD = 10, 10⁻⁸, the task's
      named case, reads 0.72; W3 at kD = 10, 10⁻³, 4 × 10 reads 0.65. x86 takes 8 ms as its default; the scalar
      kernel takes it unmeasured.
    - **AVX2 fails**: 0.982. W1 at kD = 10, 2 × 20 reads 1.26: one thread against the points cap's four. AVX2 keeps the
      points cap, and 4 ms stays opt-in.
-   - NEON: §5.
+   - **NEON fails**: 1.064 over 14 cases. W2 at kD = 10, 10⁻³ and 10⁻⁸ read 1.31–1.34: four and five threads against
+     the points cap's ten. NEON keeps the points cap, and 4 ms stays opt-in (§5).
 4. **A pool built after the plan runs slower at a rank's full count across two sockets** (§4):
    - The first implementation built the pool only after the operator's settings. There, W1 and W3 at kD = 100 at
      1 × 40 evaluated 1.20–1.28× slower at the same 40 threads.
@@ -37,6 +38,7 @@ Task record `docs/helmholtz/tasks/CH4.7b2d1.md`; roadmap CH4.7b2d1 (CH4.7b2d spl
    - W3 at kD = 10, 10⁻⁸: 22.1 → 15.4 ms (**0.70**). It runs 2 → 4 threads per rank, its evaluation 15.5 → 8.6 ms.
    - W3 at kD = 10, 10⁻³, 1 × 40: 0.97.
    - The rest: 0.99–1.03.
+   - NEON (locust, the points cap kept): 0.996.
    - Every checksum is `main`'s.
 
 ## 1. Method
@@ -184,9 +186,48 @@ evaluations, at the same threads and checksums:
 
 ## 5. NEON (locust)
 
-Pending: the `threads` and `cap` stages on locust (1 × 72, 4 × 18; `GATE=1`). They run after the mac lane's CHA.6b
-runs, whose "done" is expected about 00:30 UTC. Until they are read, NEON keeps the points cap
-(`MachineConstants::work_per_thread` is `None`).
+- **Runs.** locust (Neoverse-V2, 72 cores), `GATE=1` (others at 3–4 % of a core before and during every launch),
+  2026-12-18 00:06–00:21, held in the slot ledger after the mac lane's CHA.6b and the locust lane's CH4.7b2a. The branch's
+  code is c11f8c2c's; `main` c824185c beside it.
+- **Cases.** CH4.7a's six (W2 at kD = 10 at 10⁻³, 10⁻⁶, 10⁻⁸ and W3 at kD = 10 at 10⁻³, 10⁻⁶, all at 1 × 72; W4's cube,
+  10⁵ points, at 4 × 18); the held-out rows at 4 × 18 and 1 × 72; the large cases at 1 × 72 and 4 × 18.
+
+`threads` (the fit cases; W in NEON's costs):
+
+| case | W s | t = T s | best t | 1 ms | 2 ms | 4 ms | 8 ms |
+| --- | ---: | ---: | ---: | --- | --- | --- | --- |
+| W2, kD = 10, 10⁻³ | 1.48e-2 | 0.0097 | 16 | 15, 1.00 | 8, 1.03 | 4, 1.15 | 2, 1.70 |
+| W2, kD = 10, 10⁻⁶ | 7.20e-2 | 0.0216 | 16 | 72, 1.58 | 37, 1.32 | 19, 1.07 | 10, 1.09 |
+| W2, kD = 10, 10⁻⁸ | 1.88e-2 | 0.0079 | 8 | 19, 1.15 | 10, 1.02 | 5, 1.39 | 3, 1.87 |
+| W3, kD = 10, 10⁻³ | 9.32e-2 | 0.0164 | 72 | 72, 1.00 | 47, 1.00 | 24, 1.01 | 12, 1.11 |
+| W3, kD = 10, 10⁻⁶ | 9.68e-2 | 0.0179 | 16 | 72, 1.28 | 49, 1.21 | 25, 1.08 | 13, 1.08 |
+| W4 cube, 10⁻³, 4 × 18 | 8.99e-1 | 0.1241 | 16 | 18, 1.00 | 18, 1.00 | 18, 1.00 | 18, 1.00 |
+
+- **The reading.** The geometric means over w = 0.25 … 8 ms are 1.353, 1.259, 1.152, 1.092, **1.108**, 1.270, so 4 ms
+  (a tie within 2 % goes to the larger). Every checksum is the same at every count.
+- **Why no w fits.** The model's W does not order NEON's small trees as their best counts do. W2 at 10⁻³ and 10⁻⁸ plan
+  15–19 ms and run best at 8–16 threads; W2 at 10⁻⁶ plans 72 ms and runs best at 16. So no single w serves all three. The
+  points cap (G = 256, CH4.7a's 1.044 on these cases) gives each of them 10 threads.
+
+`cap` (work cap at 4 ms ÷ points cap, median of three; the work cap's threads in brackets):
+
+| case | work ÷ points |
+| --- | --- |
+| W2, kD = 10, 10⁻³ | 1.31 (4) |
+| W2, kD = 10, 10⁻⁶ | 0.98 (19) |
+| W2, kD = 10, 10⁻⁸ | 1.34 (5) |
+| W3, kD = 10, 10⁻³ | 1.12 (24) |
+| W3, kD = 10, 10⁻⁶ | 1.06 (25) |
+| W4's cube | 1.01 |
+| W1, kD = 30 (held out) | 1.05–1.07 (14) |
+| W2, kD = 30 (held out) | 1.04–1.07 (18) |
+| W3, kD = 10, 4 × 18 (held out) | 0.92–0.96 (13) |
+| W1, kD = 50 (held out) | 1.03 |
+| W3, kD = 20 (held out) | 1.02 |
+
+- **Adoption fails.** The geometric mean is **1.064**, and the largest ratio less its spread 1.32. NEON keeps the points
+  cap (`WORK_PER_THREAD_NEON` is `None`), and 4 ms stays opt-in.
+- **Large cases** (`large-ab`): 1.00–1.02 at the same threads (72, 18), every checksum the same.
 
 ## 6. Against `main` (`ab`, job 693588)
 
@@ -201,6 +242,8 @@ runs, whose "done" is expected about 00:30 UTC. Until they are read, NEON keeps 
 | W4 sphere, 10⁻³, 4 × 10 | 0.1400 | 0.1450 | 0.0370 | 0.0369 | 1.03 | 1 %, 1 % | 10 (10) |
 
 - **Geometric mean:** 0.929. Every checksum is `main`'s.
+- **NEON** (locust, the points cap kept; CH4.7a's six cases): 0.97–1.03, geometric mean **0.996**, every checksum `main`'s.
+  The class builds as `main` does but for the work cap's one all-reduce.
 - **What the new step costs:** the planned work's step (the cost model over the plan's counts and the planned tables,
   one all-reduce) takes about 0.1 ms on the small trees.
 - **Beside FMM3D's calls** (CH9.1c §3, indicative only):
@@ -246,6 +289,7 @@ P2P=avx2 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx2-3 threads $B
 W_SECONDS=0.008 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx512-3 cap $B                  # and large-ab
 W_SECONDS=0.004 P2P=avx2 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx2-3 cap $B           # and large
 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx512-3 ab ../detached-c824185c/$B $B
-GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh <locust out> threads|cap $B                    # locust
+GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2d1/neon threads $B  # locust; then cap and
+#   large-ab with W_SECONDS=0.004, ab with main's binary
 python3 tools/helmholtz/ch4-7b2d1-tables.py threads|cap|ab|large|parts <dirs>
 ```

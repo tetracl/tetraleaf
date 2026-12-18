@@ -189,7 +189,9 @@ const WORK_PER_THREAD_X86: Option<f64> = Some(8e-3);
 const WORK_PER_THREAD_AVX2: Option<f64> = None;
 
 /// The modelled seconds per thread of the pool's cap by the planned work on NEON (Helmholtz
-/// CH4.7b2d1), as [`WORK_PER_THREAD_X86`].
+/// CH4.7b2d1): none, so the points cap holds. Its reading gave 4 ms (1.108 against 2 ms's 1.092),
+/// which failed the adoption (1.064; W2 at kD = 10 1.31–1.34, four and five threads against the
+/// points cap's ten); `WorkPerThread::Seconds(4e-3)` runs it.
 const WORK_PER_THREAD_NEON: Option<f64> = None;
 
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
