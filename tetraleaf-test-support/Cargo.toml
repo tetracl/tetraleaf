@@ -1,0 +1,17 @@
+[package]
+name = "tetraleaf-test-support"
+version = "0.1.0-dev"
+description = "The seeded generator, point sets and error norm shared by the tetraleaf tests."
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "tetraleaf_test_support"
+
+# No dependencies at all (tetraleaf-test-support/CLAUDE.md): every crate may dev-depend on it.
+
+# No `unsafe` in any target of this crate (root CLAUDE.md, "Working rules"; Helmholtz CHA.2).
+[lints.rust]
+unsafe_code = "forbid"

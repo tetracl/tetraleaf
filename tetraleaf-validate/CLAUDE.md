@@ -10,7 +10,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 `git show 340c8665:tetraleaf-validate/CLAUDE.md`.
 
 ## Map
-- Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line),
+- Shared: `points`, `metrics`, `SplitMix64` (no `rand`; it and `points::{cube, plummer}` are
+  tetraleaf-test-support's, re-exported, Helmholtz CHA.4), `bench` (timing helpers, the machine line),
   `node_memory` (the resident memory per node, Helmholtz CH8.0d).
 - Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
   the leaf size), `p2p_kernels`, `p2p_device` and `device_fmm` (both feature `gpu`), `peaks`

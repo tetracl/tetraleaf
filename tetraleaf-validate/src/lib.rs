@@ -31,10 +31,11 @@
 //!
 //! ## Contents
 //!
-//! - [`SplitMix64`]: a small seeded generator, the algorithm of the `tetraleaf-math`
-//!   tests, so no `rand` dependency.
+//! - [`SplitMix64`]: a small seeded generator, so no `rand` dependency; tetraleaf-test-support's
+//!   (Helmholtz CHA.4), re-exported.
 //! - [`points`]: uniform points in a cube and a ball, and on a sphere surface; the
-//!   Plummer sphere and Gaussian clusters, truncated; random charges.
+//!   Plummer sphere and Gaussian clusters, truncated; random charges (the cube and the
+//!   Plummer sphere tetraleaf-test-support's, re-exported).
 //! - [`metrics`]: the error measures above.
 //! - [`accuracy`]: the single-translation accuracy sweep of the operator chains
 //!   against `tetraleaf_ref::p2p::direct_sum`, with the translations of `tetraleaf-ref` or
@@ -134,7 +135,6 @@ pub mod p2p_device;
 pub mod p2p_kernels;
 pub mod peaks;
 pub mod points;
-mod rng;
 pub mod scaling;
 
-pub use rng::SplitMix64;
+pub use tetraleaf_test_support::SplitMix64;

@@ -316,6 +316,22 @@ green-kernels and pulp) and green-kernels' `[patch]`, built by hand from `spikes
 `target/spikes` (`spikes/README.md`). The root excludes `spikes/`, so its checks, its lock file
 and its dependency table hold the product crates alone (review 2026-11-12, K3 and U1).
 
+*As changed at Helmholtz CHA.4 (2026-12-18, group H; record `docs/helmholtz/tasks/group-h.md`):*
+the new crate `tetraleaf-test-support/` (package `tetraleaf-test-support`, library
+`tetraleaf_test_support`, `publish = false`, `unsafe_code = "forbid"`), a member and a default
+member, holds the scaffolding the tests copied: the generator `SplitMix64`, the point sets
+`points::{cube, plummer}` (with `PLUMMER_TRUNCATION` and the direction draw `in_unit_ball`) and
+`relative_l2` on `&[f64]`. It has no dependencies at all, so every crate of the workspace may
+dev-depend on it, tetraleaf-math and the other crates below tetraleaf-validate included (through
+`[workspace.dependencies]`; tetraleaf-octree, which declares its own, by path). The generator and
+the point sets moved from tetraleaf-validate, which depends on the crate and re-exports them at their
+old paths (`tetraleaf_validate::SplitMix64`, `tetraleaf_validate::points::{cube, plummer,
+PLUMMER_TRUNCATION}`), so every draw stays bit for bit; the tests' copies were replaced only where
+their values stay bit for bit (a copy with another float map, or the constant used as a hash,
+stays). The error measures of `metrics` (with `ErrorAccumulator`) and the machine facts stay in
+tetraleaf-validate, and tetraleaf-bench keeps its dependency on tetraleaf-validate: it needs
+`Workload`, `Oracle`, `Distribution` and `Precision` too (the plan's decision 2).
+
 ### 3.1 Public surface per crate
 
 **`nd-fmm-math`**
