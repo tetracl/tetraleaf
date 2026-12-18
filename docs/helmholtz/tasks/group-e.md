@@ -87,7 +87,8 @@ saving is the bytes and the coarse levels' latency (the coarse levels have the m
 - **Zero levels (exec):** a check in `helmholtz_yukawa` (`check_pruned_exchanges`): Yukawa trees with pruned levels
   holding remote boxes, outputs bit for bit `exchange_zeros(true)`'s at every rank count (2 and 4 in CI; 1 rank: equal
   trivially), the exchanged values strictly fewer on ≥ 2 ranks where a pruned level has a remote box, none of a pruned
-  level in any list; with complex k too (it prunes). `check_one_rank` holds across rank counts as before. The device
+  level in any list (the per-list emptiness: `mpi_regressions`, above). Yukawa's two pruning scenarios only:
+  complex k's pruned levels reach the evaluator by the same `shapes.pruned`, so a complex-k case adds no path. `check_one_rank` holds across rank counts as before. The device
   path's `check_transfers` (CUDA, by hand on dps31) holds each mirrored exchange to `exchange_values` under pruning.
 
 ## Checks
