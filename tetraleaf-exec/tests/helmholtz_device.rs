@@ -784,7 +784,8 @@ fn check_device_f32(
 /// κD = 30 at f32's floor, complex charges), each under `default_builder`, and the library's
 /// defaults at f32's floor on the clusters at kD = 100 (the diagonal form) and kD = 100 + 2i.
 fn f32_cases() -> Vec<(Scenario, HelmholtzFmmBuilder)> {
-    let floor = |scenario: Scenario| Scenario {
+    let floor = |scenario: Scenario, name| Scenario {
+        name,
         degrees: Degrees::Tolerance(F32_MIN_TOLERANCE),
         bound: ERROR_FACTOR * F32_MIN_TOLERANCE,
         ..scenario
@@ -794,7 +795,10 @@ fn f32_cases() -> Vec<(Scenario, HelmholtzFmmBuilder)> {
         scenarios()[1].clone(),
         scenarios()[0].clone(),
         yukawa_scenarios()[0].clone(),
-        floor(yukawa_scenarios()[1].clone()),
+        floor(
+            yukawa_scenarios()[1].clone(),
+            "Yukawa, clusters, κD = 30, ε = 1e-4, complex charges, separate targets",
+        ),
     ]
     .into_iter()
     .map(|scenario| {
@@ -803,8 +807,14 @@ fn f32_cases() -> Vec<(Scenario, HelmholtzFmmBuilder)> {
     })
     .collect();
     for scenario in [
-        floor(scenarios()[5].clone()),
-        floor(diagonal_scenarios()[2].clone()),
+        floor(
+            scenarios()[5].clone(),
+            "clusters, kD = 100, ε = 1e-4, complex charges",
+        ),
+        floor(
+            diagonal_scenarios()[2].clone(),
+            "clusters, kD = 100 + 2i, ε = 1e-4, complex charges",
+        ),
     ] {
         let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
         let builder = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
