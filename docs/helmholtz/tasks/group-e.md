@@ -148,10 +148,14 @@ Each `<question>: <option> (recommended; standing rule, 2026-12-17)`.
 - Kathleen 693843 (`singlenode`): `check.sbatch root strict` (`/verify`'s workspace checks); then `mpi.sbatch 1 2 4 8` in
   the same tree.
 - locust D9 host (`group-a-anchor.sh`, BACKENDS=host, GATE=1): queued in the ledger behind fmm-lane-locust (~02:00–03:00).
-- dps31: `helmholtz_device` (CUDA, release, with the ignored cases) at 1 rank and `helmholtz_device`, `mpi_exec` with `cuda`
-  at 2 and 4 (the device mirrors under the shortened lists; no device code changed).
+- dps31: **done** 2026-12-18 23:20: `helmholtz_device` (CUDA, release, `--include-ignored`) at 1 rank passed (235 s), and
+  `helmholtz_device` and `mpi_exec` with `cuda` at 2 and 4 ranks passed (opt-level 1). Its one pruning case (the
+  defaults on Yukawa's clusters at κD = 30) prunes level 0 alone, which no exchange moves: the mirrors under a zero level
+  that held exchanged boxes are not exercised on the device (no device code changed; the mirrors copy the lists given).
 
 ## Results so far
+- Self-review (one subagent, 2026-12-18): one blocking defect, `tetraleaf-plan/CLAUDE.md`'s code-map row over 400 characters
+  (`run-repo-checks`), fixed in cbc72003; no correctness defect; notes in the PR.
 - M6 (opt-level 1, CI's profile): `mpi_regressions` at 1, 2, 4 ranks (debug and opt-level 1); `helmholtz_yukawa` at 1, 2, 4
   ranks: `check_pruned_exchanges` bit for bit the old exchanges'; values sent per evaluation, cube κD = 300 (3 levels
   pruned) 201,222 → 184,320 (2 ranks), 81,924 → 65,536 (4); cube and blob 219,143 → 198,912, 76,295 → 59,648. The
