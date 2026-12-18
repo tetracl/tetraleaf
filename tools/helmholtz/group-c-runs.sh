@@ -22,6 +22,12 @@
 #               stage: a second build in a 1 × T launch is slower) — the defaults, `--diagonal off` (the waves where the
 #               rules keep them) and `--diagonal-costs form` (the form where a class passes) — at 1 × T, 2 × T/2, 4 × T/4
 #               and T × 1 (L: 1 × 72, 2 × 36, 4 × 18, 72 × 1); ROUNDS rounds (default 1).
+#   isolate <b> CHA.13a (review 2026-12-16, A32): the diagonal pair apart from the box. W1 at kD = 100, 200, 500 and
+#               1000 at 10⁻⁶, W1 at kD = 200 and 500 at 10⁻⁸, W3 at N = 10⁶, kD = 200 and 500 at 10⁻⁶ and 10⁻⁸ (pairs per
+#               box from the cube's interior to the surface's, q from about 20 to 130), `--settings defaults --levels`,
+#               one launch per setting at 1 × T: the form forced where a class passes (`--diagonal-costs form`; the
+#               "Diagonal M2L" table's S → F, F → R and pair thread-seconds) and RCR forced (`--diagonal-costs rcr`);
+#               ROUNDS rounds (default 3).
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), TIMEOUT per launch (default 1800 s), DRY_RUN (print the
 # launches only), GATE=1 (wait for a quiet machine before each launch; QUIET in % of a core, default 50), as
 # tools/helmholtz/ch4-7b2d1-runs.sh. `tools/helmholtz/group-c-tables.py <stage> <out-dir>…` reads the outputs. Times are
@@ -162,6 +168,20 @@ label() {
 }
 
 case $stage in
+isolate)
+    b=$1
+    for round in $(seq 1 "${ROUNDS:-3}"); do
+        for c in "w1@100 1e-6" "w1@200 1e-6" "w1@500 1e-6" "w1@1000 1e-6" "w1@200 1e-8" "w1@500 1e-8" \
+            "w3:1000000@200 1e-6" "w3:1000000@500 1e-6" "w3:1000000@200 1e-8" "w3:1000000@500 1e-8"; do
+            read -r problem eps <<< "$c"
+            l=$(label "$problem 1x$cores $eps")
+            if [ "$round" = 2 ]; then order="rcr form"; else order="form rcr"; fi
+            for costs in $order; do
+                case_run "$l-$costs-r$round" "$b" "$problem 1x$cores $eps" --diagonal-costs "$costs"
+            done
+        done
+    done
+    ;;
 ranks)
     b=$1
     layouts="1x$cores 2x$((cores / 2)) 4x$((cores / 4)) ${cores}x1"
