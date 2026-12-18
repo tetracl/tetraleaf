@@ -91,6 +91,25 @@ fn layouts(_device: &Device) -> Vec<LeafLayout> {
     ]
 }
 
+/// The layouts of [`layouts`] that `device` runs at every degree of `degrees` in T; each other
+/// one is named and left out (a GPU's shared memory below a cube's need at p = 20 in f64: the RTX
+/// A4000's 101,376 B against 113,152 B of 64 units with tiles of 32; Helmholtz CHA.19 moved the
+/// p = 20 sweep from the CPU runtime to CUDA).
+fn layouts_at<T: Real>(device: &Device, degrees: &[usize]) -> Vec<LeafLayout> {
+    let (fit, refused): (Vec<_>, Vec<_>) = layouts(device).into_iter().partition(|layout| {
+        degrees
+            .iter()
+            .all(|&p| layout.check(device.info(), p, T::FLOAT).is_ok())
+    });
+    for layout in refused {
+        println!(
+            "  {layout}: refused by the device at p = {degrees:?} in {}, not run",
+            T::FLOAT
+        );
+    }
+    fit
+}
+
 /// The precisions `device` runs, with a closure per precision.
 macro_rules! each_precision {
     ($device:expr, $body:ident) => {{
@@ -1122,7 +1141,7 @@ fn p2m_and_l2p(device: &mut Device) {
 
 fn p2m_and_l2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0x7e57_7002);
-    for layout in layouts(device) {
+    for layout in layouts_at::<T>(device, degrees) {
         for &level in &LEVELS {
             let mut worst_p2m = Worst::default();
             let mut worst_l2p = [Worst::default(); 2];
@@ -1175,7 +1194,7 @@ fn p2l_x_list(device: &mut Device) {
 
 fn p2l_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0x7e57_7003);
-    for layout in layouts(device) {
+    for layout in layouts_at::<T>(device, degrees) {
         for &level in &LEVELS {
             let mut worst = Worst::default();
             for &p in degrees {
@@ -1206,7 +1225,7 @@ fn m2p_w_list(device: &mut Device) {
 
 fn m2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0x7e57_7004);
-    for layout in layouts(device) {
+    for layout in layouts_at::<T>(device, degrees) {
         for level in [2u32, 9, 15] {
             let mut worst = [Worst::default(); 2];
             for &p in degrees {
