@@ -213,7 +213,8 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
    build plus one evaluation on another set; a leaf size by kD over both sets is CH4.7e.
 
 ## Pending runs
-PR #411. Kathleen: `check.sbatch root strict` and `mpi.sbatch 1 2 4 8` on the final commit (job ids in the PR). Every
+None. PR #411's checks on Kathleen on 55a81d12: `check.sbatch root strict` (job 693651, every step passed) and
+`mpi.sbatch 1 2 4 8` (job 693654, all 72 runs passed). Every
 measurement is finished and read (Kathleen 693614, 693616–693618, 693628, 693631–693633, 693641, 693643, 693646, 693648;
 locust `cache`, `isolate`, `ab`, `ranks`, `campaign`, `leaves`, `final`; outputs under `~/projects/fmm-archive/{kathleen,locust}/group-c/`).
 
