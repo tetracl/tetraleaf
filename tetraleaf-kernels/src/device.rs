@@ -29,9 +29,6 @@ pub const MAX_ELEMENTS: usize = (1 << 31) - 1;
 /// [`KernelError::NotCompiled`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BackendKind {
-    /// The CubeCL CPU runtime (LLVM JIT), feature `cpu`: f32 and f64, the correctness
-    /// backend for f64.
-    Cpu,
     /// wgpu with the MSL compiler, feature `metal`: f32 only.
     Metal,
     /// CUDA (LLVM NVPTX), feature `cuda`: f32 and f64, run by hand on locust's H100
@@ -41,12 +38,11 @@ pub enum BackendKind {
 
 impl BackendKind {
     /// Every backend, in report order.
-    pub const ALL: [Self; 3] = [Self::Cpu, Self::Metal, Self::Cuda];
+    pub const ALL: [Self; 2] = [Self::Metal, Self::Cuda];
 
-    /// The name used in reports and on command lines: `cpu`, `metal` or `cuda`.
+    /// The name used in reports and on command lines: `metal` or `cuda`.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Cpu => "cpu",
             Self::Metal => "metal",
             Self::Cuda => "cuda",
         }
@@ -60,15 +56,9 @@ impl BackendKind {
     /// True if this build has the backend's cargo feature.
     pub fn is_compiled(self) -> bool {
         match self {
-            Self::Cpu => cfg!(feature = "cpu"),
             Self::Metal => cfg!(feature = "metal"),
             Self::Cuda => cfg!(feature = "cuda"),
         }
-    }
-
-    /// True for the GPU backends, whose kernels use GPU-shaped launches.
-    pub fn is_gpu(self) -> bool {
-        !matches!(self, Self::Cpu)
     }
 }
 
@@ -250,40 +240,21 @@ impl Grid {
         self.units * self.cubes
     }
 
-    /// The shape of an elementwise launch over `work ≥ 1` elements, with the CPU
-    /// runtime's units per cube capped at `cpu_units` ([`Device::limit_units`]).
-    ///
-    /// - GPU: 256 units per cube, one element per unit and stride (coalesced), as many
-    ///   cubes as cover `work`, capped at the device's limit (the units then stride).
-    ///   `cpu_units` does not apply.
-    /// - CPU runtime: each unit is a task on CubeCL's worker pool and loops over the
-    ///   cubes (device-path.md F18), so one cube, and each unit one contiguous block:
-    ///   one unit below [`CPU_MIN_CHUNK`] elements, else up to `max_units_per_cube`
-    ///   (at most [`CPU_MAX_UNITS`] and at most `cpu_units`). Only two cube sizes occur
-    ///   per cap, so few kernel variants are compiled.
-    pub fn elementwise(info: &DeviceInfo, work: usize, cpu_units: u32) -> Self {
+    /// The shape of an elementwise launch over `work ≥ 1` elements: 256 units per cube,
+    /// one element per unit and stride (coalesced, `chunk` 1), as many cubes as cover
+    /// `work`, capped at the device's limit (the units then stride). The kernels keep
+    /// their block loop of `chunk` elements, which the CPU runtime used until Helmholtz
+    /// CHA.19 removed it, so that their GPU code is unchanged.
+    pub fn elementwise(info: &DeviceInfo, work: usize) -> Self {
         debug_assert!((1..=MAX_ELEMENTS).contains(&work));
-        if info.backend.is_gpu() {
-            let units = GPU_UNITS.min(info.max_units_per_cube.max(1));
-            let cubes = work
-                .div_ceil(units as usize)
-                .min(info.max_cube_count.0.clamp(1, GPU_MAX_CUBES) as usize);
-            Self {
-                units,
-                cubes: cubes as u32,
-                chunk: 1,
-            }
-        } else {
-            let max_units = info
-                .max_units_per_cube
-                .clamp(1, CPU_MAX_UNITS)
-                .min(cpu_units.max(1));
-            let units = if work < CPU_MIN_CHUNK { 1 } else { max_units };
-            Self {
-                units,
-                cubes: 1,
-                chunk: work.div_ceil(units as usize) as u32,
-            }
+        let units = GPU_UNITS.min(info.max_units_per_cube.max(1));
+        let cubes = work
+            .div_ceil(units as usize)
+            .min(info.max_cube_count.0.clamp(1, GPU_MAX_CUBES) as usize);
+        Self {
+            units,
+            cubes: cubes as u32,
+            chunk: 1,
         }
     }
 }
@@ -292,15 +263,10 @@ impl Grid {
 const GPU_UNITS: u32 = 256;
 /// The most cubes of a GPU elementwise launch (wgpu's limit per dimension).
 const GPU_MAX_CUBES: u32 = 65_535;
-/// The most units per cube of a CPU-runtime elementwise launch (T2, T3: 12–16 units
-/// per cube), and the default of [`Device::limit_units`].
-pub const CPU_MAX_UNITS: u32 = 16;
-/// Below this many elements a CPU-runtime elementwise launch uses one unit.
-pub(crate) const CPU_MIN_CHUNK: usize = 1 << 14;
 
 /// Values downloaded from a device ([`Device::download_view`]), read in place in
 /// CubeCL's host memory: pinned memory from the CUDA runtime's pool, a mapped staging
-/// buffer on wgpu, host memory on the CPU runtime. Derefs to `&[E]`, without a copy into a
+/// buffer on wgpu. Derefs to `&[E]`, without a copy into a
 /// caller's slice.
 ///
 /// It owns CubeCL's host buffer, which goes back to CubeCL's pool when it is dropped.
@@ -358,8 +324,6 @@ pub struct Device {
     /// Every launch since the device was opened, never reset: a timing window with none
     /// in it measures nothing.
     launched: u64,
-    /// The cap on the units per cube of the CPU runtime's launches.
-    cpu_units: u32,
 }
 
 impl fmt::Debug for Device {
@@ -368,14 +332,13 @@ impl fmt::Debug for Device {
             .field("info", &self.info)
             .field("id", &self.id)
             .field("counters", &self.counters)
-            .field("cpu_units", &self.cpu_units)
             .finish_non_exhaustive()
     }
 }
 
 impl Device {
     /// Opens the default device of `kind` through CubeCL 0.11's fallible constructors
-    /// (`cubecl::Device::cpu`, `metal_msl`, `cuda(0)`).
+    /// (`cubecl::Device::metal_msl`, `cuda(0)`).
     ///
     /// Metal must come up with the MSL compiler. wgpu-msl falls back to WGSL silently
     /// when the GPU family check or the MSL 3.2 canary fails, and `client.name()` says
@@ -395,7 +358,6 @@ impl Device {
             return Err(KernelError::NotCompiled { backend: kind });
         }
         let device = match kind {
-            BackendKind::Cpu => cubecl::Device::cpu(),
             BackendKind::Metal => {
                 cubecl::Device::metal_msl(cubecl::device::WgpuDeviceKind::DefaultDevice)
             }
@@ -441,7 +403,6 @@ impl Device {
             id: NEXT_DEVICE_ID.fetch_add(1, Ordering::Relaxed),
             counters: Counters::default(),
             launched: 0,
-            cpu_units: CPU_MAX_UNITS,
         })
     }
 
@@ -475,22 +436,6 @@ impl Device {
                 precision,
             })
         }
-    }
-
-    /// Caps the units per cube of the CPU runtime's layouts at `units` (at least 1):
-    /// the elementwise launches of [`movement`](crate::movement) use at most that many,
-    /// so that a rank keeps at most `units` of CubeCL's worker threads busy in them
-    /// (device-path.md §11; `tetraleaf-exec` passes its `threads(n)`). The default is
-    /// [`CPU_MAX_UNITS`], 16; a larger cap changes nothing. GPU backends ignore it.
-    /// Kernels with shared memory or `sync_cube` keep their own cube size.
-    pub fn limit_units(&mut self, units: u32) {
-        self.cpu_units = units.clamp(1, CPU_MAX_UNITS);
-    }
-
-    /// The cap of [`limit_units`](Self::limit_units): 1–16, [`CPU_MAX_UNITS`] by
-    /// default.
-    pub fn units_cap(&self) -> u32 {
-        self.cpu_units
     }
 
     /// The bytes still available on the device: the limit the backend reports
@@ -718,11 +663,9 @@ impl Device {
     /// Whether a [timing window](Self::open_window) is timed by the device itself,
     /// without waiting for it (device-path.md §8.3, F14): on a GPU backend whose runtime
     /// times on the device (wgpu with timestamp queries, which Metal has; CUDA by
-    /// events). False on the CPU runtime: it reports device timing, but its windows
-    /// drain the stream at both ends and read the host clock, so each window costs two
-    /// waits.
+    /// events).
     pub fn times_on_device(&self) -> bool {
-        self.backend().is_gpu() && self.client.properties().timing_method == TimingMethod::Device
+        self.client.properties().timing_method == TimingMethod::Device
     }
 
     /// Opens a timing window at the current position of the stream
@@ -746,10 +689,10 @@ impl Device {
     /// the time from its opening to here, of the work queued in between, to
     /// [`resolve`](WindowTime::resolve) once that work has run. A window without device
     /// work (no launch between its ends) measures nothing on every backend: wgpu reports
-    /// nothing for it, and the time CUDA's events or the CPU runtime's host clock give it
-    /// is dropped. Counts one window, and two syncs if the window was not timed on the
-    /// device (the runtime waited for the stream at both ends: the CPU runtime, or a wgpu
-    /// stream that found the device's timestamp-query budget spent).
+    /// nothing for it, and the time CUDA's events give it is dropped. Counts one window,
+    /// and two syncs if the window was not timed on the device (the runtime waited for
+    /// the stream at both ends: a wgpu stream that found the device's timestamp-query
+    /// budget spent).
     ///
     /// # Errors
     ///
@@ -763,9 +706,7 @@ impl Device {
         let empty = self.launched == window.launched;
         self.counters.windows += 1;
         let on_device = match &duration {
-            Some(duration) => {
-                self.backend().is_gpu() && duration.timing_method() == TimingMethod::Device
-            }
+            Some(duration) => duration.timing_method() == TimingMethod::Device,
             None => self.times_on_device(),
         };
         if !on_device {
@@ -784,7 +725,7 @@ impl Device {
 
     /// The shape of an elementwise launch over `work ≥ 1` elements on this device.
     pub(crate) fn elementwise_grid(&self, work: usize) -> Grid {
-        Grid::elementwise(&self.info, work, self.cpu_units)
+        Grid::elementwise(&self.info, work)
     }
 
     /// Counts one kernel launch.
@@ -875,86 +816,35 @@ mod tests {
             f64: false,
             plane_size: (1, 1),
             max_shared_memory: 0,
-            max_units_per_cube: if backend.is_gpu() { 1024 } else { 16 },
+            max_units_per_cube: 1024,
             max_cube_count: (65_535, 65_535, 65_535),
             max_memory: None,
         }
     }
 
-    /// Launch shapes cover the work exactly once: GPU blocks of one element, CPU
-    /// blocks of `chunk` per unit, one unit for small launches.
+    /// Launch shapes cover the work exactly once: blocks of one element, 256 units per
+    /// cube, at most 65,535 cubes.
     #[test]
     fn elementwise_grids_cover_the_work() {
         for backend in BackendKind::ALL {
             let info = info(backend);
-            for work in [
-                1,
-                7,
-                255,
-                256,
-                257,
-                CPU_MIN_CHUNK - 1,
-                CPU_MIN_CHUNK,
-                100_003,
-                1 << 27,
-            ] {
-                let g = Grid::elementwise(&info, work, CPU_MAX_UNITS);
-                assert!(g.units >= 1 && g.cubes >= 1 && g.chunk >= 1);
-                assert!(g.threads() as usize * g.chunk as usize >= work.min(g.threads() as usize));
-                if backend.is_gpu() {
-                    assert_eq!((g.units, g.chunk), (256, 1));
-                    assert!(g.cubes <= 65_535);
-                } else {
-                    assert_eq!(g.cubes, 1);
-                    assert_eq!(
-                        g.units,
-                        if work < CPU_MIN_CHUNK {
-                            1
-                        } else {
-                            CPU_MAX_UNITS
-                        }
-                    );
-                    assert!(g.units as usize * g.chunk as usize >= work);
-                }
-            }
-        }
-    }
-
-    /// A cap on the CPU units bounds the units of every CPU launch and leaves GPU
-    /// launches as they are; the work is still covered.
-    #[test]
-    fn capped_grids_use_at_most_the_cap() {
-        for backend in BackendKind::ALL {
-            let info = info(backend);
-            for cap in [1, 2, 4, 7, 16, 64] {
-                for work in [1, CPU_MIN_CHUNK, 100_003] {
-                    let g = Grid::elementwise(&info, work, cap);
-                    let full = Grid::elementwise(&info, work, CPU_MAX_UNITS);
-                    if backend.is_gpu() {
-                        assert_eq!(g, full);
-                    } else {
-                        assert!(g.units <= cap.max(1) && g.units <= CPU_MAX_UNITS);
-                        assert!(g.units as usize * g.chunk as usize >= work);
-                    }
-                }
+            for work in [1, 7, 255, 256, 257, 16_383, 16_384, 100_003, 1 << 27] {
+                let g = Grid::elementwise(&info, work);
+                assert!(g.units >= 1 && g.cubes >= 1);
+                assert!(g.threads() as usize >= work.min(g.threads() as usize));
+                assert_eq!((g.units, g.chunk), (256, 1));
+                assert!(g.cubes <= 65_535);
             }
         }
     }
 
     /// A launch error surfaces at a view (Phase 4S T11), on every backend compiled in.
-    #[cfg(any(feature = "cpu", feature = "metal", feature = "cuda"))]
+    #[cfg(any(feature = "metal", feature = "cuda"))]
     mod launch_errors {
         use super::*;
 
-        /// Kernels whose launch fails, to see a launch error surface at a download: a plane
-        /// sum, which the CPU runtime does not lower (device-path.md F19), and an increment
-        /// launched on a GPU with a cube of more units than the device allows.
-        #[cube(launch_unchecked)]
-        fn plane_sum_kernel(x: &mut [f32]) {
-            let i = UNIT_POS as usize;
-            x[i] = plane_sum(x[i]);
-        }
-
+        /// A kernel whose launch fails, to see a launch error surface at a download: an
+        /// increment launched with a cube of more units than the device allows.
         #[cube(launch_unchecked)]
         fn increment_kernel(x: &mut [f32]) {
             let i = ABSOLUTE_POS;
@@ -967,28 +857,16 @@ mod tests {
         fn queue_failing_launch(device: &mut Device, buffer: &DeviceBuffer<f32>) {
             let (handle, len) = buffer.as_slice().binding();
             let client = device.client();
-            if device.backend().is_gpu() {
-                let units = device.info().max_units_per_cube.saturating_mul(2).max(2048);
-                // SAFETY: each unit writes x[ABSOLUTE_POS] only below `len`, the buffer's
-                // length; the cube is larger than the device allows, so the launch fails.
-                unsafe {
-                    increment_kernel::launch_unchecked(
-                        client,
-                        CubeCount::Static(1, 1, 1),
-                        CubeDim::new_1d(units),
-                        BufferArg::from_raw_parts(handle, len),
-                    );
-                }
-            } else {
-                // SAFETY: one cube of `len` units, unit u reads and writes x[u] < len.
-                unsafe {
-                    plane_sum_kernel::launch_unchecked(
-                        client,
-                        CubeCount::Static(1, 1, 1),
-                        CubeDim::new_1d(len as u32),
-                        BufferArg::from_raw_parts(handle, len),
-                    );
-                }
+            let units = device.info().max_units_per_cube.saturating_mul(2).max(2048);
+            // SAFETY: each unit writes x[ABSOLUTE_POS] only below `len`, the buffer's
+            // length; the cube is larger than the device allows, so the launch fails.
+            unsafe {
+                increment_kernel::launch_unchecked(
+                    client,
+                    CubeCount::Static(1, 1, 1),
+                    CubeDim::new_1d(units),
+                    BufferArg::from_raw_parts(handle, len),
+                );
             }
         }
 
@@ -1049,19 +927,12 @@ mod tests {
                 .unwrap_or_default()
         }
 
-        #[cfg(feature = "cpu")]
-        #[test]
-        fn launch_errors_surface_at_the_view_cpu() {
-            launch_errors_surface_at_the_view(BackendKind::Cpu);
-            println!("backends run: cpu; not run: metal, cuda (in their own ignored tests)");
-        }
-
         #[cfg(feature = "metal")]
         #[test]
         #[ignore = "Metal: run by hand, outside the sandbox"]
         fn launch_errors_surface_at_the_view_metal() {
             launch_errors_surface_at_the_view(BackendKind::Metal);
-            println!("backends run: metal; not run: cpu, cuda (in their own tests)");
+            println!("backends run: metal; not run: cuda (in its own ignored test)");
         }
 
         #[cfg(feature = "cuda")]
@@ -1069,7 +940,7 @@ mod tests {
         #[ignore = "CUDA: run by hand on locust"]
         fn launch_errors_surface_at_the_view_cuda() {
             launch_errors_surface_at_the_view(BackendKind::Cuda);
-            println!("backends run: cuda; not run: cpu, metal (in their own tests)");
+            println!("backends run: cuda; not run: metal (in its own ignored test)");
         }
     }
 

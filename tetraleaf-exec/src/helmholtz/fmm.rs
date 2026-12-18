@@ -88,8 +88,8 @@
 //! # The device path
 //!
 //! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
-//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
-//! CUDA: each kind on the device where its kernel exists, every other kind by the host
+//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on CUDA: each
+//! kind on the device where its kernel exists, every other kind by the host
 //! operator on the same data (the fallback per level and kind). P2P (Helmholtz CH7.2c) and
 //! the leaf operators P2M, L2P, M2P and P2L (CH7.3d) run on the device and M2M, M2L and L2L on
 //! the host, the output differing from the host path's by at most a hundredth of the host path's
@@ -390,11 +390,9 @@ pub enum HelmholtzFmmError {
     )]
     NodeTables,
     /// A device backend for an FMM that is not f64, or Metal, which has no f64 (Helmholtz CH7.2a):
-    /// the Helmholtz device path is f64 only, on the CPU runtime and CUDA (proposal §6.5; the f32
+    /// the Helmholtz device path is f64 only, on CUDA (proposal §6.5; the f32
     /// contracts are the roadmap's CH7.7). Agreed in step 1.
-    #[error(
-        "the Helmholtz device path is f64 only, on the CPU runtime and CUDA; got {0} at this precision"
-    )]
+    #[error("the Helmholtz device path is f64 only, on CUDA; got {0} at this precision")]
     DevicePrecision(Backend),
     /// The ranks differ in whether [`HelmholtzFmmBuilder::backend`] is a device (Helmholtz
     /// CH7.2a), which adds collectives to the build and to every evaluation: returned on every
@@ -1013,8 +1011,8 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Where the operators run (Helmholtz CH7.2a; default [`Backend::Host`]): the host path,
-    /// or the device path of `helmholtz::device` on the CPU runtime ([`Backend::Cpu`]) or
-    /// CUDA ([`Backend::Cuda`]), each behind its feature. The device path is f64 only:
+    /// or the device path of `helmholtz::device` on CUDA ([`Backend::Cuda`]), behind its
+    /// feature. The device path is f64 only:
     /// [`build`](Self::build) refuses f32 with a device backend and refuses [`Backend::Metal`]
     /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
@@ -2688,7 +2686,6 @@ type OpenedDevice = std::convert::Infallible;
 /// f64 only), `pair_calls` with a device, and a device that does not come up.
 fn open_device<T: 'static>(
     backend: Backend,
-    threads: usize,
     pair_calls: bool,
 ) -> Result<Option<OpenedDevice>, HelmholtzFmmError> {
     if !backend.is_device() {
@@ -2707,12 +2704,11 @@ fn open_device<T: 'static>(
     }
     #[cfg(feature = "gpu")]
     {
-        crate::device::open_device::<f64>(backend, threads)
+        crate::device::open_device::<f64>(backend)
             .map_err(|error| FmmError::InvalidSettings(error).into())
     }
     #[cfg(not(feature = "gpu"))]
     {
-        let _ = threads;
         unreachable!("a device backend is compiled in only with the gpu feature")
     }
 }
@@ -3321,7 +3317,7 @@ mod tests {
         let builder = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6));
         assert!(builder.signatures_per_node(NodeTables::PerNode));
         assert!(!builder.signatures_per_node(NodeTables::PerRank));
-        for backend in [Backend::Cpu, Backend::Cuda, Backend::Metal] {
+        for backend in [Backend::Cuda, Backend::Metal] {
             assert!(
                 !builder
                     .clone()

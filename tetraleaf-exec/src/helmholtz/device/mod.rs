@@ -6,7 +6,8 @@
 //!
 //! # Precision and backends
 //!
-//! f64 only, on the CPU runtime and CUDA (proposal §6.5, amended at the plan of 2026-12-12):
+//! f64 only, on CUDA (proposal §6.5, amended at the plan of 2026-12-12; also on the CPU runtime
+//! until Helmholtz CHA.19 removed it):
 //! [`HelmholtzFmmBuilder::build`](super::fmm::HelmholtzFmmBuilder::build) refuses f32 with a
 //! device backend and refuses Metal, which has no f64, before any table is built, agreed in
 //! step 1 ([`HelmholtzFmmError::DevicePrecision`](super::fmm::HelmholtzFmmError::DevicePrecision)).
@@ -41,9 +42,7 @@
 //! one-rank device FMM's bits.
 //!
 //! The layout: on CUDA `P2pLayout::default_for` (a cube of 32 units per target leaf, Phase 4S
-//! T7); on the CPU runtime a cube of one unit (the Helmholtz kernels have no CPU layout, and a
-//! multi-unit cube's `sync_cube` is a spin barrier there, which made ranks sharing cores 140×
-//! slower in Phase 6 T7): the CPU runtime is for correctness. Checked when the stores are
+//! T7). Checked when the stores are
 //! attached, a refusal the build's `FmmError::Device`.
 //!
 //! # The leaf operators on the device (Helmholtz CH7.3d)
@@ -62,9 +61,8 @@
 //! | L2P on level l | the local leaves, their box (`l2p`) | k r_l, `Level::new(k̂, 1)` | l's | reads the window's locals |
 //! | M2P on level l | the local leaves, their W lists (`w`) | `k_hat(l)`, `Level::new(k̂, 1/2)` | l + 1's | reads level l + 1's multipoles |
 //!
-//! The layout is `default_layout_for` at p and the densities' sources (on the CPU runtime a cube
-//! of one unit and a tile of one, correctness only; on CUDA 32 units and a tile fitted to the
-//! shared memory). A level whose leaf degree exceeds `HELMHOLTZ_LEAF_MAX_DEGREE` (510) runs that
+//! The layout is `default_layout_for` at p and the densities' sources (on CUDA 32 units and a
+//! tile fitted to the shared memory). A level whose leaf degree exceeds `HELMHOLTZ_LEAF_MAX_DEGREE` (510) runs that
 //! call on the host operator, through the expansions' mirror ("Residency"): the kernels'
 //! capacities stop there. The kernels' contracts are per term or per
 //! target (C = 10; docs/helmholtz/tasks/CH7.3a.md to CH7.3c.md), so the output is the host
@@ -89,7 +87,7 @@
 //! real charge column on Yukawa). A call runs on the host operator (through the expansions' mirror
 //! where it has work), where the host skips it (a pruned level; M2L's override `Off`), where the level's
 //! degree exceeds what the kernels take on the device (`rcr_max_degree`: the working vectors in
-//! shared memory, 31 on a 32 kB CPU runtime, 84 on the H100 for the complex path), and for M2L
+//! shared memory, 84 on the H100 for the complex path), and for M2L
 //! wherever the level's M2L is not Rotation's: Classes on the host; the waves (CH7.5d2),
 //! diagonal form, Batched and Dense on their own device calls (below), each on the host where its
 //! kernels do not take the level. Such an M2L reaches the host operator on every rank. The kernel's contract is per value
@@ -219,9 +217,6 @@
 //!
 //! An upload copies its values (`Device::write`), an allocation inside the level call that the
 //! crate's rules otherwise forbid: the host-fallback calls are the one transitional path left.
-//! With [`Backend::Cpu`](crate::fmm::Backend::Cpu) the FMM keeps its rayon pool, unlike Laplace's
-//! device path, since the M2L of the levels the device does not take runs on the host: the CPU
-//! runtime and the pool then share the cores.
 //!
 //! **Per evaluation** (the default placement, every level call on the device), on one rank:
 //! Laplace's minimum, one upload of the local source store (its coordinates and strengths), the
@@ -260,7 +255,7 @@
 //! (`HelmholtzReport::exchange_values`, the oracle of `tests/helmholtz_device.rs`' transfer
 //! check). Transfers are copies and the kernels' inputs and orders are those of the per-call
 //! regions, so the output is that of the device path before CH7.8 bit for bit (A/B on the CPU
-//! runtime and CUDA, docs/helmholtz/tasks/group-b.md), and P ranks give the one-rank device FMM's
+//! runtime, removed at Helmholtz CHA.19, and CUDA, docs/helmholtz/tasks/group-b.md), and P ranks give the one-rank device FMM's
 //! bits.
 //!
 //! # Device errors

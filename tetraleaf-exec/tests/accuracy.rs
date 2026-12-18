@@ -46,27 +46,28 @@
 //! `Auto` within 1e-13 of that of `Reference` (relative L2 over all targets).
 //!
 //! Device path (Phase 4 T6, C4.2; T7, C4.3; T8, C4.4; T9, C4.5; T10, C4.6), with a backend
-//! feature: the same gate with the default placement (every kind on the device; the gate's
-//! p ≤ 8 resolves to `Dense`, so M2L runs as dense GEMMs), on the CPU runtime in f64 at
-//! p = 3 and 8 (feature `cpu`) and on Metal in f32 at p = 3 and 8 (feature `metal`, by
-//! hand outside the macOS sandbox); on the CPU runtime also in f64 at p = 18, which
-//! resolves to `Rotation`, so M2L runs the device rotation kernel (T10; on CUDA the device
-//! resolves it to `Dense` since Phase 4S decision 9). The device run's
+//! feature: the same gate with the default placement and strategy (every kind on the device;
+//! on Metal the gate's p ≤ 8 resolves to `Dense`, so M2L runs as dense GEMMs; on CUDA the
+//! static rule of Helmholtz CH7.5e, `PlaneWave` at f64 p = 6–20 and f32 p = 6–10, `Dense`
+//! elsewhere), on Metal in f32 at p = 3 and 8 (feature `metal`, by hand outside the macOS
+//! sandbox) and on CUDA (below); in f64 also at p = 18, which off CUDA resolved to `Rotation`
+//! (T10, the device rotation kernel, on the CPU runtime until Helmholtz CHA.19 removed it).
+//! The device run's
 //! error lies within 0.1% (f64) or 5% (f32) of the host run's in the same precision
 //! (docs/phase4/README.md, "Accuracy measures"), its output within 1e-12 (f64) or 1e-5
 //! (f32) of the host output (relative L2 over all targets), and in f64 it passes the C3.2
 //! gate itself at p = 3, 8 and 18 (T11, C4.8): twice the prediction, at p = 18 the T9
 //! re-derivation 6.74e-9 (docs/phase3/README.md, "Predictions"; the host's p = 18 run is
 //! the `fmm_accuracy` example of tetraleaf-validate). On CUDA (feature `cuda`, Phase 4S T4,
-//! by hand on locust) both: f32 at p = 3 and 8 as on Metal, and f64 at p = 3, 8 and 18 as
-//! on the CPU runtime, with the C3.2 gate in f64. The test prints the backends it ran.
+//! by hand on locust, or dps31 for correctness) both: f32 at p = 3 and 8 as on Metal, and
+//! f64 at p = 3, 8 and 18, with the C3.2 gate in f64. The test prints the backends it ran.
 //!
 //! Its own executable, because it initialises MPI; ignored, because it needs release
 //! mode:
 //!
 //! ```text
 //! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --release -- --ignored
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test accuracy -- --ignored
+//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release --test accuracy -- --ignored --nocapture
 //! tools/gh200/remote.sh 'RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release --test accuracy -- --ignored --nocapture'
 //! ```
 
@@ -88,7 +89,7 @@ mod output_common;
 /// The single-translation prediction of the relative L2 error of φ (design §7).
 const PREDICTION: [(usize, f64); 2] = [(3, 1.77e-3), (8, 1.08e-5)];
 
-/// The degrees of the device gate in f64 (the CPU runtime, CUDA): those of the prediction,
+/// The degrees of the device gate in f64 (CUDA): those of the prediction,
 /// and p = 18 under `Rotation` (T10) with the prediction re-derived in Phase 3 T9 (T11).
 #[cfg(feature = "gpu")]
 const DEVICE_F64: [(usize, Option<f64>); 3] =
@@ -408,7 +409,7 @@ fn kind_timings(points: &[[f64; 3]], charges: &[f64], comm: &mpi::topology::Simp
 }
 
 /// The gate on each device backend compiled in (module documentation, "Device path"):
-/// the CPU runtime in f64, Metal in f32, CUDA in f32 and f64.
+/// Metal in f32, CUDA in f32 and f64.
 #[cfg(feature = "gpu")]
 fn device_gates(
     (points, sample): (&[[f64; 3]], &[usize]),
@@ -417,17 +418,6 @@ fn device_gates(
     failures: &mut Vec<String>,
 ) {
     let mut ran = Vec::new();
-    if Backend::Cpu.is_compiled() {
-        device_gate::<f64>(
-            Backend::Cpu,
-            &DEVICE_F64,
-            (points, sample),
-            (charges, exact),
-            comm,
-            failures,
-        );
-        ran.push("cpu (f64)");
-    }
     if Backend::Metal.is_compiled() {
         let degrees = PREDICTION.map(|(p, prediction)| (p, Some(prediction)));
         device_gate::<f32>(
@@ -460,7 +450,7 @@ fn device_gates(
         );
         ran.push("cuda (f32, f64)");
     }
-    let not_run: Vec<String> = [Backend::Cpu, Backend::Metal, Backend::Cuda]
+    let not_run: Vec<String> = [Backend::Metal, Backend::Cuda]
         .into_iter()
         .filter(|b| !b.is_compiled())
         .map(|b| format!("{b} (not compiled)"))

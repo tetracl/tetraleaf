@@ -1,6 +1,7 @@
 //! The device path against the host path (Phase 4 T5, C4.1; T6, C4.2; T7, C4.3; T8, C4.4;
 //! T9, C4.5; T10, C4.6), shared by
-//! `tests/mpi_exec/` (the CPU runtime), `tests/device_metal.rs` (Metal, ignored) and
+//! `tests/mpi_exec/` (CUDA where compiled in, by hand; the CPU runtime until Helmholtz
+//! CHA.19), `tests/device_metal.rs` (Metal, ignored) and
 //! `tests/device_cuda.rs` (CUDA, ignored; Phase 4S T4).
 //!
 //! [`check_backend`] builds an `Fmm` on a device backend at one thread twice, and checks,
@@ -18,8 +19,8 @@
 //! - every view on the device equals the plan's view it was uploaded from, the
 //!   row-to-batch maps point at the batch entry of each row entry, and the box and leaf
 //!   indices, point offsets and charge slots are those of the plan and the counts;
-//! - the output pass (Phase 4S T9) runs on the device where it does f64 arithmetic (the
-//!   CPU runtime, CUDA) and on the host otherwise (Metal), and every output equals the
+//! - the output pass (Phase 4S T9) runs on the device where it does f64 arithmetic
+//!   (CUDA) and on the host otherwise (Metal), and every output equals the
 //!   pass before T9 (`Fmm::reference_output`) bit for bit.
 //! - the operator holds the host mirrors of the fallback, the target output's included
 //!   (Phase 4S T11, [`expected_mirror_bytes`]).
@@ -56,8 +57,7 @@
 //! - the stages are timed by the host clock, with no timing window (T11, device-path.md
 //!   §8.3); a build with `device_timestamps(true)` gives the same bits and, where the
 //!   device times on itself (Metal, CUDA), opens one timing window per stage with device work
-//!   (five) with no sync of its own and returns the device times with the output, while
-//!   on the CPU runtime, whose windows wait for it, it opens none;
+//!   (five) with no sync of its own and returns the device times with the output;
 //! - the variants of the grouped translations (Phase 6 T7, C6.1; [`check_variants`]): a
 //!   build with the hand-written GEMM everywhere, the gather separate and the reduction by
 //!   chunk, is the reference; builds with the fused gather, the reduction walking every
@@ -154,49 +154,6 @@ pub fn output_bits<T: RealScalar>(output: &Output<T>) -> Vec<u64> {
         );
     }
     values
-}
-
-/// Whether the device on `backend` may leave some of CubeCL's `fma`s unfused, so that two
-/// launches of different shapes (vectors, layouts, ranks) give outputs that differ in the
-/// last bits: the CPU runtime on AArch64 since CubeCL 0.11.1, whose kernels LLVM optimizes
-/// for the host, and whose AArch64 loop vectorizer turns `llvm.fmuladd` loops into a vector
-/// product and an in-order sum (x86 keeps them fused). The same build evaluated again stays
-/// bit for bit. Helmholtz CH7.5f; `tetraleaf-kernels`' `fma_may_split`,
-/// docs/design/cubecl-upstream.md entry 6.
-pub fn fma_may_split(backend: Backend) -> bool {
-    backend == Backend::Cpu && cfg!(target_arch = "aarch64")
-}
-
-/// The bound of an output comparison under [`fma_may_split`], in u_T of relative L2 over
-/// every value (φ and ∇φ) of every rank: the measure of two input distributions'
-/// agreement (`tetraleaf-exec/CLAUDE.md`, "Tests and MPI").
-pub const SPLIT_RELATIVE_L2: f64 = 100.0;
-
-/// The unit roundoff of `T`.
-fn unit_of<T>() -> f64 {
-    if size_of::<T>() == 4 {
-        2f64.powi(-24)
-    } else {
-        2f64.powi(-53)
-    }
-}
-
-/// The relative L2 difference of `got` from `want` (values as f64), summed over the ranks.
-fn relative_l2_over_ranks(got: &[f64], want: &[f64], comm: &SimpleCommunicator) -> f64 {
-    let local = [
-        got.iter()
-            .zip(want)
-            .map(|(a, b)| (a - b) * (a - b))
-            .sum::<f64>(),
-        want.iter().map(|b| b * b).sum::<f64>(),
-    ];
-    let mut total = [0.0f64; 2];
-    comm.all_reduce_into(&local[..], &mut total[..], SystemOperation::sum());
-    if total[1] == 0.0 {
-        total[0].sqrt()
-    } else {
-        (total[0] / total[1]).sqrt()
-    }
 }
 
 /// Asserts that two outputs agree bit for bit, naming the first difference.
@@ -965,7 +922,7 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
     let m = vectors.len();
     let refs: Vec<&[T]> = vectors.iter().map(Vec::as_slice).collect();
     let rank = comm.rank();
-    let differing = |got: &OutputMany<T>, v: usize, want: &Output<T>| -> (usize, f64) {
+    let differing = |got: &OutputMany<T>, v: usize, want: &Output<T>| -> usize {
         let mut a: Vec<u64> = got
             .potential_of(v)
             .iter()
@@ -983,9 +940,7 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
         let local = a.iter().zip(&b).filter(|(x, y)| x != y).count();
         let mut total = 0usize;
         comm.all_reduce_into(&local, &mut total, SystemOperation::sum());
-        let values = |bits: &[u64]| bits.iter().map(|&x| f64::from_bits(x)).collect::<Vec<_>>();
-        let l2 = relative_l2_over_ranks(&values(&a), &values(&b), comm);
-        (total, l2)
+        total
     };
     let build = |builder: FmmBuilder<T>| {
         builder
@@ -1027,28 +982,12 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
             check_minimum(backend, &many, &expected);
         }
         for (v, single) in device_singles.iter().enumerate() {
-            let (d, l2) = differing(&out, v, single);
-            if fma_may_split(backend) {
-                assert!(
-                    l2 <= SPLIT_RELATIVE_L2 * unit_of::<T>(),
-                    "rank {rank}: {backend}, {m} vectors, overlap {overlap}: vector {v} {l2:e} \
-                     (relative L2) from the one-vector device evaluation, {d} values differ"
-                );
-                if d > 0 && rank == 0 {
-                    println!(
-                        "rank 0: {backend}, {m} vectors, overlap {overlap}: vector {v}: {d} \
-                         values differ from the one-vector device evaluation (fma split on the \
-                         CPU runtime on AArch64), {:.2} u_T relative L2",
-                        l2 / unit_of::<T>()
-                    );
-                }
-            } else {
-                assert_eq!(
-                    d, 0,
-                    "rank {rank}: {backend}, {m} vectors, overlap {overlap}: {d} values of vector \
-                     {v} differ from the one-vector device evaluation"
-                );
-            }
+            let d = differing(&out, v, single);
+            assert_eq!(
+                d, 0,
+                "rank {rank}: {backend}, {m} vectors, overlap {overlap}: {d} values of vector {v} \
+                 differ from the one-vector device evaluation"
+            );
         }
         let reference = many
             .reference_output_many()
@@ -1074,7 +1013,7 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
         &expected,
     );
     for (v, single) in singles.iter().enumerate() {
-        let (d, _) = differing(&out, v, single);
+        let d = differing(&out, v, single);
         assert_eq!(
             d, 0,
             "rank {rank}: {backend}, {m} vectors on the fallback: {d} values of vector {v} \
@@ -1416,13 +1355,8 @@ pub fn check_plane_waves<T: Stored + SimdScalar + Equivalence + Default>(
     }
     let first_bits = first_bits.expect("the first charges ran");
     let mut tight_chunks = 0;
-    // Named layouts (Helmholtz CH7.5c), each the default's bits: on the CPU runtime a cube
-    // of one unit (correctness only; a multi-unit cube spins in `sync_cube` with several
-    // ranks per node, Phase 6 T7), on a GPU cubes of 32 and 256 units.
-    let cubes: Vec<u32> = match backend {
-        Backend::Cpu => vec![1],
-        _ => vec![32, 256.min(units_cap)],
-    };
+    // Named layouts (Helmholtz CH7.5c), each the default's bits: cubes of 32 and 256 units.
+    let cubes: Vec<u32> = vec![32, 256.min(units_cap)];
     let mut builds = vec![
         ("a second build".to_owned(), kernels.clone(), None),
         (
@@ -1741,12 +1675,7 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
     // one with device timestamps (device-path.md §8.3), which adds timing windows where
     // the device times on itself and no sync.
     let first_bits = first_bits.expect("the first charges ran");
-    let timestamps = fmm
-        .device_report()
-        .expect("a device backend")
-        .info
-        .backend
-        .is_gpu();
+    let timestamps = fmm.device_report().is_some();
     for (what, builder) in [
         ("a second build", builder.clone()),
         (

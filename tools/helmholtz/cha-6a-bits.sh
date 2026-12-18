@@ -9,8 +9,10 @@
 # or TARGET_B name one) on one rank and on 2 under `mpirun` (MPIRUN_FLAGS added; on macOS the
 # loopback flags by default), and compares every output file byte for byte, A's against B's and, on each
 # side, every split and thread count against `parents` at 1 thread. Exits 1 on any difference.
-# BACKEND=cpu or cuda (Helmholtz CHA.6b) builds with that feature and runs the device cases
-# (the example's docs); their files are compared A against B only.
+# BACKEND=metal or cuda builds with that feature and runs the device cases (the example's docs;
+# Metal in f32 alone, outside the macOS sandbox); their files are compared A against B only.
+# Helmholtz CHA.6b added BACKEND=cpu (the CubeCL CPU runtime) and cuda; CHA.19 removed the runtime
+# and added metal, for an A/B of Laplace's device outputs on the Mac.
 # Correctness only: no time is read.
 set -u
 A=$1 B=$2 OUT=$3

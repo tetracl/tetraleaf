@@ -13,8 +13,6 @@ name = "tetraleaf_kernels"
 # host-side types, and `Device::open` reports every backend as not compiled.
 [features]
 default = []
-# The CubeCL CPU runtime (LLVM JIT); its build downloads the tracel-llvm bundle.
-cpu = ["cubecl/cpu"]
 # wgpu with the MSL compiler (CubeCL's `metal` = `wgpu-msl`), not `metal-native`.
 metal = ["cubecl/metal"]
 # CUDA through LLVM NVPTX: f32 and f64, run by hand on locust (Phase 4S); type-checked in CI.

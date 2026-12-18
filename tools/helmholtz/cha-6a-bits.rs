@@ -14,10 +14,13 @@
 //! guarantee); this compares across the two sides. On several ranks the level windows start
 //! mid-parent. A correctness run only: no time is read. On macOS set `HWLOC_COMPONENTS=-darwin`.
 //!
-//! A second argument `cpu` or `cuda` (Helmholtz CHA.6b; the example built with that feature) runs
-//! the device backend instead, on the cases its plane-wave lists see: p = 8, the cube and the
-//! sphere with one vector and the cube with three, the split `auto` at 1 thread; the files are
-//! named `<precision>-p8-<dist>-m<vectors>-n<P>r<rank>-<backend>.bin`.
+//! A second argument `metal` or `cuda` (the example built with that feature) runs the device
+//! backend instead, on the cases its plane-wave lists see: p = 8, the cube and the sphere with
+//! one vector and the cube with three, the split `auto` at 1 thread; the files are named
+//! `<precision>-p8-<dist>-m<vectors>-n<P>r<rank>-<backend>.bin`. Metal has no f64, so `metal` runs
+//! f32 alone (and needs a process with GPU access, outside the macOS sandbox). Helmholtz CHA.6b
+//! added `cpu` (the CubeCL CPU runtime) and `cuda`; Helmholtz CHA.19 replaced `cpu`, removed with
+//! that runtime, by `metal`.
 
 use std::io::Write;
 
@@ -143,17 +146,22 @@ macro_rules! run {
 }
 
 fn main() {
-    let out = std::env::args().nth(1).expect("usage: cha-6a-bits <out-dir> [cpu|cuda]");
+    let out = std::env::args()
+        .nth(1)
+        .expect("usage: cha-6a-bits <out-dir> [host|metal|cuda]");
     let backend = match std::env::args().nth(2).as_deref() {
         None | Some("host") => (Backend::Host, None),
-        Some("cpu") => (Backend::Cpu, Some("cpu")),
+        Some("metal") => (Backend::Metal, Some("metal")),
         Some("cuda") => (Backend::Cuda, Some("cuda")),
-        Some(other) => panic!("backend host, cpu or cuda, not {other}"),
+        Some(other) => panic!("backend host, metal or cuda, not {other}"),
     };
     std::fs::create_dir_all(&out).expect("the out-dir");
     let (universe, _) =
         mpi::initialize_with_threading(Threading::Funneled).expect("MPI initialises once");
     let world = universe.world();
     run!(f32, "f32", &world, out, backend);
-    run!(f64, "f64", &world, out, backend);
+    // Metal has no f64 arithmetic: f32 alone there.
+    if backend.0 != Backend::Metal {
+        run!(f64, "f64", &world, out, backend);
+    }
 }

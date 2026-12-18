@@ -118,12 +118,10 @@ pub(super) fn vector_settings(
             .max_memory
             .map_or(u64::MAX, |bytes| bytes / 8)
             .max(choice.budget);
-        // On CUDA one vector's budget (2 GB) for any m; the CPU runtime, the correctness
-        // backend, keeps T5's rule.
+        // On CUDA one vector's budget (2 GB) for any m.
         let budgets = match info.backend {
             BackendKind::Metal => vectors.min(METAL_BUDGET_VECTORS),
             BackendKind::Cuda => 1,
-            BackendKind::Cpu => vectors,
         };
         settings.budget = choice.budget.saturating_mul(budgets as u64).min(cap);
     }

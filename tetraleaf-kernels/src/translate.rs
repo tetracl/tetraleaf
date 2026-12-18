@@ -68,18 +68,17 @@
 //! explicit `fma` pins the rounding on every backend (spikes/device-arith/REPORT.md,
 //! "Recommendation", rule 4), so the product equals a host loop
 //! `acc = x_k.mul_add(a_ik, acc)` in the same order, bit for bit (rule 6, measured by T3
-//! on Metal and the CPU runtime). It differs from `MatrixSet::apply`, which adds each
+//! on Metal and the CPU runtime, which Helmholtz CHA.19 removed; CUDA holds it too). It differs from `MatrixSet::apply`, which adds each
 //! unfused product into the output directly, by rounding only (≤ n u_T relative to the
 //! terms; device-path.md §9.2). Accumulating in the GEMM from a gathered copy of the
 //! output (β = 1) is rejected by the design (§6.4).
 //!
-//! Two layouts of one inner block, chosen per backend (design §6.5; spikes/cubecl-gemm,
+//! Layouts of one inner block, chosen per backend (design §6.5; spikes/cubecl-gemm,
 //! `tiled-reg-cols` and `tiled-reg-rows` with rows and columns exchanged):
 //!
 //! | Layout | Default on | Mapping |
 //! | --- | --- | --- |
 //! | [`Cube`](GemmLayout::Cube) | Metal, CUDA | one cube per tile, `rows` × `columns` units; unit (u, v) owns the rows u, u + `rows`, … of `per_unit` consecutive columns: adjacent units read adjacent entries of a table column and write adjacent values of Y (coalesced), and share the X values they read |
-//! | [`Cpu`](GemmLayout::Cpu) | the CPU runtime | one cube, one unit per core (at most [`Device::units_cap`]), each a contiguous range of tiles of `per_unit` columns, rows in blocks of `block`; no shared memory, no barrier |
 //! | [`Shared`](GemmLayout::Shared) | none (Phase 6 T7, a tuner candidate) | one cube per tile, `rows` × `columns` units, each step of `depth` k staged in shared memory (below, "The shared-memory GEMM"); unit (u, v) owns the rows u, u + `rows`, … of the columns v, v + `columns`, … of the tile |
 //!
 //! # The fused gather (Phase 6 T7, C6.1)
@@ -211,7 +210,6 @@ use crate::buffer::{
 };
 use crate::device::{BackendKind, Device, DeviceInfo, Precision};
 use crate::error::KernelError;
-use crate::leaf::unit_rows;
 use crate::movement::{gather_coefficients, gather_columns, scatter_add_columns};
 use crate::p2p::cube_grid;
 use crate::view::{GroupedArrays, GroupedView, row_to_batch};
@@ -228,7 +226,7 @@ pub use plan::{
 };
 
 /// The scratch budget of the gathered inputs and products of one chunk together, X and Y,
-/// by default on Metal and the CPU runtime: 128 MB (device-path.md §6.4, a model that T9
+/// by default on Metal: 128 MB (device-path.md §6.4, a model that T9
 /// measures). [`default_scratch_bytes`] gives each device's.
 pub const DEFAULT_SCRATCH_BYTES: u64 = 128 << 20;
 
@@ -240,13 +238,13 @@ pub const DEFAULT_SCRATCH_BYTES: u64 = 128 << 20;
 /// 2 GB), 1 GB was 0–7% slower than 2 GB and 4 GB at most 3.4% faster.
 pub const CUDA_SCRATCH_BYTES: u64 = 2 << 30;
 
-/// The scratch budget of a device by default: [`DEFAULT_SCRATCH_BYTES`] on Metal and the
-/// CPU runtime, [`CUDA_SCRATCH_BYTES`] on CUDA, at most an eighth of the memory the device
+/// The scratch budget of a device by default: [`DEFAULT_SCRATCH_BYTES`] on Metal,
+/// [`CUDA_SCRATCH_BYTES`] on CUDA, at most an eighth of the memory the device
 /// reports (never below [`DEFAULT_SCRATCH_BYTES`]). Chosen from the backend, as the
 /// layouts are.
 pub fn default_scratch_bytes(info: &DeviceInfo) -> u64 {
     match info.backend {
-        BackendKind::Cpu | BackendKind::Metal => DEFAULT_SCRATCH_BYTES,
+        BackendKind::Metal => DEFAULT_SCRATCH_BYTES,
         // Measured on the H100 (CUDA_SCRATCH_BYTES).
         BackendKind::Cuda => CUDA_SCRATCH_BYTES
             .min(info.max_memory.map_or(u64::MAX, |m| m / 8))
@@ -288,9 +286,6 @@ pub const CUDA_GEMM_UNITS: u32 = 64;
 /// p = 6 in f64; 1.27× in f32) and, at n = 169, 2–3.9× slower on M2M and L2L (6 rows per
 /// unit), and at most 6% faster (the largest V level at p = 8 in f64).
 pub const CUDA_GEMM_COLUMNS_PER_UNIT: u32 = 8;
-
-/// The rows per block of the [`Cpu`](GemmLayout::Cpu) layout by default (at most n).
-pub const CPU_GEMM_BLOCK: u32 = 8;
 
 /// The units per cube of the default [`Shared`](GemmLayout::Shared) layout
 /// ([`GemmLayout::shared_for`]): 256, as the GEMM spike's shared-memory kernel

@@ -88,11 +88,9 @@
 //! | Layout | Default on | P2M, P2L | L2P, M2P |
 //! | --- | --- | --- | --- |
 //! | [`Cube`](LeafLayout::Cube) | Metal (64 units), CUDA (32 units) | one cube of U units per box; unit c owns the coefficient slots c, c + U, …; the points in tiles of P: each of the first P units computes the harmonics of one point of the tile into shared memory (P (p + 1)² values and P charges), `sync_cube`, then each owner adds q_j conj(X(u_j)) for the tile's points in point order | one cube of U units per target leaf, unit u owning the targets u, u + U, …; each entry's coefficients staged once in shared memory ((p + 1)² values), `sync_cube` around each |
-//! | [`Cpu`](LeafLayout::Cpu) | the CPU runtime | one cube, one unit per core (at most [`Device::units_cap`]), each a contiguous range of boxes, every coefficient of a box in a local array | the same, each a contiguous range of target leaves, each entry's coefficients copied to a local array once per target leaf |
 //!
-//! Both layouts add every output's contributions in the same order, so every test runs on
-//! both, and the cube layout also runs on the CPU runtime (correctness only: a kernel
-//! with shared memory gets a worker per unit there, device-path.md F18). P, U and p are
+//! The layout adds every output's contributions in the plan's order (the CPU runtime's
+//! layout, which kept the same order, went with the runtime at Helmholtz CHA.19). P, U and p are
 //! comptime, so each (layout, operator, p, precision, gradients) is one compiled kernel.
 //! A row without entries, or a leaf without points, adds nothing; a call without entries
 //! launches nothing.
@@ -167,19 +165,16 @@ pub enum LeafLayout {
         /// Points per tile of P2M and P2L, 1 ≤ `tile` ≤ `units`.
         tile: u32,
     },
-    /// One cube of one unit per core, each a contiguous range of rows, no shared memory.
-    Cpu,
 }
 
 impl LeafLayout {
-    /// The default layout of a device at degree p in `precision`: [`Cpu`](Self::Cpu) on
-    /// the CPU runtime, otherwise [`Cube`](Self::Cube) with [`GPU_LEAF_UNITS`] units on
+    /// The default layout of a device at degree p in `precision`: [`Cube`](Self::Cube)
+    /// with [`GPU_LEAF_UNITS`] units on
     /// Metal and [`CUDA_LEAF_UNITS`] on CUDA (fewer if the device allows fewer per cube)
     /// and a tile of [`GPU_LEAF_TILE`] points, fewer if the shared memory holds fewer.
     /// Chosen at build from the backend (device-path.md §6.1, §6.3, §18.2).
     pub fn default_for(info: &DeviceInfo, p: usize, precision: Precision) -> Self {
         let units = match info.backend {
-            BackendKind::Cpu => return Self::Cpu,
             BackendKind::Metal => GPU_LEAF_UNITS,
             // Measured on the H100 (CUDA_LEAF_UNITS).
             BackendKind::Cuda => CUDA_LEAF_UNITS,
@@ -214,9 +209,7 @@ impl LeafLayout {
                 reason,
             })
         };
-        let Self::Cube { units, tile } = self else {
-            return Ok(());
-        };
+        let Self::Cube { units, tile } = self;
         if units == 0 || tile == 0 || tile > units {
             return refuse(format!("{units} units with a tile of {tile} points"));
         }
@@ -239,11 +232,10 @@ impl LeafLayout {
 }
 
 impl fmt::Display for LeafLayout {
-    /// `cube (64 units, tile 32)` or `cpu (one unit per core)`.
+    /// `cube (64 units, tile 32)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cube { units, tile } => write!(f, "cube ({units} units, tile {tile})"),
-            Self::Cpu => f.write_str("cpu (one unit per core)"),
         }
     }
 }
@@ -831,194 +823,6 @@ fn expand_cube_kernel<F: Float>(
     }
 }
 
-/// P2M and P2L, the CPU layout: one cube, each unit a contiguous range of boxes, every
-/// coefficient of a box in a local array.
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn expand_cpu_kernel<F: Float>(
-    row_offsets: &[u32],
-    entries: &[u32],
-    boxes: &[u32],
-    leaves: &[u32],
-    source_offsets: &[u32],
-    sources: &[F],
-    coefficients: &mut [F],
-    box_base: u32,
-    level: u32,
-    source_base: u32,
-    coefficient_base: u32,
-    nrows: u32,
-    vectors: u32,
-    #[comptime] p: usize,
-    #[comptime] irregular_basis: bool,
-    #[comptime] with_charges: bool,
-    #[comptime] with_dipoles: bool,
-    #[comptime] rolled: bool,
-) {
-    let nc = comptime!((p + 1) * (p + 1));
-    // The dipole P2L's gradients take the irregular harmonics of degree p + 1.
-    let degree = comptime!(if with_dipoles && irregular_basis {
-        p + 1
-    } else {
-        p
-    });
-    let mut values = Array::<F>::new(comptime!((degree + 1) * (degree + 1)));
-    let mut acc = Array::<F>::new(nc);
-    // One point's dipole terms (`stage_dipole`), with dipoles in the rolled form only.
-    let mut term = Array::<F>::new(comptime!(if with_dipoles && rolled { nc } else { 1 }));
-    // The vector of the cube (Phase 6 T5): its charges and its expansion of each box.
-    let m = vectors as usize;
-    let v = CUBE_POS_Z as usize;
-    // Values per source point: the triple, the m charges and, with dipoles, the moment
-    // (Phase 6 T8d; one vector with dipoles).
-    let mut charge_values = 0usize;
-    if with_charges {
-        charge_values = m;
-    }
-    let mut point_size = 3 + charge_values;
-    if with_dipoles {
-        point_size += 3;
-    }
-    let (first, count) = unit_rows(nrows as usize);
-    for row in first..first + count {
-        let e_first = row_offsets[row] as usize;
-        let e_last = row_offsets[row + 1] as usize;
-        if e_first < e_last {
-            let out0 = coefficient_base as usize + (row * m + v) * nc;
-            #[unroll]
-            for c in 0..nc {
-                acc[c] = coefficients[out0 + c];
-            }
-            let tb = 3 * (box_base as usize + row);
-            for e in e_first..e_last {
-                let j = entries[e] as usize;
-                let s_first = source_offsets[j] as usize;
-                let n_s = source_offsets[j + 1] as usize - s_first;
-                let base = source_base as usize + point_size * s_first;
-                let ls = leaves[4 * j];
-                let mut c0 = F::new(0.0f32);
-                let mut c1 = F::new(0.0f32);
-                let mut c2 = F::new(0.0f32);
-                let mut scale = F::new(1.0f32);
-                if irregular_basis {
-                    c0 = frame::centre::<F>(level, boxes[tb], ls, leaves[4 * j + 1]);
-                    c1 = frame::centre::<F>(level, boxes[tb + 1], ls, leaves[4 * j + 2]);
-                    c2 = frame::centre::<F>(level, boxes[tb + 2], ls, leaves[4 * j + 3]);
-                    scale = frame::ratio::<F>(ls, level);
-                }
-                if with_charges {
-                    for i in 0..n_s {
-                        let mut v0 = sources[base + 3 * i];
-                        let mut v1 = sources[base + 3 * i + 1];
-                        let mut v2 = sources[base + 3 * i + 2];
-                        if irregular_basis {
-                            v0 = (v0 - c0) * scale;
-                            v1 = (v1 - c1) * scale;
-                            v2 = (v2 - c2) * scale;
-                        }
-                        solid::<F>(v0, v1, v2, &mut values, p, irregular_basis);
-                        let q = sources[base + 3 * n_s + i * m + v];
-                        // `add_conjugate` of `tetraleaf_ref::leaf`.
-                        if comptime!(rolled) {
-                            // On the CPU runtime: the imaginary parts negated (exact), then
-                            // one fma per slot in a loop LLVM keeps as a loop. Unrolled into
-                            // hundreds of accumulators carried across the points, it took
-                            // the CPU runtime 100× longer to compile on AArch64 from CubeCL
-                            // 0.11.1 (Helmholtz CH7.5f); the cube layout stages the same
-                            // negated values.
-                            #[unroll]
-                            for c in 0..nc {
-                                if comptime!(imaginary(c)) {
-                                    values[c] = -values[c];
-                                }
-                            }
-                            for c in 0..nc {
-                                acc[c] += q * values[c];
-                            }
-                        } else {
-                            #[unroll]
-                            for c in 0..nc {
-                                if comptime!(imaginary(c)) {
-                                    acc[c] -= q * values[c];
-                                } else {
-                                    acc[c] += q * values[c];
-                                }
-                            }
-                        }
-                    }
-                }
-                // The moments (Phase 6 T8d): `add_dipoles` of `tetraleaf_ref::leaf`.
-                if with_dipoles {
-                    let moments = base + 3 * n_s + charge_values * n_s;
-                    for i in 0..n_s {
-                        let mut v0 = sources[base + 3 * i];
-                        let mut v1 = sources[base + 3 * i + 1];
-                        let mut v2 = sources[base + 3 * i + 2];
-                        let mut d0 = sources[moments + 3 * i];
-                        let mut d1 = sources[moments + 3 * i + 1];
-                        let mut d2 = sources[moments + 3 * i + 2];
-                        if irregular_basis {
-                            v0 = (v0 - c0) * scale;
-                            v1 = (v1 - c1) * scale;
-                            v2 = (v2 - c2) * scale;
-                            // d̂ / r̂(t|s) = d̂ · 2^(l_t − l_s), exact.
-                            d0 *= scale;
-                            d1 *= scale;
-                            d2 *= scale;
-                        }
-                        solid::<F>(v0, v1, v2, &mut values, degree, irregular_basis);
-                        if comptime!(rolled) {
-                            // `add_dipoles` of `tetraleaf_ref::leaf`: the point's
-                            // conj(d̂ · ∇Xₙᵐ) staged as the cube layout stages it, then added
-                            // slot by slot in a loop (as the charges above).
-                            stage_dipole::<F, Array<F>>(
-                                &values,
-                                d0,
-                                d1,
-                                d2,
-                                &mut term,
-                                0usize,
-                                p,
-                                irregular_basis,
-                            );
-                            for c in 0..nc {
-                                acc[c] += term[c];
-                            }
-                        } else {
-                            add_dipole::<F>(&values, d0, d1, d2, &mut acc, p, irregular_basis);
-                        }
-                    }
-                }
-            }
-            #[unroll]
-            for c in 0..nc {
-                coefficients[out0 + c] = acc[c];
-            }
-        }
-    }
-}
-
-/// The contiguous range of `rows` of this unit, (first, count): the rows split as evenly
-/// as possible over the units of the one cube, the first `rows % units` units one more.
-#[cube]
-pub(crate) fn unit_rows(rows: usize) -> (usize, usize) {
-    let units = CUBE_DIM as usize;
-    let unit = UNIT_POS as usize;
-    let share = rows / units;
-    let extra = rows % units;
-    let mut first = unit * share + extra;
-    let mut count = share;
-    if unit < extra {
-        first = unit * share + unit;
-        count = share + 1;
-    }
-    (first, count)
-}
-
 /// Adds one expansion's potential (and gradient) to a target's accumulators, from the
 /// harmonics `values` at its scaled point: the contractions, scaled by 1/r̂ and 1/r̂²
 /// (`scale`, exact) for M2P, as `leaf::m2p` divides by r̂ and r̂².
@@ -1217,123 +1021,6 @@ fn evaluate_cube_kernel<F: Float>(
                 }
             }
             block += units;
-        }
-    }
-}
-
-/// L2P and M2P, the CPU layout: one cube, each unit a contiguous range of target leaves;
-/// per entry the coefficients copied to a local array, then every target of the leaf
-/// (its accumulators loaded and stored around each entry, which keeps every target's
-/// order).
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn evaluate_cpu_kernel<F: Float>(
-    row_offsets: &[u32],
-    entries: &[u32],
-    boxes: &[u32],
-    leaves: &[u32],
-    target_offsets: &[u32],
-    target_input: &[F],
-    coefficients: &[F],
-    target_output: &mut [F],
-    box_base: u32,
-    entry_level: u32,
-    coefficient_base: u32,
-    input_base: u32,
-    output_base: u32,
-    first_leaf: u32,
-    nrows: u32,
-    vectors: u32,
-    #[comptime] p: usize,
-    #[comptime] irregular_basis: bool,
-    #[comptime] gradients: bool,
-) {
-    let nc = comptime!((p + 1) * (p + 1));
-    let degree = comptime!(if irregular_basis && gradients {
-        p + 1
-    } else {
-        p
-    });
-    let mut staged = Array::<F>::new(nc);
-    let mut values = Array::<F>::new(comptime!((degree + 1) * (degree + 1)));
-    // The vector of the cube (Phase 6 T5): its expansion of each box and its outputs.
-    let m = vectors as usize;
-    let v = CUBE_POS_Z as usize;
-    let (first, count) = unit_rows(nrows as usize);
-    for row in first..first + count {
-        let t_leaf = first_leaf as usize + row;
-        let t_first = target_offsets[t_leaf] as usize;
-        let n_t = target_offsets[t_leaf + 1] as usize - t_first;
-        let mut per_point = 1usize;
-        if gradients {
-            per_point = 4usize;
-        }
-        // The leaf's chunk holds the m vectors' potentials, then their gradients, one
-        // vector after the other (Phase 6 T5): this cube's vector v.
-        let chunk = output_base as usize + per_point * m * t_first;
-        let phi0 = chunk + v * n_t;
-        let grad0 = chunk + m * n_t + 3 * v * n_t;
-        let in0 = input_base as usize + 3 * t_first;
-        for e in row_offsets[row] as usize..row_offsets[row + 1] as usize {
-            let s = entries[e] as usize;
-            let cbase = coefficient_base as usize + (s * m + v) * nc;
-            #[unroll]
-            for c in 0..nc {
-                staged[c] = coefficients[cbase + c];
-            }
-            let (c0, c1, c2, scale) = target_frame::<F>(
-                boxes,
-                leaves,
-                box_base as usize,
-                entry_level,
-                s,
-                t_leaf,
-                irregular_basis,
-            );
-            for t in 0..n_t {
-                let x0 = target_input[in0 + 3 * t];
-                let x1 = target_input[in0 + 3 * t + 1];
-                let x2 = target_input[in0 + 3 * t + 2];
-                let mut acc = (
-                    target_output[phi0 + t],
-                    F::new(0.0f32),
-                    F::new(0.0f32),
-                    F::new(0.0f32),
-                );
-                if gradients {
-                    acc.1 = target_output[grad0 + 3 * t];
-                    acc.2 = target_output[grad0 + 3 * t + 1];
-                    acc.3 = target_output[grad0 + 3 * t + 2];
-                }
-                let mut v0 = x0;
-                let mut v1 = x1;
-                let mut v2 = x2;
-                if irregular_basis {
-                    v0 = (x0 - c0) * scale;
-                    v1 = (x1 - c1) * scale;
-                    v2 = (x2 - c2) * scale;
-                }
-                solid::<F>(v0, v1, v2, &mut values, degree, irregular_basis);
-                acc = accumulate::<F, Array<F>>(
-                    &staged,
-                    &values,
-                    scale,
-                    acc,
-                    p,
-                    irregular_basis,
-                    gradients,
-                );
-                target_output[phi0 + t] = acc.0;
-                if gradients {
-                    target_output[grad0 + 3 * t] = acc.1;
-                    target_output[grad0 + 3 * t + 1] = acc.2;
-                    target_output[grad0 + 3 * t + 2] = acc.3;
-                }
-            }
         }
     }
 }
@@ -1612,15 +1299,6 @@ fn check_targets<T: DeviceFloat>(
     Ok(nrows)
 }
 
-/// The units of a CPU-layout launch over `nrows` rows: the device's cap, at most one
-/// unit per row.
-fn cpu_units(device: &Device, nrows: usize) -> u32 {
-    (device.units_cap() as usize)
-        .min(device.info().max_units_per_cube.max(1) as usize)
-        .min(nrows)
-        .max(1) as u32
-}
-
 /// P2M or P2L (`irregular_basis`) of one level.
 fn expand<T: DeviceFloat>(
     device: &mut Device,
@@ -1650,7 +1328,7 @@ fn expand<T: DeviceFloat>(
         out.offset() as u32,
         nrows as u32,
     );
-    // One cube (or, on the CPU layout, one grid) per charge vector, along z (Phase 6 T5).
+    // One grid of cubes per charge vector, along z (Phase 6 T5).
     let vectors = u32::try_from(inputs.vectors).expect("the charge vectors fit in u32");
     let client = device.client().clone();
     match layout {
@@ -1695,41 +1373,6 @@ fn expand<T: DeviceFloat>(
                     irregular_basis,
                     inputs.source_kind.has_charges(),
                     inputs.source_kind.has_dipoles(),
-                );
-            }
-        }
-        LeafLayout::Cpu => {
-            let units = cpu_units(device, nrows);
-            // SAFETY: as for the cube layout: every handle is a whole buffer with its
-            // element count; rows, entries, leaves, boxes and offsets are within the bounds
-            // checked above, and every chunk within its store. Each unit covers its own
-            // contiguous range of rows of its cube's vector, so no two units write one
-            // coefficient.
-            unsafe {
-                expand_cpu_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(1, 1, vectors),
-                    CubeDim::new_1d(units),
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(bx, bx_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    scalars.0,
-                    scalars.1,
-                    scalars.2,
-                    scalars.3,
-                    scalars.4,
-                    vectors,
-                    p,
-                    irregular_basis,
-                    inputs.source_kind.has_charges(),
-                    inputs.source_kind.has_dipoles(),
-                    // The rolled accumulation on the CPU runtime alone (Helmholtz CH7.5f):
-                    // the GPUs run this layout in the tests only, with the unrolled code.
-                    device.backend() == BackendKind::Cpu,
                 );
             }
         }
@@ -1783,7 +1426,7 @@ fn evaluate<T: DeviceFloat>(
         inputs.first_leaf as u32,
         nrows as u32,
     );
-    // One cube (or, on the CPU layout, one grid) per charge vector, along z (Phase 6 T5).
+    // One grid of cubes per charge vector, along z (Phase 6 T5).
     let vectors = u32::try_from(inputs.vectors).expect("the charge vectors fit in u32");
     let client = device.client().clone();
     match layout {
@@ -1826,40 +1469,6 @@ fn evaluate<T: DeviceFloat>(
                     vectors,
                     p,
                     units as usize,
-                    irregular_basis,
-                    gradients,
-                );
-            }
-        }
-        LeafLayout::Cpu => {
-            let units = cpu_units(device, nrows);
-            // SAFETY: as for the cube layout: every handle is a whole buffer with its
-            // element count; rows, entries, boxes, leaves and offsets are within the bounds
-            // checked above, and every chunk within its store. Each unit covers its own
-            // contiguous range of target leaves of its cube's vector, so no two units write
-            // one output value.
-            unsafe {
-                evaluate_cpu_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(1, 1, vectors),
-                    CubeDim::new_1d(units),
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(bx, bx_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(ch, ch_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    scalars.0,
-                    scalars.1,
-                    scalars.2,
-                    scalars.3,
-                    scalars.4,
-                    scalars.5,
-                    scalars.6,
-                    vectors,
-                    p,
                     irregular_basis,
                     gradients,
                 );
@@ -2155,15 +1764,10 @@ pub fn harmonics<T: DeviceFloat>(
         return Ok(());
     }
     let info = device.info();
-    let (units, cubes) = if info.backend.is_gpu() {
-        let units = 64.min(info.max_units_per_cube.max(1));
-        let cubes = count
-            .div_ceil(units as usize)
-            .min(info.max_cube_count.0.max(1) as usize);
-        (units, cubes as u32)
-    } else {
-        (cpu_units(device, count), 1)
-    };
+    let units = 64.min(info.max_units_per_cube.max(1));
+    let cubes = count
+        .div_ceil(units as usize)
+        .min(info.max_cube_count.0.max(1) as usize) as u32;
     let (ph, ph_len) = points.binding();
     let (oh, oh_len) = out.binding();
     // SAFETY: both handles are whole buffers with their element counts. Unit i reads the
@@ -2203,7 +1807,7 @@ mod tests {
             f64: true,
             plane_size: (32, 32),
             max_shared_memory: 32 * 1024,
-            max_units_per_cube: if backend.is_gpu() { 1024 } else { 16 },
+            max_units_per_cube: 1024,
             max_cube_count: (65_535, 65_535, 65_535),
             max_memory: None,
         }
@@ -2222,11 +1826,6 @@ mod tests {
 
     #[test]
     fn defaults_follow_the_backend_and_the_shared_memory() {
-        let cpu = info(BackendKind::Cpu);
-        assert_eq!(
-            LeafLayout::default_for(&cpu, 8, Precision::F64),
-            LeafLayout::Cpu
-        );
         let metal = info(BackendKind::Metal);
         assert_eq!(
             LeafLayout::default_for(&metal, 8, Precision::F32),
@@ -2266,7 +1865,6 @@ mod tests {
         assert!(check(2048, 32, 3).is_err());
         // 32 points of 82 f32 values fit 32 KB; 128 points do not.
         assert!(check(128, 128, 8).is_err());
-        assert!(LeafLayout::Cpu.check(&metal, 20, Precision::F64).is_ok());
         assert_eq!(
             LeafLayout::Cube {
                 units: 64,

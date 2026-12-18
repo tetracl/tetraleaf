@@ -105,12 +105,12 @@
 //! | Feature | Enables |
 //! | --- | --- |
 //! | `gpu` | `tetraleaf-kernels`, the `device` module and the device backends' settings |
-//! | `cpu` | `gpu` and the CubeCL CPU runtime ([`Backend::Cpu`](fmm::Backend::Cpu)): f32 and f64, the correctness backend |
 //! | `metal` | `gpu` and Metal ([`Backend::Metal`](fmm::Backend::Metal)): f32 only, run outside the macOS sandbox |
 //! | `cuda` | `gpu` and CUDA ([`Backend::Cuda`](fmm::Backend::Cuda)): f32 and f64; type-checked in CI, run by hand on an H100 (Phase 4S) |
 //!
 //! None is on by default, and [`Backend::Host`](fmm::Backend::Host) stays the default
-//! backend, so the host path builds and runs exactly as without the features. The
+//! backend, so the host path builds and runs exactly as without the features. The feature
+//! `cpu` (the CubeCL CPU runtime, the correctness backend) went with Helmholtz CHA.19. The
 //! `device` module documents:
 //!
 //! - **residency**: views, geometry and tables uploaded once per `Fmm`, the points
@@ -142,9 +142,8 @@
 //!   [`SettingsError`](fmm::SettingsError) agreed by step 1's all-reduce, device build
 //!   failures by one more all-reduce; device failures are
 //!   [`FmmError::Device`](fmm::FmmError::Device), agreed on every rank;
-//! - **threads**: with the CPU runtime no rayon pool, `threads(n)` caps its units per
-//!   cube (at most the node's cores over its ranks); with Metal or CUDA the pool serves
-//!   the host-fallback kinds only.
+//! - **threads**: with Metal or CUDA the pool of `threads(n)` serves the host-fallback
+//!   kinds only.
 //!
 //! `tetraleaf-exec` stays free of `unsafe` and reaches CubeCL only through
 //! `tetraleaf-kernels`.

@@ -106,13 +106,13 @@
 //! Aₙ Q̄ₙᵐ cos mφ + Bₙ ∂θQ̄ₙᵐ cos mφ − Cₙ m Uₙᵐ sin mφ into (n, m) and
 //! Aₙ Q̄ₙᵐ sin mφ + Bₙ ∂θQ̄ₙᵐ sin mφ + Cₙ m Uₙᵐ cos mφ into (n, −m). A staged point then holds
 //! 7 cap + 5 values, not 5 cap + 1 ([`default_layout_for`] fits the tile; 28.7 kB at capacity 512,
-//! within a 32 kB L1 data cache, the CPU runtime's shared memory). The projections are not
+//! within CI's 32 kB cube). The projections are not
 //! the reference's order (its Cartesian gradient per slot, then the dot product); the contract is
 //! docs/helmholtz/tasks/CH7.3c.md's.
 //!
 //! # Layout and order
 //!
-//! [`LeafLayout::Cube`] only (the Helmholtz kernels have no CPU layout; CH7.5f's note), f64 only
+//! [`LeafLayout::Cube`], f64 only
 //! (f32 refused; CH7.7). The cubes along z are the vectors (or Yukawa's columns), each the
 //! one-vector kernel on its own, so vector v of a launch is the one-vector launch on vector v bit
 //! for bit.
@@ -138,7 +138,7 @@
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceFloat, DeviceSlice, DeviceSliceMut};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::leaf::LeafLayout;
 use crate::p2p::cube_grid;
@@ -357,8 +357,7 @@ pub struct HelmholtzL2pInputs<'a, T: DeviceFloat> {
 
 /// The default layout on `info` at degree p for charges: on CUDA a cube of
 /// [`CUDA_HELMHOLTZ_LEAF_UNITS`] units (fewer if the device allows fewer) with a tile of up to
-/// [`HELMHOLTZ_LEAF_TILE`] points that fits the shared memory; on the CPU runtime one unit and a
-/// tile of one (a multi-unit cube's `sync_cube` spins there: correctness only); on Metal the CUDA
+/// [`HELMHOLTZ_LEAF_TILE`] points that fits the shared memory; on Metal the CUDA
 /// layout, which the f64 refusal stops first. [`default_layout_for`] of [`SourceKind::Charges`].
 ///
 /// # Panics
@@ -380,9 +379,6 @@ pub fn default_layout_for(info: &DeviceInfo, p: usize, source_kind: SourceKind) 
         p <= HELMHOLTZ_LEAF_MAX_DEGREE,
         "degree {p} above {HELMHOLTZ_LEAF_MAX_DEGREE}"
     );
-    if info.backend == BackendKind::Cpu {
-        return LeafLayout::Cube { units: 1, tile: 1 };
-    }
     let units = CUDA_HELMHOLTZ_LEAF_UNITS.min(info.max_units_per_cube.max(1));
     let per_point = tile_values(capacity(p), source_kind.has_dipoles()) * size_of::<f64>();
     let fit = (info.max_shared_memory / per_point).max(1) as u32;
@@ -412,11 +408,7 @@ fn check_layout(
         layout: format!("{layout:?}"),
         reason,
     };
-    let LeafLayout::Cube { units, tile } = layout else {
-        return Err(refuse(
-            "the Helmholtz leaf kernels have the GPU layout only".to_owned(),
-        ));
-    };
+    let LeafLayout::Cube { units, tile } = layout;
     if p > HELMHOLTZ_LEAF_MAX_DEGREE {
         return Err(refuse(format!(
             "degree {p} above {HELMHOLTZ_LEAF_MAX_DEGREE}"
@@ -2720,7 +2712,7 @@ fn source_point_size(source_kind: SourceKind, w: usize) -> usize {
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
 /// [`KernelError::UnsupportedPrecision`] for f32 (f64 only at H7's close);
-/// [`KernelError::UnsupportedLayout`] for [`LeafLayout::Cpu`], a degree above
+/// [`KernelError::UnsupportedLayout`] for a degree above
 /// [`HELMHOLTZ_LEAF_MAX_DEGREE`], or a cube or tile the device cannot run.
 ///
 /// # Panics

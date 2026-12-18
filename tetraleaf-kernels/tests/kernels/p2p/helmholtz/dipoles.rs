@@ -19,11 +19,9 @@
 //! - **bits**: the order (charges and dipoles in one launch against, entry by entry, the charge
 //!   launch and then the dipole launch), the entries of each row over two launches, repeated
 //!   launches, the layouts against each other, Yukawa's column v against the one-column launch, a
-//!   coincident pair, an empty call. On the CPU runtime on AArch64, where LLVM may split an
-//!   explicit `fma` (`fma_may_split`; the crate's rule since Helmholtz CH7.5f), launches of
-//!   different shapes are held to each other within `SPLIT_ULPS` u_T of the largest value
-//!   (`assert_same_or_split`); a repeated launch stays bit for bit there, and every identity holds
-//!   bit for bit on x86 and the GPUs.
+//!   coincident pair, an empty call: every identity bit for bit (on the AArch64 CPU runtime,
+//!   where LLVM could split an explicit `fma`, launches of different shapes were held within
+//!   `SPLIT_ULPS` u_T from Helmholtz CH7.5f until CHA.19 removed it).
 
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
 use tetraleaf_kernels::p2p::P2pLayout;
@@ -38,7 +36,7 @@ use super::{
     cube_columns, device_values, download, gpu_layouts, helmholtz_rows, kinds_at, launch,
     magnitudes, reference, run, uniform, upload, wavenumber,
 };
-use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same, tests_on};
 
 /// The complex path's kinds at `k` with dipoles: real and complex moments, one vector.
 fn complex_kinds(k: [f64; 2]) -> [HelmholtzP2pKind; 2] {
@@ -418,7 +416,6 @@ fn bit_kinds() -> Vec<HelmholtzP2pKind> {
 /// kernel) of the entry and then the dipole launch of it, from random initial outputs.
 fn order(device: &mut Device) {
     let layouts = gpu_layouts(device);
-    let split = fma_may_split(device.backend());
     for (case, kind) in bit_kinds().into_iter().enumerate() {
         let mut rng = SplitMix64::new(0x4e1_0103 ^ case as u64);
         let tile = layouts[0].tile(device.info(), Precision::F64);
@@ -432,7 +429,6 @@ fn order(device: &mut Device) {
             ..problem.clone()
         };
         let longest = problem.rows.iter().map(Vec::len).max().unwrap_or(0);
-        let mut differ = 0usize;
         for gradients in [false, true] {
             let initial: Vec<f64> = (0..problem.output_len(gradients))
                 .map(|_| charge(&mut rng))
@@ -452,8 +448,7 @@ fn order(device: &mut Device) {
                         out = download(device, &on);
                     }
                 }
-                differ += assert_same_or_split(
-                    split,
+                assert_same(
                     &format!(
                         "{layout}, {kind:?}, gradients {gradients}: charges and dipoles against the charges and then \
                          the moments of each entry"
@@ -463,14 +458,7 @@ fn order(device: &mut Device) {
                 );
             }
         }
-        println!(
-            "  {kind:?}: charges then moments per entry, every layout: {differ} values not bit for bit{}",
-            if split {
-                " (within SPLIT_ULPS: fma may split)"
-            } else {
-                ""
-            }
-        );
+        println!("  {kind:?}: charges then moments per entry, every layout: bit for bit");
     }
 }
 
@@ -479,9 +467,7 @@ fn order(device: &mut Device) {
 /// two-column launch against the one-column launch on column v.
 fn invariance_and_layouts(device: &mut Device) {
     let layouts = gpu_layouts(device);
-    let split = fma_may_split(device.backend());
     for (case, kind) in bit_kinds().into_iter().enumerate() {
-        let mut differ = 0usize;
         for source_kind in [SourceKind::Dipoles, SourceKind::ChargesAndDipoles] {
             let mut rng =
                 SplitMix64::new(0x4e1_0104 ^ (case as u64) << 1 ^ source_kind.has_charges() as u64);
@@ -512,8 +498,7 @@ fn invariance_and_layouts(device: &mut Device) {
                     let between = download(device, &on);
                     let mut on = upload(device, &problem, &half(false), &between);
                     launch(device, &mut on, problem.first, kind, layout, gradients).unwrap();
-                    differ += assert_same_or_split(
-                        split,
+                    assert_same(
                         &format!("{what}: split rows"),
                         &download(device, &on),
                         &whole,
@@ -521,12 +506,7 @@ fn invariance_and_layouts(device: &mut Device) {
                     match &first {
                         None => first = Some(whole),
                         Some(want) => {
-                            differ += assert_same_or_split(
-                                split,
-                                &format!("{what} against {}", layouts[0]),
-                                &whole,
-                                want,
-                            );
+                            assert_same(&format!("{what} against {}", layouts[0]), &whole, want);
                         }
                     }
                 }
@@ -559,8 +539,7 @@ fn invariance_and_layouts(device: &mut Device) {
                                 })
                                 .collect()
                         };
-                        differ += assert_same_or_split(
-                            split,
+                        assert_same(
                             &format!("{kind:?}, {source_kind}: column {v} of leaf {j}"),
                             &values(device_values(&problem, &all, j, (v, None), true)),
                             &values(device_values(&single, &one, j, (0, None), true)),
@@ -569,15 +548,7 @@ fn invariance_and_layouts(device: &mut Device) {
                 }
             }
         }
-        println!(
-            "  {kind:?}: repeated bit for bit; split, every layout (and every column): {differ} values not bit for \
-             bit{}",
-            if split {
-                " (within SPLIT_ULPS: fma may split)"
-            } else {
-                ""
-            }
-        );
+        println!("  {kind:?}: repeated, split, every layout (and every column): bit for bit");
     }
 }
 
@@ -626,7 +597,7 @@ fn coincident_and_empty(device: &mut Device) {
     println!("  coincident pairs and empty calls with moments: the output's bits unchanged");
 }
 
-/// The refusals with dipoles: f32, the CPU layout, a source store of the wrong size for the
+/// The refusals with dipoles: f32, a cube of no units, a source store of the wrong size for the
 /// source kind, more than one vector on the complex path.
 fn refusals(device: &mut Device) {
     let kind = HelmholtzP2pKind::Complex {
@@ -653,12 +624,12 @@ fn refusals(device: &mut Device) {
         &mut on,
         0,
         kind,
-        P2pLayout::Cpu { vector_bits: 128 },
+        P2pLayout::Cube { units: 0 },
         false,
     );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "the CPU layout with dipoles: {refused:?}"
+        "a cube of no units with dipoles: {refused:?}"
     );
     let layout = gpu_layouts(device)[0];
     // f32: the same call on f32 buffers (3 + 2 + 6 values per source point).
@@ -774,17 +745,11 @@ fn refusals(device: &mut Device) {
             info.max_shared_memory, info.max_units_per_cube
         ),
     }
-    println!("  refused with dipoles: the CPU layout, f32, stores of the wrong size, two vectors");
+    println!(
+        "  refused with dipoles: a cube of no units, f32, stores of the wrong size, two vectors"
+    );
 }
 
-tests_on!(
-    cpu: pair_terms,
-    sums,
-    order,
-    invariance_and_layouts,
-    coincident_and_empty,
-    refusals,
-);
 tests_on!(
     cuda: pair_terms,
     sums,

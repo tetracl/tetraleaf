@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn the_largest_rcr_degree_on_the_device() {
         let mut info = tetraleaf_kernels::DeviceInfo {
-            backend: BackendKind::Cpu,
+            backend: BackendKind::Cuda,
             name: "test".into(),
             compiler: "test".into(),
             cubecl_version: "test",

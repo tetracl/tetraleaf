@@ -1,12 +1,11 @@
 //! The views of `view` round-trip through the device, the row-to-batch map points at
-//! the batch entry of every row entry, and the cap on the CPU units changes no result.
+//! the batch entry of every row entry.
 //! Error measure: exact equality.
 
-use tetraleaf_kernels::movement::gather_columns;
+use tetraleaf_kernels::Device;
 use tetraleaf_kernels::view::{
     BoxCoordinates, GroupedArrays, GroupedView, IndexView, LeafCoordinates, MAX_LEVEL,
 };
-use tetraleaf_kernels::{CPU_MAX_UNITS, Device};
 
 use crate::common::{Draws, SplitMix64, tests_on};
 
@@ -132,35 +131,6 @@ fn coordinates_round_trip(device: &mut Device) {
     assert!(empty.download(device).unwrap().is_empty());
 }
 
-/// A gather with the CPU units capped at 1, 3 and the default gives the same bits, and
-/// the cap is reported as set (clamped to 1–16).
-fn units_cap_changes_no_result(device: &mut Device) {
-    let n = 81;
-    let columns = 400;
-    let x: Vec<f32> = (0..n * columns).map(|i| i as f32 * 0.5).collect();
-    let indices: Vec<u32> = (0..columns as u32).rev().collect();
-    let xd = device.upload(&x).unwrap();
-    let id = device.upload_indices(&indices).unwrap();
-    let mut outputs = Vec::new();
-    for cap in [1, 3, CPU_MAX_UNITS, 0, 100] {
-        device.limit_units(cap);
-        assert_eq!(device.units_cap(), cap.clamp(1, CPU_MAX_UNITS));
-        let mut y = device.alloc::<f32>(n * columns).unwrap();
-        gather_columns(device, n, xd.as_slice(), id.as_slice(), y.as_slice_mut()).unwrap();
-        let mut out = vec![0.0f32; n * columns];
-        device.download(y.as_slice(), &mut out).unwrap();
-        outputs.push(out);
-    }
-    device.limit_units(CPU_MAX_UNITS);
-    let want: Vec<f32> = indices
-        .iter()
-        .flat_map(|&c| x[c as usize * n..(c as usize + 1) * n].iter().copied())
-        .collect();
-    for out in &outputs {
-        assert_eq!(out, &want);
-    }
-}
-
 /// The available memory, where the backend reports a limit, lies below it and shrinks
 /// by at least a buffer's bytes while the buffer lives.
 fn available_memory_shrinks(device: &mut Device) {
@@ -182,6 +152,5 @@ fn available_memory_shrinks(device: &mut Device) {
     println!("  available memory {before} B of {limit} B");
 }
 
-tests_on!(cpu: views_round_trip, coordinates_round_trip, units_cap_changes_no_result, available_memory_shrinks);
-tests_on!(metal: views_round_trip, coordinates_round_trip, units_cap_changes_no_result, available_memory_shrinks);
-tests_on!(cuda: views_round_trip, coordinates_round_trip, units_cap_changes_no_result, available_memory_shrinks);
+tests_on!(metal: views_round_trip, coordinates_round_trip, available_memory_shrinks);
+tests_on!(cuda: views_round_trip, coordinates_round_trip, available_memory_shrinks);

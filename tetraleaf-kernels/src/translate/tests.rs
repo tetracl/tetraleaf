@@ -9,7 +9,7 @@ fn info(backend: BackendKind) -> DeviceInfo {
         compiler: "test".into(),
         cubecl_version: crate::CUBECL_VERSION,
         f32: true,
-        f64: !backend.is_gpu(),
+        f64: backend == BackendKind::Cuda,
         plane_size: (32, 32),
         max_shared_memory: 32_768,
         max_units_per_cube: 1024,
@@ -21,14 +21,6 @@ fn info(backend: BackendKind) -> DeviceInfo {
 #[test]
 fn default_layouts_fit_the_order() {
     for n in [1, 4, 16, 81, 169, 441] {
-        let cpu = GemmLayout::default_for(&info(BackendKind::Cpu), n);
-        assert_eq!(
-            cpu,
-            GemmLayout::Cpu {
-                block: 8.min(n as u32),
-                per_unit: 4
-            }
-        );
         let gpu = GemmLayout::default_for(&info(BackendKind::Metal), n);
         let GemmLayout::Cube {
             rows,
@@ -65,10 +57,6 @@ fn default_layouts_fit_the_order() {
 
 #[test]
 fn scratch_budgets_follow_the_backend() {
-    assert_eq!(
-        default_scratch_bytes(&info(BackendKind::Cpu)),
-        DEFAULT_SCRATCH_BYTES
-    );
     assert_eq!(
         default_scratch_bytes(&info(BackendKind::Metal)),
         DEFAULT_SCRATCH_BYTES
@@ -155,19 +143,6 @@ fn chunk_rows_list_each_row_from_its_first_entry() {
 #[test]
 fn shared_layouts_fit_the_shared_memory() {
     let mut metal = info(BackendKind::Metal);
-    // One unit on the CPU runtime: no barrier to spin on.
-    let cpu = GemmLayout::shared_for(&info(BackendKind::Cpu), 81, Precision::F64).unwrap();
-    assert!(
-        matches!(
-            cpu,
-            GemmLayout::Shared {
-                rows: 1,
-                columns: 1,
-                ..
-            }
-        ),
-        "{cpu}"
-    );
     for n in [1, 16, 81, 169, 361, 441] {
         for precision in [Precision::F32, Precision::F64] {
             let layout = GemmLayout::shared_for(&metal, n, precision).unwrap();
@@ -226,8 +201,9 @@ fn library_candidates_follow_the_rule() {
     let settings = |n, policy| {
         PlanSettings::new(
             n,
-            GemmLayout::Cpu {
-                block: 8,
+            GemmLayout::Cube {
+                rows: 32,
+                columns: 2,
                 per_unit: 4,
             },
             policy,
@@ -238,7 +214,6 @@ fn library_candidates_follow_the_rule() {
     let s = settings(81, GemmPolicy::Auto);
     assert!(s.library_candidate(BackendKind::Metal, Precision::F32));
     assert!(!s.library_candidate(BackendKind::Metal, Precision::F64));
-    assert!(!s.library_candidate(BackendKind::Cpu, Precision::F32));
     assert!(!settings(64, GemmPolicy::Auto).library_candidate(BackendKind::Metal, Precision::F32));
     assert!(
         !settings(81, GemmPolicy::HandWritten)

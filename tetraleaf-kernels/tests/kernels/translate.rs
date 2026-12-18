@@ -3,8 +3,7 @@
 //! device supports it, f64; on Metal also the library GEMM.
 //!
 //! - **GEMM**: y = A x for one table of order n = (p + 1)², p ∈ {0, 1, 3, 8, 12, 20},
-//!   k ∈ {0, 1, 7, 64} columns (k = 1000 in the ignored test on the CPU runtime, and on
-//!   Metal and CUDA): bit for bit a host loop `acc = x_k.mul_add(a_ik, acc)` from zero, k
+//!   k ∈ {0, 1, 7, 64} columns (k = 1000 in the ignored test, on Metal and CUDA): bit for bit a host loop `acc = x_k.mul_add(a_ik, acc)` from zero, k
 //!   ascending (the kernel's documented order; spikes/device-arith/REPORT.md, rule 6), and
 //!   within n u_T of `MatrixSet::apply` relative to the terms Σₖ |A_ik x_k|.
 //! - **Level calls** (M2M-shaped rows with up to eight octants, some rows empty; L2L-shaped
@@ -23,7 +22,7 @@
 //!   (`check_plan`); the level calls also at p = 12 and 20 in the backend's default layout.
 //! - **Library** (Metal, f32, p = 8): the plan of a level call under `GemmPolicy::Auto`
 //!   reports its GEMM; with the library, the call is within the GEMM tolerance of the host
-//!   rows and bit-identical when repeated. On the CPU runtime and CUDA the plan must take
+//!   rows and bit-identical when repeated. On CUDA the plan must take
 //!   the hand-written kernel (on CUDA the library is rejected at build, and why is printed).
 //!
 //! u_T = 2⁻²⁴ (f32), 2⁻⁵³ (f64). Values are uniform in [−1, 1] (normal, so a flushing
@@ -85,39 +84,13 @@ macro_rules! each_precision {
     }};
 }
 
-/// The hand-written layouts a backend runs in these tests: on the CPU runtime its default
-/// and small cube layouts (at most 8 units: one per core on the CI runner, correctness
-/// only), one of them with the 8 columns per unit of the CUDA default (Phase 4S T7); on a
-/// GPU the defaults of Metal and CUDA (Phase 4S T7) whichever it is, the layouts the CUDA
-/// tuner adds (`tetraleaf_exec::tune::cuda_gemm_layouts`), a 1-D cube and the CPU layout.
+/// The hand-written layouts a backend runs in these tests: the defaults of Metal and CUDA
+/// (Phase 4S T7) whichever it is, the layouts the CUDA tuner adds
+/// (`tetraleaf_exec::tune::cuda_gemm_layouts`), a 1-D cube and the shared-memory layouts.
 fn layouts(device: &Device, n: usize) -> Vec<GemmLayout> {
     let default = GemmLayout::default_for(device.info(), n);
-    let mut out = match device.backend() {
-        BackendKind::Cpu => {
-            let units = device.info().max_units_per_cube.clamp(1, 8);
-            vec![
-                default,
-                GemmLayout::Cube {
-                    rows: (units / 2).max(1),
-                    columns: 2.min(units),
-                    per_unit: 3,
-                },
-                GemmLayout::Cube {
-                    rows: (units / 2).max(1),
-                    columns: 1,
-                    per_unit: 8,
-                },
-                // The shared-memory layout (Phase 6 T7), a step of 5 k (n mod 5 left for
-                // the last step at most orders).
-                GemmLayout::Shared {
-                    rows: (units / 2).max(1),
-                    columns: 2.min(units),
-                    per_unit: 3,
-                    depth: 5,
-                },
-            ]
-        }
-        _ => {
+    let mut out = {
+        {
             let on = |backend| {
                 GemmLayout::default_for(
                     &DeviceInfo {
@@ -156,10 +129,6 @@ fn layouts(device: &Device, n: usize) -> Vec<GemmLayout> {
                     rows: 16,
                     columns: 2,
                     per_unit: 2,
-                },
-                GemmLayout::Cpu {
-                    block: 4,
-                    per_unit: 3,
                 },
                 // The shared-memory layouts (Phase 6 T7): the default (sized for f64, which
                 // also fits f32) and a small one with a step of 5 k.
@@ -359,14 +328,9 @@ fn gemm_sweep<T: Real>(
     }
 }
 
-/// The default sweep: the fused gather on every layout, but at p = 20 on the CPU runtime
-/// only in its own layout (the cube and shared-memory kernels of 4 rows of units compile
-/// for seconds there at n = 441; the ignored sweep of 1000 columns runs them).
+/// The default sweep: the fused gather on every layout.
 fn gemm_small<T: Real>(device: &mut Device) {
-    let cpu = device.backend() == BackendKind::Cpu;
-    gemm_sweep::<T>(device, &[0, 1, 7, 64], |p, layout| {
-        !cpu || p < 20 || matches!(layout, GemmLayout::Cpu { .. })
-    });
+    gemm_sweep::<T>(device, &[0, 1, 7, 64], |_, _| true);
 }
 
 fn gemm_large<T: Real>(device: &mut Device) {
@@ -849,7 +813,8 @@ fn level_calls<T: Real>(device: &mut Device) {
         check_level_call::<T>(device, p, 40, true);
     }
     // The fused gather and both reductions at p = 12 and 20 (Phase 6 T7), in the backend's
-    // default layout (the others compile for long at n = 441 on the CPU runtime).
+    // default layout (the others compiled for long at n = 441 on the CPU runtime, removed at
+    // Helmholtz CHA.19).
     for p in [12usize, 20] {
         let default = GemmLayout::default_for(device.info(), (p + 1) * (p + 1));
         check_level_call_in::<T>(device, (p, 12, false), vec![default]);
@@ -891,7 +856,7 @@ fn grouped_equals_per_octant(device: &mut Device) {
 /// The library GEMM under `GemmPolicy::Auto` at p = 8 in f32 (Metal), in both orientations
 /// (T12): the plan's GEMM is reported; with the library, a level call is within the GEMM
 /// tolerance of the host rows and bit-identical when repeated. Elsewhere the plan must run
-/// the hand-written kernel: the CPU runtime has no CMMA, and on CUDA the probe or the
+/// the hand-written kernel: on CUDA the probe or the
 /// input-precision guard rejects the library (TF32 stages, f16-only CMMA on LLVM NVPTX;
 /// device-path.md §6.5).
 fn library_level_call(device: &mut Device) {
@@ -931,21 +896,6 @@ fn library_level_call(device: &mut Device) {
             if one_per_row { "L2L" } else { "M2M" }
         );
     }
-}
-
-tests_on!(cpu: gemm_equals_the_host_loop, level_calls_equal_the_host_rows,
-    grouped_equals_per_octant, library_level_call);
-
-/// The ignored CPU-runtime GEMM of 1000 columns (tetraleaf-kernels/CLAUDE.md, test budget).
-#[cfg(feature = "cpu")]
-#[test]
-#[ignore = "large k on the CPU runtime: run with -- --ignored"]
-fn gemm_of_1000_columns_on_the_cpu_runtime() {
-    crate::common::run(
-        BackendKind::Cpu,
-        "translate::gemm_of_1000_columns_on_the_cpu_runtime",
-        gemm_of_1000_columns,
-    );
 }
 
 mod gpu {

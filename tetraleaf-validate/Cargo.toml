@@ -15,7 +15,6 @@ name = "tetraleaf_validate"
 [features]
 default = []
 gpu = ["tetraleaf-exec/gpu", "dep:tetraleaf-kernels"]
-cpu = ["gpu", "tetraleaf-exec/cpu", "tetraleaf-kernels/cpu"]
 metal = ["gpu", "tetraleaf-exec/metal", "tetraleaf-kernels/metal"]
 cuda = ["gpu", "tetraleaf-exec/cuda", "tetraleaf-kernels/cuda"]
 # The diagonal form's φ step by rustfft, passed through (Helmholtz CH4.6a2: `helmholtz_accuracy`'s

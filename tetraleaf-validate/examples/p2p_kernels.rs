@@ -53,24 +53,20 @@
 //!   per precision. On a device the table does not name, the model is unknown and its
 //!   columns print "–". Every GPU's model comes from that table, the M3 Max's included
 //!   (its figures unchanged);
-//! - `--device cpu`: f32 and f64, the CPU layout, W1 gathered, at one unit against one
-//!   thread (`--leaves` / 4 target leaves, at least 768) and at n units against n
-//!   threads (`--leaves`), with the geometric mean of the per-pair time ratio at one
-//!   thread against decision 10's target of 1.5;
-//! - `--fmm` adds the leaf stage inside the FMM (synchronous stages; the C3.2 cube, and
-//!   on a GPU also the Plummer sphere, at p = 3 with gradients, f32, and on the CPU
-//!   runtime also f64): the device FMM with P2P on the device, and with P2P on the host
-//!   fallback, against the host path at 1 and n threads, the median over `--repeats`
-//!   evaluations (default 5); the device runs on a GPU use the n threads for the
-//!   host-fallback kinds, as the host row does. It initialises MPI and runs on one rank;
-//!   `--only-fmm` runs the leaf stage alone;
+//! - `--fmm` adds the leaf stage inside the FMM (synchronous stages; the C3.2 cube and
+//!   the Plummer sphere, at p = 3 with gradients, f32): the device FMM with P2P on the
+//!   device, and with P2P on the host fallback, against the host path at 1 and n
+//!   threads, the median over `--repeats` evaluations (default 5); the device runs use
+//!   the n threads for the host-fallback kinds, as the host row does. It initialises MPI
+//!   and runs on one rank; `--only-fmm` runs the leaf stage alone;
 //! - `--quick` keeps W1 at n_t = 8 and 64 and W2 at N = 10³ and 10⁵.
+//!
+//! Until Helmholtz CHA.19 removed the CubeCL CPU runtime, `--device cpu` also timed its
+//! layout on W1 gathered against decision 10's target.
 //!
 //! ```text
 //! cargo run --release -p tetraleaf-validate --features metal --example p2p_kernels -- \
 //!     --device metal --fmm
-//! cargo run --release -p tetraleaf-validate --features cpu --example p2p_kernels -- \
-//!     --device cpu --fmm
 //! ```
 //!
 //! Metal needs a process with GPU access (outside the macOS sandbox). Device timings
@@ -123,7 +119,7 @@ struct Arguments {
     only_fmm: bool,
     /// `--leaves n`: target leaves per device launch of W1.
     leaves: usize,
-    /// `--threads n`: the host threads and CPU-runtime units of the all-cores rows.
+    /// `--threads n`: the host threads of the all-cores rows.
     threads: usize,
     /// `--repeats r`: evaluations per FMM configuration.
     repeats: usize,
@@ -135,7 +131,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: p2p_kernels [--quick] [--ghz f] [--isa name] [--device cpu|metal|cuda \
+            "usage: p2p_kernels [--quick] [--ghz f] [--isa name] [--device metal|cuda \
              [--fmm|--only-fmm] [--leaves n] [--threads n] [--repeats r]], f > 0, n, r >= 1, \
              name an available ISA; got {args:?}"
         );
@@ -224,8 +220,8 @@ fn main() {
         #[cfg(not(feature = "gpu"))]
         {
             eprintln!(
-                "--device {name}: build with the backend's feature, e.g. --features cpu or \
-                 --features metal"
+                "--device {name}: build with the backend's feature, e.g. --features metal or \
+                 --features cuda"
             );
             std::process::exit(2);
         }
@@ -564,12 +560,12 @@ mod device {
         DeviceProblem, seconds_per_all_pairs, seconds_per_evaluation,
     };
     use tetraleaf_validate::p2p_kernels::{
-        Accuracy, CHECKED_SETS, Form, Kernel, Oracle, Set, W1_SEED, W1_TARGETS, W2_SEED, check,
-        oracles, passes, precision_name, w1, w2,
+        Accuracy, Form, Kernel, Oracle, Set, W1_SEED, W1_TARGETS, W2_SEED, check, oracles, passes,
+        precision_name, w1, w2,
     };
     use tetraleaf_validate::peaks::{self, Peaks};
 
-    use super::{Arguments, cores, cpu_model, geomean, performance_cores, target, toolchain};
+    use super::{Arguments, cores, cpu_model, performance_cores, target, toolchain};
 
     /// The C4.2 targets, fractions of the model: W2 at N = 10⁵ and W1 at n_t = 64.
     const TARGET_W2: f64 = 0.25;
@@ -592,13 +588,11 @@ mod device {
         host_many: f64,
         accuracy: Accuracy,
         passed: bool,
-        /// For the CPU layout: the all-cores rate and its host counterpart.
-        all_cores: Option<(f64, f64)>,
     }
 
     pub fn main(name: &str, arguments: &Arguments) {
         let Some(kind) = BackendKind::from_name(name) else {
-            eprintln!("--device {name}: expected cpu, metal or cuda");
+            eprintln!("--device {name}: expected metal or cuda");
             std::process::exit(2);
         };
         let mut device = Device::open(kind).unwrap_or_else(|error| {
@@ -607,25 +601,17 @@ mod device {
         });
         print_header(&device, arguments);
         let mut rows = Vec::new();
-        match kind {
-            _ if arguments.only_fmm => {}
-            BackendKind::Cpu => {
-                rows.extend(cpu_rows::<f32>(&mut device, arguments));
-                rows.extend(cpu_rows::<f64>(&mut device, arguments));
-                print_cpu(&rows, arguments.threads);
+        if !arguments.only_fmm {
+            rows.extend(gpu_rows::<f32>(&mut device, arguments));
+            if device.info().f64 {
+                rows.extend(gpu_rows::<f64>(&mut device, arguments));
             }
-            _ => {
-                rows.extend(gpu_rows::<f32>(&mut device, arguments));
-                if device.info().f64 {
-                    rows.extend(gpu_rows::<f64>(&mut device, arguments));
-                }
-                print_gpu(
-                    &rows,
-                    arguments.threads,
-                    &device.info().name,
-                    P2pLayout::default_for(device.info()),
-                );
-            }
+            print_gpu(
+                &rows,
+                arguments.threads,
+                &device.info().name,
+                P2pLayout::default_for(device.info()),
+            );
         }
         if arguments.fmm {
             leaf_stage(kind, arguments);
@@ -758,7 +744,6 @@ mod device {
                             host_many,
                             accuracy,
                             passed: passes::<T>(accuracy, reference),
-                            all_cores: None,
                         });
                     }
                 }
@@ -814,89 +799,11 @@ mod device {
                             host_many,
                             accuracy,
                             passed: passes::<T>(accuracy, reference),
-                            all_cores: None,
                         });
                     }
                 }
             }
         }
-        rows
-    }
-
-    /// The CPU layout on W1 gathered: one unit against one thread, and n units against
-    /// n threads.
-    fn cpu_rows<T: SimdScalar + DeviceFloat + RealScalar>(
-        device: &mut Device,
-        arguments: &Arguments,
-    ) -> Vec<Row> {
-        let mut rows = Vec::new();
-        let simd = Kernel::Simd(P2pKernel::<T>::detect());
-        let form = Form::Gathered;
-        let layout = P2pLayout::default_for(device.info());
-        let one = one_thread_leaves(arguments);
-        for n_t in w1_sizes(arguments) {
-            let pool = w1::<T>(n_t, W1_SEED);
-            let checked = oracles(&pool);
-            let with_rows: Vec<(Oracle, std::ops::Range<usize>)> = checked
-                .iter()
-                .enumerate()
-                .map(|(i, o)| (o.clone(), i..i + 1))
-                .collect();
-            let pairs_per_set = pool[0].pairs() as f64;
-            for gradients in [false, true] {
-                eprintln!(
-                    "{} W1 n_t={n_t} gathered gradients {gradients}",
-                    precision_name::<T>()
-                );
-                let reference = check(&Kernel::Reference, &pool, &checked, form, gradients);
-                // One unit against one thread.
-                device.limit_units(1);
-                let mut problem = DeviceProblem::w1(device, &pool, form, one, gradients)
-                    .expect("the W1 problem uploads");
-                let accuracy = problem
-                    .accuracy(device, layout, &with_rows)
-                    .expect("the device evaluates");
-                let rate = problem.pairs() as f64
-                    / problem
-                        .seconds_per_launch(device, layout)
-                        .expect("the device evaluates");
-                drop(problem);
-                let host_one = pairs_per_set * one as f64
-                    / seconds_per_evaluation(&simd, &pool, form, gradients, one, 1);
-                // n units against n threads, a level-sized launch.
-                device.limit_units(arguments.threads as u32);
-                let mut problem =
-                    DeviceProblem::w1(device, &pool, form, arguments.leaves, gradients)
-                        .expect("the W1 problem uploads");
-                let all = problem.pairs() as f64
-                    / problem
-                        .seconds_per_launch(device, layout)
-                        .expect("the device evaluates");
-                drop(problem);
-                let host_many = pairs_per_set * arguments.leaves as f64
-                    / seconds_per_evaluation(
-                        &simd,
-                        &pool,
-                        form,
-                        gradients,
-                        arguments.leaves,
-                        arguments.threads,
-                    );
-                rows.push(Row {
-                    cell: format!("W1 n_t={n_t} gathered"),
-                    precision: precision_name::<T>(),
-                    gradients,
-                    layout,
-                    rate,
-                    host_one,
-                    host_many,
-                    accuracy,
-                    passed: passes::<T>(accuracy, reference),
-                    all_cores: Some((all, host_many)),
-                });
-            }
-        }
-        device.limit_units(tetraleaf_kernels::CPU_MAX_UNITS);
         rows
     }
 
@@ -915,67 +822,6 @@ mod device {
             },
             if r.passed { "pass" } else { "FAIL" }
         )
-    }
-
-    fn print_cpu(rows: &[Row], threads: usize) {
-        println!("## The CPU layout against tetraleaf-simd, W1 gathered");
-        println!();
-        println!(
-            "Time ratio: the per-pair time of the device over that of tetraleaf-simd on the \
-             same leaves (rates inverted); decision 10's target is a geometric mean of at most \
-             1.5 at one thread. Accuracy against `direct_sum` on {CHECKED_SETS} sets: the \
-             largest error relative to the term magnitudes, and the check of the contract \
-             (1e-6 / 1e-14, or twice the reference's error)."
-        );
-        println!();
-        println!(
-            "| precision | output | cell | device 1 unit Gpairs/s | simd 1 thread | ratio | \
-             device {threads} units | simd {threads} threads | ratio | max φ | max ∇φ | check |"
-        );
-        println!(
-            "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
-        );
-        let mut one = Vec::new();
-        let mut many = Vec::new();
-        for r in rows {
-            let (all, host_all) = r.all_cores.expect("CPU rows");
-            one.push(r.host_one / r.rate);
-            many.push(host_all / all);
-            println!(
-                "| {} | {} | {} | {} | {} | {:.3} | {} | {} | {:.3} | {} |",
-                r.precision,
-                if r.gradients { "φ, ∇φ" } else { "φ" },
-                r.cell,
-                gpairs(r.rate),
-                gpairs(r.host_one),
-                r.host_one / r.rate,
-                gpairs(all),
-                gpairs(host_all),
-                host_all / all,
-                accuracy_columns(r)
-            );
-        }
-        println!();
-        println!(
-            "Geometric mean of the time ratio over the {} cells: **one thread {:.3}** \
-             (target ≤ 1.5: {}), all {threads} cores {:.3} (reported, not targeted). Ranges: \
-             one thread {:.2}–{:.2}, all cores {:.2}–{:.2}. Checks passed: {}/{}.",
-            rows.len(),
-            geomean(&one),
-            if geomean(&one) <= 1.5 {
-                "met"
-            } else {
-                "MISSED"
-            },
-            geomean(&many),
-            one.iter().copied().fold(f64::INFINITY, f64::min),
-            one.iter().copied().fold(0.0, f64::max),
-            many.iter().copied().fold(f64::INFINITY, f64::min),
-            many.iter().copied().fold(0.0, f64::max),
-            rows.iter().filter(|r| r.passed).count(),
-            rows.len()
-        );
-        println!();
     }
 
     /// The precision of a row's name ("f32" or "f64") for the peak table.
@@ -1221,7 +1067,6 @@ mod device {
             .max_level(config.max_level)
             .max_points_per_leaf(config.max_points_per_leaf);
         let backend = match kind {
-            BackendKind::Cpu => Backend::Cpu,
             BackendKind::Metal => Backend::Metal,
             BackendKind::Cuda => Backend::Cuda,
         };
@@ -1259,37 +1104,21 @@ mod device {
         });
         let device = builder.clone().backend(backend).synchronous_stages(true);
         let mut configurations: Vec<(String, FmmBuilder<T>)> = Vec::new();
-        match kind {
-            BackendKind::Cpu => {
-                for units in [1, n] {
-                    configurations.push((
-                        format!("{backend}, P2P on the device (cpu layout), {units} unit(s)"),
-                        device.clone().threads(units),
-                    ));
-                }
-                configurations.push((
-                    format!("{backend}, P2P on the host fallback, 1 thread"),
-                    device.clone().host_fallback([OperatorKind::P2p]),
-                ));
-            }
-            _ => {
-                // The pool of n threads serves the host-fallback kinds (M2M, M2L, L2L; from
-                // T7 L2P and M2P run on the device).
-                for (label, layout) in [
-                    ("cube 64", DeviceP2pLayout::Auto),
-                    ("plane 2", DeviceP2pLayout::Plane(2)),
-                ] {
-                    configurations.push((
-                        format!("{backend}, P2P on the device ({label}), {n} threads"),
-                        device.clone().threads(n).device_p2p_layout(layout),
-                    ));
-                }
-                configurations.push((
-                    format!("{backend}, P2P on the host fallback, {n} threads"),
-                    device.clone().threads(n).host_fallback([OperatorKind::P2p]),
-                ));
-            }
+        // The pool of n threads serves the host-fallback kinds (M2M, M2L, L2L; from T7 L2P
+        // and M2P run on the device).
+        for (label, layout) in [
+            ("cube 64", DeviceP2pLayout::Auto),
+            ("plane 2", DeviceP2pLayout::Plane(2)),
+        ] {
+            configurations.push((
+                format!("{backend}, P2P on the device ({label}), {n} threads"),
+                device.clone().threads(n).device_p2p_layout(layout),
+            ));
         }
+        configurations.push((
+            format!("{backend}, P2P on the host fallback, {n} threads"),
+            device.clone().threads(n).host_fallback([OperatorKind::P2p]),
+        ));
         for (configuration, builder) in configurations {
             eprintln!("FMM leaf stage: {name}, {precision}, {configuration}");
             let (leaf, total, output) =
@@ -1310,16 +1139,13 @@ mod device {
         let (universe, _) =
             mpi::initialize_with_threading(Threading::Funneled).expect("MPI initialises once");
         let comm = universe.world();
-        let mut problems = vec![("C3.2 cube", Config::C32)];
-        if kind != BackendKind::Cpu {
-            problems.push(("Plummer sphere", Config::c33(Distribution::Plummer)));
-        }
+        let problems = [
+            ("C3.2 cube", Config::C32),
+            ("Plummer sphere", Config::c33(Distribution::Plummer)),
+        ];
         let mut out = Vec::new();
         for &problem in &problems {
             stages::<f32>(kind, problem, arguments, &comm, &mut out);
-            if kind == BackendKind::Cpu {
-                stages::<f64>(kind, problem, arguments, &comm, &mut out);
-            }
         }
         println!("## The leaf stage inside the FMM");
         println!();

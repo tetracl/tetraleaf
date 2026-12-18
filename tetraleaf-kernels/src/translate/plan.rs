@@ -535,13 +535,10 @@ impl PlanSettings {
     }
 
     /// Whether the policy lets a view in `precision` on `backend` try the library: f32,
-    /// p ≥ 8, a GPU backend (module documentation). Its tables then need the library copy
+    /// p ≥ 8 (module documentation; every backend is a GPU). Its tables then need the library copy
     /// ([`Tables::upload`] with `library`).
-    pub fn library_candidate(&self, backend: BackendKind, precision: Precision) -> bool {
-        self.policy == GemmPolicy::Auto
-            && precision == Precision::F32
-            && self.n >= 81
-            && backend.is_gpu()
+    pub fn library_candidate(&self, _backend: BackendKind, precision: Precision) -> bool {
+        self.policy == GemmPolicy::Auto && precision == Precision::F32 && self.n >= 81
     }
 
     /// The library's padded layout over `batch_offsets`, if the policy lets the view try

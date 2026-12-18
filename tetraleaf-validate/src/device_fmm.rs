@@ -57,7 +57,7 @@ pub struct Settings {
     /// device.
     pub backend: Backend,
     /// Rayon threads of the host path (`FmmBuilder::threads`); with a GPU backend they
-    /// serve host-fallback kinds only, and with `Backend::Cpu` they cap the units per cube.
+    /// serve host-fallback kinds only.
     pub threads: usize,
     /// The M2L strategy (`FmmBuilder::strategy`). `Auto` resolves by the host rule on the
     /// host; on a device by the tuned choice with a [`tuning_cache`](Self::tuning_cache),

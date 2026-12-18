@@ -730,14 +730,6 @@ fn dipole_refusals(device: &mut Device) {
 }
 
 tests_on!(
-    cpu: dipole_pair_terms,
-    dipole_sums,
-    dipole_coincident,
-    dipole_domain_ends,
-    dipole_invariance_and_order,
-    dipole_refusals,
-);
-tests_on!(
     metal: dipole_pair_terms,
     dipole_sums,
     dipole_coincident,

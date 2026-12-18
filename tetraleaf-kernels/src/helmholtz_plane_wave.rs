@@ -55,9 +55,7 @@
 //! shared memory with `sync_cube` between their steps. The degree p is a run-time scalar; the
 //! shared memory is sized by the capacity P, the smallest of [`CAPACITIES`] at or above p
 //! (comptime): 2 (P + 1)² + 8 (P + 1) values, a degree whose capacity exceeds the device's
-//! shared memory refused ([`helmholtz_plane_wave_max_degree`]). GPU layouts only (CH7.5f's
-//! note): on the CPU runtime one unit per cube, for correctness (a multi-unit cube's
-//! `sync_cube` spins there). f64 only (f32 refused; CH7.7).
+//! shared memory refused ([`helmholtz_plane_wave_max_degree`]). f64 only (f32 refused; CH7.7).
 //!
 //! # Launch
 //!
@@ -72,7 +70,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
 use crate::plane_wave::{CHILDREN, DIRECTIONS, NO_BLOCK, PlaneWaveLists, blocks_len};
@@ -338,14 +336,10 @@ pub enum HelmholtzPlaneWaveLayout {
 }
 
 impl HelmholtzPlaneWaveLayout {
-    /// The default layout of a device: one unit on the CPU runtime, [`GPU_UNITS`] (at most the
-    /// device's units per cube) on a GPU.
+    /// The default layout of a device: [`GPU_UNITS`] (at most the device's units per cube).
     pub fn default_for(info: &DeviceInfo) -> Self {
-        match info.backend {
-            BackendKind::Cpu => Self::Cube { units: 1 },
-            BackendKind::Metal | BackendKind::Cuda => Self::Cube {
-                units: GPU_UNITS.min(info.max_units_per_cube.max(1)),
-            },
+        Self::Cube {
+            units: GPU_UNITS.min(info.max_units_per_cube.max(1)),
         }
     }
 
@@ -1546,11 +1540,12 @@ fn local_kernel<F: Float>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::BackendKind;
 
     #[test]
     fn the_largest_degree_by_shared_memory() {
         let mut info = DeviceInfo {
-            backend: BackendKind::Cpu,
+            backend: BackendKind::Cuda,
             name: "test".into(),
             compiler: "test".into(),
             cubecl_version: "test",
@@ -1607,11 +1602,6 @@ mod tests {
         assert!(
             refused(layout.check(&info, 0, Precision::F64)),
             "no capacity fits"
-        );
-        info.backend = BackendKind::Cpu;
-        assert_eq!(
-            HelmholtzPlaneWaveLayout::default_for(&info),
-            HelmholtzPlaneWaveLayout::Cube { units: 1 }
         );
     }
 

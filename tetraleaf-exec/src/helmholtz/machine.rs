@@ -47,8 +47,8 @@ use crate::operator::Isa;
 /// kernel's ISA and the FMM's backend. Every rule function that reads a machine class takes
 /// `impl Into<Machine>`; an [`Isa`] alone is the host's ([`Backend::Host`]). With
 /// [`Backend::Cuda`] every kind runs on the device by default, so the class is the device's
-/// (`MachineClass::Cuda`), whatever the host's ISA; the CPU runtime (correctness only) keeps the
-/// host's class.
+/// (`MachineClass::Cuda`), whatever the host's ISA (the CPU runtime, until Helmholtz CHA.19
+/// removed it, kept the host's class).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Machine {
     /// The column kernel's ISA.

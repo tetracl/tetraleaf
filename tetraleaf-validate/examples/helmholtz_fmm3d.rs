@@ -116,10 +116,11 @@
 //! given; `--degree` and `--table-store` are refused (and were `--vectors` and `--no-gradients`
 //! until Helmholtz CH9.1a2a, below).
 //!
-//! Helmholtz CH7.6 added to `compare` its own flag `--backend host|cpu|cuda` (default `host`; `Case::backend`,
-//! `HelmholtzFmmBuilder::backend`): `cpu` and `cuda` run the Helmholtz device path (f64), each only
-//! in a build with this crate's feature of that name (refused before MPI starts otherwise); the
-//! code column then reads `ours <backend> (<P2P kernel>)` and a line "Backend:" follows the header.
+//! Helmholtz CH7.6 added to `compare` its own flag `--backend host|cuda` (default `host`; `Case::backend`,
+//! `HelmholtzFmmBuilder::backend`; until Helmholtz CHA.19 also `cpu`, the CubeCL CPU runtime): `cuda` runs
+//! the Helmholtz device path (f64), only in a build with this crate's feature `cuda` (refused before MPI
+//! starts otherwise); the code column then reads `ours <backend> (<P2P kernel>)` and a line "Backend:"
+//! follows the header.
 //! After "Levels", every run prints a table "Work": per ε and level ours' work counts by kind, summed
 //! over the ranks (`Row::rank_work`'s, `HelmholtzReport::level_counts`: P2M and L2P in points, M2M and
 //! L2L in boxes, M2L in V pairs, P2P in interactions, P2L and M2P in their entries), so that a level
@@ -246,7 +247,7 @@ fn arguments() -> Arguments {
              [--eps e,…] [--fmm3d label=PREFIX,…] [--reference e] [--problem FILE] \
              [--threads t] [--oracle-threads t] [--p2p auto|reference|<isa>] \
              [--evaluations n] [--c-leaf c] [--leaf-size n] [--rule calibrated|ch4-3c3|…] \
-             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cpu|cuda] \
+             [--oracle-cache DIR] [--phi-step product|rustfft] [--backend host|cuda] \
              [the other settings of helmholtz_flags]; \
              got {args:?}"
         );
@@ -302,7 +303,7 @@ fn arguments() -> Arguments {
                 parsed.reference = Some(value.to_owned());
                 value.parse::<f64>().is_ok_and(|e| e > 0.0)
             }
-            // The Helmholtz device path (Helmholtz CH7.6): f64 on the CPU runtime or CUDA, in a
+            // The Helmholtz device path (Helmholtz CH7.6): f64 on CUDA (Metal has no f64), in a
             // build with the backend's feature; anything else refused before MPI starts.
             "--backend" => value
                 .parse::<Backend>()

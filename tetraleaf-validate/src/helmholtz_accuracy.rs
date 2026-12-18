@@ -398,7 +398,7 @@ pub struct Case {
     /// the process it reads, so timed runs leave it off.
     pub node_memory: Option<Duration>,
     /// Where the FMM runs (`HelmholtzFmmBuilder::backend`; Helmholtz CH7.6): [`Backend::Host`], the
-    /// library's default, in both constructors; [`Backend::Cuda`] or [`Backend::Cpu`] the Helmholtz
+    /// library's default, in both constructors; [`Backend::Cuda`] the Helmholtz
     /// device path (f64 only), with this crate's feature of the backend. [`Row::device`] then holds
     /// its transfers, launches and placement.
     pub backend: Backend,

@@ -16,8 +16,6 @@ name = "tetraleaf_exec"
 default = []
 # The device operator and the device backends' settings, through tetraleaf-kernels.
 gpu = ["dep:tetraleaf-kernels"]
-# The CubeCL CPU runtime; its build downloads the tracel-llvm bundle.
-cpu = ["gpu", "tetraleaf-kernels/cpu"]
 # Metal (wgpu with the MSL compiler): f32 only, run outside the macOS sandbox.
 metal = ["gpu", "tetraleaf-kernels/metal"]
 # CUDA: f32 and f64; type-checked in CI, run by hand on locust's H100 (Phase 4S).

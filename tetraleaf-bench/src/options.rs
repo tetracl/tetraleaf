@@ -43,7 +43,7 @@ pub const QUICK_REPEATS: usize = 2;
 
 /// The one-line usage, printed with every command-line error.
 pub const USAGE: &str = "usage: tetraleaf-bench [--n N,...] [--precision f32|f64,...] \
-[--degree p,...] [--backend host|cpu|metal|cuda,...] [--threads n] \
+[--degree p,...] [--backend host|metal|cuda,...] [--threads n] \
 [--strategy auto|dense|classes|rotation|batched|planewave] [--repeats r] [--warmup w] \
 [--kinds sync|device|off] [--accuracy TARGETS|off] [--no-gradients] [--reuse-output] \
 [--output-pass auto|host|device] [--device-gemm auto|library|hand|shared] \
@@ -65,7 +65,7 @@ option takes one value or a comma-separated list; the run is their Cartesian pro
   --n N,...                points (default 1000000; accepts 1e6)
   --precision f32|f64,...  value type (default f32)
   --degree p,...           expansion degree p, 0 to 20 (default 6)
-  --backend B,...          host, cpu (CubeCL CPU runtime), metal, cuda (default host)
+  --backend B,...          host, metal, cuda (default host)
   --threads n              host and host-fallback threads (default: every core)
   --strategy S             auto, dense, classes, rotation, batched or planewave (default
                            auto)
@@ -795,7 +795,7 @@ mod tests {
             "--degree",
             "0,3,20",
             "--backend",
-            "host,cpu,metal,cuda",
+            "host,metal,cuda",
             "--threads",
             "4",
             "--strategy",
@@ -969,7 +969,7 @@ mod tests {
     fn the_product_runs_backend_then_precision_then_n_then_p() {
         let options = run(&[
             "--backend",
-            "host,cpu",
+            "host,metal",
             "--precision",
             "f32,f64",
             "--n",
@@ -1000,7 +1000,7 @@ mod tests {
         assert_eq!(
             all[12],
             Combination {
-                backend: Backend::Cpu,
+                backend: Backend::Metal,
                 ..all[0]
             }
         );

@@ -33,8 +33,7 @@
 //!
 //! # Arithmetic and order
 //!
-//! Every output value of a step is one owner's: unit k of the cube (or the unit of the CPU
-//! layout) computes slot k of the step's output from the step's input, as one accumulator
+//! Every output value of a step is one owner's: unit k of the cube computes slot k of the step's output from the step's input, as one accumulator
 //! from zero updated by an explicit `fma` per term in the order of `ShiftTables::apply`
 //! (columns ascending in a y-block row, input degrees ascending in the coaxial step); the
 //! z-rotation forms `fma(C, u, −(S v))` for slot +m and `fma(S, u, C v)` for slot −m (S
@@ -60,12 +59,9 @@
 //! | Layout | Default on | Mapping |
 //! | --- | --- | --- |
 //! | [`Cube`](RotationLayout::Cube) | Metal, CUDA | one cube of U units per row with an entry; unit u owns slots u, u + U, … (by default U is (p + 1)² rounded up to the plane size, 96 at p = 8 and 448 at p = 20, so one slot each); two working vectors of (p + 1)² values in shared memory, each step followed by `sync_cube` |
-//! | [`Cpu`](RotationLayout::Cpu) | the CPU runtime | one cube, one unit per core (at most [`Device::units_cap`]), each a contiguous range of the rows with an entry; the working vectors and the row's accumulators in local arrays; no shared memory, no barrier |
 //!
-//! Units without a slot idle in every step but reach every barrier. Both layouts form
-//! every value by the same operations, so they give the same bits; the cube layout also
-//! runs on the CPU runtime (correctness only: a kernel with shared memory gets a worker per
-//! unit there, device-path.md F18).
+//! Units without a slot idle in every step but reach every barrier. Every unit count
+//! forms every value by the same operations, so all give the same bits.
 //!
 //! # Launch
 //!
@@ -78,9 +74,9 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
-use crate::leaf::{MAX_DEGREE, coefficients, unit_rows};
+use crate::leaf::{MAX_DEGREE, coefficients};
 use crate::p2p::cube_grid;
 use crate::view::{GroupedArrays, GroupedView, row_to_batch};
 
@@ -278,23 +274,15 @@ pub enum RotationLayout {
         /// Units per cube, at least 1.
         units: u32,
     },
-    /// One cube of one unit per core, each a contiguous range of rows, no shared memory.
-    Cpu,
 }
 
 impl RotationLayout {
-    /// The default layout of a device at degree p: [`Cpu`](Self::Cpu) on the CPU runtime,
-    /// otherwise [`Cube`](Self::Cube) with (p + 1)² units rounded up to the plane size
-    /// (device-path.md §6.6).
+    /// The default layout of a device at degree p: [`Cube`](Self::Cube) with (p + 1)²
+    /// units rounded up to the plane size (device-path.md §6.6).
     pub fn default_for(info: &DeviceInfo, p: usize) -> Self {
-        match info.backend {
-            BackendKind::Cpu => Self::Cpu,
-            BackendKind::Metal | BackendKind::Cuda => {
-                let plane = info.plane_size.0.max(1) as usize;
-                Self::Cube {
-                    units: coefficients(p).next_multiple_of(plane) as u32,
-                }
-            }
+        let plane = info.plane_size.0.max(1) as usize;
+        Self::Cube {
+            units: coefficients(p).next_multiple_of(plane) as u32,
         }
     }
 
@@ -311,9 +299,7 @@ impl RotationLayout {
         p: usize,
         precision: Precision,
     ) -> Result<(), KernelError> {
-        let Self::Cube { units } = self else {
-            return Ok(());
-        };
+        let Self::Cube { units } = self;
         let refuse = |reason: String| {
             Err(KernelError::UnsupportedLayout {
                 layout: self.to_string(),
@@ -346,17 +332,16 @@ impl RotationLayout {
 }
 
 impl fmt::Display for RotationLayout {
-    /// `cube (96 units)` or `cpu (one unit per core)`.
+    /// `cube (96 units)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cube { units } => write!(f, "cube ({units} units)"),
-            Self::Cpu => f.write_str("cpu (one unit per core)"),
         }
     }
 }
 
 /// The schedule of one level's rotation M2L, built once: the rows of the V view with an
-/// entry, one cube (or one unit's share) each.
+/// entry, one cube each.
 #[derive(Debug)]
 pub struct RotationPlan {
     rows: IndexBuffer,
@@ -553,38 +538,6 @@ pub fn m2l<T: DeviceFloat>(
                     scalars.2,
                     p,
                     units as usize,
-                );
-            }
-        }
-        RotationLayout::Cpu => {
-            let units = (device.units_cap() as usize)
-                .min(info.max_units_per_cube.max(1) as usize)
-                .min(active)
-                .max(1) as u32;
-            // SAFETY: as for the cube layout: every buffer is read and written within the
-            // bounds checked above. Each unit covers its own contiguous range of the rows
-            // list, whose rows are distinct, so no two units write one local; the working
-            // vectors are the unit's local arrays.
-            unsafe {
-                rotation_cpu_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(1, 1, 1),
-                    CubeDim::new_1d(units),
-                    BufferArg::from_raw_parts(rh, rl),
-                    BufferArg::from_raw_parts(oh, ol),
-                    BufferArg::from_raw_parts(sh, sl),
-                    BufferArg::from_raw_parts(gh, gl),
-                    BufferArg::from_raw_parts(dh, dl),
-                    BufferArg::from_raw_parts(fh, fl),
-                    BufferArg::from_raw_parts(bh, bl),
-                    BufferArg::from_raw_parts(ah, al),
-                    BufferArg::from_raw_parts(ch, cl),
-                    BufferArg::from_raw_parts(ih, il),
-                    BufferArg::from_raw_parts(lh, ll),
-                    scalars.0,
-                    scalars.1,
-                    scalars.2,
-                    p,
                 );
             }
         }
@@ -867,122 +820,10 @@ fn rotation_cube_kernel<F: Float>(
     }
 }
 
-/// Rotation M2L, the CPU layout: one cube, each unit a contiguous range of the rows list;
-/// per row the accumulators and per entry the two working vectors in local arrays, every
-/// slot of a step in turn (module documentation).
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn rotation_cpu_kernel<F: Float>(
-    rows: &[u32],
-    row_offsets: &[u32],
-    sources: &[u32],
-    groups: &[u32],
-    shifts: &[u32],
-    forward: &[F],
-    backward: &[F],
-    azimuth: &[F],
-    coaxial: &[F],
-    input: &[F],
-    locals: &mut [F],
-    active: u32,
-    input_offset: u32,
-    locals_offset: u32,
-    #[comptime] p: usize,
-) {
-    let nc = comptime!((p + 1) * (p + 1));
-    let blocks = comptime!((p + 1) * (2 * p + 1) * (2 * p + 3) / 3);
-    let coaxial_values = comptime!((p + 1) * (p + 2) * (2 * p + 3) / 6);
-    let mut acc = Array::<F>::new(nc);
-    let mut first = Array::<F>::new(nc);
-    let mut second = Array::<F>::new(nc);
-    let (first_row, count) = unit_rows(active as usize);
-    for r in first_row..first_row + count {
-        let t = rows[r] as usize;
-        let out = locals_offset as usize + t * nc;
-        for k in 0..nc {
-            acc[k] = locals[out + k];
-        }
-        for e in row_offsets[t] as usize..row_offsets[t + 1] as usize {
-            let x0 = input_offset as usize + sources[e] as usize * nc;
-            let d = 4 * groups[e] as usize;
-            let alignment = shifts[d];
-            let b0 = shifts[d + 1] as usize * blocks;
-            let f0 = shifts[d + 2] as usize * comptime!(2 * p);
-            let c0 = shifts[d + 3] as usize * coaxial_values;
-            if alignment == ROTATED {
-                for n in 0..p + 1 {
-                    for q in 0..2 * n + 1 {
-                        let m = q as i32 - n as i32;
-                        first[n * n + q] = rotate_z::<F, [F]>(input, x0, azimuth, f0, n, m, false);
-                    }
-                }
-                for n in 0..p + 1 {
-                    for q in 0..2 * n + 1 {
-                        let m = q as i32 - n as i32;
-                        second[n * n + q] = y_blocks::<F, Array<F>>(&first, 0, forward, b0, n, m);
-                    }
-                }
-                for n in 0..p + 1 {
-                    for q in 0..2 * n + 1 {
-                        let m = q as i32 - n as i32;
-                        first[n * n + q] = coaxial_step::<F, Array<F>>(
-                            &second,
-                            0,
-                            coaxial,
-                            c0,
-                            n,
-                            m,
-                            false,
-                            F::new(0.0f32),
-                            p,
-                        );
-                    }
-                }
-                for n in 0..p + 1 {
-                    for q in 0..2 * n + 1 {
-                        let m = q as i32 - n as i32;
-                        second[n * n + q] = y_blocks::<F, Array<F>>(&first, 0, backward, b0, n, m);
-                    }
-                }
-                for n in 0..p + 1 {
-                    for q in 0..2 * n + 1 {
-                        let m = q as i32 - n as i32;
-                        acc[n * n + q] +=
-                            rotate_z::<F, Array<F>>(&second, 0, azimuth, f0, n, m, true);
-                    }
-                }
-            } else {
-                for n in 0..p + 1 {
-                    for q in 0..2 * n + 1 {
-                        let m = q as i32 - n as i32;
-                        acc[n * n + q] = coaxial_step::<F, [F]>(
-                            input,
-                            x0,
-                            coaxial,
-                            c0,
-                            n,
-                            m,
-                            alignment == DOWN,
-                            acc[n * n + q],
-                            p,
-                        );
-                    }
-                }
-            }
-        }
-        for k in 0..nc {
-            locals[out + k] = acc[k];
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::BackendKind;
 
     fn info(backend: BackendKind) -> DeviceInfo {
         DeviceInfo {
@@ -991,7 +832,7 @@ mod tests {
             compiler: "test".into(),
             cubecl_version: crate::CUBECL_VERSION,
             f32: true,
-            f64: !backend.is_gpu(),
+            f64: backend == BackendKind::Cuda,
             plane_size: (32, 32),
             max_shared_memory: 32_768,
             max_units_per_cube: 1024,
@@ -1002,10 +843,6 @@ mod tests {
 
     #[test]
     fn default_layouts_cover_every_slot() {
-        assert_eq!(
-            RotationLayout::default_for(&info(BackendKind::Cpu), 8),
-            RotationLayout::Cpu
-        );
         for (p, units) in [
             (0, 32),
             (2, 32),

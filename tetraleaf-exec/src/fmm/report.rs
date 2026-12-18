@@ -100,8 +100,7 @@ impl BuildTimings {
 ///   times on itself (Metal, CUDA), the span of each stage on the device, from one timing
 ///   window per stage, without a sync;
 /// - [`FmmBuilder::synchronous_stages`] waits for the device after every stage, so that
-///   each stage is timed whole on the host, at the cost of a sync per stage (the only
-///   way on the CPU runtime).
+///   each stage is timed whole on the host, at the cost of a sync per stage.
 ///
 /// Host-fallback calls wait for the device themselves (their downloads).
 ///

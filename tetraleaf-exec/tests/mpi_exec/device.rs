@@ -18,13 +18,13 @@ pub struct DeviceRuns {
     pub variants: usize,
 }
 
-/// The device backends every `Fmm` scenario is repeated on: the CPU runtime if it is
-/// compiled in. Metal runs in its own ignored executable (`tests/device_metal.rs`),
-/// outside the macOS sandbox, and CUDA in its own (`tests/device_cuda.rs`), by hand on
-/// locust.
+/// The device backends every `Fmm` scenario is repeated on: CUDA if it is compiled in (by
+/// hand on locust or dps31; the CPU runtime until Helmholtz CHA.19 removed it). Metal runs
+/// in its own ignored executable (`tests/device_metal.rs`), outside the macOS sandbox, and
+/// CUDA's own gates in theirs (`tests/device_cuda.rs`).
 #[cfg(feature = "gpu")]
 pub fn device_backends() -> Vec<Backend> {
-    [Backend::Cpu]
+    [Backend::Cuda]
         .into_iter()
         .filter(|b| b.is_compiled())
         .collect()
@@ -101,8 +101,8 @@ pub fn backends_line(
 }
 
 /// The backend setting (module documentation, "device backends"): the default, a
-/// backend not compiled in, its agreement across ranks, and the threads rule of the CPU
-/// runtime.
+/// backend not compiled in, its agreement across ranks, and with CUDA the device's
+/// variants (layouts, chunks, GEMMs, host fallback, synchronous stages) bit for bit.
 pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
     let mut rng = SplitMix64::new(0x78a0);
@@ -124,11 +124,9 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
     );
 
     // `KindTiming::Device` needs a device that times on itself (Phase 4S T5): refused on
-    // the host and on the CPU runtime at step 1, on every rank.
-    for backend in [Backend::Host, Backend::Cpu]
-        .into_iter()
-        .filter(|b| b.is_compiled())
+    // the host at step 1, on every rank (the CPU runtime too until Helmholtz CHA.19).
     {
+        let backend = Backend::Host;
         let error = FmmBuilder::<f64>::new(3)
             .backend(backend)
             .kind_timings(KindTiming::Device)
@@ -218,16 +216,15 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
         }
     }
 
-    // The threads rule with the CPU runtime: no rayon pool, the units capped at n, and on
-    // several ranks at the node's cores over its ranks (Phase 5 T8, design §7.4).
-    #[cfg(feature = "cpu")]
+    // The device's variants on CUDA (by hand; the CPU runtime's threads rule, its units
+    // capped at n, went with it at Helmholtz CHA.19): the placement, the leaf cube layout,
+    // chunks of one column, the hand-written GEMM, the host fallback, synchronous stages.
+    #[cfg(feature = "cuda")]
     {
         let charges = random_charges(&mut rng, points.len());
-        let builder = FmmBuilder::<f64>::new(3).backend(Backend::Cpu).threads(4);
+        let builder = FmmBuilder::<f64>::new(3).backend(Backend::Cuda).threads(4);
         match builder.build(&points, &points, comm) {
             Ok(mut fmm) => {
-                assert_eq!(fmm.threading().threads, 1, "{}", fmm.threading());
-                assert_eq!(fmm.operator().threads(), 1);
                 let report = fmm.device_report().expect("a device backend");
                 let placement = report.ranks;
                 assert_eq!(
@@ -237,21 +234,15 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
                 );
                 assert!(placement.local_rank < placement.local_ranks);
                 assert!(placement.local_ranks <= placement.ranks);
-                let cores = std::thread::available_parallelism().map_or(1, usize::from);
-                let units = 4.min((cores / placement.local_ranks).max(1));
-                assert_eq!(report.cpu_units, Some(units as u32), "{report}");
                 let report = report.to_string().replace('\n', "; ");
-                let output = fmm
-                    .evaluate(&charges)
-                    .expect("the CPU-runtime FMM evaluates");
+                let output = fmm.evaluate(&charges).expect("the CUDA FMM evaluates");
                 let mut host = built(
                     FmmBuilder::<f64>::new(3).build(&points, &points, comm),
                     comm,
                 )
                 .expect("the host FMM builds");
-                // P2P and the leaf operators on the device (T6, T7): within the FMM bound
-                // of the host output, and the units cap changes no bit (each unit owns
-                // whole boxes and target leaves).
+                // The device FMM (T6 to T10): within the FMM bound of the host output, and
+                // one thread the same bits as four.
                 let host_output = host.evaluate(&charges).unwrap();
                 let (potential, _) = device_common::relative_l2(&output, &host_output);
                 assert!(
@@ -267,15 +258,11 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
                 assert_eq!(
                     output_bits(&one_unit.evaluate(&charges).unwrap()),
                     want,
-                    "one unit against four"
+                    "one thread against four"
                 );
-                // The cube layout of the leaf operators (T7; correctness only on the CPU
-                // runtime, which allows one unit per core): within the FMM bound of the
-                // host output too.
-                let units = std::thread::available_parallelism()
-                    .map_or(1, |n| n.get() as u32)
-                    .min(8);
-                let tile = units.min(4);
+                // A cube layout of the leaf operators other than the default (T7): within
+                // the FMM bound of the host output too.
+                let (units, tile) = (8, 4);
                 let mut cube = builder
                     .clone()
                     .device_leaf_layout(tetraleaf_exec::fmm::DeviceLeafLayout::Cube { units, tile })
@@ -294,7 +281,7 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
                 // The scratch budget of M2M, L2L and M2L (T8, T9): with room for one column per
                 // chunk, every level call runs in as many chunks as it has pairs (three
                 // launches each), with the same output bit for bit; and the hand-written
-                // GEMM, which the CPU runtime runs anyway, gives the same bits.
+                // GEMM, which f64 runs anyway, gives the same bits.
                 let mut chunked = builder
                     .clone()
                     .device_scratch_budget(1)
@@ -357,13 +344,13 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
                 let counters = synchronous.device_counters().unwrap().evaluation;
                 assert_eq!(counters.syncs, syncs + 7, "syncs of synchronous stages");
                 eprintln!(
-                    "rank {rank}: threads(4) with the CPU runtime: no pool; M2M, L2L and M2L in \
-                     chunks of one column ({calls} level calls) bit for bit; synchronous \
-                     stages: {} syncs against {syncs}; {report}",
+                    "rank {rank}: CUDA, threads(4): M2M, L2L and M2L in chunks of one column \
+                     ({calls} level calls) bit for bit; synchronous stages: {} syncs against \
+                     {syncs}; {report}",
                     counters.syncs
                 );
             }
-            Err(error) => panic!("rank {rank}: CPU runtime with threads(4): {error}"),
+            Err(error) => panic!("rank {rank}: CUDA with threads(4): {error}"),
         }
     }
     // The octree's own partition (the input of Phase 4's `device backends`): four points in
@@ -411,22 +398,23 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
 }
 
 /// The device path's errors and tuning on several ranks (Phase 5 T8, decision 12; module
-/// documentation, "device errors and tuning on several ranks"), on the CPU runtime.
+/// documentation, "device errors and tuning on several ranks"), on CUDA (by hand; on the
+/// CPU runtime until Helmholtz CHA.19 removed it).
 pub fn device_ranks(comm: &SimpleCommunicator) {
-    #[cfg(feature = "cpu")]
+    #[cfg(feature = "cuda")]
     {
         device_errors(comm);
         device_tuning(comm);
     }
-    #[cfg(not(feature = "cpu"))]
+    #[cfg(not(feature = "cuda"))]
     eprintln!(
-        "rank {}: device errors and tuning: skipped, the CPU runtime is not compiled in",
+        "rank {}: device errors and tuning: skipped, CUDA is not compiled in",
         comm.rank()
     );
 }
 
 /// The lowest rank for which `mine` holds, agreed on every rank (`size` if none).
-#[cfg(feature = "cpu")]
+#[cfg(feature = "cuda")]
 fn lowest_rank_with(mine: bool, comm: &SimpleCommunicator) -> i32 {
     let mut lowest = 0i32;
     let candidate = if mine { comm.rank() } else { comm.size() };
@@ -439,7 +427,7 @@ fn lowest_rank_with(mine: bool, comm: &SimpleCommunicator) -> i32 {
 /// `FmmError::Device`, the others `FmmError::OtherRank`, from that evaluation on, and no
 /// rank blocks (the external timeout of the run). Blocking, and with the exchanges
 /// overlapped (Phase 5 T9), whose first output equals the blocking build's bit for bit.
-#[cfg(feature = "cpu")]
+#[cfg(feature = "cuda")]
 fn device_errors(comm: &SimpleCommunicator) {
     for overlap in [false, true] {
         device_errors_with(comm, overlap);
@@ -447,7 +435,7 @@ fn device_errors(comm: &SimpleCommunicator) {
 }
 
 /// [`device_errors`] with `overlap` on the build that fails.
-#[cfg(feature = "cpu")]
+#[cfg(feature = "cuda")]
 fn device_errors_with(comm: &SimpleCommunicator, overlap: bool) {
     let (rank, size) = (comm.rank(), comm.size());
     let mut rng = SplitMix64::new(0x7808);
@@ -455,10 +443,10 @@ fn device_errors_with(comm: &SimpleCommunicator, overlap: bool) {
     let charges = random_charges(&mut rng, points.len());
     let mut fmm = FmmBuilder::<f64>::new(4)
         .gradients(true)
-        .backend(Backend::Cpu)
+        .backend(Backend::Cuda)
         .overlap(overlap)
         .build(&points, &points, comm)
-        .unwrap_or_else(|error| panic!("rank {rank}: the CPU-runtime FMM does not build: {error}"));
+        .unwrap_or_else(|error| panic!("rank {rank}: the CUDA FMM does not build: {error}"));
     let first = fmm.evaluate(&charges).expect("the device FMM evaluates");
     // The failing rank: the lowest that sends multipoles, so that its injection lands on a
     // real mid-evaluation sync (on one rank, rank 0 without one).
@@ -501,9 +489,9 @@ fn device_errors_with(comm: &SimpleCommunicator, overlap: bool) {
     // A new build evaluates again, bit for bit the first output.
     let mut again = FmmBuilder::<f64>::new(4)
         .gradients(true)
-        .backend(Backend::Cpu)
+        .backend(Backend::Cuda)
         .build(&points, &points, comm)
-        .expect("the CPU-runtime FMM builds");
+        .expect("the CUDA FMM builds");
     let output = again.evaluate(&charges).expect("the device FMM evaluates");
     if output_bits(&output) != output_bits(&first) {
         defects.push("a new build after the error differs".into());
@@ -535,7 +523,7 @@ fn device_errors_with(comm: &SimpleCommunicator, overlap: bool) {
 /// with the static rule for the rest, and read and write no cache. Every rank resolves
 /// the same strategy, and a second build from the same cache gives the same bits on
 /// every rank.
-#[cfg(feature = "cpu")]
+#[cfg(feature = "cuda")]
 fn device_tuning(comm: &SimpleCommunicator) {
     use tetraleaf_exec::tune::{CacheState, Decision, Source};
     let (rank, size) = (comm.rank(), comm.size());
@@ -551,7 +539,7 @@ fn device_tuning(comm: &SimpleCommunicator) {
     let points = share(&unit_cube_points(&mut rng, 2000), comm);
     let charges = random_charges(&mut rng, points.len());
     let builder = FmmBuilder::<f64>::new(6)
-        .backend(Backend::Cpu)
+        .backend(Backend::Cuda)
         .tuning_cache(&dir)
         .tuning_budget(std::time::Duration::from_secs(5));
     // Every check is a defect agreed on every rank, so that a failure stops every rank.

@@ -327,6 +327,5 @@ fn dipole_invariance_and_order(device: &mut Device) {
     each_precision!(device, body);
 }
 
-tests_on!(cpu: dipole_expansions, dipole_invariance_and_order);
 tests_on!(metal: dipole_expansions, dipole_invariance_and_order);
 tests_on!(cuda: dipole_expansions, dipole_invariance_and_order);

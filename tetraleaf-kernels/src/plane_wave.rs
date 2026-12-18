@@ -46,7 +46,6 @@
 //! | Layout | Default on | Mapping |
 //! | --- | --- | --- |
 //! | [`Cube`](PlaneWaveLayout::Cube) | Metal, CUDA | one cube of U units per item, the units striding over its outputs; [`outgoing`] and [`local`] stage the frame's coefficients and the modes or sums in shared memory, with `sync_cube` between steps |
-//! | [`Cpu`](PlaneWaveLayout::Cpu) | the CPU runtime | one cube, one unit per core (at most [`Device::units_cap`]), each a contiguous range of the items, working vectors in local arrays |
 //!
 //! # Launch
 //!
@@ -60,9 +59,9 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
-use crate::leaf::{MAX_DEGREE, coefficients, unit_rows};
+use crate::leaf::{MAX_DEGREE, coefficients};
 use crate::p2p::cube_grid;
 
 /// A direction without an incoming block in a local item: zero waves.
@@ -331,18 +330,12 @@ pub enum PlaneWaveLayout {
         /// Units per cube, at least 1.
         units: u32,
     },
-    /// One cube of one unit per core, each a contiguous range of the items.
-    Cpu,
 }
 
 impl PlaneWaveLayout {
-    /// The default layout of a device: [`Cpu`](Self::Cpu) on the CPU runtime, otherwise
-    /// [`Cube`](Self::Cube) with [`GPU_UNITS`] units.
-    pub fn default_for(info: &DeviceInfo) -> Self {
-        match info.backend {
-            BackendKind::Cpu => Self::Cpu,
-            BackendKind::Metal | BackendKind::Cuda => Self::Cube { units: GPU_UNITS },
-        }
+    /// The default layout of a device: [`Cube`](Self::Cube) with [`GPU_UNITS`] units.
+    pub fn default_for(_info: &DeviceInfo) -> Self {
+        Self::Cube { units: GPU_UNITS }
     }
 
     /// Checks that the device can run the layout with tables of degree p and F `modes` in
@@ -359,9 +352,7 @@ impl PlaneWaveLayout {
         modes: usize,
         precision: Precision,
     ) -> Result<(), KernelError> {
-        let Self::Cube { units } = self else {
-            return Ok(());
-        };
+        let Self::Cube { units } = self;
         let refuse = |reason: String| {
             Err(KernelError::UnsupportedLayout {
                 layout: self.to_string(),
@@ -394,11 +385,10 @@ impl PlaneWaveLayout {
 }
 
 impl fmt::Display for PlaneWaveLayout {
-    /// `cube (128 units)` or `cpu (one unit per core)`.
+    /// `cube (128 units)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cube { units } => write!(f, "cube ({units} units)"),
-            Self::Cpu => f.write_str("cpu (one unit per core)"),
         }
     }
 }
@@ -756,14 +746,6 @@ impl<T: DeviceFloat> PlaneWaveScratch<T> {
     }
 }
 
-/// The units of the CPU layout for `items` items.
-fn cpu_units(device: &Device, items: usize) -> u32 {
-    (device.units_cap() as usize)
-        .min(device.info().max_units_per_cube.max(1) as usize)
-        .min(items)
-        .max(1) as u32
-}
-
 /// The outgoing step (module documentation): the waves of every source in every frame
 /// into the scratch's wave blocks. One launch; nothing without sources.
 ///
@@ -833,13 +815,9 @@ pub fn outgoing<T: DeviceFloat>(
         tables.lambdas as u32,
     );
     let client = device.client().clone();
-    let (cubes, units, cube) = match layout {
-        PlaneWaveLayout::Cube { units } => {
-            let (x, y) = cube_grid(device.info(), items);
-            (CubeCount::Static(x, y, 1), units, true)
-        }
-        PlaneWaveLayout::Cpu => (CubeCount::Static(1, 1, 1), cpu_units(device, items), false),
-    };
+    let PlaneWaveLayout::Cube { units } = layout;
+    let (x, y) = cube_grid(device.info(), items);
+    let cubes = CubeCount::Static(x, y, 1);
     // SAFETY: every handle is a whole buffer with its element count. Item c < items reads
     // source c / 3 < nsources, whose column is below sources_bound (checked at the plan's
     // build), so the multipole is read at its offset plus s (p + 1)² + k < multipoles.len()
@@ -849,8 +827,7 @@ pub fn outgoing<T: DeviceFloat>(
     // two frames of blocks_len(p). The waves hold at least 6 nsources blocks of 2H (checked
     // against the plan), and item c writes blocks 6 (c / 3) + 2 (c % 3) and the next, its own. The
     // cube layout's shared memory holds (p + 1)² + 4F values, each written by its owner
-    // between barriers that every unit of the cube reaches (the item is the cube's); the
-    // CPU layout's units cover disjoint ranges of the items with local arrays.
+    // between barriers that every unit of the cube reaches (the item is the cube's).
     unsafe {
         outgoing_kernel::launch_unchecked::<T>(
             &client,
@@ -873,7 +850,6 @@ pub fn outgoing<T: DeviceFloat>(
             p,
             tables.modes,
             units as usize,
-            cube,
         );
     }
     device.count_launch();
@@ -919,21 +895,16 @@ pub fn merge<T: DeviceFloat>(
     let (wh, wl) = scratch.waves.as_slice().binding();
     let (ah, al) = scratch.accumulators.as_slice().binding();
     let client = device.client().clone();
-    let (cubes, units, cube) = match layout {
-        PlaneWaveLayout::Cube { units } => {
-            let (x, y) = cube_grid(device.info(), items);
-            (CubeCount::Static(x, y, 1), units, true)
-        }
-        PlaneWaveLayout::Cpu => (CubeCount::Static(1, 1, 1), cpu_units(device, items), false),
-    };
+    let PlaneWaveLayout::Cube { units } = layout;
+    let (x, y) = cube_grid(device.info(), items);
+    let cubes = CubeCount::Static(x, y, 1);
     // SAFETY: every handle is a whole buffer with its element count. Accumulator a < A
     // reads the offsets a and a + 1 (A + 1 offsets, validated CSR over the entries) and its
     // entries' pairs, each a wave block < 6 nsources and a source shift < the shift count
     // (checked at the plan's build against tables with the shift count and block length of
     // these, asserted by the scratch check), read at block · 2H + j < their buffers' lengths (the
     // waves checked against the plan, the shifts whole blocks of 2H at upload). It writes
-    // its own block a of the accumulators (at least A blocks, checked). The CPU layout's units cover
-    // disjoint ranges of the accumulators.
+    // its own block a of the accumulators (at least A blocks, checked).
     unsafe {
         merge_kernel::launch_unchecked::<T>(
             &client,
@@ -947,7 +918,6 @@ pub fn merge<T: DeviceFloat>(
             items as u32,
             tables.h as u32,
             units as usize,
-            cube,
         );
     }
     device.count_launch();
@@ -995,20 +965,15 @@ pub fn gather<T: DeviceFloat>(
     let (ah, al) = scratch.accumulators.as_slice().binding();
     let (gh, gl) = scratch.incoming.as_slice().binding();
     let client = device.client().clone();
-    let (cubes, units, cube) = match layout {
-        PlaneWaveLayout::Cube { units } => {
-            let (x, y) = cube_grid(device.info(), items);
-            (CubeCount::Static(x, y, 1), units, true)
-        }
-        PlaneWaveLayout::Cpu => (CubeCount::Static(1, 1, 1), cpu_units(device, items), false),
-    };
+    let PlaneWaveLayout::Cube { units } = layout;
+    let (x, y) = cube_grid(device.info(), items);
+    let cubes = CubeCount::Static(x, y, 1);
     // SAFETY: every handle is a whole buffer with its element count. Incoming block g < G
     // reads its child shift < 48 (checked; the child shifts hold 48 blocks of 2H, checked
     // at upload), the offsets g and g + 1 (G + 1, validated CSR) and its accumulators,
     // each < A (checked), whose blocks lie in the accumulators (at least A blocks, checked
     // against the plan). It writes its own block g of the incoming blocks (at least G
-    // blocks, checked). The
-    // CPU layout's units cover disjoint ranges.
+    // blocks, checked).
     unsafe {
         gather_kernel::launch_unchecked::<T>(
             &client,
@@ -1023,7 +988,6 @@ pub fn gather<T: DeviceFloat>(
             items as u32,
             tables.h as u32,
             units as usize,
-            cube,
         );
     }
     device.count_launch();
@@ -1098,13 +1062,9 @@ pub fn local<T: DeviceFloat>(
         tables.lambdas as u32,
     );
     let client = device.client().clone();
-    let (cubes, units, cube) = match layout {
-        PlaneWaveLayout::Cube { units } => {
-            let (x, y) = cube_grid(device.info(), items);
-            (CubeCount::Static(x, y, 1), units, true)
-        }
-        PlaneWaveLayout::Cpu => (CubeCount::Static(1, 1, 1), cpu_units(device, items), false),
-    };
+    let PlaneWaveLayout::Cube { units } = layout;
+    let (x, y) = cube_grid(device.info(), items);
+    let cubes = CubeCount::Static(x, y, 1);
     // SAFETY: every handle is a whole buffer with its element count. Item l < nlocals reads
     // its column < locals_bound (checked at the plan's build), so its local lies at the
     // offset plus t (p + 1)² + k < locals.len() (asserted), and its six incoming blocks,
@@ -1114,8 +1074,7 @@ pub fn local<T: DeviceFloat>(
     // blocks_len(p)). The columns of one launch are distinct (checked at the plan's
     // build), so each local has one owner: in the cube layout unit u owns slots u, u + U, …
     // of its item's local, and shared memory holds (p + 1)² + 4F values written by their
-    // owners between barriers every unit reaches (the item and its frames are the cube's);
-    // the CPU layout's units cover disjoint ranges of the items.
+    // owners between barriers every unit reaches (the item and its frames are the cube's).
     unsafe {
         local_kernel::launch_unchecked::<T>(
             &client,
@@ -1138,7 +1097,6 @@ pub fn local<T: DeviceFloat>(
             p,
             tables.modes,
             units as usize,
-            cube,
         );
     }
     device.count_launch();
@@ -1183,45 +1141,23 @@ fn degree_of(k: usize) -> usize {
     n
 }
 
-/// The cube's item, or the first of this unit's range with its count: in the cube layout
-/// one item per cube (none past `items`), in the CPU layout the unit's contiguous range.
+/// The cube's item with its count: one item per cube, none past `items`.
 #[cube]
-fn item_range(items: usize, #[comptime] cube: bool) -> (usize, usize) {
+fn item_range(items: usize) -> (usize, usize) {
     let mut first = 0usize;
     let mut count = 0usize;
-    if comptime!(cube) {
-        let c = CUBE_POS_Y as usize * CUBE_COUNT_X as usize + CUBE_POS_X as usize;
-        if c < items {
-            first = c;
-            count = 1;
-        }
-    } else {
-        let (f, n) = unit_rows(items);
-        first = f;
-        count = n;
+    let c = CUBE_POS_Y as usize * CUBE_COUNT_X as usize + CUBE_POS_X as usize;
+    if c < items {
+        first = c;
+        count = 1;
     }
     (first, count)
 }
 
-/// The first output of this unit and the stride: unit u and U in the cube layout, 0 and 1
-/// in the CPU layout (one unit per item).
+/// The first output of this unit and the stride: unit u and U.
 #[cube]
-fn unit_stride(#[comptime] units: usize, #[comptime] cube: bool) -> (usize, usize) {
-    let mut first = 0usize;
-    let mut stride = 1usize;
-    if comptime!(cube) {
-        first = UNIT_POS as usize;
-        stride = units;
-    }
-    (first, stride)
-}
-
-/// A barrier in the cube layout; nothing in the CPU layout.
-#[cube]
-fn barrier(#[comptime] cube: bool) {
-    if comptime!(cube) {
-        sync_cube();
-    }
+fn unit_stride(#[comptime] units: usize) -> (usize, usize) {
+    (UNIT_POS as usize, units)
 }
 
 /// Slot k of the multipole at `x[x0..]` in `frame` (`rotate_multipole`): frame 0 copies;
@@ -1557,14 +1493,13 @@ fn outgoing_kernel<F: Float>(
     #[comptime] p: usize,
     #[comptime] modes: usize,
     #[comptime] units: usize,
-    #[comptime] cube: bool,
 ) {
     let nc = comptime!((p + 1) * (p + 1));
     let fm = comptime!(4 * modes);
     let h = h as usize;
-    let (first_item, count) = item_range(items as usize, cube);
-    let (first, stride) = unit_stride(units, cube);
-    if comptime!(cube) {
+    let (first_item, count) = item_range(items as usize);
+    let (first, stride) = unit_stride(units);
+    {
         let mut rotated = Shared::<[F]>::new_slice(nc);
         let mut weighted = Shared::<[F]>::new_slice(fm);
         // The item is the cube's, so every unit reaches every barrier or none does.
@@ -1577,7 +1512,7 @@ fn outgoing_kernel<F: Float>(
                 rotated[k] = rotated_slot::<F>(input, x0, rotations, frame, k, p);
                 k += stride;
             }
-            barrier(cube);
+            sync_cube();
             write_modes::<F, Shared<[F]>, Shared<[F]>>(
                 &rotated,
                 &mut weighted,
@@ -1590,40 +1525,13 @@ fn outgoing_kernel<F: Float>(
                 p,
                 modes,
             );
-            barrier(cube);
+            sync_cube();
             let out = (6 * i + 2 * frame) * 2 * h;
             let mut v = first;
             while v < 4 * h {
                 waves[out + v] =
                     wave_value::<F, Shared<[F]>>(&weighted, nodes, value_nodes, cos, sin, h, v);
                 v += stride;
-            }
-        }
-    } else {
-        let mut rotated = Array::<F>::new(nc);
-        let mut weighted = Array::<F>::new(fm);
-        for c in first_item..first_item + count {
-            let (i, frame) = (c / 3, c % 3);
-            let x0 = input_offset as usize + sources[i] as usize * nc;
-            for k in 0..nc {
-                rotated[k] = rotated_slot::<F>(input, x0, rotations, frame, k, p);
-            }
-            write_modes::<F, Array<F>, Array<F>>(
-                &rotated,
-                &mut weighted,
-                nodes,
-                mode_nodes,
-                powers,
-                lambdas as usize,
-                0,
-                1,
-                p,
-                modes,
-            );
-            let out = (6 * i + 2 * frame) * 2 * h;
-            for v in 0..4 * h {
-                waves[out + v] =
-                    wave_value::<F, Array<F>>(&weighted, nodes, value_nodes, cos, sin, h, v);
             }
         }
     }
@@ -1645,11 +1553,10 @@ fn merge_kernel<F: Float>(
     items: u32,
     h: u32,
     #[comptime] units: usize,
-    #[comptime] cube: bool,
 ) {
     let h = h as usize;
-    let (first_item, count) = item_range(items as usize, cube);
-    let (first, stride) = unit_stride(units, cube);
+    let (first_item, count) = item_range(items as usize);
+    let (first, stride) = unit_stride(units);
     for a in first_item..first_item + count {
         let (begin, end) = (offsets[a] as usize, offsets[a + 1] as usize);
         let out = a * 2 * h;
@@ -1693,11 +1600,10 @@ fn gather_kernel<F: Float>(
     items: u32,
     h: u32,
     #[comptime] units: usize,
-    #[comptime] cube: bool,
 ) {
     let h = h as usize;
-    let (first_item, count) = item_range(items as usize, cube);
-    let (first, stride) = unit_stride(units, cube);
+    let (first_item, count) = item_range(items as usize);
+    let (first, stride) = unit_stride(units);
     for g in first_item..first_item + count {
         let (begin, end) = (offsets[g] as usize, offsets[g + 1] as usize);
         let t0 = child[g] as usize * 2 * h;
@@ -1745,14 +1651,13 @@ fn local_kernel<F: Float>(
     #[comptime] p: usize,
     #[comptime] modes: usize,
     #[comptime] units: usize,
-    #[comptime] cube: bool,
 ) {
     let nc = comptime!((p + 1) * (p + 1));
     let fm = comptime!(4 * modes);
     let h = h as usize;
     let lambdas = lambdas as usize;
-    let (first_item, count) = item_range(items as usize, cube);
-    if comptime!(cube) {
+    let (first_item, count) = item_range(items as usize);
+    {
         let per_unit = comptime!(((p + 1) * (p + 1)).div_ceil(units));
         let mut sums = Shared::<[F]>::new_slice(fm);
         let mut frame_local = Shared::<[F]>::new_slice(nc);
@@ -1815,43 +1720,13 @@ fn local_kernel<F: Float>(
                 }
             }
         }
-    } else {
-        let mut acc = Array::<F>::new(nc);
-        let mut sums = Array::<F>::new(fm);
-        let mut frame_local = Array::<F>::new(nc);
-        for l in first_item..first_item + count {
-            let out = locals_offset as usize + columns[l] as usize * nc;
-            for k in 0..nc {
-                acc[k] = locals[out + k];
-            }
-            for frame in 0..3usize {
-                let up = blocks[6 * l + 2 * frame];
-                let down = blocks[6 * l + 2 * frame + 1];
-                if up != NO_BLOCK || down != NO_BLOCK {
-                    for v in 0..fm {
-                        sums[v] =
-                            sum_value::<F>(incoming, (up, down), nodes, mode_nodes, cos, sin, h, v);
-                    }
-                    for k in 0..nc {
-                        frame_local[k] =
-                            local_slot::<F, Array<F>>(&sums, nodes, powers, lambdas, k, p);
-                    }
-                    for k in 0..nc {
-                        acc[k] =
-                            add_back::<F, Array<F>>(&frame_local, rotations, frame, k, acc[k], p);
-                    }
-                }
-            }
-            for k in 0..nc {
-                locals[out + k] = acc[k];
-            }
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::BackendKind;
 
     fn info(backend: BackendKind) -> DeviceInfo {
         DeviceInfo {
@@ -1860,7 +1735,7 @@ mod tests {
             compiler: "test".into(),
             cubecl_version: crate::CUBECL_VERSION,
             f32: true,
-            f64: !backend.is_gpu(),
+            f64: backend == BackendKind::Cuda,
             plane_size: (32, 32),
             max_shared_memory: 32_768,
             max_units_per_cube: 1024,
@@ -1871,10 +1746,6 @@ mod tests {
 
     #[test]
     fn layouts_fit_or_are_refused() {
-        assert_eq!(
-            PlaneWaveLayout::default_for(&info(BackendKind::Cpu)),
-            PlaneWaveLayout::Cpu
-        );
         let metal = info(BackendKind::Metal);
         let default = PlaneWaveLayout::default_for(&metal);
         assert_eq!(default, PlaneWaveLayout::Cube { units: GPU_UNITS });
@@ -1896,9 +1767,6 @@ mod tests {
                 .check(&metal, 8, 100, Precision::F32)
                 .is_err()
         );
-        PlaneWaveLayout::Cpu
-            .check(&metal, 20, 10_000, Precision::F64)
-            .unwrap();
     }
 
     #[test]

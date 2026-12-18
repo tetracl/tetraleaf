@@ -8,7 +8,7 @@
 //! default. With `--n N` other than 10⁵ it is N points uniform in a cube with the adaptive
 //! tree of the benchmark and C3.3 (`max_level` 16, 64 points per leaf as the refinement
 //! target): at N = 10⁶ a tree like `tetraleaf-bench`'s default problem (Phase 4S T7, decision
-//! 9). `--precision f64` runs every table in f64 (on a device with f64: the CPU runtime,
+//! 9). `--precision f64` runs every table in f64 (on a device with f64,
 //! CUDA). The host `Fmm` is built once, for its plan (the V views do not depend on p or the
 //! precision); the multipoles are seeded random coefficients (the timing does not depend
 //! on the values). For each p (`--degrees` to change; by default {2, 4, 6, 8, 12, 16} in
@@ -53,8 +53,7 @@
 //! the rotation cube with 96 (the default at p = 8), 128 and 192 units, and a cube of 32
 //! units (three slots per unit); on CUDA the default ((p + 1)² units rounded up to the
 //! plane), twice and four times as many (at most 1,024), and cubes of 32 and 64 units.
-//! Each is marked bit for bit against the default or not. The CPU layout, one cube of at
-//! most 16 units on a GPU, is left out: one call took 9.5 s on Metal.
+//! Each is marked bit for bit against the default or not.
 //!
 //! Timing: before each table the device runs half a second of other work (its clocks ramp
 //! down while the host builds); launches are queued between syncs, after a warm-up launch
@@ -73,13 +72,11 @@
 //! --table-cache DIR`. Building the dense tables takes long at high p in f64 (p = 18 and
 //! 20): pass `--table-cache DIR` so that they are built once.
 //!
-//! Options: `--device cpu|metal|cuda` (required), `--precision f32|f64` (default f32; f64
+//! Options: `--device metal|cuda` (required), `--precision f32|f64` (default f32; f64
 //! refused on a device without f64), `--n N` (default 10⁵; `1e6` is accepted),
 //! `--degrees p,p,…`, `--threads n`, `--table-cache DIR` (`tetraleaf_tables::TableCache`:
-//! the tables are loaded from it, or built and stored), `--quick`. `--device cpu` runs
-//! the same on the CubeCL CPU runtime (correctness backend; its timings are not a Phase 4
-//! target; use `--quick` there). `--quick` runs p = 4 only and skips the stage and the
-//! layouts. Metal needs a process with GPU access (outside the macOS sandbox). It
+//! the tables are loaded from it, or built and stored), `--quick`. `--quick` runs p = 4
+//! only and skips the stage and the layouts. Metal needs a process with GPU access (outside the macOS sandbox). It
 //! initialises MPI and runs on one rank.
 
 use std::time::Instant;
@@ -132,7 +129,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: rotation_kernels --device cpu|metal|cuda [--precision f32|f64] [--n N] \
+            "usage: rotation_kernels --device metal|cuda [--precision f32|f64] [--n N] \
              [--threads n] [--quick] [--degrees p,p,...] [--table-cache DIR]; got {args:?}"
         );
         std::process::exit(2);
@@ -870,7 +867,6 @@ fn layout_candidates(device: &Device, p: usize) -> Vec<RotationLayout> {
                 }
             }
         }
-        _ => {}
     }
     candidates
 }
@@ -961,7 +957,7 @@ fn run<T: DeviceScalar>(
 fn main() {
     let arguments = arguments();
     let Some(kind) = BackendKind::from_name(&arguments.device) else {
-        eprintln!("--device {}: expected cpu, metal or cuda", arguments.device);
+        eprintln!("--device {}: expected metal or cuda", arguments.device);
         std::process::exit(2);
     };
     let mut device = Device::open(kind).unwrap_or_else(|error| {
