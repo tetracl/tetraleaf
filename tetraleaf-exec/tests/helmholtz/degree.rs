@@ -957,11 +957,21 @@ fn complex_degrees_by_rule() {
             ..DegreeRule::CH2_3D2
         }
     );
-    // The default since Helmholtz CH5.4b2: CH5.1b's ramp with the model's field-norm part.
+    // The default from Helmholtz CH5.4b2 to CH2.3h: CH5.1b's ramp with the model's field-norm part.
+    assert_eq!(
+        DegreeRule::CH5_4B,
+        DegreeRule {
+            complex: ComplexDegrees::Scaled(CH5_4B_COMPLEX),
+            ..DegreeRule::CH2_3D2
+        }
+    );
+    // The default since CH2.3h (group D's D-1 and D-2): the field-norm part alone, the plateau
+    // without gradients.
     assert_eq!(
         DegreeRule::CALIBRATED,
         DegreeRule {
-            complex: ComplexDegrees::Scaled(CH5_4B_COMPLEX),
+            complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
+            potentials: PotentialDegrees::Plateau,
             ..DegreeRule::CH2_3D2
         }
     );
@@ -984,7 +994,8 @@ fn complex_degrees_by_rule() {
         }
     );
     assert_eq!(DegreeRule::CH5_1B.complex.term(), Some(CH5_1B_COMPLEX));
-    assert_eq!(DegreeRule::CALIBRATED.complex.term(), Some(CH5_4B_COMPLEX));
+    assert_eq!(DegreeRule::CH5_4B.complex.term(), Some(CH5_4B_COMPLEX));
+    assert_eq!(DegreeRule::CALIBRATED.complex.term(), Some(CH2_3H_COMPLEX));
     let with = |complex| DegreeRule {
         complex,
         ..DegreeRule::CH2_3D2
@@ -1073,12 +1084,19 @@ fn complex_degrees_by_hand() {
     // branch capped ⌈10.83 + 0.82 (ln 1/ε_l)^{2/3} 10.83^{1/3}⌉ + 1 = ⌈23.43⌉ + 1 = 25.
     let scaled = resolve(ComplexDegrees::Scaled(CH5_1B_COMPLEX));
     assert_eq!(scaled[3], 25);
-    // The default (CH5.4b2's term) is the same here: its field-norm part min(e^{Im kD}, |k|D/2) =
-    // min(22026, 50.25) lies below the ramp's 100.
+    // CH5.4b2's term (the default until CH2.3h) is the same here: its field-norm part
+    // min(e^{Im kD}, |k|D/2) = min(22026, 50.25) lies below the ramp's 100.
     assert_eq!(resolve(ComplexDegrees::Scaled(CH5_4B_COMPLEX)), scaled);
     assert_eq!(
-        Degrees::Tolerance(1e-6).resolve(&k, &domain, 4).unwrap(),
+        Degrees::Tolerance(1e-6)
+            .resolve_with(&DegreeRule::CH5_4B, &k, &domain, 4)
+            .unwrap(),
         scaled
+    );
+    // The default since CH2.3h, the field-norm part alone: S = 50.25.
+    assert_eq!(
+        Degrees::Tolerance(1e-6).resolve(&k, &domain, 4).unwrap(),
+        resolve(ComplexDegrees::Scaled(CH2_3H_COMPLEX))
     );
 }
 
@@ -1288,10 +1306,12 @@ fn complex_degrees_with_the_field_norm() {
         .unwrap();
     assert!(degrees.iter().zip(&before).all(|(p, q)| p >= q));
     assert!(degrees[4] > before[4]);
-    // The default since Helmholtz CH5.4b2 is this rule.
-    assert_eq!(norm, DegreeRule::CALIBRATED);
+    // The default from Helmholtz CH5.4b2 to CH2.3h is this rule.
+    assert_eq!(norm, DegreeRule::CH5_4B);
     assert_eq!(
-        Degrees::Tolerance(1e-5).resolve(&k, &domain, 6).unwrap(),
+        Degrees::Tolerance(1e-5)
+            .resolve_with(&DegreeRule::CH5_4B, &k, &domain, 6)
+            .unwrap(),
         degrees
     );
 }
@@ -1317,11 +1337,11 @@ fn the_default_complex_term() {
     assert!(close(s(30.0, 1000.0), 30f64.hypot(1000.0) / 2.0));
     assert!(close(s(30.0, 100.0), 100.0));
     let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
-    let resolve = |rule: Option<&DegreeRule>, k: &Wavenumber, epsilon: f64| match rule {
-        None => Degrees::Tolerance(epsilon).resolve(k, &domain, 7).unwrap(),
-        Some(rule) => Degrees::Tolerance(epsilon)
-            .resolve_with(rule, k, &domain, 7)
-            .unwrap(),
+    // `None`: CH5.4b2's rule, the default this test was written for (until CH2.3h).
+    let resolve = |rule: Option<&DegreeRule>, k: &Wavenumber, epsilon: f64| {
+        Degrees::Tolerance(epsilon)
+            .resolve_with(rule.unwrap_or(&DegreeRule::CH5_4B), k, &domain, 7)
+            .unwrap()
     };
     for (re, im) in [(100.0, 1.0), (500.0, 2.0), (30.0, 0.5), (500.0, 3.5)] {
         let k = Wavenumber::new(re, im).unwrap();
@@ -1616,8 +1636,8 @@ fn the_named_rules_keep_their_fields() {
             ),
         ),
         (
-            "CALIBRATED",
-            DegreeRule::CALIBRATED,
+            "CH5_4B",
+            DegreeRule::CH5_4B,
             rule_of(
                 plateau_branch,
                 Some(0.82),
@@ -1625,6 +1645,20 @@ fn the_named_rules_keep_their_fields() {
                 Some(ch2_3d2_yukawa),
                 ComplexDegrees::Scaled(ch5_4b),
             ),
+        ),
+        (
+            "CALIBRATED",
+            DegreeRule::CALIBRATED,
+            DegreeRule {
+                potentials: PotentialDegrees::Plateau,
+                ..rule_of(
+                    plateau_branch,
+                    Some(0.82),
+                    1,
+                    Some(ch2_3d2_yukawa),
+                    ComplexDegrees::Scaled(ComplexTerm { cap: 1.0, ..ch5_4b }),
+                )
+            },
         ),
     ];
     for (name, rule, fields) in cases {
@@ -1666,8 +1700,14 @@ fn the_degrees_without_gradients() {
         DegreeRule {
             yukawa: None,
             complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
-            ..DegreeRule::CALIBRATED
+            ..DegreeRule::CH5_4B
         }
+    );
+    // The default since CH2.3h (group D's D-1): the plateau without gradients, CH4.8b's rule there.
+    assert_eq!(DegreeRule::CALIBRATED.potentials, PotentialDegrees::Plateau);
+    assert_eq!(
+        DegreeRule::CALIBRATED.for_outputs(false),
+        DegreeRule::CH4_8B
     );
     for l in 2..8 {
         let a = 3f64.sqrt() * radius(l, &domain);

@@ -97,7 +97,17 @@
 //! min(e^{Im kD}, |k|D/2)). Helmholtz CH5.4b2 makes the model's constants the default's
 //! ([`CH5_4B_COMPLEX`], [`FieldNorm::MODEL`]: S = max(ramp, min(e^{Im kD}, |k|D/2))), together with the
 //! diagonal form's classes at the same ε_l (`DiagonalTolerance::Level`, the builder's default since
-//! CH5.4b2); CH5.1b's rule stays as [`DegreeRule::CH5_1B`].
+//! CH5.4b2); CH5.1b's rule stays as [`DegreeRule::CH5_1B`]. Helmholtz CH2.3h (group D,
+//! `tetraleaf-validate/results/helmholtz-group-d.md`) drops CH5.1b's ramp ([`CH2_3H_COMPLEX`], the field-norm
+//! part alone; review 2026-12-08, A23): within target on CH5.4b2's ends and CH5.1b's grid on every class;
+//! CH5.4b2's rule stays as [`DegreeRule::CH5_4B`].
+//!
+//! The outputs asked (Helmholtz CH2.3h; review 2026-12-03, A17): Yukawa's term and complex k's serve ∇φ
+//! (CH2.3f1: on the plateau φ stays within ε and the bound on CH2.3d2's worst trees), so a build without
+//! gradients drops both ([`PotentialDegrees::Plateau`], [`DegreeRule::for_outputs`]): Yukawa on the
+//! plateau at ε, complex k at Re(k) a and ε. Without gradients φ stays within 0.19 ε (§9.1's samples) and
+//! 16.4 ε (worst box) on CH2.3d2's worst trees, CH2.1b's cases, CH5.4b2's ends and CH5.1b's grid on AVX-512,
+//! AVX2 and NEON, the evaluation 0.85× the terms' on W1 and W3 at 10⁶.
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
@@ -591,7 +601,7 @@ pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
     ..CH5_4B_COMPLEX
 };
 
-/// CH5.4b2's complex-k term, the default's ([`DegreeRule::CALIBRATED`], `ComplexDegrees::Scaled`;
+/// CH5.4b2's complex-k term, the default's until Helmholtz CH2.3h ([`DegreeRule::CH5_4B`], `ComplexDegrees::Scaled`;
 /// Helmholtz CH5.4a, CH5.4b1 and CH5.4b2, `tetraleaf-validate/results/helmholtz-ch5-4b1.md` and
 /// `helmholtz-ch5-4b2.md`): [`CH5_1B_COMPLEX`]'s
 /// ramp with the model's field-norm part [`FieldNorm::MODEL`] (s = 2/√3, n = 1/√3), so the scale is
@@ -608,11 +618,12 @@ pub const CH5_4B_COMPLEX: ComplexTerm = ComplexTerm {
     norm: Some(FieldNorm::MODEL),
 };
 
-/// CH2.3h's candidate for complex k with gradients (review 2026-12-08, A23; Helmholtz CH2.3h,
-/// docs/helmholtz/tasks/group-d.md): [`CH5_4B_COMPLEX`] without CH5.1b's ramp
-/// ([`ComplexTerm::without_ramp`]), so the scale is the model's field-norm part alone,
-/// min(e^{Im kD}, |k|D/2) at least 1, where the ramp tightens 10.4× at Im kD ≈ 1 against a measured
-/// need of 1–2.7× (CH5.4b2). A measurement rule ([`DegreeRule::CH2_3H_NORM`]) until its runs decide.
+/// The default's complex-k term since Helmholtz CH2.3h (review 2026-12-08, A23;
+/// `tetraleaf-validate/results/helmholtz-group-d.md`, docs/helmholtz/tasks/group-d.md, D-2): [`CH5_4B_COMPLEX`]
+/// without CH5.1b's ramp ([`ComplexTerm::without_ramp`]), so the scale is the model's field-norm part
+/// alone, min(e^{Im kD}, |k|D/2) at least 1, where the ramp tightened 10.4× at Im kD ≈ 1 against a
+/// measured need of 1–2.7× (CH5.4b2). Within target on CH5.4b2's `ends` and CH5.1b's grid on AVX-512, AVX2
+/// and NEON (∇φ at most 0.751 ε, worst box at most 62 ε; Kathleen 693680, locust).
 pub const CH2_3H_COMPLEX: ComplexTerm = CH5_4B_COMPLEX.without_ramp();
 
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
@@ -657,11 +668,16 @@ impl DegreeRule {
     ///   x + 0.82 (ln 1/ε)^{2/3} x^{1/3} (Helmholtz CH4.3c3, `helmholtz-ch4-3c3.md`);
     /// - one degree of margin on the branch (Helmholtz CH4.8b, `helmholtz-ch4-8b.md`);
     /// - on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d2, `helmholtz-ch2-3d2.md`);
-    /// - on complex k the rule at the tolerance of [`CH5_4B_COMPLEX`] (`ComplexDegrees::Scaled`;
-    ///   Helmholtz CH5.4b2, `helmholtz-ch5-4b2.md`).
+    /// - on complex k the rule at the tolerance of [`CH2_3H_COMPLEX`] (`ComplexDegrees::Scaled`: the
+    ///   field-norm part of CH5.4b2's term alone, Helmholtz CH2.3h, `helmholtz-group-d.md`; CH5.4b2's
+    ///   [`CH5_4B_COMPLEX`] before);
+    /// - without gradients no term ([`PotentialDegrees::Plateau`]: Yukawa on the plateau at ε, complex k
+    ///   at Re(k) a and ε; Helmholtz CH2.3h).
     ///
     /// The superseded rules below are this one with the fields that differed, kept for the runs
-    /// before and after each change (the user, 2026-12-15: "Stay in exec, derived").
+    /// before and after each change (the user, 2026-12-15: "Stay in exec, derived"); those before
+    /// CH2.3h derive from [`DegreeRule::CH5_4B`], so that they read the terms with and without gradients
+    /// as when they were run.
     pub const CALIBRATED: Self = Self {
         gamma: 0.30,
         alpha: 0.25,
@@ -673,38 +689,42 @@ impl DegreeRule {
         cap: Some(0.82),
         margin: 1,
         yukawa: Some(CH2_3D2_YUKAWA),
+        complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
+        potentials: PotentialDegrees::Plateau,
+    };
+
+    /// CH5.4b2's rule, the default before Helmholtz CH2.3h: [`DegreeRule::CALIBRATED`] with complex k at
+    /// [`CH5_4B_COMPLEX`]'s tolerance (CH5.1b's ramp beside the field-norm part) and the terms read alike
+    /// with and without gradients ([`PotentialDegrees::Terms`]). Kept for the runs before and after
+    /// CH2.3h (`--rule ch5-4b`).
+    pub const CH5_4B: Self = Self {
         complex: ComplexDegrees::Scaled(CH5_4B_COMPLEX),
         potentials: PotentialDegrees::Terms,
-    };
-
-    /// CH5.4b2's rule, the default before Helmholtz CH2.3h: [`DegreeRule::CALIBRATED`] with the terms
-    /// read alike with and without gradients ([`PotentialDegrees::Terms`]). Kept for the runs before
-    /// and after CH2.3h (`--rule ch5-4b`).
-    pub const CH5_4B: Self = Self {
-        potentials: PotentialDegrees::Terms,
         ..Self::CALIBRATED
     };
 
-    /// CH2.3h's first candidate without gradients ([`PotentialDegrees::Plateau`]): no term where no
-    /// gradients are asked, [`DegreeRule::CALIBRATED`] with them (`--rule ch2-3h-plateau`).
+    /// CH2.3h's first candidate without gradients, as measured ([`PotentialDegrees::Plateau`] on
+    /// [`DegreeRule::CH5_4B`]): no term where no gradients are asked (`--rule ch2-3h-plateau`). Adopted
+    /// into [`DegreeRule::CALIBRATED`] (group D's D-1).
     pub const CH2_3H_PLATEAU: Self = Self {
         potentials: PotentialDegrees::Plateau,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
-    /// CH2.3h's second candidate without gradients ([`PotentialDegrees::FieldNorm`]): Yukawa on the
-    /// plateau and complex k at its term's field-norm part where no gradients are asked,
-    /// [`DegreeRule::CALIBRATED`] with them (`--rule ch2-3h-fieldnorm`).
+    /// CH2.3h's second candidate without gradients, as measured ([`PotentialDegrees::FieldNorm`] on
+    /// [`DegreeRule::CH5_4B`]): Yukawa on the plateau and complex k at its term's field-norm part where
+    /// no gradients are asked (`--rule ch2-3h-fieldnorm`); not needed (the plateau passed D-1).
     pub const CH2_3H_FIELD_NORM: Self = Self {
         potentials: PotentialDegrees::FieldNorm,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
-    /// CH2.3h's candidate for complex k with gradients (A23): [`DegreeRule::CALIBRATED`] with complex k
-    /// at [`CH2_3H_COMPLEX`]'s tolerance, the field-norm part alone (`--rule ch2-3h-norm`).
+    /// CH2.3h's candidate for complex k with gradients (A23), as measured: [`DegreeRule::CH5_4B`] with
+    /// complex k at [`CH2_3H_COMPLEX`]'s tolerance, the field-norm part alone (`--rule ch2-3h-norm`).
+    /// Adopted into [`DegreeRule::CALIBRATED`] (group D's D-2).
     pub const CH2_3H_NORM: Self = Self {
         complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH5.1b's rule, the default's until CH5.4b2: [`DegreeRule::CALIBRATED`] with complex k at the
@@ -713,7 +733,7 @@ impl DegreeRule {
     /// after CH5.4b2 (`--rule ch5-1b`).
     pub const CH5_1B: Self = Self {
         complex: ComplexDegrees::Scaled(CH5_1B_COMPLEX),
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH2.3d2's rule, the default until CH5.1b: [`DegreeRule::CALIBRATED`] with complex k at Re(k) a
@@ -722,7 +742,7 @@ impl DegreeRule {
     /// CH2.3d2, `tetraleaf-validate/results/helmholtz-ch2-3d2.md`).
     pub const CH2_3D2: Self = Self {
         complex: ComplexDegrees::RealPart,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH4.8b's rule (Helmholtz CH4.8b, CH4.8a's `h1`, `tetraleaf-validate/results/helmholtz-ch4-8a.md`
@@ -732,7 +752,7 @@ impl DegreeRule {
     pub const CH4_8B: Self = Self {
         yukawa: None,
         complex: ComplexDegrees::RealPart,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH2.3d1's rule (Helmholtz CH2.3d1, `tetraleaf-validate/results/helmholtz-ch2-3d1.md`):
@@ -742,7 +762,7 @@ impl DegreeRule {
     pub const CH2_3D1: Self = Self {
         yukawa: Some(CH2_3D1_YUKAWA),
         complex: ComplexDegrees::RealPart,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH4.3c3's rule (Helmholtz CH4.3c3, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`):
@@ -752,7 +772,7 @@ impl DegreeRule {
         margin: 0,
         yukawa: None,
         complex: ComplexDegrees::RealPart,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH4.3c2's rule (Helmholtz CH4.3c2, `tetraleaf-validate/results/helmholtz-ch4-3c2.md`):
@@ -768,7 +788,7 @@ impl DegreeRule {
         margin: 0,
         yukawa: None,
         complex: ComplexDegrees::RealPart,
-        ..Self::CALIBRATED
+        ..Self::CH5_4B
     };
 
     /// CH3.3's calibrated rule (Helmholtz CH3.3, `tetraleaf-validate/results/helmholtz-ch3-3.md`):

@@ -1549,7 +1549,7 @@ impl Default for HelmholtzTuning {
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
             plane_wave_split: PlaneWaveSplit::Auto,
-            wave_halving: false,
+            wave_halving: true,
             plane_wave_raise: PlaneWaveRaise::Rule,
             rcr_split: RcrSplit::Auto,
             rcr_budget: DEFAULT_RCR_NODE_BUDGET,
@@ -1578,7 +1578,7 @@ impl Default for HelmholtzTuning {
             dipole_pricing: DipolePricing::Charges,
             m2l_overrides: Vec::new(),
             pruning: Pruning::default(),
-            pruning_spacing: false,
+            pruning_spacing: true,
             pair_calls: false,
             diagonal_rcr_on_host: false,
             signatures_per_rank: false,
@@ -1864,7 +1864,8 @@ impl HelmholtzTuning {
     }
 
     /// Halves Yukawa's waves by their conjugate symmetry on the host (Helmholtz CH2.1d3d;
-    /// `HelmholtzOperator::with_wave_halving`; default off, the full waves, its trusted path). A
+    /// `HelmholtzOperator::with_wave_halving`; default on since group D's D-4, off the full waves, its
+    /// trusted path). A
     /// device backend keeps the full waves, which its kernels read. The output differs from the
     /// full waves' by rounding alone; real and complex k are unchanged.
     pub fn wave_halving(mut self, on: bool) -> Self {
@@ -2172,8 +2173,9 @@ impl HelmholtzTuning {
         self
     }
 
-    /// The pruning's second clause, by the points' spacing (Helmholtz CH2.3g; default off, the first
-    /// clause alone, the FMM before CH2.3g and the clause's trusted path): with [`Pruning::Threshold`]
+    /// The pruning's second clause, by the points' spacing (Helmholtz CH2.3g; default on since group D's
+    /// D-3; off, the first clause alone, is the FMM before CH2.3g and the clause's trusted path): with
+    /// [`Pruning::Threshold`]
     /// the levels [`pruned_levels_by_spacing`](super::rules::pruned_levels_by_spacing) gives, from the
     /// mean source points per occupied leaf (summed over the ranks), may include levels that hold
     /// leaves (module documentation of [`pruning`](super::pruning)).
