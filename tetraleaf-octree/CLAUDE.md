@@ -25,7 +25,7 @@ on them, live outside this crate.
 | `src/constants.rs` | `DEEPEST_LEVEL = 16`, `NLEVELS`, `LEVEL_SIZE`, bit masks/displacements, the 26 `DIRECTIONS`, and the X/Y/Z encode/decode lookup tables. |
 | `src/geometry.rs` | `PhysicalBox` and physical/reference coordinate transforms. |
 | `src/octree.rs` | Public `Octree`, `OctreeOptions`, `PartitionWeight`, `KeyType`, `LeafLocation`, `LookupError`, `LookupBatchError`, `compute_global_bounding_box`, `points_to_morton`, `is_complete_linear_and_balanced`; re-exports `PartitionMap`. |
-| `src/octree/implementation.rs` | Private module with the distributed machinery: input validation, the key routing by weight that linearizes the input keys without a sort, the replicated coarse tree (capped at `max_level`), built by weight from the root, with the nearest-boundary cut and the partition bounds (ranges may be empty), redistribution, refinement, distributed balancing by routing the closure along the partition bounds, the blocks' leaf flags, the locally essential key set (the map's top-tree keys and the push), the second cut's helpers (the weights scaled to integers, gathered, and the leaves moved; Phase 5S T7), neighbour maps, and the leaf-lookup helpers. |
+| `src/octree/implementation.rs` | Private module with the distributed machinery: input validation, the key routing by weight that linearizes the input keys without a sort, the replicated coarse tree (capped at `max_level`), built by weight from the root, with the nearest-boundary cut and the partition bounds (ranges may be empty), redistribution, refinement, distributed balancing by routing the closure along the partition bounds, the blocks' leaf flags, the locally essential key set (the map's top-tree keys and the push), the second cut's helpers (the weights scaled to integers, gathered, and the leaves moved; Phase 5S T7), neighbour maps, and the leaf-lookup helpers. Since Helmholtz CHA.8 the file is the module root (imports, re-exports) and the code is in `src/octree/implementation/`: `routing.rs` (the key routing), `coarse.rs` (the coarse tree, redistribution, the local tree), `partition.rs` (the cuts and the partition bounds), `balance.rs`, `checks.rs` (linearity, completeness, the deepest level), `lookup.rs` (input validation, leaf lookup), `essential.rs` (the leaf flags, the locally essential key set), `neighbours.rs`, and `test.rs` (the unit tests). |
 | `src/octree/partition_map.rs` | Public `PartitionMap` (Phase 5S T3): every coarse block, the cut and a leaf bit per block, replicated on every rank; the owner, sharers and kind of any key without communication; its unit tests against brute force. |
 | `src/tools.rs` | `seeded_rng` (ChaCha8) and `generate_random_keys`. |
 | `src/types.rs` | Placeholder module (doc comment only). |
@@ -53,7 +53,7 @@ cargo build -p tetraleaf-octree --examples
 For a focused run, select the package and append a filter, e.g.
 `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-octree test_neighbours`.
 
-`src/octree/implementation.rs` already spends the lib test binary's one MPI
+`src/octree/implementation/test.rs` already spends the lib test binary's one MPI
 initialisation (`test_ghost_children_option_is_a_noop_on_one_rank`); a further
 MPI-using unit test has to reuse it, or move to `tests/` or `examples/`.
 
@@ -108,7 +108,7 @@ than ad hoc bit arithmetic. Do not hand-edit the lookup tables in
 
 **Tree properties.** Preserve Morton ordering, ancestor/descendant semantics,
 completeness, linearity, and 2:1 balance when changing tree algorithms. Serial
-helpers in `morton.rs` and distributed helpers in `tetraleaf-octree/implementation.rs`
+helpers in `morton.rs` and distributed helpers in `src/octree/implementation/`
 often share names but have entirely different communication requirements — do
 not conflate them.
 
