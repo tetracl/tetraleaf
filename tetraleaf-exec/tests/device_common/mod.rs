@@ -1,6 +1,6 @@
 //! The device path against the host path (Phase 4 T5, C4.1; T6, C4.2; T7, C4.3; T8, C4.4;
 //! T9, C4.5; T10, C4.6), shared by
-//! `tests/mpi_exec.rs` (the CPU runtime), `tests/device_metal.rs` (Metal, ignored) and
+//! `tests/mpi_exec/` (the CPU runtime), `tests/device_metal.rs` (Metal, ignored) and
 //! `tests/device_cuda.rs` (CUDA, ignored; Phase 4S T4).
 //!
 //! [`check_backend`] builds an `Fmm` on a device backend at one thread twice, and checks,
@@ -73,7 +73,7 @@
 //!   `device_timestamps(true)` (its five stage windows around the call windows).
 //!
 //! The device's `PlaneWave` (Helmholtz CH7.5b; [`check_plane_waves`], called by
-//! `tests/mpi_exec.rs`'s plane-wave check and the Metal, CUDA and several-rank executables):
+//! `tests/mpi_exec/`'s plane-wave check and the Metal, CUDA and several-rank executables):
 //! with `DevicePlaneWave::Dense` the device runs it as `Dense`, `Dense`'s bits; by default
 //! (`DevicePlaneWave::Kernels` since Helmholtz CH7.5c) merge and shift on the device within the FMM bounds of the host's `PlaneWave` (the
 //! output and every level's multipoles and locals), run to run, a second build and one

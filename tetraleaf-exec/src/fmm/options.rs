@@ -398,7 +398,7 @@ impl fmt::Display for NearRuleChoice {
 /// kind and level ([`KindTimings`]); a call with an empty view does nothing, and is neither
 /// timed nor counted. An evaluation makes at most 148 such calls (eight kinds, levels 0 to
 /// 16, M2M in two passes): 14 on the uniform level-4 tree of the C3.2 gate, 3–119 on the
-/// trees of `tests/mpi_exec.rs`. In every mode the output is the same bit for bit: no
+/// trees of `tests/mpi_exec/`. In every mode the output is the same bit for bit: no
 /// call or launch moves, and no kind changes where it runs.
 ///
 /// The modes compose with [`FmmBuilder::synchronous_stages`] and

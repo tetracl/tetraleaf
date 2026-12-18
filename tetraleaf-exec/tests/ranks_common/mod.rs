@@ -1,8 +1,8 @@
 //! The MPI tests' distribution of inputs over the ranks and their gathering in rank order
 //! (Helmholtz CHA.4; review 2026-11-25, T1): [`share`], [`share_rank`], [`union`] and
 //! [`union_points`], copies before in `helmholtz_common/mod.rs` (which re-exports them),
-//! `multi_rank.rs` and `device_ranks.rs`, and in `mpi_exec.rs` (whose copies follow with its
-//! split into modules). Each executable declares this module itself, or reaches it through
+//! `multi_rank.rs`, `device_ranks.rs` and `mpi_exec.rs` (now `mpi_exec/common.rs`, which
+//! re-exports them). Each executable declares this module itself, or reaches it through
 //! `helmholtz_common`. Every function that communicates is a collective: every rank calls
 //! it, in the same order.
 

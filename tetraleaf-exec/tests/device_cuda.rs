@@ -672,7 +672,7 @@ fn cuda_device_path() {
     eprintln!("rank {}: {}", comm.rank(), kind_common::summary());
 
     eprintln!(
-        "rank {}: backends run: cuda (f32, f64); not run: cpu (tests/mpi_exec.rs with \
+        "rank {}: backends run: cuda (f32, f64); not run: cpu (tests/mpi_exec/ with \
          --features cpu), metal (tests/device_metal.rs, by hand on the M3 Max)",
         comm.rank()
     );

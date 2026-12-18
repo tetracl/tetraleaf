@@ -54,7 +54,7 @@ pub const P8_BOUND: f64 = 1e-3;
 /// Every ISA's output may differ from `Reference`'s by this much (relative L2 of φ and of
 /// ∇φ over every rank's targets): the P2P kernel's contract (docs/design/simd-p2p.md §4.12)
 /// is a few tens of u_T per term at these k r; measured at most 6.9e-16 on the M6
-/// (NEON). As Laplace's tolerance for its kernels in f64 (`tests/mpi_exec.rs`).
+/// (NEON). As Laplace's tolerance for its kernels in f64 (`tests/mpi_exec/`).
 pub const KERNEL_TOLERANCE: f64 = 1e-13;
 
 /// The batched P2M's and L2P's FMM output may differ from the reference's by this much (relative
@@ -484,7 +484,7 @@ pub const FREE_DIAGONAL: DiagonalCosts = DiagonalCosts {
 };
 
 /// The errors of the V pairs' near rule may be this many times the rule off's (Helmholtz
-/// CH4.0d2; the near rule's bound of Phase 6 T12, `NEAR_ERROR_BOUND` of `tests/mpi_exec.rs`):
+/// CH4.0d2; the near rule's bound of Phase 6 T12, `NEAR_ERROR_BOUND` of `tests/mpi_exec/`):
 /// a converted pair is exact, but the truncation errors of pairs may cancel.
 pub const NEAR_ERROR_BOUND: f64 = 1.1;
 

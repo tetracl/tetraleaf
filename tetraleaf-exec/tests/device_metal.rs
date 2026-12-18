@@ -5,7 +5,7 @@
 //! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored
 //! ```
 //!
-//! Its own executable, because its one test initialises MPI (`tests/mpi_exec.rs` owns the
+//! Its own executable, because its one test initialises MPI (`tests/mpi_exec/` owns the
 //! CPU-runtime repetition of every scenario). Every scenario runs at one thread through
 //! `device_common::check_backend`: with every operator kind on the host fallback, bit for
 //! bit against the host path for two charge vectors and a repeat, the transfers of each
@@ -401,7 +401,7 @@ fn metal_device_path() {
     eprintln!("rank {}: {}", comm.rank(), kind_common::summary());
 
     eprintln!(
-        "rank {}: backends run: metal (f32); not run: cpu (tests/mpi_exec.rs with --features \
+        "rank {}: backends run: metal (f32); not run: cpu (tests/mpi_exec/ with --features \
          cpu), cuda (tests/device_cuda.rs, by hand on locust)",
         comm.rank()
     );

@@ -1,5 +1,5 @@
 //! The stress case of the overlap protocol (Phase 5 T9; docs/phase5/T9-overlap.md): the
-//! graded scenario of `tests/mpi_regressions.rs` with the last rank empty, evaluated 100
+//! graded scenario of `tests/mpi_regressions/` with the last rank empty, evaluated 100
 //! times by `Evaluator::evaluate_overlapped`, each time bit for bit the blocking
 //! evaluation, without a hang. Ignored: by hand at 8 ranks, under an external timeout
 //! (tetraleaf-plan/CLAUDE.md, "Multi-rank runs"):
@@ -42,7 +42,7 @@ fn keys(points: &[[f64; 3]]) -> Vec<u64> {
 
 /// A per-pair operator whose values do not matter: every call adds a hash of all its
 /// inputs and of the pair's keys to its output, so a stale, missing or doubled ghost
-/// value shows (as `Mixer` of `tests/mpi_regressions.rs`).
+/// value shows (as `Mixer` of `tests/mpi_regressions/`).
 struct Mix;
 
 fn mix(inputs: [&[u32]; 2], keys: [u64; 2], output: &mut [u32]) {
@@ -150,7 +150,7 @@ fn overlap_stress() {
     let universe = mpi::initialize().expect("this test owns MPI initialization");
     let comm = universe.world();
     let (rank, size) = (comm.rank() as usize, comm.size() as usize);
-    // The graded corner blob of `tests/mpi_regressions.rs`: a sparse cloud and a dense
+    // The graded corner blob of `tests/mpi_regressions/`: a sparse cloud and a dense
     // blob in a different level-4 cell on every rank; the last rank passes no point.
     let cloud: Vec<[f64; 3]> = (0..48)
         .map(|i| {

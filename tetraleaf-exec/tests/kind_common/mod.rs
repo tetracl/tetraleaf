@@ -1,5 +1,5 @@
 //! The per-kind timings of `FmmBuilder::kind_timings` (Phase 4S T5, C4S.5), shared by
-//! `tests/mpi_exec.rs` (the host and the CPU runtime), `tests/device_metal.rs` (Metal,
+//! `tests/mpi_exec/` (the host and the CPU runtime), `tests/device_metal.rs` (Metal,
 //! ignored) and `tests/device_cuda.rs` (CUDA, ignored), through `tests/device_common` for
 //! the device backends.
 //!

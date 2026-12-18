@@ -762,7 +762,7 @@ fn equal_to_one_rank_at_the_workload_points() {
     }
     // C6.9 (Phase 6 T12): the near rule's errors against the rule-off run's ("auto"), within
     // 1.1 times (a converted pair is exact, but where the truncation errors of pairs cancel
-    // the sum can grow by a few per cent; `tests/mpi_exec.rs`, `NEAR_ERROR_BOUND`).
+    // the sum can grow by a few per cent; `tests/mpi_exec/`, `NEAR_ERROR_BOUND`).
     if rank == 0 {
         for &(name, precision, p, _, error) in
             errors_by_run.iter().filter(|e| e.3 == "auto, near rule")
@@ -787,7 +787,7 @@ fn equal_to_one_rank_at_the_workload_points() {
         }
     }
     // C6.5 (Phase 6 T13): the plane-wave M2L's errors against the default run's (an exact
-    // M2L), within 1.1 times (its error budget; `tests/mpi_exec.rs`, `PLANE_ERROR_BOUND`).
+    // M2L), within 1.1 times (its error budget; `tests/mpi_exec/`, `PLANE_ERROR_BOUND`).
     if rank == 0 {
         for &(name, precision, p, _, error) in errors_by_run.iter().filter(|e| e.3 == "planewave") {
             let exact = errors_by_run
