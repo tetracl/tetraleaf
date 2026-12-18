@@ -967,6 +967,22 @@ impl HelmholtzFmmBuilder {
     /// own (Helmholtz CH7.4b; the user at CH7.4a, 2026-12-15: "Per rank on device (Recommended)"):
     /// the device's diagonal level calls hold no collective over the node, and the host-fallback
     /// ones form theirs per rank too, the outputs the per-node signatures' bits.
+    /// The backend whose machine class chooses the class-read constants (Helmholtz CH7.9;
+    /// `helmholtz::machine`): the FMM's backend, but the host's where every kind runs on the host
+    /// fallback (`host_fallback` naming all of `OperatorKind::ALL`), so that such a build makes the
+    /// host FMM's choices and gives its output bit for bit on every host ISA (the group B fix: on
+    /// x86 CUDA's class, NEON's table, chose other M2L forms than the host's).
+    pub(super) fn machine_backend(&self) -> Backend {
+        let every_kind_on_the_host = OperatorKind::ALL
+            .iter()
+            .all(|kind| self.host_fallback.contains(kind));
+        if every_kind_on_the_host {
+            Backend::Host
+        } else {
+            self.tuning.machine_class_backend.unwrap_or(self.backend)
+        }
+    }
+
     pub(super) fn signatures_per_node(&self, node_tables: NodeTables) -> bool {
         node_tables == NodeTables::PerNode
             && !self.tuning.pair_calls
@@ -975,13 +991,25 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The φ step of the diagonal form's conversions (default [`HelmholtzPhiStep::Product`];
-    /// Helmholtz CH4.6a1; `HelmholtzOperator::with_phi_step`): the product, or with the feature
-    /// `rustfft` rustfft's FFT per box and ring, the product to rounding. At build every rank's
-    /// fingerprint of each diagonal level's φ step (rustfft's version, the architecture, the CPU
-    /// features it dispatches on, N_φ and the precision) is agreed (all-reduce min and max), and
-    /// where they differ every rank runs that level's product, so the output on P ranks stays the
+    /// Helmholtz CH4.6a1, CH4.6b; `HelmholtzOperator::with_phi_step`): the product, or with the
+    /// feature `rustfft` rustfft's FFT per box and ring, or with the feature `fftw` FFTW's per
+    /// box, the product to rounding. At build every rank's fingerprint of each diagonal level's φ
+    /// step (the back end's version, the architecture, N_φ and the precision; rustfft's CPU
+    /// features; FFTW's plans' own fingerprints) is agreed (all-reduce min and max), and where
+    /// they differ every rank runs that level's product, so the output on P ranks stays the
     /// one-rank FMM's bit for bit (constraints 2 and 9); `HelmholtzOperator::phi_step_on` reports
     /// what each level runs. The time rule's costs are the product's.
+    ///
+    /// > **Warning: FFTW is licensed under the GNU General Public License (version 2 or later).**
+    /// > The optional `fftw` feature links FFTW and the GPL-licensed fftw-sys bindings through
+    /// > RLST. tetraleaf itself is licensed MIT OR
+    /// > Apache-2.0, but a program built with this feature links a GPL-licensed library, and
+    /// > distributing such a program is subject to the terms of the GPL unless you hold a non-free
+    /// > FFTW licence from MIT's Technology Licensing Office. Cargo enables a feature for the whole
+    /// > build when any crate in the dependency graph requests it, so check your graph (for
+    /// > example with `cargo tree -e features`). The feature is off by default; without it the
+    /// > library uses its own transforms. This note is not legal advice; check the licences that
+    /// > apply to your use.
     pub fn phi_step(mut self, step: HelmholtzPhiStep) -> Self {
         self.phi_step = step;
         self
@@ -1021,7 +1049,7 @@ impl HelmholtzFmmBuilder {
     /// M2P and P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b; M2L on the levels
     /// whose M2L is Rotation's, the others' on the host per level) run on the device; with every
     /// kind on the host ([`host_fallback`](Self::host_fallback)) the output is the host path's
-    /// bit for bit.
+    /// bit for bit (the machine class then the host's too).
     pub fn backend(mut self, backend: Backend) -> Self {
         self.backend = backend;
         self
@@ -1030,8 +1058,9 @@ impl HelmholtzFmmBuilder {
     /// Runs these operator kinds on the host fallback even with a device backend (Helmholtz
     /// CH7.2c; Laplace's `FmmBuilder::host_fallback`): a test aid. Every kind has a device kernel
     /// (P2P CH7.2c; P2M, L2P, M2P, P2L CH7.3d; M2M, L2L, M2L CH7.1b); with all eight named every
-    /// kind runs on the host, and the output is the host path's bit for bit. Set it alike on
-    /// every rank. Ignored by [`Backend::Host`].
+    /// kind runs on the host, and the output is the host path's bit for bit: the class-read
+    /// constants are then the host's machine class's, not the device's (Helmholtz CH7.9). Set it
+    /// alike on every rank. Ignored by [`Backend::Host`].
     pub fn host_fallback(mut self, kinds: impl IntoIterator<Item = OperatorKind>) -> Self {
         self.host_fallback = kinds.into_iter().collect();
         self
@@ -1507,6 +1536,9 @@ pub struct HelmholtzTuning {
     /// With a device backend, a sync after every level call on the device, for the kind timings'
     /// breakdown (Helmholtz CH7.8).
     device_kind_sync: bool,
+    /// For tests: the backend whose machine class chooses the class-read constants, in place of
+    /// the FMM's own (the group B fix).
+    machine_class_backend: Option<Backend>,
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
@@ -1572,6 +1604,7 @@ impl Default for HelmholtzTuning {
             pair_calls: false,
             diagonal_rcr_on_host: false,
             device_kind_sync: false,
+            machine_class_backend: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
         }
@@ -2183,6 +2216,18 @@ impl HelmholtzTuning {
         self
     }
 
+    /// For tests: reads the class-chosen constants (Helmholtz CH7.9; the near rules' costs, the
+    /// points per leaf, Batched's crossover, the waves' smallest degree, the cost model) as a build
+    /// on `backend` with this builder's host fallback would, in place of the FMM's own backend, so
+    /// that a host FMM is the reference of a device FMM of the same settings (the group B fix: on an
+    /// x86 host CUDA's class, NEON's table, differs from the host's). An oracle setting: off by
+    /// default, and on the FMM's own backend it changes nothing.
+    #[doc(hidden)]
+    pub fn machine_class_backend(mut self, backend: Backend) -> Self {
+        self.machine_class_backend = Some(backend);
+        self
+    }
+
     /// Under [`NodeTables::PerNode`], forms the diagonal form's source signatures on every rank
     /// that reads them, as under `PerRank`, rather than once per node (Helmholtz CH8.0c2a; default
     /// false), for the measurement of what the node's signatures cost and save: a measurement setting,
@@ -2205,7 +2250,7 @@ impl HelmholtzTuning {
         self
     }
 
-    /// A test hook (Helmholtz CH4.6a1): `salt` is xored into this rank's φ-step fingerprints
+    /// A test hook (Helmholtz CH4.6a1; FFTW's levels too since CH4.6b): `salt` is xored into this rank's φ-step fingerprints
     /// before the agreement, so that a test can make one rank's differ. 0, the default, in every
     /// real build.
     #[doc(hidden)]
@@ -3311,6 +3356,43 @@ mod tests {
     /// The diagonal form's source signatures once per node only on the host backend under
     /// `NodeTables::PerNode` with level calls (Helmholtz CH7.4b): a device backend forms them per
     /// rank, as `signatures_per_rank` and `pair_calls` do.
+    /// The machine class's backend (the group B fix): the device's, but the host's where every kind
+    /// runs on the host fallback; a partial fallback keeps the device's.
+    #[test]
+    fn the_machine_class_follows_where_the_kinds_run() {
+        let k = Wavenumber::new(10.0, 0.0).unwrap();
+        let builder = HelmholtzFmmBuilder::new(k, Degrees::Tolerance(1e-6));
+        assert_eq!(builder.machine_backend(), Backend::Host);
+        let cuda = builder.clone().backend(Backend::Cuda);
+        assert_eq!(cuda.machine_backend(), Backend::Cuda);
+        assert_eq!(
+            cuda.clone()
+                .host_fallback([OperatorKind::P2p, OperatorKind::M2l])
+                .machine_backend(),
+            Backend::Cuda
+        );
+        assert_eq!(
+            cuda.clone()
+                .host_fallback(OperatorKind::ALL)
+                .machine_backend(),
+            Backend::Host
+        );
+        assert_eq!(
+            builder
+                .clone()
+                .host_fallback(OperatorKind::ALL)
+                .machine_backend(),
+            Backend::Host
+        );
+        // The test setting: a host FMM read as CUDA's, but where every kind is on the host.
+        let as_cuda = builder.tune(|t| t.machine_class_backend(Backend::Cuda));
+        assert_eq!(as_cuda.machine_backend(), Backend::Cuda);
+        assert_eq!(
+            as_cuda.host_fallback(OperatorKind::ALL).machine_backend(),
+            Backend::Host
+        );
+    }
+
     #[test]
     fn signatures_per_node_only_on_the_host() {
         let k = Wavenumber::new(10.0, 0.0).unwrap();

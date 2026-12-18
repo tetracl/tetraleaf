@@ -87,18 +87,32 @@
 //! - `device` (feature `gpu`): the device path, `DeviceOperator`, its report and its
 //!   accounting of transfers, launches and syncs (C4.1–C4.8).
 //!
-//! ## The FFT of the Helmholtz diagonal form (feature `rustfft`)
+//! ## The FFT of the Helmholtz diagonal form (features `rustfft` and `fftw`)
 //!
 //! | Feature | Enables |
 //! | --- | --- |
 //! | `rustfft` | `HelmholtzPhiStep::RustFft` ([`HelmholtzPhiStep`](helmholtz::HelmholtzPhiStep)): the φ step of the diagonal form's conversions by rustfft (MIT OR Apache-2.0, pure Rust), per box and ring (Helmholtz CH4.6a1) |
+//! | `fftw` | `HelmholtzPhiStep::Fftw`: the same φ step by FFTW through RLST (`rlst/fftw_system`: the system's FFTW 3.3.4 or later, both precisions, found by pkg-config), per box (Helmholtz CH4.6b); **GPL-licensed**, see the warning below |
 //!
 //! Off by default and enabled by no crate of the workspace; the product
 //! ([`HelmholtzPhiStep::Product`](helmholtz::HelmholtzPhiStep::Product)) stays the default and
-//! the reference, and the feature changes nothing else. Its output is the product's to rounding,
-//! deterministic, and on P ranks the one-rank FMM's bit for bit: the build agrees each level's
-//! fingerprint (rustfft's version, the CPU features it dispatches on, N_φ, the precision) over the
-//! ranks and runs the product where they differ.
+//! the reference, and the features change nothing else (no Laplace output depends on them).
+//! Their output is the product's to rounding, not bit for bit, deterministic within one build
+//! configuration, and on P ranks the one-rank FMM's bit for bit: the build agrees each level's
+//! fingerprint (the back end's version, the architecture, N_φ, the precision; rustfft's CPU
+//! features, FFTW's plans' own fingerprints) over the ranks and runs the product where they
+//! differ.
+//!
+//! > **Warning: FFTW is licensed under the GNU General Public License (version 2 or later).**
+//! > The optional `fftw` feature links FFTW and the GPL-licensed fftw-sys bindings through
+//! > RLST. tetraleaf itself is licensed MIT OR
+//! > Apache-2.0, but a program built with this feature links a GPL-licensed library, and
+//! > distributing such a program is subject to the terms of the GPL unless you hold a non-free
+//! > FFTW licence from MIT's Technology Licensing Office. Cargo enables a feature for the whole
+//! > build when any crate in the dependency graph requests it, so check your graph (for
+//! > example with `cargo tree -e features`). The feature is off by default; without it the
+//! > library uses its own transforms. This note is not legal advice; check the licences that
+//! > apply to your use.
 //!
 //! ## Device path (feature `gpu`)
 //!
@@ -194,6 +208,7 @@
 //!
 //! [conventions]: https://github.com/tetracl/tetraleaf/blob/main/docs/CONVENTIONS.md
 //! [`RealScalar`]: tetraleaf_math::RealScalar
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub mod cost;
 #[cfg(feature = "gpu")]

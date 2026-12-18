@@ -254,6 +254,41 @@ jobs:
           echo "::error title=rustfft by default::rustfft is in the default dependency graph (or cargo tree failed); it belongs behind tetraleaf-exec's optional feature rustfft"
           exit 1
 
+      # The GPL-licensed FFTW stays out of the default graph (Helmholtz CH4.6b; proposal §6.7,
+      # "FFTW stays optional"): `cargo tree -i` finds no fftw-sys among the members' normal
+      # dependencies with their default features, although the lock file holds it (Cargo
+      # resolves every feature of every member).
+      - name: No fftw-sys by default
+        run: |
+          status=0
+          out=$(cargo tree --locked --workspace -e normal -i fftw-sys 2>&1) || status=$?
+          if [ "$status" -ne 0 ] && echo "$out" | grep -q "did not match any packages"; then
+            echo "fftw-sys is not in the default dependency graph"
+            exit 0
+          fi
+          echo "$out"
+          echo "::error title=fftw-sys by default::fftw-sys is in the default dependency graph (or cargo tree failed); it belongs behind tetraleaf-exec's optional feature fftw"
+          exit 1
+
+      # With tetraleaf-exec's feature `fftw` the licence check must fail on fftw-sys alone, as
+      # GPL-2.0-or-later (deny.toml's clarification; Helmholtz CH4.6b): the check would catch the
+      # feature entering the default set, and a changed fftw-sys licence file (which voids the
+      # clarification's hash) shows here.
+      - name: The licence check catches fftw-sys with the feature
+        run: |
+          status=0
+          out=$(cargo deny --locked --color never --features tetraleaf-exec/fftw check licenses 2>&1) || status=$?
+          echo "$out"
+          rejected=$(echo "$out" | grep -c 'error\[rejected\]' || true)
+          if [ "$status" -ne 0 ] && [ "$rejected" -eq 1 ] \
+              && echo "$out" | grep -q 'fftw-sys v' \
+              && echo "$out" | grep -q 'GPL-2.0-or-later'; then
+            echo "with the feature, cargo deny rejects fftw-sys (GPL-2.0-or-later) and nothing else"
+            exit 0
+          fi
+          echo "::error title=fftw-sys licence::with tetraleaf-exec/fftw, cargo deny should fail on fftw-sys (GPL-2.0-or-later) alone (status $status, $rejected rejections)"
+          exit 1
+
   # tetraleaf-simd alone, without MPI, on real x86_64 (AVX2 + FMA) and arm64 (NEON)
   # hardware (Phase 3S, decided 2026-10-02). The tests print the ISAs they ran;
   # --show-output puts that into the log. Correctness and accuracy only, never timings.
@@ -402,20 +437,21 @@ jobs:
   # ubuntu-latest moved there in October 2026) through
   # PRTE_MCA_rmaps_default_mapping_policy; each ignores the other's. No interface flags:
   # the ranks talk over shared memory on the one node.
-  # The diagonal form's φ step by rustfft, tetraleaf-exec's optional feature `rustfft`
-  # (Helmholtz CH4.6a1; proposal §6.7, D7): Clippy with the feature, its unit tests (rustfft
-  # against the product, a box's bits in every batch and thread) and `helmholtz_m2l`, the one
-  # Helmholtz FMM test executable with a check under the feature (`check_phi_step`; Helmholtz
-  # CHA.8a), with it at one rank and at 2 ranks (the agreement of the ranks' fingerprints: one
-  # rank's salted, every level on the product). The default jobs build without the feature.
-  run-tests-rustfft:
-    name: run-tests-rustfft
+  # The diagonal form's φ step by FFT, tetraleaf-exec's optional features `rustfft` (Helmholtz
+  # CH4.6a1) and `fftw` (FFTW through RLST, GPL-licensed; Helmholtz CH4.6b; proposal §6.7, D7):
+  # Clippy with each feature, its unit tests (each back end against the product, a box's bits in
+  # every batch, thread and alignment) and `helmholtz_m2l`, the one Helmholtz FMM test
+  # executable with a check under the features (`check_phi_step`, per back end; Helmholtz
+  # CHA.8a), with both at one rank and at 2 ranks (the agreement of the ranks' fingerprints: one
+  # rank's salted, every level on the product). The default jobs build without the features.
+  run-tests-fft:
+    name: run-tests-fft
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      APT_PACKAGES: libclang-dev libfftw3-dev libopenblas-dev openmpi-bin libopenmpi-dev
+      APT_PACKAGES: libclang-dev libfftw3-dev libopenblas-dev openmpi-bin libopenmpi-dev pkg-config
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       RUST_MIN_STACK: "8388608"
@@ -447,8 +483,10 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: run-tests-rustfft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: run-tests-rustfft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+          key: run-tests-fft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            run-tests-fft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+            run-tests-rustfft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
       - name: Package cache key (runner image and package list)
         id: apt-key
@@ -474,29 +512,41 @@ jobs:
           lscpu | grep -E 'Model name|Flags' | cut -c1-200
           grep -o -w -E 'sse4_1|avx|fma' /proc/cpuinfo | sort -u | tr '\n' ' '; echo
 
-      - name: Clippy with the feature
+      # The FFTW the feature `fftw` links (proposal §6.7: as RLST's CI reports it); the unit
+      # tests print `rlst::fftw::version()`, whose suffix names its SIMD codelets.
+      - name: FFTW's version
+        run: pkg-config --modversion fftw3 fftw3f
+
+      - name: Clippy with rustfft
         run: cargo clippy -p tetraleaf-exec --all-targets --features rustfft -- -D warnings
 
-      # The harness's `--phi-step rustfft` (Helmholtz CH4.6a2), so that it keeps building.
-      - name: Clippy of the harness with the feature
-        run: cargo clippy -p tetraleaf-validate --all-targets --features rustfft -- -D warnings
+      - name: Clippy with FFTW
+        run: cargo clippy -p tetraleaf-exec --all-targets --features fftw -- -D warnings
+
+      - name: Clippy with both
+        run: cargo clippy -p tetraleaf-exec --all-targets --features rustfft,fftw -- -D warnings
+
+      # The harness's `--phi-step rustfft|fftw` (Helmholtz CH4.6a2, CH4.6b), so that it keeps
+      # building.
+      - name: Clippy of the harness with the features
+        run: cargo clippy -p tetraleaf-validate --all-targets --features rustfft,fftw -- -D warnings
 
       - name: The φ step's unit tests
-        run: cargo test -p tetraleaf-exec --features rustfft --lib phi -- --show-output
+        run: cargo test -p tetraleaf-exec --features rustfft,fftw --lib phi -- --show-output
 
-      - name: Build the Helmholtz M2L tests with the feature
+      - name: Build the Helmholtz M2L tests with the features
         timeout-minutes: 20
         env:
           MPI_TESTS_ONLY: helmholtz_m2l
-          MPI_TESTS_FEATURES: rustfft
-        run: .github/scripts/run-mpi-tests.sh build "$RUNNER_TEMP/rustfft-executables.txt"
+          MPI_TESTS_FEATURES: rustfft,fftw
+        run: .github/scripts/run-mpi-tests.sh build "$RUNNER_TEMP/fft-executables.txt"
 
       - name: Run them at 1 and 2 ranks
         timeout-minutes: 25
         env:
           OMPI_MCA_rmaps_base_oversubscribe: "1"
           PRTE_MCA_rmaps_default_mapping_policy: ":oversubscribe"
-        run: .github/scripts/run-mpi-tests.sh run "$RUNNER_TEMP/rustfft-executables.txt" 1 2
+        run: .github/scripts/run-mpi-tests.sh run "$RUNNER_TEMP/fft-executables.txt" 1 2
 
   run-tests-mpi:
     name: run-tests-mpi (${{ matrix.ranks }} ranks)
