@@ -186,6 +186,73 @@ def unit_costs(directory, prefix):
     return out
 
 
+def level_calls(directory, prefix):
+    """[(kind, p, count, seconds)] of every level call of P2P, M2P and P2L with work and time."""
+    out = []
+    for paths in launches(directory, prefix).values():
+        for path in paths:
+            levels = {(l.eps, l.level): l for l in common.compare_levels(path)}
+            for (e, level), counts in work_rows(path).items():
+                lv = levels.get((e, level))
+                if not lv:
+                    continue
+                for kind in ("P2P", "M2P", "P2L"):
+                    c, s = counts.get(kind, 0.0), lv.seconds.get(kind, 0.0)
+                    if c > 0 and s > 0:
+                        out.append((kind, lv.p, c, s))
+    return out
+
+
+def lstsq(rows, y):
+    """Least squares by the normal equations (a few unknowns)."""
+    n = len(rows[0])
+    a = [[sum(r[i] * r[j] for r in rows) for j in range(n)] for i in range(n)]
+    b = [sum(r[i] * v for r, v in zip(rows, y)) for i in range(n)]
+    for i in range(n):
+        k = max(range(i, n), key=lambda r: abs(a[r][i]))
+        a[i], a[k], b[i], b[k] = a[k], a[i], b[k], b[i]
+        for r in range(i + 1, n):
+            f = a[r][i] / a[i][i]
+            a[r] = [x - f * y for x, y in zip(a[r], a[i])]
+            b[r] -= f * b[i]
+    x = [0.0] * n
+    for i in reversed(range(n)):
+        x[i] = (b[i] - sum(a[i][j] * x[j] for j in range(i + 1, n))) / a[i][i]
+    return x
+
+
+def refit(directory):
+    """The costs with a per-call term (seconds = t0 + count (a + b (p + 1)²)), and the long calls' medians (≥ 2 ms)."""
+    t = THREADS * 1e9
+    print("### Refit\n")
+    for prefix, name in (("dev", "device"), ("ours", "host")):
+        calls = level_calls(directory, prefix)
+        p2p = [(c, s) for k, _, c, s in calls if k == "P2P"]
+        if len(p2p) < 3:
+            continue
+        t0, a = lstsq([[1, c] for c, _ in p2p], [s for _, s in p2p])
+        print(f"- {name}: P2P {t0 * 1e6:.0f} µs per call, {a * t:.3f} thread-ns per interaction")
+        for kind in ("M2P", "P2L"):
+            pts = [(p, c, s) for k, p, c, s in calls if k == kind]
+            if len(pts) < 4:
+                continue
+            t0k, ak, bk = lstsq([[1, c, c * (p + 1) ** 2] for p, c, _ in pts], [s for *_, s in pts])
+            cross = [(ak * t + bk * t * (p + 1) ** 2) / (a * t) for p in (5, 10, 15, 20)]
+            print(f"  - {kind}: {t0k * 1e6:.0f} µs per call, {ak * t:.0f} + {bk * t:.2f} (p + 1)² thread-ns per point; "
+                  f"crossover at p = 5, 10, 15, 20: {', '.join(f'{x:.0f}' for x in cross)}")
+        long = [x for x in calls if x[3] >= 2e-3]
+        lp2p = median([s * t / c for k, _, c, s in long if k == "P2P"])
+        print(f"  - calls of at least 2 ms: P2P {fmt(lp2p, 2)} thread-ns per interaction")
+        for kind in ("M2P", "P2L"):
+            byp = {}
+            for k, p, c, s in long:
+                if k == kind:
+                    byp.setdefault(p, []).append(s * t / c)
+            cells = [f"p = {p}: {median(v):.0f} (N = {median(v) / lp2p:.0f})" for p, v in sorted(byp.items())]
+            print(f"  - {kind} per point: " + ", ".join(cells))
+    print()
+
+
 def kinds(out):
     directory = Path(out) / "kinds"
     for prefix, name in (("dev", "the device (CUDA, 1 × 72, every call synced)"), ("ours", "the host (1 × 72)")):
@@ -213,6 +280,7 @@ def kinds(out):
         for (family, p), values in sorted(m2l.items()):
             print(f"| {family} | {p} | {fmt(median(values), 1)} | {len(values)} |")
         print()
+    refit(directory)
     # A33: the diagonal levels' S → F share of their M2L seconds.
     print("## The diagonal levels' S → F share (A33)\n")
     print("| row | ε | S → F s | diagonal levels' M2L s | share |\n| --- | --- | ---: | ---: | ---: |")
