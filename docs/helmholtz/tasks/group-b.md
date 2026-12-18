@@ -206,6 +206,11 @@ lane's machine).
   device A/B (8 lines, 1 and 2 ranks) the same fingerprints and errors, only the device table's transfer counts differ;
   Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass; `helmholtz_device` on CUDA at
   2 and 4 ranks pass; the ignored CUDA tests pass (02:38).
+- **Done (locust, 03:27–03:41, af5dc47b against main 3e4cce46):** Laplace's device A/B on CUDA 18 files bit for bit;
+  the Helmholtz device lines (8, at 1 and 2 ranks) `main`'s fingerprints and errors (only the transfer counts differ);
+  Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass (25 executables);
+  `helmholtz_device` on CUDA at 2 and 4 ranks pass. The M6 on af5dc47b: the MPI list at 2 and 4 ranks pass,
+  `helmholtz_device` on the CPU runtime at 1 rank pass (2 and 4 on 31663a18).
 - **Running (locust, from 03:27):** `/data/ucahtbe/fmm/runs-group-b-chain.sh` in the branch's tree (af5dc47b, main merged),
   base tree `/data/ucahtbe/fmm/group-b-base` now at main 3e4cce46: the CUDA correctness rerun (Laplace's device A/B,
   the Helmholtz lines, Clippy `cpu,cuda`, `cargo test --features cuda --release`, `helmholtz_device` at 2 and 4 ranks;
