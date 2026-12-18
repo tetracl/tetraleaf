@@ -154,6 +154,12 @@ about 15 h (tier 6's closed rows out).
   a launch out of memory is named and its matches taken from the remaining eps (as CH9.1a2a).
 - Risk: a large run on locust during another lane's hold: `GATE=1` and the ledger.
 
+## The user's cut of locust's run (2026-12-18, relayed by fmm-8a)
+1. Ours on locust at the node's split 4 × 18 only (from `t1b` on; `t1a` ran both splits and is read at its best).
+2. Closed on locust, covered on Kathleen: `m16-350`, `m16-700`, `m22-100`, `m22-500`, `m26-re-30`, `m26-re-100`, `m18-30`,
+   `m18-40`, `m18-250`, `m21-750`, `m21-1000` (accuracy only).
+3. Closed on locust, covered on Kathleen (B6): `t1-w1-100`, `t1-w3-30`, `t1-cube-10`, `t1-w2-100`.
+
 ## Decisions taken as recommended (standing rule, 2026-12-17)
 1. Split into CH9.1d1 and CH9.1d2 (above).
 2. The campaign protocol with each row's own ε, `levels` adding 10⁻⁷.
@@ -193,8 +199,14 @@ about 15 h (tier 6's closed rows out).
   (moved to `tools/helmholtz/tasks/` with `main`'s group I, #414, merged into this branch at 14:05).
 - locust: built at 15b13de1 (tree `/data/ucahtbe/fmm/tbetcke/h-ch9-1d`, 2026-12-18 15:00; the release examples and the
   `rustfft` build), Kathleen's grid tables copied to `/data/ucahtbe/runs/ch9-1d/k/grid`. After group F's hold (agreed with
-  fmm-lane-mac, 15:00; ended 16:08) **running since 16:09**, detached (`setsid nohup`), log
-  `/data/ucahtbe/runs/ch9-1d/l.log`, each step's `runs.log` under `/data/ucahtbe/runs/ch9-1d/l/<step>/`; the launch:
+  fmm-lane-mac, 15:00; ended 16:08) running from 16:09: `t1a` done 16:09–17:01 (217 launches, exit 0, ours at 4 × 18 and
+  1 × 72). **Cut by the user on 2026-12-18** (relayed by fmm-8a, to free locust for CH7.7): ours at the node's split 4 × 18
+  alone, and on locust closed the accuracy-only rows of steps b and c (`m16-*`, `m22-*`, `m26-*`, `m18-*`, `m21-*`) and the
+  one-thread `t1-*` rows of step a, each "covered on Kathleen; locust cut by the user, 2026-12-18". The run was stopped at
+  17:13 in `t1b`'s `ours` stage (its partial outputs kept apart in `l/t1b-stopped`, not read) and **relaunched at 17:14**
+  with `SPLITS=4x18 SKIP='^(t1|m16|m18|m21|m22|m26)-'` (`ch9-1d-runs.sh`'s SKIP, 207115ae) on `t1b a b c d e`, expected
+  to end about 23:00 (01:00 at the latest), then locust is CH7.7's. The first launch's log `l-1.log`, this one's
+  `/data/ucahtbe/runs/ch9-1d/l.log`, each step's `runs.log` under `/data/ucahtbe/runs/ch9-1d/l/<step>/`; the first launch:
   `cd /data/ucahtbe/fmm/tbetcke/h-ch9-1d && GATE=1 GRID_DIR=/data/ucahtbe/runs/ch9-1d/k/grid nohup
   tools/helmholtz/tasks/ch9-1d-runs.sh /data/ucahtbe/runs/ch9-1d/l t1a t1b a b c d e > /data/ucahtbe/runs/ch9-1d/l.log 2>&1 &`
 ## Open questions
