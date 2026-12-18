@@ -216,8 +216,8 @@ Under the lane rules of 2026-12-17 (#405: "every question takes the recommended 
   1, rustdoc; 2,607 s, node-c11a-026).
 - locust: both release builds done (branch `/data/ucahtbe/fmm/tbetcke/h-ch4-7b2d1`, `main` c824185c
   `/data/ucahtbe/fmm/detached-c824185c`). locust held in the ledger from 00:06. `threads` started 00:06, PID 1383593,
-  out `/data/ucahtbe/fmm/runs/ch4-7b2d1/neon/threads` (log `neon/threads.log`, `neon/runs.log`); then `cap`,
-  `large-ab` and `ab` (to `neon/`).
+  out `/data/ucahtbe/fmm/runs/ch4-7b2d1/neon/threads` (log `neon/threads.log`, `neon/runs.log`): done 00:14, NEON's w
+  4 ms (1.108 against 2 ms's 1.092). `cap` (4 ms), `large-ab`, `ab` started 00:16, PID 1406294, log `neon/rest.log`.
 - locust (NEON): `threads`, `cap`, `large-ab`, `ab` (above). Waits: NEON's default, report §5, the PR's readiness.
 
 ## Open questions
