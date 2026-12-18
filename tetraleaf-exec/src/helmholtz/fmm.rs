@@ -993,13 +993,25 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The φ step of the diagonal form's conversions (default [`HelmholtzPhiStep::Product`];
-    /// Helmholtz CH4.6a1; `HelmholtzOperator::with_phi_step`): the product, or with the feature
-    /// `rustfft` rustfft's FFT per box and ring, the product to rounding. At build every rank's
-    /// fingerprint of each diagonal level's φ step (rustfft's version, the architecture, the CPU
-    /// features it dispatches on, N_φ and the precision) is agreed (all-reduce min and max), and
-    /// where they differ every rank runs that level's product, so the output on P ranks stays the
+    /// Helmholtz CH4.6a1, CH4.6b; `HelmholtzOperator::with_phi_step`): the product, or with the
+    /// feature `rustfft` rustfft's FFT per box and ring, or with the feature `fftw` FFTW's per
+    /// box, the product to rounding. At build every rank's fingerprint of each diagonal level's φ
+    /// step (the back end's version, the architecture, N_φ and the precision; rustfft's CPU
+    /// features; FFTW's plans' own fingerprints) is agreed (all-reduce min and max), and where
+    /// they differ every rank runs that level's product, so the output on P ranks stays the
     /// one-rank FMM's bit for bit (constraints 2 and 9); `HelmholtzOperator::phi_step_on` reports
     /// what each level runs. The time rule's costs are the product's.
+    ///
+    /// > **Warning: FFTW is licensed under the GNU General Public License (version 2 or later).**
+    /// > The optional `fftw` feature links FFTW and the GPL-licensed fftw-sys bindings through
+    /// > RLST. tetraleaf itself is licensed MIT OR
+    /// > Apache-2.0, but a program built with this feature links a GPL-licensed library, and
+    /// > distributing such a program is subject to the terms of the GPL unless you hold a non-free
+    /// > FFTW licence from MIT's Technology Licensing Office. Cargo enables a feature for the whole
+    /// > build when any crate in the dependency graph requests it, so check your graph (for
+    /// > example with `cargo tree -e features`). The feature is off by default; without it the
+    /// > library uses its own transforms. This note is not legal advice; check the licences that
+    /// > apply to your use.
     pub fn phi_step(mut self, step: HelmholtzPhiStep) -> Self {
         self.phi_step = step;
         self
@@ -2240,7 +2252,7 @@ impl HelmholtzTuning {
         self
     }
 
-    /// A test hook (Helmholtz CH4.6a1): `salt` is xored into this rank's φ-step fingerprints
+    /// A test hook (Helmholtz CH4.6a1; FFTW's levels too since CH4.6b): `salt` is xored into this rank's φ-step fingerprints
     /// before the agreement, so that a test can make one rank's differ. 0, the default, in every
     /// real build.
     #[doc(hidden)]

@@ -80,8 +80,8 @@
 //!   [`Case::diagonal_build`] (Helmholtz CH4.2c2) the transfer functions' build
 //!   (`HelmholtzTuning::diagonal_build`, direct or interpolated), [`Row::diagonal_build_kind`]
 //!   as built; [`Case::phi_step`] (Helmholtz CH4.6a2) the φ step of the form's conversions
-//!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft with this crate's feature
-//!   `rustfft`), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
+//!   (`HelmholtzFmmBuilder::phi_step`: the product, or rustfft or FFTW with this crate's feature
+//!   `rustfft` or `fftw`, Helmholtz CH4.6b), [`Row::phi_step`] as built and [`Row::phi_steps`] per level as run.
 //!   [`Case::empty_boxes`] (Helmholtz CH4.0d1) whether the plan leaves out the work of boxes
 //!   whose subtree holds no target or no source point (on by default, the library's);
 //!   [`Row::left_out`] what it left out and [`Row::remote_multipoles`] the multipoles the
@@ -284,7 +284,7 @@ pub struct Case {
     pub diagonal_tolerance: Option<DiagonalTolerance>,
     /// The φ step of the diagonal form's conversions (`HelmholtzFmmBuilder::phi_step`, Helmholtz
     /// CH4.6a2; [`HelmholtzPhiStep::Product`] in [`Case::new`] and [`Case::defaults`], the
-    /// library's default, named always; `RustFft` with the feature `rustfft`).
+    /// library's default, named always; `RustFft` with the feature `rustfft`, `Fftw` with `fftw`).
     pub phi_step: HelmholtzPhiStep,
     /// The diagonal form's time rule's costs (`HelmholtzTuning::diagonal_costs`, Helmholtz
     /// CH4.3b1; `None` in [`Case::new`], the machine class's; [`FORM_COSTS`] and [`RCR_COSTS`]
@@ -1662,7 +1662,7 @@ pub struct Row {
     pub phi_step: HelmholtzPhiStep,
     /// Per level, the φ step that ran (`HelmholtzOperator::phi_step_on`; Helmholtz CH4.6a2):
     /// `None` without the diagonal form, the setting's, or the product where the ranks'
-    /// rustfft builds differ (the build's agreement), the same on every rank.
+    /// FFT builds or plans differ (the build's agreement), the same on every rank.
     pub phi_steps: Vec<Option<HelmholtzPhiStep>>,
     /// Per level, the offset classes that took the diagonal form (0 where the level has none;
     /// `HelmholtzOperator::diagonal_classes`), the same on every rank.
