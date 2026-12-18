@@ -19,6 +19,9 @@
 #             call's thread-seconds by part), REPEATS launches a side, A B B A A B
 #   kinds     CH4.9c, A against B: Laplace's `scaling --kinds` on the cube at N = 1e7, f64, p = 3, 8, 12, 18,
 #             gradients, the library's defaults, `--evals 3`, REPEATS launches a side, A B B A A B
+#   slices    CH4.0f's misses on AVX-512 (the rows stage on Kathleen): W1 kD 30 and W3 kD 10 at eps 1e-3,
+#             `--m2l auto --levels --evaluations 2` with `--batched-rows off|auto|10|20|40` (forced counts of row
+#             slices, finer than auto's groups of 32 rows), REPEATS launches a setting, the order as `rows`
 #   d9        D9: tools/helmholtz/tasks/group-a-anchor.sh <A> <B> <out-dir>/d9 (BACKENDS: host on Kathleen,
 #             host,cuda on locust)
 # GATE=1 (locust, a shared machine) waits before each launch until the runnable threads of /proc/loadavg are at
@@ -124,6 +127,22 @@ for stage in "$@"; do
                         # shellcheck disable=SC2086
                         launch rows "${entry%%|*}-${setting%%|*}-$r" "$X" ${entry#*|} --eps 1e-3,1e-6 \
                             --levels --evaluations 2 --threads "$T" ${setting#*|}
+                    done
+                done
+            done
+            ;;
+        slices)
+            X=$(example "$B" helmholtz_accuracy)
+            settings=(off auto 10 20 40)
+            for entry in "w1|--workload w1 --kd 30" "w3|--workload w3 --kd 10"; do
+                for ((r = 0; r < REPEATS; r++)); do
+                    if ((r % 2 == 0)); then list=("${settings[@]}"); else
+                        list=(); for ((k = ${#settings[@]} - 1; k >= 0; k--)); do list+=("${settings[$k]}"); done
+                    fi
+                    for setting in "${list[@]}"; do
+                        # shellcheck disable=SC2086
+                        launch slices "${entry%%|*}-$setting-$r" "$X" ${entry#*|} --eps 1e-3 --m2l auto --levels \
+                            --evaluations 2 --threads "$T" --batched-rows "$setting"
                     done
                 done
             done
