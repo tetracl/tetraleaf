@@ -708,6 +708,79 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     tightened
 }
 
+/// The degrees of a build without gradients (Helmholtz CH2.3h) on `scenario`, under each of
+/// CH2.3h's candidate rules: without gradients the degrees and the levels' tolerances are those
+/// `DegreeRule::for_outputs(false)` resolves (Yukawa on the plateau at ε; complex k at Re(k) a, or
+/// at the field-norm part), never above the rule's degrees with gradients (also resolved here, the
+/// same scenario with gradients); φ within the bound against the direct sum; 2 threads and the
+/// one-rank FMM bit for bit. Returns whether some level's degree fell.
+fn check_potentials_degrees(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    let epsilon = match scenario.degrees {
+        Degrees::Tolerance(epsilon) => epsilon,
+        Degrees::PerLevel(_) => panic!("{}: a tolerance", scenario.name),
+    };
+    let potentials = Scenario {
+        gradients: false,
+        ..scenario.clone()
+    };
+    let gradients = Scenario {
+        gradients: true,
+        ..scenario.clone()
+    };
+    let inputs = Inputs::new(&potentials, 1, comm);
+    let kind = scenario.charges;
+    let mut fell = false;
+    for (rule_name, rule) in [
+        ("plateau", DegreeRule::CH2_3H_PLATEAU),
+        ("field norm", DegreeRule::CH2_3H_FIELD_NORM),
+    ] {
+        let name = format!("{}: without gradients, {rule_name}", scenario.name);
+        let with = builder(&gradients).tune(|t| t.degree_rule(rule));
+        let (fmm, _) = run(&with, &inputs, kind, comm);
+        let full = fmm.degrees().to_vec();
+        drop(fmm);
+        let without = builder(&potentials).tune(|t| t.degree_rule(rule));
+        let (fmm, output) = run(&without, &inputs, kind, comm);
+        let want = Degrees::Tolerance(epsilon)
+            .resolve_levels(&rule.for_outputs(false), &k, fmm.domain(), fmm.nlevels())
+            .unwrap();
+        assert_eq!(fmm.degrees(), &want.degrees[..], "{name}: the degrees");
+        assert_eq!(
+            fmm.report().operator().level_tolerances(),
+            want.tolerances.as_ref(),
+            "{name}: the tolerances"
+        );
+        let with_want = Degrees::Tolerance(epsilon)
+            .resolve_levels(&rule, &k, fmm.domain(), fmm.nlevels())
+            .unwrap();
+        assert_eq!(
+            full, with_want.degrees,
+            "{name}: the degrees with gradients"
+        );
+        for (l, (&p, &q)) in fmm.degrees().iter().zip(&full).enumerate() {
+            assert!(p <= q, "{name}, level {l}: {p} above {q} with gradients");
+            fell |= p < q;
+        }
+        drop(fmm);
+        let (phi, _) = errors(&potentials, &inputs, &output, 0, comm);
+        if comm.rank() == 0 {
+            println!(
+                "{name}: degrees {:?} ({full:?} with gradients), φ {phi:.2e}",
+                want.degrees
+            );
+        }
+        assert!(
+            phi < scenario.bound,
+            "{name}: φ {phi:.2e} against the direct sum"
+        );
+        let (_, threaded) = run(&without.clone().threads(2), &inputs, kind, comm);
+        assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+        check_one_rank(&name, &without, &inputs, kind, &output, comm);
+    }
+    fell
+}
+
 /// Yukawa's scenarios of `check_plane_wave` (Helmholtz CH2.1d2): [`yukawa_scenarios`], a strongly
 /// damped cube at κD = 150 and ε = 10⁻⁶ (κ₂ = 37.5i in FMM3D's last row of domains, κ₃ = 18.75i;
 /// pruning off as `default_builder` names it; 0.33× Rotation's errors on the M6), and the clusters
@@ -1467,6 +1540,17 @@ fn helmholtz_yukawa() {
         "every rank's own coarsest occupied leaf level is the agreed one"
     );
     check_no_pruning(&scenarios()[1], &comm);
+    // The degrees without gradients (CH2.3h): Yukawa on the sphere at κD = 30 and the clusters at
+    // κD = 30 (whose term tightens the levels), complex k on the cube at kD = 20 + 2i.
+    let mut fell = false;
+    for scenario in [
+        yukawa_term_scenarios()[2].clone(),
+        yukawa_term_scenarios()[1].clone(),
+        scenarios()[0].clone(),
+    ] {
+        fell |= check_potentials_degrees(&scenario, &comm);
+    }
+    assert!(fell, "no level's degree fell without gradients");
     if comm.rank() == 0 {
         println!(
             "helmholtz_yukawa on {} ranks: {:.1?}",

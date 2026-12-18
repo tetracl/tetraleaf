@@ -34,7 +34,7 @@
 //!   named in a line "Sources:" under the density's where not charges;
 //! - `--threads t,…` (default 1), `--oracle-threads t` (default the largest of
 //!   `--threads`);
-//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
+//! - `--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|s7` (default `calibrated`, Helmholtz CH3.3): with `s7`, a
 //!   tolerance gives S7's closed form (`s7_degree`) per level in place of the default rule,
 //!   through one run at degree 1 for the levels' circumradii (the times before CH3.3's rule);
 //!   with `ch3-3` (Helmholtz CH4.3c2) the tolerance stays one, under CH3.3's rule
@@ -49,7 +49,13 @@
 //!   CH4.8b's rule (`DegreeRule::CH4_8B`, the default before CH2.3d2: Yukawa on the plateau, real
 //!   and complex k as the default); `ch5-1b` (Helmholtz CH5.4b2) under CH5.1b's rule
 //!   (`DegreeRule::CH5_1B`, the default before CH5.4b2: complex k at `CH5_1B_COMPLEX`'s tolerance;
-//!   superseded, kept for the earlier reports: Helmholtz CHA.5a);
+//!   superseded, kept for the earlier reports: Helmholtz CHA.5a); `ch5-4b` (Helmholtz CH2.3h) the rule
+//!   before CH2.3h (`DegreeRule::CH5_4B`: the terms read alike with and without gradients);
+//!   `ch2-3h-plateau`, `ch2-3h-fieldnorm` CH2.3h's candidates without gradients
+//!   (`DegreeRule::CH2_3H_PLATEAU`, `CH2_3H_FIELD_NORM`: under `--no-gradients` no term, or complex k
+//!   at its term's field-norm part); `ch2-3h-norm` CH2.3h's candidate for complex k with gradients
+//!   (`DegreeRule::CH2_3H_NORM`, A23); `potentials:<rule>` the named rule as a build without gradients
+//!   reads it (`DegreeRule::for_outputs(false)`);
 //! - `--p2p auto|reference|<isa>,…` (default `auto`): the P2P kernels (Helmholtz CH3.4c),
 //!   each case run with each in turn; an ISA this machine lacks is refused before MPI
 //!   starts. The kernel also chooses P2M and L2P (Helmholtz CH4.9a2b, CH4.9b2): the batched
@@ -665,7 +671,7 @@ fn arguments() -> Arguments {
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
              [--density random|planewave|constant] [--vectors m] [--sources charges|dipoles|both] \
              [--moments random|normal] [--samples n] [--no-gradients] [--threads t,…] \
-             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
+             [--oracle-threads t] [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|s7] [--p2p auto|reference|<isa>,…] [--leaves kernel|reference] \
              [--m2l rotation|dense|classes|batched|batched-fused|auto|auto:<d>|auto-pw|\
              auto-pw:<d>|sweep|\
              planewave|planewave:<1|2|3>|planewave-scan|planewave-scan:<1|2|3>,…] \

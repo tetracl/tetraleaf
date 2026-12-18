@@ -5,7 +5,7 @@ Started 2026-12-18 on `tbetcke/h-group-d` (Kathleen lane; `/next-task group-d`).
 CH2.1d3c3's Rotation refit) are fitted once, at the end."). Proposal: §10 CH2.3 (CH2.3g, CH2.3h) and CH2.1 (CH2.1d3c3,
 CH2.1d3d), off the priority list since their sign-offs; CHA.7d4 is an HA task (no §10 row; acceptance the roadmap's
 *Done when* with constraint 1). §2 (constraints 1, 2, 7, 9), §3.5 (the degree rule), §5.5 (Yukawa, pruning), §5.6
-(complex k), §6.3 (the builder), §9.1 (ε and the box bound). The PR is `Part of #141` (H2's issue) for the CH2 members.
+(complex k), §6.3 (the builder), §9.1 (ε and the box bound). The PR is `Part of #142` (H2's issue) for the CH2 members.
 
 ## Members
 

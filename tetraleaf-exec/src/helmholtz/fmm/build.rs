@@ -919,7 +919,14 @@ impl HelmholtzFmmBuilder {
         } = agree(
             comm,
             self.degrees
-                .resolve_levels(&self.tuning.degree_rule, &self.k, domain, nlevels)
+                .resolve_levels(
+                    // The rule for the outputs asked (Helmholtz CH2.3h): without gradients it may
+                    // drop the terms that serve ∇φ.
+                    &self.tuning.degree_rule.for_outputs(self.gradients),
+                    &self.k,
+                    domain,
+                    nlevels,
+                )
                 .map_err(HelmholtzFmmError::from),
         )?;
         // An override's degree in place of the rule's (Helmholtz CH4.4b), before every rule

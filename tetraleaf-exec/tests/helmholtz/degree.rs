@@ -10,11 +10,12 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::rules::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH5_1B_COMPLEX, CH5_4B_COMPLEX, degree,
+    s7_degree,
 };
 use tetraleaf_exec::helmholtz::{
-    ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, Wavenumber,
-    WavenumberKind, YukawaTerm,
+    ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, PotentialDegrees,
+    Wavenumber, WavenumberKind, YukawaTerm,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -1533,6 +1534,7 @@ fn rule_of(
         margin,
         yukawa,
         complex,
+        potentials: PotentialDegrees::Terms,
     }
 }
 
@@ -1627,5 +1629,104 @@ fn the_named_rules_keep_their_fields() {
     ];
     for (name, rule, fields) in cases {
         assert_eq!(rule, fields, "{name}");
+    }
+}
+
+/// Helmholtz CH2.3h: the degrees of a build without gradients. With gradients every rule is itself;
+/// without, `Plateau` drops both terms (Yukawa on the plateau at ε, complex k at Re(k) a and ε),
+/// `FieldNorm` drops Yukawa's and complex k's ramp, `Terms` keeps both; real k never changes. The
+/// rule `for_outputs` gives reads the terms alike with and without gradients.
+#[test]
+fn the_degrees_without_gradients() {
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    let a0 = 3f64.sqrt() * radius(0, &domain);
+    let yukawa = Wavenumber::new(0.0, 300.0).unwrap();
+    let complex = Wavenumber::new(300.0, 1.0).unwrap();
+    let real = Wavenumber::new(300.0, 0.0).unwrap();
+    for rule in [
+        DegreeRule::CALIBRATED,
+        DegreeRule::CH5_4B,
+        DegreeRule::CH2_3H_PLATEAU,
+        DegreeRule::CH2_3H_FIELD_NORM,
+        DegreeRule::CH2_3H_NORM,
+    ] {
+        assert_eq!(rule.for_outputs(true), rule);
+        let potentials = rule.for_outputs(false);
+        assert_eq!(potentials.potentials, PotentialDegrees::Terms);
+        assert_eq!(potentials.for_outputs(false), potentials);
+        assert_eq!(potentials.for_outputs(true), potentials);
+    }
+    assert_eq!(DegreeRule::CH5_4B.for_outputs(false), DegreeRule::CH5_4B);
+    assert_eq!(
+        DegreeRule::CH2_3H_PLATEAU.for_outputs(false),
+        DegreeRule::CH4_8B
+    );
+    assert_eq!(
+        DegreeRule::CH2_3H_FIELD_NORM.for_outputs(false),
+        DegreeRule {
+            yukawa: None,
+            complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
+            ..DegreeRule::CALIBRATED
+        }
+    );
+    for l in 2..8 {
+        let a = 3f64.sqrt() * radius(l, &domain);
+        for epsilon in EPSILONS {
+            for rule in [DegreeRule::CH2_3H_PLATEAU, DegreeRule::CH2_3H_FIELD_NORM] {
+                let p = rule.for_outputs(false);
+                // Yukawa: the plateau at ε, ε_l = ε, never above the term's degree.
+                assert_eq!(p.degree_for(&yukawa, a, a0, epsilon), rule.plateau(epsilon));
+                assert_eq!(p.level_tolerance(&yukawa, a, a0, epsilon), epsilon);
+                assert!(rule.degree_for(&yukawa, a, a0, epsilon) >= rule.plateau(epsilon));
+                // Real k: unchanged.
+                assert_eq!(
+                    p.degree_for(&real, a, a0, epsilon),
+                    rule.degree_for(&real, a, a0, epsilon)
+                );
+                // Complex k: never above the rule's own degree.
+                assert!(
+                    p.degree_for(&complex, a, a0, epsilon)
+                        <= rule.degree_for(&complex, a, a0, epsilon)
+                );
+            }
+            // Complex k under `Plateau`: Re(k) a at ε.
+            let p = DegreeRule::CH2_3H_PLATEAU.for_outputs(false);
+            assert_eq!(
+                p.degree_for(&complex, a, a0, epsilon),
+                DegreeRule::CALIBRATED.degree(complex.re() * a, epsilon)
+            );
+            assert_eq!(p.level_tolerance(&complex, a, a0, epsilon), epsilon);
+            // Complex k under `FieldNorm`: the field-norm part alone, min(e^{Im kD}, |k|D/2) at
+            // least 1; at Im kD = 1 that is e (the ramp's 10.4 gone).
+            let p = DegreeRule::CH2_3H_FIELD_NORM.for_outputs(false);
+            let abs_a0 = complex.re().hypot(complex.im()) * a0;
+            let want = CH5_4B_COMPLEX.without_ramp().tolerance(
+                complex.im() * a,
+                complex.im() * a0,
+                abs_a0,
+                epsilon,
+            );
+            assert_eq!(p.level_tolerance(&complex, a, a0, epsilon), want);
+            let scale = CH2_3H_COMPLEX.scale_at(complex.im() * a0, abs_a0);
+            assert!((scale - (complex.im() * a0 * FieldNorm::MODEL.rate).exp()).abs() < 1e-12);
+        }
+    }
+    // The A23 candidate: the ramp's cap at 1, so the scale is the field-norm part alone.
+    assert_eq!(
+        CH2_3H_COMPLEX,
+        ComplexTerm {
+            cap: 1.0,
+            ..CH5_4B_COMPLEX
+        }
+    );
+    assert_eq!(
+        DegreeRule::CH2_3H_NORM.complex,
+        ComplexDegrees::Scaled(CH2_3H_COMPLEX)
+    );
+    for (im_a0, abs_a0) in [(0.5, 10.0), (2.0, 300.0), (50.0, 30.0)] {
+        assert_eq!(
+            CH2_3H_COMPLEX.scale_at(im_a0, abs_a0),
+            FieldNorm::MODEL.scale_at(im_a0, abs_a0)
+        );
     }
 }

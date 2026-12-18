@@ -91,9 +91,9 @@ use tetraleaf_exec::helmholtz::rules::{v_costs, wx_costs};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts, DipolePricing,
     FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep, MultipoleBuffers,
-    NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit, SourceType,
-    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaTerm,
-    YukawaVPrice,
+    NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, PotentialDegrees, Pruning,
+    RcrSplit, SourceType, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, WorkPerThread,
+    WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -182,8 +182,12 @@ pub enum RuleFlag {
     Calibrated,
     /// `s7`: spike S7's per-level degree (`helmholtz_accuracy` alone).
     S7,
-    /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`), or
-    /// the constants `γ,α,β,C,a,b,d[,cap[,margin]]` (without a Yukawa or complex term).
+    /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`,
+    /// `ch5-4b`), a candidate of Helmholtz CH2.3h (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
+    /// `potentials:<name>` (the named rule as a build without gradients reads it,
+    /// `DegreeRule::for_outputs(false)`, for the box measure, which always builds with gradients;
+    /// Helmholtz CH2.3h), or the constants `γ,α,β,C,a,b,d[,cap[,margin]]` (without a Yukawa or complex
+    /// term).
     Rule(DegreeRule),
 }
 
@@ -202,6 +206,20 @@ impl FromStr for RuleFlag {
             "ch4-8b" => named(DegreeRule::CH4_8B),
             "ch2-3d1" => named(DegreeRule::CH2_3D1),
             "ch5-1b" => named(DegreeRule::CH5_1B),
+            "ch5-4b" => named(DegreeRule::CH5_4B),
+            "ch2-3h-plateau" => named(DegreeRule::CH2_3H_PLATEAU),
+            "ch2-3h-fieldnorm" => named(DegreeRule::CH2_3H_FIELD_NORM),
+            "ch2-3h-norm" => named(DegreeRule::CH2_3H_NORM),
+            potentials if potentials.starts_with("potentials:") => {
+                let rule = match &potentials["potentials:".len()..] {
+                    "calibrated" => DegreeRule::CALIBRATED,
+                    name => match name.parse::<Self>()? {
+                        Self::Rule(rule) => rule,
+                        _ => return Err(()),
+                    },
+                };
+                named(rule.for_outputs(false))
+            }
             constants => {
                 let values = constants
                     .split(',')
@@ -220,6 +238,7 @@ impl FromStr for RuleFlag {
                     margin,
                     yukawa: None,
                     complex: ComplexDegrees::RealPart,
+                    potentials: PotentialDegrees::Terms,
                 };
                 match values.as_slice() {
                     v @ [_, _, _, _, _, _, _] => named(rule(v, None, 0)),
@@ -1462,9 +1481,27 @@ mod tests {
             ("ch4-8b", DegreeRule::CH4_8B),
             ("ch2-3d1", DegreeRule::CH2_3D1),
             ("ch5-1b", DegreeRule::CH5_1B),
+            ("ch5-4b", DegreeRule::CH5_4B),
+            ("ch2-3h-plateau", DegreeRule::CH2_3H_PLATEAU),
+            ("ch2-3h-fieldnorm", DegreeRule::CH2_3H_FIELD_NORM),
+            ("ch2-3h-norm", DegreeRule::CH2_3H_NORM),
+            (
+                "potentials:ch2-3h-plateau",
+                DegreeRule::CH2_3H_PLATEAU.for_outputs(false),
+            ),
+            (
+                "potentials:calibrated",
+                DegreeRule::CALIBRATED.for_outputs(false),
+            ),
         ] {
             assert_eq!(rule(&format!("--rule {name}")), Some(want), "{name}");
         }
+        assert_eq!(
+            DegreeRule::CH2_3H_PLATEAU.for_outputs(false),
+            DegreeRule::CH4_8B,
+            "the plateau without gradients is CH4.8b's rule"
+        );
+        assert!(parse("--rule potentials:s7").is_err());
         let constants = DegreeRule {
             gamma: 1.0,
             alpha: 2.0,
@@ -1477,6 +1514,7 @@ mod tests {
             margin: 0,
             yukawa: None,
             complex: ComplexDegrees::RealPart,
+            potentials: PotentialDegrees::Terms,
         };
         assert_eq!(rule("--rule 1,2,3,4,5,6,7"), Some(constants));
         assert_eq!(

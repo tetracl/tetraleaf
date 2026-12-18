@@ -65,7 +65,7 @@ use thiserror::Error;
 pub use crate::operator::SourceType;
 pub use degree::{
     ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, LevelTolerances,
-    ResolvedDegrees, YukawaTerm,
+    PotentialDegrees, ResolvedDegrees, YukawaTerm,
 };
 pub use densities::{
     ChargeKind, Charges, Densities, DensityError, Dipoles, HelmholtzSources, LeafScratch, Output,

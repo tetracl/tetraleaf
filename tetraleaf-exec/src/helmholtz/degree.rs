@@ -406,6 +406,31 @@ pub struct DegreeRule {
     /// term at κ = Im k, and without one take Re(k) a; [`ComplexDegrees::Scaled`] carries its own
     /// term.
     pub complex: ComplexDegrees,
+    /// How a build without gradients reads the terms (Helmholtz CH2.3h, [`PotentialDegrees`]):
+    /// [`PotentialDegrees::Terms`] in every rule before CH2.3h, so its degrees do not depend on
+    /// the outputs asked. [`DegreeRule::for_outputs`] gives the rule a build uses.
+    pub potentials: PotentialDegrees,
+}
+
+/// How a rule's degrees read the outputs a build asks for (Helmholtz CH2.3h,
+/// docs/helmholtz/tasks/group-d.md): Yukawa's term and complex k's tighten the tolerance where the
+/// field's norm is small against a level's contributions, which CH2.3f1 found to serve ∇φ alone: on
+/// Yukawa's plateau φ stays within ε (ℓ2 at most 0.05 ε) and the box bound (at most 10.6 ε) on
+/// CH2.3d2's worst trees on every class (`tetraleaf-validate/results/helmholtz-ch2-3f1.md` §5).
+/// Without gradients a rule may drop them ([`DegreeRule::for_outputs`]); with gradients every choice
+/// is the rule as written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PotentialDegrees {
+    /// The terms as with gradients (every rule before Helmholtz CH2.3h).
+    #[default]
+    Terms,
+    /// Without gradients no term: Yukawa on the plateau at ε, complex k at Re(k) a and ε
+    /// ([`ComplexDegrees::RealPart`]).
+    Plateau,
+    /// Without gradients Yukawa on the plateau at ε, complex k at its term's field-norm part alone
+    /// (the ramp's scale 1, [`ComplexTerm::without_ramp`]); a rule without a complex-k term reads
+    /// complex k at Re(k) a, as [`PotentialDegrees::Plateau`].
+    FieldNorm,
 }
 
 /// How a rule's degrees read complex k's damping (Helmholtz CH5.1b,
@@ -473,6 +498,13 @@ pub struct ComplexTerm {
 }
 
 impl ComplexTerm {
+    /// The term without CH5.1b's ramp (its cap F = 1, so the ramp's part of the scale is 1): with a
+    /// [`FieldNorm`] the scale is the field-norm part alone (Helmholtz CH2.3h, review 2026-12-08, A23),
+    /// without one ε_l = ε min(1, exp(c₂ Im(k) a)) = ε.
+    pub const fn without_ramp(self) -> Self {
+        Self { cap: 1.0, ..self }
+    }
+
     /// The scale S at Im(k) a₀ and |k| a₀ (the domain's; the type's documentation).
     pub fn scale_at(&self, im_a0: f64, abs_a0: f64) -> f64 {
         let ramp = (self.scale * im_a0).max(1.0).min(self.cap.max(1.0));
@@ -576,6 +608,13 @@ pub const CH5_4B_COMPLEX: ComplexTerm = ComplexTerm {
     norm: Some(FieldNorm::MODEL),
 };
 
+/// CH2.3h's candidate for complex k with gradients (review 2026-12-08, A23; Helmholtz CH2.3h,
+/// docs/helmholtz/tasks/group-d.md): [`CH5_4B_COMPLEX`] without CH5.1b's ramp
+/// ([`ComplexTerm::without_ramp`]), so the scale is the model's field-norm part alone,
+/// min(e^{Im kD}, |k|D/2) at least 1, where the ramp tightens 10.4× at Im kD ≈ 1 against a measured
+/// need of 1–2.7× (CH5.4b2). A measurement rule ([`DegreeRule::CH2_3H_NORM`]) until its runs decide.
+pub const CH2_3H_COMPLEX: ComplexTerm = CH5_4B_COMPLEX.without_ramp();
+
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's
 /// degree is the plateau at a tolerance tightened by the field's scale and loosened by the level's
 /// damping,
@@ -635,6 +674,37 @@ impl DegreeRule {
         margin: 1,
         yukawa: Some(CH2_3D2_YUKAWA),
         complex: ComplexDegrees::Scaled(CH5_4B_COMPLEX),
+        potentials: PotentialDegrees::Terms,
+    };
+
+    /// CH5.4b2's rule, the default before Helmholtz CH2.3h: [`DegreeRule::CALIBRATED`] with the terms
+    /// read alike with and without gradients ([`PotentialDegrees::Terms`]). Kept for the runs before
+    /// and after CH2.3h (`--rule ch5-4b`).
+    pub const CH5_4B: Self = Self {
+        potentials: PotentialDegrees::Terms,
+        ..Self::CALIBRATED
+    };
+
+    /// CH2.3h's first candidate without gradients ([`PotentialDegrees::Plateau`]): no term where no
+    /// gradients are asked, [`DegreeRule::CALIBRATED`] with them (`--rule ch2-3h-plateau`).
+    pub const CH2_3H_PLATEAU: Self = Self {
+        potentials: PotentialDegrees::Plateau,
+        ..Self::CALIBRATED
+    };
+
+    /// CH2.3h's second candidate without gradients ([`PotentialDegrees::FieldNorm`]): Yukawa on the
+    /// plateau and complex k at its term's field-norm part where no gradients are asked,
+    /// [`DegreeRule::CALIBRATED`] with them (`--rule ch2-3h-fieldnorm`).
+    pub const CH2_3H_FIELD_NORM: Self = Self {
+        potentials: PotentialDegrees::FieldNorm,
+        ..Self::CALIBRATED
+    };
+
+    /// CH2.3h's candidate for complex k with gradients (A23): [`DegreeRule::CALIBRATED`] with complex k
+    /// at [`CH2_3H_COMPLEX`]'s tolerance, the field-norm part alone (`--rule ch2-3h-norm`).
+    pub const CH2_3H_NORM: Self = Self {
+        complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
+        ..Self::CALIBRATED
     };
 
     /// CH5.1b's rule, the default's until CH5.4b2: [`DegreeRule::CALIBRATED`] with complex k at the
@@ -719,6 +789,32 @@ impl DegreeRule {
             margin: 0,
             yukawa: None,
             complex: ComplexDegrees::RealPart,
+            potentials: PotentialDegrees::Terms,
+        }
+    }
+
+    /// The rule a build uses for the outputs it asks (Helmholtz CH2.3h, [`PotentialDegrees`]): with
+    /// gradients this rule; without, under [`PotentialDegrees::Plateau`] this rule without its
+    /// Yukawa term and with complex k at Re(k) a, under [`PotentialDegrees::FieldNorm`] without its
+    /// Yukawa term and with complex k's term without its ramp ([`ComplexTerm::without_ramp`]; complex
+    /// k at Re(k) a where the rule has no such term). The result reads the terms alike with and
+    /// without gradients, so it is its own `for_outputs`. A function of the rule and the outputs
+    /// alone, so every rank of a build resolves the same degrees (constraint 9).
+    pub fn for_outputs(&self, gradients: bool) -> Self {
+        let complex = match (self.potentials, self.complex) {
+            _ if gradients => return *self,
+            (PotentialDegrees::Terms, _) => return *self,
+            (PotentialDegrees::Plateau, _) => ComplexDegrees::RealPart,
+            (PotentialDegrees::FieldNorm, ComplexDegrees::Scaled(term)) => {
+                ComplexDegrees::Scaled(term.without_ramp())
+            }
+            (PotentialDegrees::FieldNorm, _) => ComplexDegrees::RealPart,
+        };
+        Self {
+            yukawa: None,
+            complex,
+            potentials: PotentialDegrees::Terms,
+            ..*self
         }
     }
 

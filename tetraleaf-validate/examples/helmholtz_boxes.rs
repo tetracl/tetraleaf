@@ -6,7 +6,7 @@
 //!     [--study single|levels|m2l|levels,m2l] [--class-runs] [--refine n] [--raise-by d,…]
 //!     [--raise-levels l,…] [--margin m] [--offset x,y,z] [--leaf-size n] [--raise-factor f]
 //!     [--worst n] [--per-box s] [--full-max n]
-//!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
+//!     [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t]
 //!     [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen]
 //!     [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n]
 //!     [--diagonal off|default|s6|radii|level|fmm|β_t:β_a,…]
@@ -95,6 +95,10 @@
 //! `ch5-1b` (Helmholtz CH5.4b2) CH5.1b's rule (`DegreeRule::CH5_1B`), the default before CH5.4b2
 //! (complex k at the tolerance of `CH5_1B_COMPLEX`, without the field-norm part; superseded, kept for the
 //! earlier reports: Helmholtz CHA.5a);
+//! `ch5-4b`, `ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm` (Helmholtz CH2.3h) the rule before CH2.3h and
+//! its candidates (`helmholtz_accuracy`'s docs); `potentials:<rule>` the named rule as a build without
+//! gradients reads it (`DegreeRule::for_outputs(false)`): the box measure always builds with gradients,
+//! so its φ columns under `potentials:<rule>` are a potentials-only build's;
 //! `--yukawa c,c₂` (Helmholtz CH2.3d2) runs `--rule`'s rule (default: the default's) with the Yukawa
 //! term of those constants (`YukawaTerm { scale: c, damping: c₂ }`), for the term's calibration.
 //! `--rule γ,α,β,C,a,b,d[,cap[,margin]]` a `DegreeRule` of those constants (the refit's offset
@@ -346,7 +350,7 @@ fn arguments() -> Arguments {
              [--reference-cache dir] [--margin m] \
              [--offset x,y,z] [--leaf-size n|uniform] [--raise-factor f] [--worst n] \
              [--per-box s] [--full-max n] \
-             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
+             [--rule calibrated|ch3-3|ch4-3c2|ch4-3c3|ch4-8b|ch2-3d1|ch5-1b|ch5-4b|ch2-3h-plateau|ch2-3h-fieldnorm|ch2-3h-norm|potentials:<rule>|γ,α,β,C,a,b,d[,cap[,margin]]] [--threads t] \
              [--pruning off|default|θ,…] [--yukawa c,c₂] [--yukawa-v before|chosen] \
              [--p2p auto|reference|<isa>] [--m2l-off l,…] [--complex real|larger|tightened|scaled:c,c₂,F|norm:c,c₂,F,s,n] \
              [--diagonal off|default|s6|radii|level|fmm|β_t:β_a,…] [the other settings of helmholtz_flags]; got {args:?}"
