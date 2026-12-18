@@ -86,7 +86,7 @@ fn clustered_points(rng: &mut SplitMix64) -> [(&'static str, Vec<[f64; 3]>, usiz
 
 /// Each clustered distribution at N = 2,000: every strategy at p = 4, Dense at p = 8
 /// (module documentation).
-pub fn clustered_distributions(comm: &SimpleCommunicator) {
+pub fn clustered_distributions(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x789e);
     let strategies = [
         M2lStrategy::Dense,
@@ -113,9 +113,14 @@ pub fn clustered_distributions(comm: &SimpleCommunicator) {
             } else {
                 &[]
             };
-            let Some((fmm, output)) =
-                evaluate_threaded(&builder(4, strategy), sets, &local_charges, threads, comm)
-            else {
+            let Some((fmm, output)) = evaluate_threaded(
+                &builder(4, strategy),
+                sets,
+                &local_charges,
+                threads,
+                comm,
+                tally,
+            ) else {
                 return;
             };
             if strategy == M2lStrategy::Dense {
@@ -148,6 +153,7 @@ pub fn clustered_distributions(comm: &SimpleCommunicator) {
             &local_charges,
             &[],
             comm,
+            tally,
         ) else {
             return;
         };
@@ -178,7 +184,7 @@ pub fn clustered_distributions(comm: &SimpleCommunicator) {
 const CLUSTERED_TOLERANCE: [f64; 2] = [1.3e-3, 2.5e-5];
 
 /// A dense blob next to a sparse cloud, p = 8 (module documentation).
-pub fn strongly_graded_tree(comm: &SimpleCommunicator) {
+pub fn strongly_graded_tree(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x789f);
     // 100 points over the unit cube and 400 in a cube of side 2⁻⁶ inside it.
     let mut points = unit_cube_points(&mut rng, 100);
@@ -194,7 +200,8 @@ pub fn strongly_graded_tree(comm: &SimpleCommunicator) {
     let sets = (&sources[..], &sources[..]);
     // One thread only: p = 8 on this tree is among the most expensive evaluations of the debug
     // run, and the thread counts are covered by the other adaptive scenarios.
-    let Some((mut fmm, output)) = evaluate_threaded(&builder, sets, &local_charges, &[], comm)
+    let Some((mut fmm, output)) =
+        evaluate_threaded(&builder, sets, &local_charges, &[], comm, tally)
     else {
         return;
     };
@@ -248,7 +255,7 @@ fn relative_l2_at(
 
 /// A level-16 leaf with coincident and nearly coincident points beyond
 /// `max_points_per_leaf`, sources equal to targets (module documentation).
-pub fn coincident_points(comm: &SimpleCommunicator) {
+pub fn coincident_points(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x78a0);
     // The level-15 box with index `base`: one point at the centre of each of its
     // children 1–7, so with four points per leaf it is refined to level 16, and the
@@ -286,7 +293,8 @@ pub fn coincident_points(comm: &SimpleCommunicator) {
         .gradients(true)
         .domain(unit_domain());
     let sets = (&sources[..], &sources[..]);
-    let Some((fmm, output)) = evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((fmm, output)) =
+        evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };
@@ -357,7 +365,7 @@ pub fn coincident_points(comm: &SimpleCommunicator) {
 }
 
 /// Leaves with sources only next to leaves with targets only (module documentation).
-pub fn one_sided_leaves(comm: &SimpleCommunicator) {
+pub fn one_sided_leaves(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x78a1);
     // A cloud and a blob that straddles level-2 faces, in the unit domain; a point is a
     // source if the indices of its level-2 cell have an even sum, else a target, so
@@ -377,7 +385,8 @@ pub fn one_sided_leaves(comm: &SimpleCommunicator) {
         .gradients(true)
         .domain(unit_domain());
     let sets = (&local_sources[..], &local_targets[..]);
-    let Some((fmm, output)) = evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((fmm, output)) =
+        evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };
@@ -433,7 +442,7 @@ pub fn one_sided_leaves(comm: &SimpleCommunicator) {
 
 /// Points on box faces, edges and corners, and at the corners and faces of the domain
 /// (module documentation).
-pub fn faces_and_corners(comm: &SimpleCommunicator) {
+pub fn faces_and_corners(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x78a2);
     // The coordinates closest to the faces of the unit domain: the smallest positive
     // double and the largest double below 1.
@@ -462,7 +471,8 @@ pub fn faces_and_corners(comm: &SimpleCommunicator) {
         .gradients(true)
         .domain(unit_domain());
     let sets = (&sources[..], &sources[..]);
-    let Some((fmm, output)) = evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((fmm, output)) =
+        evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };

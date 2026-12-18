@@ -18,9 +18,6 @@ pub struct DeviceRuns {
     pub variants: usize,
 }
 
-#[cfg(feature = "gpu")]
-pub static DEVICE_RUNS: std::sync::Mutex<Vec<DeviceRuns>> = std::sync::Mutex::new(Vec::new());
-
 /// The device backends every `Fmm` scenario is repeated on: the CPU runtime if it is
 /// compiled in. Metal runs in its own ignored executable (`tests/device_metal.rs`),
 /// outside the macOS sandbox, and CUDA in its own (`tests/device_cuda.rs`), by hand on
@@ -39,9 +36,20 @@ pub fn device_backends() -> Vec<Backend> {
 type Runs = (Backend, usize, usize, [[f64; 5]; 2], usize);
 
 /// "backends run on P rank(s): …; not run: …" for this test.
-pub fn backends_line(ranks: i32) -> String {
+pub fn backends_line(
+    ranks: i32,
+    #[cfg_attr(
+        not(feature = "gpu"),
+        allow(
+            unused_variables,
+            reason = "the device runs are counted with `gpu` only"
+        )
+    )]
+    tally: &Tally,
+) -> String {
     #[cfg(feature = "gpu")]
-    let runs: Vec<Runs> = DEVICE_RUNS
+    let runs: Vec<Runs> = tally
+        .device_runs
         .lock()
         .unwrap()
         .iter()
@@ -95,7 +103,7 @@ pub fn backends_line(ranks: i32) -> String {
 /// The backend setting (module documentation, "device backends"): the default, a
 /// backend not compiled in, its agreement across ranks, and the threads rule of the CPU
 /// runtime.
-pub fn device_backends_scenario(comm: &SimpleCommunicator) {
+pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
     let mut rng = SplitMix64(0x78a0);
     let points = share(&unit_cube_points(&mut rng, 400), comm);
@@ -383,7 +391,7 @@ pub fn device_backends_scenario(comm: &SimpleCommunicator) {
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     let owned_charges = random_charges(&mut rng, owned.len());
     let (mut fmm, output) =
-        evaluate_threaded(&builder, (&owned, &owned), &owned_charges, &[], comm)
+        evaluate_threaded(&builder, (&owned, &owned), &owned_charges, &[], comm, tally)
             .expect("the FMM builds");
     check_synchronous("device backends", &mut fmm, &owned_charges, &output);
     eprintln!(

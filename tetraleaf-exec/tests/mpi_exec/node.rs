@@ -25,7 +25,7 @@ fn same_on_every_rank(value: u64, comm: &SimpleCommunicator) -> bool {
 
 /// The rule of `M2lStrategy::Auto` on several ranks and the table loading with a cache
 /// (module documentation, "The strategy rule and the tables on the node").
-pub fn strategy_on_the_node(comm: &SimpleCommunicator) {
+pub fn strategy_on_the_node(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
     let p = 4;
     let mut rng = SplitMix64(0x5a0de);
@@ -50,8 +50,8 @@ pub fn strategy_on_the_node(comm: &SimpleCommunicator) {
     let mut lines = Vec::new();
     for named in [M2lStrategy::Auto, M2lStrategy::Dense, M2lStrategy::Rotation] {
         let builder = FmmBuilder::<f64>::new(p).strategy(named);
-        let (fmm, _) =
-            evaluate_threaded(&builder, sets, &local_charges, &[], comm).expect("the FMM builds");
+        let (fmm, _) = evaluate_threaded(&builder, sets, &local_charges, &[], comm, tally)
+            .expect("the FMM builds");
         let report = fmm.threading();
         assert_eq!(report.ranks_per_node, ranks_per_node, "rank {rank}");
         let want = if named == M2lStrategy::Auto {

@@ -60,7 +60,7 @@ fn distribute<T: Stored + SimdScalar + Equivalence + Default>(
 
 /// The work-weighted cut (Phase 5S T7): the second cut off and on, bit for bit, the points
 /// it moves and the work by kind against one rank (module documentation).
-pub fn work_weighted_cut(comm: &SimpleCommunicator) {
+pub fn work_weighted_cut(comm: &SimpleCommunicator, tally: &Tally) {
     let (rank, size) = (comm.rank() as usize, comm.size() as usize);
     if size == 1 {
         eprintln!(
@@ -105,6 +105,7 @@ pub fn work_weighted_cut(comm: &SimpleCommunicator) {
                 &local_charges,
                 &[],
                 comm,
+                tally,
             )
             .expect("the FMM builds");
             assert_eq!(fmm.work_cut(), on, "rank {rank}: work_cut");
@@ -183,7 +184,7 @@ pub fn work_weighted_cut(comm: &SimpleCommunicator) {
 /// points in their order, and the random share within it of every other distribution
 /// (module documentation). On one rank every distribution is the same input, so the
 /// scenario says so and stops.
-pub fn input_distributions(comm: &SimpleCommunicator) {
+pub fn input_distributions(comm: &SimpleCommunicator, tally: &Tally) {
     if comm.size() == 1 {
         eprintln!(
             "rank 0: input distributions: one rank, every distribution the same input (the \
@@ -196,9 +197,9 @@ pub fn input_distributions(comm: &SimpleCommunicator) {
     let plummer = plummer_points(&mut rng, 1500, [0.5; 3], 0.04);
     let charges = random_charges(&mut rng, 1500);
     let domain = Domain::new(&PhysicalBox::new([-0.5, -0.5, -0.5, 1.5, 1.5, 1.5])).unwrap();
-    distributions_in::<f64>("cube", &cube, &charges, &domain, comm);
-    distributions_in::<f32>("cube", &cube, &charges, &domain, comm);
-    distributions_in::<f64>("plummer", &plummer, &charges, &domain, comm);
+    distributions_in::<f64>("cube", &cube, &charges, &domain, comm, tally);
+    distributions_in::<f32>("cube", &cube, &charges, &domain, comm, tally);
+    distributions_in::<f64>("plummer", &plummer, &charges, &domain, comm, tally);
 }
 
 /// [`input_distributions`] for one point set in precision `T`.
@@ -208,6 +209,7 @@ fn distributions_in<T: Stored + SimdScalar + Equivalence + Default>(
     charges: &[f64],
     domain: &Domain,
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     let rank = comm.rank();
     let precision = if size_of::<T>() == 4 { "f32" } else { "f64" };
@@ -249,7 +251,7 @@ fn distributions_in<T: Stored + SimdScalar + Equivalence + Default>(
         let local: Vec<[f64; 3]> = mine.iter().map(|&i| points[i]).collect();
         let local_charges: Vec<T> = mine.iter().map(|&i| charges[i]).collect();
         let (fmm, output) =
-            evaluate_threaded(&builder, (&local, &local), &local_charges, &[], comm)
+            evaluate_threaded(&builder, (&local, &local), &local_charges, &[], comm, tally)
                 .expect("the FMM builds");
         if name == "owners" {
             assert_eq!(
@@ -334,7 +336,7 @@ fn relative_max<T: RealScalar>(a: &[T], b: &[T]) -> f64 {
 
 /// **multipole routing** (Phase 5S T8s): the forwarding tree, narrow and default, against
 /// the direct exchange, bit for bit (module docs).
-pub fn multipole_routing(comm: &SimpleCommunicator) {
+pub fn multipole_routing(comm: &SimpleCommunicator, tally: &Tally) {
     let (rank, size) = (comm.rank(), comm.size());
     let mut rng = SplitMix64(0x7a5e);
     let points = plummer_points(&mut rng, 3000, [0.5, 0.5, 0.5], 0.1);
@@ -352,7 +354,7 @@ pub fn multipole_routing(comm: &SimpleCommunicator) {
     ] {
         let builder = builder.clone().multipole_routing(routing);
         let (fmm, output) =
-            evaluate_threaded(&builder, (&local, &local), &local_charges, &[], comm)
+            evaluate_threaded(&builder, (&local, &local), &local_charges, &[], comm, tally)
                 .expect("the FMM builds");
         assert_eq!(fmm.multipole_routing(), routing, "rank {rank}");
         let traffic = fmm.exchange_traffic();
@@ -371,6 +373,7 @@ pub fn multipole_routing(comm: &SimpleCommunicator) {
                 &fmm,
                 &[false, true],
                 comm,
+                tally,
             );
         }
         let sent: usize = traffic.multipoles.iter().map(|t| t.messages_sent).sum();
@@ -409,15 +412,15 @@ pub fn multipole_routing(comm: &SimpleCommunicator) {
 /// Three points on any number of ranks: one coarse block, the root, so every rank but its
 /// owner has no leaf (O4, Phase 5 T4), on every rank count; P2P alone, against the direct
 /// sum (module documentation).
-pub fn tiny_problem(comm: &SimpleCommunicator) {
+pub fn tiny_problem(comm: &SimpleCommunicator, tally: &Tally) {
     let points = [[0.1, 0.2, 0.3], [0.7, 0.5, 0.9], [0.4, 0.8, 0.2]];
     let charges = [1.0, -0.5, 0.25];
     // Point i on rank i % P.
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
     let builder = FmmBuilder::<f64>::new(3).gradients(true);
     let sets = (&sources[..], &sources[..]);
-    let (fmm, output) =
-        evaluate_threaded(&builder, sets, &local_charges, &[], comm).expect("the FMM builds");
+    let (fmm, output) = evaluate_threaded(&builder, sets, &local_charges, &[], comm, tally)
+        .expect("the FMM builds");
     let with_leaves = global_sum(usize::from(fmm.nleaves() > 0), comm);
     assert_eq!((fmm.nlevels(), global_sum(fmm.nleaves(), comm)), (1, 1));
     assert_eq!(with_leaves, 1, "one rank holds the root");

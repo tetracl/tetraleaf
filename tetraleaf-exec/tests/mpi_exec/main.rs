@@ -478,7 +478,55 @@ use ranks::*;
 use scenarios::*;
 use vectors::*;
 
-type Scenario = fn(&SimpleCommunicator);
+type Scenario = fn(&SimpleCommunicator, &Tally);
+
+/// The counts of the scenarios for the closing lines (review 2026-12-06, K4): one
+/// field per tally that was a process-global static, created by the test and passed to
+/// the scenarios and checks that count.
+#[derive(Default)]
+struct Tally {
+    /// The device runs of `evaluate_threaded` per backend ([`DeviceRuns`]), for
+    /// [`backends_line`].
+    #[cfg(feature = "gpu")]
+    device_runs: std::sync::Mutex<Vec<DeviceRuns>>,
+    /// The host evaluations [`check_reference`] compared, for the closing line.
+    reference_checks: std::sync::atomic::AtomicUsize,
+    /// The one-rank `Fmm`s [`check_one_rank`] compared, for the closing line.
+    one_rank_checks: std::sync::atomic::AtomicUsize,
+    /// The near rule's checks (Phase 6 T12, C6.9), for the closing line: per rule of
+    /// [`NEAR_RULES`] the checks and the W and X pairs between leaves and those converted,
+    /// summed over the ranks and the checks, and per precision (f32, f64) the largest ratio of
+    /// an error against the direct sum with the rule to the error without it (φ and ∇φ); and
+    /// the seconds the checks took.
+    near_checks: std::sync::Mutex<NearTally>,
+    /// The plane-wave M2L's checks (Phase 6 T13, C6.5), for the closing line: the checks per
+    /// precision (f32, f64), the largest ratio of an error against the direct sum under
+    /// `PlaneWave` to the scenario's own (φ and ∇φ) per precision, and the seconds.
+    plane_checks: std::sync::Mutex<([usize; 2], [f64; 2], f64)>,
+    /// The device's merge and shift (Helmholtz CH7.5b) in [`check_plane_wave`], for the closing
+    /// line: the checks, the largest relative L2 difference of the output (φ, ∇φ) and of a
+    /// level's locals from the host's `PlaneWave`.
+    #[cfg(feature = "gpu")]
+    plane_device_checks: std::sync::Mutex<(usize, f64, f64)>,
+    /// The scenarios the opt-level-0 run left to the optimised runs ([`DEBUG_PLANE_BUDGET`]).
+    plane_skipped: std::sync::Mutex<Vec<&'static str>>,
+    /// The batched M2L's checks (Phase 6 T2, C6.6), for the closing line: the evaluations
+    /// bit for bit `Dense`, the fused evaluations within the bound, and the largest relative
+    /// L2 difference of a fused evaluation from `Dense` in f32 and f64.
+    batched_checks: std::sync::Mutex<(usize, usize, [f64; 2])>,
+    /// The scenarios the opt-level-0 run left to the optimised runs ([`DEBUG_VECTORS_BUDGET`]).
+    vectors_skipped: std::sync::Mutex<Vec<&'static str>>,
+    /// The evaluations of several vectors [`check_vectors`] compared vector by vector with
+    /// single-vector evaluations, for the closing line: with one vector (`evaluate_many` on an
+    /// FMM of one), three and eight, the batched M2L of three among them, and on the device.
+    vector_checks: std::sync::Mutex<[usize; 5]>,
+    /// The time [`check_vectors`] took per scenario, for the closing line.
+    vector_times: std::sync::Mutex<Vec<(&'static str, f64)>>,
+    /// The overlapped evaluations compared with the blocking path, for the closing line.
+    overlap_checks: std::sync::atomic::AtomicUsize,
+    /// The shadow evaluations [`check_shadow`] compared, for the closing line.
+    shadow_checks: std::sync::atomic::AtomicUsize,
+}
 
 #[test]
 fn distributed_scenarios() {
@@ -489,8 +537,9 @@ fn distributed_scenarios() {
         "the threaded scenarios need MPI at Funneled, it provides {provided:?}"
     );
     let comm = universe.world();
+    let tally = &Tally::default();
     let cases: [(&str, Scenario); 28] = [
-        ("table order against the plan", table_order),
+        ("table order against the plan", |comm, _| table_order(comm)),
         ("batched against per-pair", batched_against_per_pair),
         ("uniform cube, every strategy", uniform_cube_strategies),
         ("distinct and nested point sets", distinct_and_nested),
@@ -498,10 +547,10 @@ fn distributed_scenarios() {
         ("uniform tree", uniform_tree),
         ("single leaf", single_leaf),
         ("no targets on this rank", no_targets_on_this_rank),
-        ("input errors", input_errors),
+        ("input errors", |comm, _| input_errors(comm)),
         ("f32 against f64", f32_against_f64),
-        ("repeatability", repeatability),
-        ("reusable outputs", reusable_outputs),
+        ("repeatability", |comm, _| repeatability(comm)),
+        ("reusable outputs", |comm, _| reusable_outputs(comm)),
         ("ownership", ownership),
         (
             "threads, every strategy and precision",
@@ -513,7 +562,9 @@ fn distributed_scenarios() {
         ("sources-only next to targets-only leaves", one_sided_leaves),
         ("points on box faces and domain corners", faces_and_corners),
         ("device backends", device_backends_scenario),
-        ("device errors and tuning on several ranks", device_ranks),
+        ("device errors and tuning on several ranks", |comm, _| {
+            device_ranks(comm)
+        }),
         ("input distributions", input_distributions),
         ("work-weighted cut", work_weighted_cut),
         ("multipole routing", multipole_routing),
@@ -526,34 +577,44 @@ fn distributed_scenarios() {
         *SCENARIO.lock().unwrap() = name;
         eprintln!("rank {}: {name}", comm.rank());
         let start = std::time::Instant::now();
-        scenario(&comm);
-        run_vector_checks(&comm);
+        scenario(&comm, tally);
+        run_vector_checks(&comm, tally);
         eprintln!(
             "rank {}: {name}: {:.1} s",
             comm.rank(),
             start.elapsed().as_secs_f64()
         );
     }
-    eprintln!("rank {}: {}", comm.rank(), backends_line(comm.size()));
+    eprintln!(
+        "rank {}: {}",
+        comm.rank(),
+        backends_line(comm.size(), tally)
+    );
     eprintln!("rank {}: {}", comm.rank(), kind_common::summary());
     eprintln!(
         "rank {}: output pass (Phase 4S T9): {} host evaluations at one and four threads bit \
          for bit the pass before T9",
         comm.rank(),
-        REFERENCE_CHECKS.load(std::sync::atomic::Ordering::Relaxed)
+        tally
+            .reference_checks
+            .load(std::sync::atomic::Ordering::Relaxed)
     );
     eprintln!(
         "rank {}: host-data hook (Phase 5 T7): {} shadow evaluations bit for bit the FMM",
         comm.rank(),
-        SHADOW_CHECKS.load(std::sync::atomic::Ordering::Relaxed)
+        tally
+            .shadow_checks
+            .load(std::sync::atomic::Ordering::Relaxed)
     );
     eprintln!(
         "rank {}: overlap (Phase 5 T9): {} overlapped evaluations bit for bit the blocking \
          path",
         comm.rank(),
-        OVERLAP_CHECKS.load(std::sync::atomic::Ordering::Relaxed)
+        tally
+            .overlap_checks
+            .load(std::sync::atomic::Ordering::Relaxed)
     );
-    let (separate, fused, worst) = *BATCHED_CHECKS.lock().unwrap();
+    let (separate, fused, worst) = *tally.batched_checks.lock().unwrap();
     eprintln!(
         "rank {}: batched M2L (Phase 6 T2): {separate} evaluations bit for bit Dense; \
          {fused} fused evaluations within the bound, largest relative L2 from Dense \
@@ -562,27 +623,28 @@ fn distributed_scenarios() {
         worst[0],
         worst[1]
     );
-    let [one, three, eight, batched, device] = *VECTOR_CHECKS.lock().unwrap();
+    let [one, three, eight, batched, device] = *tally.vector_checks.lock().unwrap();
     eprintln!(
         "rank {}: several charge vectors (Phase 6 T5): {one} evaluations of one vector, \
          {three} of three and {eight} of eight (opt-level 0: overlapped; optimised: blocking \
          and overlapped), {batched} of three under Batched and {device} of three on the device, \
          each vector bit for bit its single-vector evaluation; {:.1} s",
         comm.rank(),
-        VECTOR_TIMES
+        tally
+            .vector_times
             .lock()
             .unwrap()
             .iter()
             .map(|t| t.1)
             .sum::<f64>()
     );
-    for (scenario, time) in VECTOR_TIMES.lock().unwrap().iter() {
+    for (scenario, time) in tally.vector_times.lock().unwrap().iter() {
         eprintln!(
             "rank {}: several charge vectors: {scenario}: {time:.1} s",
             comm.rank()
         );
     }
-    let skipped = VECTORS_SKIPPED.lock().unwrap();
+    let skipped = tally.vectors_skipped.lock().unwrap();
     if !skipped.is_empty() {
         eprintln!(
             "rank {}: several charge vectors: left to the optimised runs (an evaluation above \
@@ -591,7 +653,7 @@ fn distributed_scenarios() {
             skipped.join(", ")
         );
     }
-    let (rules, seconds) = *NEAR_CHECKS.lock().unwrap();
+    let (rules, seconds) = *tally.near_checks.lock().unwrap();
     for (choice, (checks, [w, w_converted, x, x_converted], worst)) in
         NEAR_RULES.into_iter().zip(rules)
     {
@@ -618,7 +680,7 @@ fn distributed_scenarios() {
         "rank {}: near rule (Phase 6 T12): {seconds:.1} s",
         comm.rank()
     );
-    let (plane_checks, plane_worst, plane_seconds) = *PLANE_CHECKS.lock().unwrap();
+    let (plane_checks, plane_worst, plane_seconds) = *tally.plane_checks.lock().unwrap();
     eprintln!(
         "rank {}: plane-wave M2L (Phase 6 T13): {} checks in f32, {} in f64; largest error \
          under PlaneWave over the exact M2L's {:.6} (f32), {:.6} (f64); {plane_seconds:.1} s",
@@ -632,7 +694,7 @@ fn distributed_scenarios() {
         plane_checks.iter().all(|&c| c > 0),
         "the plane-wave check ran in both precisions"
     );
-    let skipped = PLANE_SKIPPED.lock().unwrap();
+    let skipped = tally.plane_skipped.lock().unwrap();
     if !skipped.is_empty() {
         eprintln!(
             "rank {}: plane-wave M2L: left to the optimised runs (an evaluation above \
@@ -644,7 +706,7 @@ fn distributed_scenarios() {
     drop(skipped);
     #[cfg(feature = "gpu")]
     {
-        let (checks, output, locals) = *PLANE_DEVICE_CHECKS.lock().unwrap();
+        let (checks, output, locals) = *tally.plane_device_checks.lock().unwrap();
         eprintln!(
             "rank {}: plane-wave M2L on the device (Helmholtz CH7.5b): {checks} checks; \
              largest difference from the host's PlaneWave {output:.2e} (output), {locals:.2e} \
@@ -656,7 +718,9 @@ fn distributed_scenarios() {
             "the device plane-wave check ran"
         );
     }
-    let checks = ONE_RANK_CHECKS.load(std::sync::atomic::Ordering::Relaxed);
+    let checks = tally
+        .one_rank_checks
+        .load(std::sync::atomic::Ordering::Relaxed);
     eprintln!(
         "rank {}: one-rank reference (Phase 5 T6): {}",
         comm.rank(),

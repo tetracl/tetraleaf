@@ -2,12 +2,6 @@
 
 use super::*;
 
-/// The batched M2L's checks (Phase 6 T2, C6.6), for the closing line: the evaluations
-/// bit for bit `Dense`, the fused evaluations within the bound, and the largest relative
-/// L2 difference of a fused evaluation from `Dense` in f32 and f64.
-pub static BATCHED_CHECKS: std::sync::Mutex<(usize, usize, [f64; 2])> =
-    std::sync::Mutex::new((0, 0, [0.0; 2]));
-
 /// The (scenario, value size, gradients, p) whose batched M2L [`check_batched`] ran.
 type BatchedKey = (&'static str, usize, bool, usize);
 
@@ -38,6 +32,7 @@ pub fn check_batched<'o, T: Stored + SimdScalar + Equivalence + Default>(
     (dense, reference): (&Output<T>, &[u64]),
     threads: &[usize],
     comm: &'o SimpleCommunicator,
+    tally: &Tally,
 ) {
     if !matches!(fmm.strategy(), M2lStrategy::Dense | M2lStrategy::Batched) {
         return;
@@ -144,7 +139,7 @@ pub fn check_batched<'o, T: Stored + SimdScalar + Equivalence + Default>(
         );
         separate += 1;
     }
-    let mut checks = BATCHED_CHECKS.lock().unwrap();
+    let mut checks = tally.batched_checks.lock().unwrap();
     checks.0 += separate;
     if !full {
         if let (true, Some(mode)) = (reused, restore) {
@@ -188,5 +183,6 @@ pub fn check_batched<'o, T: Stored + SimdScalar + Equivalence + Default>(
         charges,
         &fused,
         comm,
+        tally,
     );
 }

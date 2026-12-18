@@ -3,17 +3,9 @@
 
 use super::*;
 
-/// The near rule's checks (Phase 6 T12, C6.9), for the closing line: per rule of
-/// [`NEAR_RULES`] the checks and the W and X pairs between leaves and those converted,
-/// summed over the ranks and the checks, and per precision (f32, f64) the largest ratio of
-/// an error against the direct sum with the rule to the error without it (φ and ∇φ); and
-/// the seconds the checks took.
-pub static NEAR_CHECKS: std::sync::Mutex<NearTally> =
-    std::sync::Mutex::new(([(0, [0; 4], [0.0; 2]); 2], 0.0));
-
-/// What [`NEAR_CHECKS`] holds: per rule (checks, [W pairs, converted, X pairs,
+/// What [`Tally::near_checks`] holds: per rule (checks, [W pairs, converted, X pairs,
 /// converted], the largest error ratios (f32, f64)), and the seconds.
-type NearTally = ([(usize, [usize; 4], [f64; 2]); 2], f64);
+pub type NearTally = ([(usize, [usize; 4], [f64; 2]); 2], f64);
 
 /// The bound of [`check_near_rule`] on an error against the direct sum with the near rule,
 /// relative to the error without it. A converted pair loses its truncation error, but
@@ -60,6 +52,7 @@ pub fn check_near_rule<T: Stored + SimdScalar + Equivalence + Default>(
     off: &Output<T>,
     threads: &[usize],
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     let scenario = *SCENARIO.lock().unwrap();
     {
@@ -208,6 +201,7 @@ pub fn check_near_rule<T: Stored + SimdScalar + Equivalence + Default>(
                 charges,
                 output,
                 comm,
+                tally,
             );
         }
         let pairs = report.pairs;
@@ -219,7 +213,7 @@ pub fn check_near_rule<T: Stored + SimdScalar + Equivalence + Default>(
         ];
         let mut total = [0usize; 4];
         comm.all_reduce_into(&local[..], &mut total[..], SystemOperation::sum());
-        let mut checks = NEAR_CHECKS.lock().unwrap();
+        let mut checks = tally.near_checks.lock().unwrap();
         checks.0[r].0 += 1;
         for (sum, count) in checks.0[r].1.iter_mut().zip(total) {
             *sum += count;
@@ -230,5 +224,5 @@ pub fn check_near_rule<T: Stored + SimdScalar + Equivalence + Default>(
             }
         }
     }
-    NEAR_CHECKS.lock().unwrap().1 += start.elapsed().as_secs_f64();
+    tally.near_checks.lock().unwrap().1 += start.elapsed().as_secs_f64();
 }

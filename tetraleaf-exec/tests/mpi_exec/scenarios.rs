@@ -7,7 +7,7 @@ use super::*;
 
 /// Uniform cube, sources equal to targets, p ∈ {2, 4, 6, 8}, every strategy (module
 /// documentation).
-pub fn uniform_cube_strategies(comm: &SimpleCommunicator) {
+pub fn uniform_cube_strategies(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7893);
     let points = unit_cube_points(&mut rng, 2000);
     let charges = random_charges(&mut rng, points.len());
@@ -29,7 +29,7 @@ pub fn uniform_cube_strategies(comm: &SimpleCommunicator) {
                 .near_rule(NearRuleChoice::Off);
             let sets = (&sources[..], &sources[..]);
             let Some((fmm, output)) =
-                evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm)
+                evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm, tally)
             else {
                 return;
             };
@@ -70,7 +70,7 @@ pub fn uniform_cube_strategies(comm: &SimpleCommunicator) {
 /// Sources and targets disjoint, and sources a subset of the targets (module
 /// documentation). Tolerance 1e-3, ten times the p = 6 error of the strategy scenario:
 /// a smoke check of the permutations, which a wrong order fails by O(1).
-pub fn distinct_and_nested(comm: &SimpleCommunicator) {
+pub fn distinct_and_nested(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7894);
     let sources = unit_cube_points(&mut rng, 1500);
     let charges = random_charges(&mut rng, sources.len());
@@ -87,7 +87,8 @@ pub fn distinct_and_nested(comm: &SimpleCommunicator) {
         let local_targets = share(targets, comm);
         let builder = FmmBuilder::<f64>::new(6);
         let sets = (&local_sources[..], &local_targets[..]);
-        let Some((fmm, output)) = evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm)
+        let Some((fmm, output)) =
+            evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm, tally)
         else {
             return;
         };
@@ -118,14 +119,15 @@ pub fn distinct_and_nested(comm: &SimpleCommunicator) {
 
 /// Gradients against the `direct_sum` gradient (module documentation). Tolerance 1e-2,
 /// the smoke tolerance of the batched-against-per-pair scenario.
-pub fn gradients(comm: &SimpleCommunicator) {
+pub fn gradients(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7895);
     let points = unit_cube_points(&mut rng, 2000);
     let charges = random_charges(&mut rng, points.len());
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
     let builder = FmmBuilder::<f64>::new(6).gradients(true);
     let sets = (&sources[..], &sources[..]);
-    let Some((fmm, output)) = evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((fmm, output)) =
+        evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };
@@ -150,7 +152,8 @@ pub fn gradients(comm: &SimpleCommunicator) {
     // (`tetraleaf_simd`, "The kernel"), so there the potentials agree to rounding, within
     // the tolerance of an ISA against the reference.
     let builder = FmmBuilder::<f64>::new(6);
-    let Some((_, without)) = evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((_, without)) =
+        evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };
@@ -165,7 +168,8 @@ pub fn gradients(comm: &SimpleCommunicator) {
             .clone()
             .gradients(gradients)
             .p2p_kernel(P2pChoice::Reference);
-        let Some((_, output)) = evaluate_threaded(&builder, sets, &local_charges, &[], comm) else {
+        let Some((_, output)) = evaluate_threaded(&builder, sets, &local_charges, &[], comm, tally)
+        else {
             return;
         };
         reference.push(output.potential);
@@ -180,7 +184,7 @@ pub fn gradients(comm: &SimpleCommunicator) {
 }
 
 /// A uniform level-3 tree: no W or X list (module documentation).
-pub fn uniform_tree(comm: &SimpleCommunicator) {
+pub fn uniform_tree(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7896);
     // Four points in every level-3 box of the unit cube, away from its faces.
     let points: Vec<[f64; 3]> = (0..512)
@@ -198,7 +202,8 @@ pub fn uniform_tree(comm: &SimpleCommunicator) {
         .max_points_per_leaf(1)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     let sets = (&sources[..], &sources[..]);
-    let Some((fmm, output)) = evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((fmm, output)) =
+        evaluate_threaded(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };
@@ -228,15 +233,16 @@ pub fn uniform_tree(comm: &SimpleCommunicator) {
 
 /// The root as the only leaf: P2P alone (module documentation). Error measure: relative
 /// L2 against the direct sum, 1e-14.
-pub fn single_leaf(comm: &SimpleCommunicator) {
+pub fn single_leaf(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7897);
     let points = unit_cube_points(&mut rng, 200);
     let charges = random_charges(&mut rng, points.len());
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
     let builder = FmmBuilder::<f64>::new(3).max_level(0).gradients(true);
     let sets = (&sources[..], &sources[..]);
-    let (fmm, output) = evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm)
-        .expect("the FMM builds");
+    let (fmm, output) =
+        evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm, tally)
+            .expect("the FMM builds");
     // One block, the root: one rank owns the leaf and every point, the others none (O4).
     assert_eq!(fmm.nlevels(), 1);
     assert_eq!(global_sum(fmm.nleaves(), comm), 1);
@@ -258,7 +264,7 @@ pub fn single_leaf(comm: &SimpleCommunicator) {
 }
 
 /// Rank 0 has no targets (module documentation).
-pub fn no_targets_on_this_rank(comm: &SimpleCommunicator) {
+pub fn no_targets_on_this_rank(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7898);
     let points = unit_cube_points(&mut rng, 500);
     let charges = random_charges(&mut rng, points.len());
@@ -271,7 +277,8 @@ pub fn no_targets_on_this_rank(comm: &SimpleCommunicator) {
     };
     let builder = FmmBuilder::<f64>::new(4).gradients(true);
     let sets = (&sources[..], &local_targets[..]);
-    let Some((fmm, output)) = evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm)
+    let Some((fmm, output)) =
+        evaluate_every_kernel(&builder, sets, &local_charges, &THREADS, comm, tally)
     else {
         return;
     };
@@ -451,7 +458,7 @@ pub fn input_errors(comm: &SimpleCommunicator) {
 /// f32 charges, so only the arithmetic differs. Tolerances: the f32 output within 1e-5
 /// of the f64 output (relative L2, about 100 ε₃₂), and its error against the direct sum
 /// within 1e-5 of the f64 error.
-pub fn f32_against_f64(comm: &SimpleCommunicator) {
+pub fn f32_against_f64(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x789a);
     let points = unit_cube_points(&mut rng, 2000);
     let charges32: Vec<f32> = random_charges(&mut rng, points.len())
@@ -463,12 +470,14 @@ pub fn f32_against_f64(comm: &SimpleCommunicator) {
     let (local32, local64) = (share(&charges32, comm), share(&charges, comm));
     let sets = (&sources[..], &sources[..]);
     let builder = FmmBuilder::<f32>::new(6).gradients(true);
-    let Some((_, output32)) = evaluate_every_kernel(&builder, sets, &local32, &THREADS, comm)
+    let Some((_, output32)) =
+        evaluate_every_kernel(&builder, sets, &local32, &THREADS, comm, tally)
     else {
         return;
     };
     let builder = FmmBuilder::<f64>::new(6).gradients(true);
-    let Some((_, output64)) = evaluate_every_kernel(&builder, sets, &local64, &THREADS, comm)
+    let Some((_, output64)) =
+        evaluate_every_kernel(&builder, sets, &local64, &THREADS, comm, tally)
     else {
         return;
     };
@@ -685,7 +694,7 @@ fn reusable_outputs_in<T: Stored + SimdScalar + Equivalence + Default>(comm: &Si
 /// The same points in two distributions that keep their order within every leaf, all on
 /// rank 0 and in consecutive blocks by rank: equal outputs bit for bit (module
 /// documentation).
-pub fn ownership(comm: &SimpleCommunicator) {
+pub fn ownership(comm: &SimpleCommunicator, tally: &Tally) {
     let (rank, size) = (comm.rank() as usize, comm.size() as usize);
     let mut rng = SplitMix64(0x789c);
     let points = unit_cube_points(&mut rng, 600);
@@ -707,9 +716,15 @@ pub fn ownership(comm: &SimpleCommunicator) {
             .collect();
         let local: Vec<[f64; 3]> = mine.iter().map(|&i| points[i]).collect();
         let local_charges: Vec<f64> = mine.iter().map(|&i| charges[i]).collect();
-        let (_, output) =
-            evaluate_threaded(&builder, (&local, &local), &local_charges, &THREADS, comm)
-                .expect("the FMM builds");
+        let (_, output) = evaluate_threaded(
+            &builder,
+            (&local, &local),
+            &local_charges,
+            &THREADS,
+            comm,
+            tally,
+        )
+        .expect("the FMM builds");
         let (phi, _) = exact(&points, &charges, &local);
         let error = relative_l2(&output.potential, &phi, comm);
         eprintln!(
@@ -737,7 +752,7 @@ pub fn ownership(comm: &SimpleCommunicator) {
 
 /// An adaptive tree with W and X lists, in f32 and f64, every strategy, gradients off
 /// and on, at 1, 2, 4 and 8 threads, bit for bit (module documentation).
-pub fn threads_every_strategy(comm: &SimpleCommunicator) {
+pub fn threads_every_strategy(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x789d);
     // A cloud over the unit cube and a dense blob near one corner: a graded tree.
     let mut points = unit_cube_points(&mut rng, 200);
@@ -745,8 +760,8 @@ pub fn threads_every_strategy(comm: &SimpleCommunicator) {
     let charges = random_charges(&mut rng, points.len());
     let (sources, charges64) = (share(&points, comm), share(&charges, comm));
     let charges32: Vec<f32> = charges64.iter().map(|&q| q as f32).collect();
-    let configurations = threads_every_strategy_in::<f64>(&sources, &charges64, comm)
-        + threads_every_strategy_in::<f32>(&sources, &charges32, comm);
+    let configurations = threads_every_strategy_in::<f64>(&sources, &charges64, comm, tally)
+        + threads_every_strategy_in::<f32>(&sources, &charges32, comm, tally);
     eprintln!(
         "rank {}: threads: {configurations} configurations (f32 and f64, Dense, Classes, \
          Rotation, gradients off and on) bit for bit at 1, 2, 4 and 8 threads",
@@ -760,6 +775,7 @@ fn threads_every_strategy_in<T: Stored + SimdScalar + Equivalence + Default>(
     sources: &[[f64; 3]],
     charges: &[T],
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) -> usize {
     let mut configurations = 0;
     for strategy in [
@@ -779,7 +795,7 @@ fn threads_every_strategy_in<T: Stored + SimdScalar + Equivalence + Default>(
                 evaluate_threaded
             };
             let Some((fmm, output)) =
-                evaluate(&builder, (sources, sources), charges, &THREADS, comm)
+                evaluate(&builder, (sources, sources), charges, &THREADS, comm, tally)
             else {
                 return configurations;
             };

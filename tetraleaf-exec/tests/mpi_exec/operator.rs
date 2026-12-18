@@ -230,7 +230,7 @@ fn evaluate_shadow(
 
 /// The batched operator against the per-pair adapter, and a smoke check against the
 /// direct sum (module documentation).
-pub fn batched_against_per_pair(comm: &SimpleCommunicator) {
+pub fn batched_against_per_pair(comm: &SimpleCommunicator, tally: &Tally) {
     let domain = dyadic_domain();
     let sources = adaptive_points(&domain);
     let mut rng = SplitMix64(0x7892);
@@ -333,7 +333,9 @@ pub fn batched_against_per_pair(comm: &SimpleCommunicator) {
                     bits(&batched),
                     "the shadow operator, overlapped {overlapped}"
                 );
-                SHADOW_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tally
+                    .shadow_checks
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
         let per_pair = evaluate(

@@ -81,6 +81,7 @@ fn check_one_rank_sources<T: Stored + SimdScalar + Equivalence + Default>(
     (charges, dipoles): (&[T], &[[T; 3]]),
     output: &Output<T>,
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     if comm.size() == 1 {
         return;
@@ -120,11 +121,13 @@ fn check_one_rank_sources<T: Stored + SimdScalar + Equivalence + Default>(
         "rank {}: {what}: {total} values differ from the one-rank FMM over the union",
         comm.rank()
     );
-    ONE_RANK_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    tally
+        .one_rank_checks
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Dipole sources (Phase 6 T8, C6.4; module documentation).
-pub fn dipole_sources(comm: &SimpleCommunicator) {
+pub fn dipole_sources(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
     let mut rng = SplitMix64(0xd1b0_5ce5);
     let n = 2000;
@@ -187,7 +190,9 @@ pub fn dipole_sources(comm: &SimpleCommunicator) {
                 0,
                 "{name}, {kind}: overlap"
             );
-            OVERLAP_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            tally
+                .overlap_checks
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let again = fmm.evaluate_sources(&mine).expect("again");
             assert_eq!(
                 differing_bits(&again, &output, comm),
@@ -221,6 +226,7 @@ pub fn dipole_sources(comm: &SimpleCommunicator) {
                 (&local_q, &local_d),
                 &output,
                 comm,
+                tally,
             );
             check_one_rank_sources(
                 &format!("dipole sources, {name}, {kind}, f32"),
@@ -230,6 +236,7 @@ pub fn dipole_sources(comm: &SimpleCommunicator) {
                 (&local_q32, &local_d32),
                 &single,
                 comm,
+                tally,
             );
             #[cfg(feature = "gpu")]
             for backend in device_backends() {

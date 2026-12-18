@@ -3,9 +3,6 @@
 
 use super::*;
 
-/// The shadow evaluations [`check_shadow`] compared, for the closing line.
-pub static SHADOW_CHECKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 /// The shadow check of the host-data hook (Phase 5 T7, docs/design/distributed-fmm.md
 /// §6.4; `shadow::check_fmm`): the plan's evaluator with a shadow of `fmm`'s operator that
 /// learns of the evaluator's data movements only through its events gives, for every
@@ -18,6 +15,7 @@ pub fn check_shadow<T: Stored + SimdScalar + Equivalence + Default>(
     fmm: &Fmm<'_, T>,
     paths: &[bool],
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     for &overlapped in paths {
         let verdict = shadow::check_fmm(fmm, sets, evaluations, (Hook::On, overlapped), comm);
@@ -30,7 +28,9 @@ pub fn check_shadow<T: Stored + SimdScalar + Equivalence + Default>(
             "rank {}: the shadow operator differs from the FMM, overlapped {overlapped}",
             comm.rank()
         );
-        SHADOW_CHECKS.fetch_add(evaluations.len(), std::sync::atomic::Ordering::Relaxed);
+        tally
+            .shadow_checks
+            .fetch_add(evaluations.len(), std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -53,6 +53,7 @@ pub fn check_shadow_once<T: Stored + SimdScalar + Equivalence + Default>(
     output: &Output<T>,
     fmm: &Fmm<'_, T>,
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     let mut tree = [0usize; 3];
     comm.all_reduce_into(
@@ -74,12 +75,12 @@ pub fn check_shadow_once<T: Stored + SimdScalar + Equivalence + Default>(
     }
     shadowed.push(key);
     drop(shadowed);
-    check_shadow(sets, &[(charges, output)], fmm, &[true], comm);
+    check_shadow(sets, &[(charges, output)], fmm, &[true], comm, tally);
 }
 
 /// The host-data hook (Phase 5 T7; module documentation): the shadow with the hook through
 /// two evaluations, and without it.
-pub fn host_data_hook(comm: &SimpleCommunicator) {
+pub fn host_data_hook(comm: &SimpleCommunicator, tally: &Tally) {
     let mut rng = SplitMix64(0x7a07);
     let points = unit_cube_points(&mut rng, 1500);
     let first = random_charges(&mut rng, points.len());
@@ -89,7 +90,7 @@ pub fn host_data_hook(comm: &SimpleCommunicator) {
     let builder = FmmBuilder::<f64>::new(4).gradients(true);
     let sets = (&sources[..], &sources[..]);
     let (mut fmm, output) =
-        evaluate_threaded(&builder, sets, &first, &[], comm).expect("the FMM builds");
+        evaluate_threaded(&builder, sets, &first, &[], comm, tally).expect("the FMM builds");
     let again = fmm.evaluate(&second).expect("the FMM evaluates");
 
     // The data the exchanges move on this tree, over every rank.
@@ -112,7 +113,7 @@ pub fn host_data_hook(comm: &SimpleCommunicator) {
 
     // With the hook, two evaluations in turn: the second relies on `Reset`.
     let both = [(&first[..], &output), (&second[..], &again)];
-    check_shadow(sets, &both, &fmm, &[false, true], comm);
+    check_shadow(sets, &both, &fmm, &[false, true], comm, tally);
     // Without it, one evaluation: on one rank no event carries data; on several the
     // ghosts and the received multipoles stay zero.
     let off = shadow::check_fmm(&fmm, sets, &both[..1], (Hook::Off, false), comm);

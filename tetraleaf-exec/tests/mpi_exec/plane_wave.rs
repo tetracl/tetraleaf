@@ -3,19 +3,6 @@
 
 use super::*;
 
-/// The plane-wave M2L's checks (Phase 6 T13, C6.5), for the closing line: the checks per
-/// precision (f32, f64), the largest ratio of an error against the direct sum under
-/// `PlaneWave` to the scenario's own (φ and ∇φ) per precision, and the seconds.
-pub static PLANE_CHECKS: std::sync::Mutex<([usize; 2], [f64; 2], f64)> =
-    std::sync::Mutex::new(([0; 2], [0.0; 2], 0.0));
-
-/// The device's merge and shift (Helmholtz CH7.5b) in [`check_plane_wave`], for the closing
-/// line: the checks, the largest relative L2 difference of the output (φ, ∇φ) and of a
-/// level's locals from the host's `PlaneWave`.
-#[cfg(feature = "gpu")]
-pub static PLANE_DEVICE_CHECKS: std::sync::Mutex<(usize, f64, f64)> =
-    std::sync::Mutex::new((0, 0.0, 0.0));
-
 /// The (scenario, value size) whose plane waves [`check_plane_wave`] checked.
 static PLANE_SEEN: std::sync::Mutex<Vec<(&'static str, usize)>> = std::sync::Mutex::new(Vec::new());
 
@@ -24,9 +11,6 @@ static PLANE_SEEN: std::sync::Mutex<Vec<(&'static str, usize)>> = std::sync::Mut
 /// evaluation takes longer is checked by the optimised runs only (CI's and Kathleen's at
 /// opt-level 1, release), so that the local debug run keeps its time.
 pub const DEBUG_PLANE_BUDGET: f64 = 0.5;
-
-/// The scenarios the opt-level-0 run left to the optimised runs ([`DEBUG_PLANE_BUDGET`]).
-pub static PLANE_SKIPPED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
 /// The bound of [`check_plane_wave`] on an error against the direct sum under `PlaneWave`,
 /// relative to the error of the scenario's exact M2L: the error budget of C6.5 (Phase 6
@@ -55,6 +39,7 @@ fn check_plane_wave_split<'a, T: Stored + SimdScalar + Equivalence + Default>(
     charges: &[T],
     bits: &[u64],
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     let scenario = *SCENARIO.lock().unwrap();
     let rank = comm.rank();
@@ -122,6 +107,7 @@ fn check_plane_wave_split<'a, T: Stored + SimdScalar + Equivalence + Default>(
             charges,
             &output,
             comm,
+            tally,
         );
     }
 }
@@ -133,6 +119,7 @@ pub fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
     (output, strategy, near): (&Output<T>, M2lStrategy, NearRuleChoice),
     threads: &[usize],
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     // The scenario's near pairs for every build here, so that only M2L differs (since
     // Phase 6 T11 the near rule is on by default, its crossovers from each strategy's
@@ -153,7 +140,7 @@ pub fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
     let mut time = 0.0;
     comm.all_reduce_into(&local, &mut time, SystemOperation::max());
     if cfg!(tetraleaf_unoptimized) && time > DEBUG_PLANE_BUDGET {
-        PLANE_SKIPPED.lock().unwrap().push(scenario);
+        tally.plane_skipped.lock().unwrap().push(scenario);
         return;
     }
     let start = std::time::Instant::now();
@@ -290,6 +277,7 @@ pub fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
         charges,
         &bits,
         comm,
+        tally,
     );
     check_one_rank(
         &format!("{scenario}, PlaneWave"),
@@ -298,6 +286,7 @@ pub fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
         charges,
         &waves,
         comm,
+        tally,
     );
     // On a device with `DevicePlaneWave::Dense` it runs as `Dense` (the device path's dense
     // tables): the device `Fmm` under `PlaneWave` is the device `Fmm` under `Dense` bit for
@@ -335,7 +324,7 @@ pub fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
         // within the FMM bounds, run to run, the budgets, three vectors, the transfers.
         let d =
             device_common::check_plane_waves(builder, (sources, targets), charges, backend, comm);
-        let mut device_checks = PLANE_DEVICE_CHECKS.lock().unwrap();
+        let mut device_checks = tally.plane_device_checks.lock().unwrap();
         device_checks.0 += 1;
         device_checks.1 = device_checks.1.max(d.potential).max(d.gradient);
         device_checks.2 = device_checks.2.max(d.locals);
@@ -367,10 +356,11 @@ pub fn check_plane_wave<T: Stored + SimdScalar + Equivalence + Default>(
             charges,
             &output,
             comm,
+            tally,
         );
     }
     let precision = usize::from(size_of::<T>() == 8);
-    let mut checks = PLANE_CHECKS.lock().unwrap();
+    let mut checks = tally.plane_checks.lock().unwrap();
     checks.0[precision] += 1;
     for k in 0..2 {
         if exact_m2l[k] > 0.0 && exact_m2l[k].is_finite() {

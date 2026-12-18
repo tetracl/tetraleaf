@@ -8,7 +8,7 @@ use super::*;
 /// its evaluation and the check itself ([`check_vectors`]), run by
 /// [`run_vector_checks`] after the scenario. Each slot keeps the scenario's cheapest
 /// evaluation, so that the check costs the debug run as little as it can.
-type PendingVectors = (f64, Box<dyn FnOnce(&SimpleCommunicator)>);
+type PendingVectors = (f64, Box<dyn FnOnce(&SimpleCommunicator, &Tally)>);
 
 thread_local! {
     static PENDING_VECTORS: std::cell::RefCell<[Option<PendingVectors>; 2]> =
@@ -22,21 +22,9 @@ thread_local! {
 /// Kathleen's at opt-level 1, release), so that the local debug run keeps its time.
 pub const DEBUG_VECTORS_BUDGET: f64 = 0.5;
 
-/// The scenarios the opt-level-0 run left to the optimised runs ([`DEBUG_VECTORS_BUDGET`]).
-pub static VECTORS_SKIPPED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-
 /// The precisions whose reference-kernel check of several vectors has run (it runs once
 /// per precision).
 static REFERENCE_VECTORS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
-
-/// The evaluations of several vectors [`check_vectors`] compared vector by vector with
-/// single-vector evaluations, for the closing line: with one vector (`evaluate_many` on an
-/// FMM of one), three and eight, the batched M2L of three among them, and on the device.
-pub static VECTOR_CHECKS: std::sync::Mutex<[usize; 5]> = std::sync::Mutex::new([0; 5]);
-
-/// The time [`check_vectors`] took per scenario, for the closing line.
-pub static VECTOR_TIMES: std::sync::Mutex<Vec<(&'static str, f64)>> =
-    std::sync::Mutex::new(Vec::new());
 
 /// Offers the one-thread evaluation `output` of `charges` by `fmm` (built by `builder`) to
 /// the scenario's check of several charge vectors (Phase 6 T5): it becomes the check's
@@ -72,13 +60,14 @@ pub fn offer_vectors<T: Stored + SimdScalar + Equivalence + Default + 'static>(
         let output = output.clone();
         pending[slot] = Some((
             time,
-            Box::new(move |comm: &SimpleCommunicator| {
+            Box::new(move |comm: &SimpleCommunicator, tally: &Tally| {
                 check_vectors(
                     &builder,
                     (&sources, &targets),
                     (&charges, output),
                     reference,
                     comm,
+                    tally,
                 );
             }),
         ));
@@ -88,17 +77,18 @@ pub fn offer_vectors<T: Stored + SimdScalar + Equivalence + Default + 'static>(
 /// Runs the scenario's deferred checks of several charge vectors ([`offer_vectors`]), on
 /// every rank alike; at opt-level 0 not those whose evaluation takes longer than
 /// [`DEBUG_VECTORS_BUDGET`] (the time is agreed, so every rank decides alike).
-pub fn run_vector_checks(comm: &SimpleCommunicator) {
+pub fn run_vector_checks(comm: &SimpleCommunicator, tally: &Tally) {
     let checks = PENDING_VECTORS.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
     for (time, check) in checks.into_iter().flatten() {
         if cfg!(tetraleaf_unoptimized) && time > DEBUG_VECTORS_BUDGET {
-            VECTORS_SKIPPED
+            tally
+                .vectors_skipped
                 .lock()
                 .unwrap()
                 .push(*SCENARIO.lock().unwrap());
             continue;
         }
-        check(comm);
+        check(comm, tally);
     }
 }
 
@@ -163,6 +153,7 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
     (charges, output): (&[T], Output<T>),
     reference_kernel: bool,
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     let scenario = *SCENARIO.lock().unwrap();
     if reference_kernel {
@@ -295,11 +286,12 @@ fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
             comm,
         );
     }
-    let mut total = VECTOR_CHECKS.lock().unwrap();
+    let mut total = tally.vector_checks.lock().unwrap();
     for (t, c) in total.iter_mut().zip(checks) {
         *t += c;
     }
-    VECTOR_TIMES
+    tally
+        .vector_times
         .lock()
         .unwrap()
         .push((scenario, start.elapsed().as_secs_f64()));

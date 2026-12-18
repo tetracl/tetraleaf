@@ -4,16 +4,13 @@
 
 use super::*;
 
-/// The host evaluations [`check_reference`] compared, for the closing line.
-pub static REFERENCE_CHECKS: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
-
 /// Checks `output`, the last evaluation of `fmm`, against the output pass before Phase 4S
 /// T9 (`Fmm::reference_output`, the test oracle) bit for bit.
 pub fn check_reference<T: Stored + SimdScalar + Equivalence + Default>(
     what: &str,
     fmm: &mut Fmm<'_, T>,
     output: &Output<T>,
+    tally: &Tally,
 ) {
     let reference = fmm.reference_output().expect("the reference output");
     assert_eq!(
@@ -22,11 +19,10 @@ pub fn check_reference<T: Stored + SimdScalar + Equivalence + Default>(
         "{what}: the output pass differs from the pass before T9"
     );
     assert_eq!(output.gradient.is_some(), reference.gradient.is_some());
-    REFERENCE_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    tally
+        .reference_checks
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
-
-/// The one-rank `Fmm`s [`check_one_rank`] compared, for the closing line.
-pub static ONE_RANK_CHECKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// On several ranks, the one-rank reference (docs/phase5/README.md, "The oracles"): the
 /// `Fmm` of `builder` at one thread over the union of every rank's sources, targets and
@@ -43,6 +39,7 @@ pub fn check_one_rank<T: Stored + SimdScalar + Equivalence + Default>(
     charges: &[T],
     output: &Output<T>,
     comm: &SimpleCommunicator,
+    tally: &Tally,
 ) {
     if comm.size() == 1 {
         return;
@@ -93,7 +90,9 @@ pub fn check_one_rank<T: Stored + SimdScalar + Equivalence + Default>(
         "rank {rank}: {what}: {total} values of all ranks differ from the one-rank FMM over \
          the union in rank order"
     );
-    ONE_RANK_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    tally
+        .one_rank_checks
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Builds the FMM of `builder` at one thread and evaluates `charges`, then builds it
@@ -108,6 +107,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
     charges: &[T],
     threads: &[usize],
     comm: &'o SimpleCommunicator,
+    tally: &Tally,
 ) -> Option<(Fmm<'o, T>, Output<T>)> {
     let builder = builder.clone().table_cache(TABLE_CACHE);
     let mut fmm = built(
@@ -128,8 +128,8 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
     fmm.set_kind_timings(mode)
         .expect("the host times synchronously");
     let output = fmm.evaluate(charges).expect("the FMM evaluates");
-    check_reference("host, one thread", &mut fmm, &output);
-    check_shadow_once((sources, targets), charges, &output, &fmm, comm);
+    check_reference("host, one thread", &mut fmm, &output, tally);
+    check_shadow_once((sources, targets), charges, &output, &fmm, comm, tally);
     // The one-rank reference of the resolved strategy (Phase 5N T4): the guarantee is per
     // resolved strategy.
     check_one_rank(
@@ -139,6 +139,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         charges,
         &output,
         comm,
+        tally,
     );
     let reference = output_bits(&output);
     check_batched(
@@ -149,6 +150,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         (&output, &reference),
         threads,
         comm,
+        tally,
     );
     check_near_rule(
         &builder,
@@ -158,6 +160,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         &output,
         threads,
         comm,
+        tally,
     );
     check_plane_wave(
         &builder,
@@ -166,6 +169,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         (&output, fmm.strategy(), near_as(&fmm)),
         threads,
         comm,
+        tally,
     );
     let calls = kind_common::check_kinds("host, one thread", &fmm, &output, mode);
     if mode != KindTiming::Off {
@@ -180,7 +184,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
     // Overlap (Phase 5 T9): the repeats at 2, 4 and 8 threads overlap the exchanges, and
     // without repeats one more evaluation on this build does; bit for bit either way.
     if threads.is_empty() {
-        check_overlapped(&mut fmm, charges, &reference);
+        check_overlapped(&mut fmm, charges, &reference, tally);
     }
     #[cfg(feature = "gpu")]
     for backend in device_backends() {
@@ -193,7 +197,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
             backend,
             comm,
         );
-        let mut runs = DEVICE_RUNS.lock().unwrap();
+        let mut runs = tally.device_runs.lock().unwrap();
         let entry = match runs.iter().position(|r| r.backend == backend) {
             Some(i) => &mut runs[i],
             None => {
@@ -243,9 +247,11 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         let mut threaded = built(builder.build(sources, targets, comm), comm)?;
         let output = check_threaded(&mut threaded, charges, &reference, n);
         assert!(output.timings.overlap.is_some(), "{n} threads: overlapped");
-        OVERLAP_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        tally
+            .overlap_checks
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n == KIND_THREADS {
-            check_reference(&format!("host, {n} threads"), &mut threaded, &output);
+            check_reference(&format!("host, {n} threads"), &mut threaded, &output, tally);
         }
         let calls = kind_common::check_kinds(
             &format!("host, {mode:?}, {n} threads"),
@@ -260,9 +266,6 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
     Some((fmm, output))
 }
 
-/// The overlapped evaluations compared with the blocking path, for the closing line.
-pub static OVERLAP_CHECKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 /// Evaluates `charges` again on `fmm` with the exchanges overlapped (Phase 5 T9,
 /// `Fmm::set_overlap`): the bits of `reference`, the blocking evaluation's, and the times
 /// of the overlapped exchanges reported. Leaves overlap off.
@@ -270,6 +273,7 @@ fn check_overlapped<T: Stored + SimdScalar + Equivalence + Default>(
     fmm: &mut Fmm<'_, T>,
     charges: &[T],
     reference: &[u64],
+    tally: &Tally,
 ) {
     fmm.set_overlap(true);
     let output = fmm.evaluate(charges).expect("the FMM evaluates");
@@ -284,7 +288,9 @@ fn check_overlapped<T: Stored + SimdScalar + Equivalence + Default>(
         "overlap: {differing} of {} values differ from the blocking evaluation",
         bits.len()
     );
-    OVERLAP_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    tally
+        .overlap_checks
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Evaluates `charges` again on `fmm`, at one thread, with `KindTiming::Synchronous`
@@ -338,8 +344,9 @@ pub fn evaluate_every_kernel<'o, T: Stored + SimdScalar + Equivalence + Default>
     charges: &[T],
     threads: &[usize],
     comm: &'o SimpleCommunicator,
+    tally: &Tally,
 ) -> Option<(Fmm<'o, T>, Output<T>)> {
-    let (fmm, output) = evaluate_threaded(builder, sets, charges, threads, comm)?;
+    let (fmm, output) = evaluate_threaded(builder, sets, charges, threads, comm, tally)?;
     let detected = P2pChoice::Isa(Isa::detect());
     assert_eq!(fmm.p2p_kernel(), detected, "Auto runs the detected ISA");
     let mut reference = None;
@@ -347,7 +354,8 @@ pub fn evaluate_every_kernel<'o, T: Stored + SimdScalar + Equivalence + Default>
     for choice in p2p_choices() {
         let builder = builder.clone().p2p_kernel(choice);
         let repeats = if choice == detected { &[][..] } else { threads };
-        let (kernel, kernel_output) = evaluate_threaded(&builder, sets, charges, repeats, comm)?;
+        let (kernel, kernel_output) =
+            evaluate_threaded(&builder, sets, charges, repeats, comm, tally)?;
         assert_eq!(kernel.p2p_kernel(), choice);
         if choice == detected {
             assert_eq!(
