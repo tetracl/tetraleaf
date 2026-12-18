@@ -4332,6 +4332,7 @@ dependencies = [
  "num-traits",
  "proptest",
  "serde_json",
+ "tetraleaf-test-support",
 ]
 
 [[package]]
@@ -4372,6 +4373,7 @@ dependencies = [
  "proptest",
  "serde_json",
  "tetraleaf-math",
+ "tetraleaf-test-support",
 ]
 
 [[package]]

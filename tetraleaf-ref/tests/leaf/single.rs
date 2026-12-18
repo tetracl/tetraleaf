@@ -5,8 +5,8 @@
 use tetraleaf_ref::{Frame, Workspace, leaf};
 
 use crate::common::{
-    Basis, Kind, P_MAX_F32, SplitMix64, Worst, degree_error, frames, len, norm, place, relative,
-    sub, term_magnitudes,
+    Basis, Draws, Kind, P_MAX_F32, SplitMix64, Worst, degree_error, frames, len, norm, place,
+    relative, sub, term_magnitudes,
 };
 
 const TOL: f64 = 1e-5;

@@ -55,34 +55,25 @@ pub const SQRT3: f64 = 1.732_050_807_568_877_2;
 /// degree relative to the term magnitudes (brief T5).
 pub const EXACT_TOL: f64 = 1e-13;
 
-/// SplitMix64: a small, deterministic generator, so the tests need no extra dependency.
-pub struct SplitMix64(u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl SplitMix64 {
-    pub fn new(seed: u64) -> Self {
-        Self(seed)
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    pub fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    pub fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Draws {
     /// Uniformly distributed direction, by rejection sampling in the unit ball.
-    pub fn unit_vector(&mut self) -> [f64; 3] {
+    fn unit_vector(&mut self) -> [f64; 3];
+
+    /// Random vector with length uniform in [rmin, rmax] and a uniform direction.
+    fn in_shell(&mut self, rmin: f64, rmax: f64) -> [f64; 3];
+
+    /// Uniform in the cube [−1, 1]³.
+    fn in_cube(&mut self) -> [f64; 3];
+
+    /// Random charge in [−1, 1], bounded away from zero.
+    fn charge(&mut self) -> f64;
+}
+
+impl Draws for SplitMix64 {
+    fn unit_vector(&mut self) -> [f64; 3] {
         loop {
             let v = [0; 3].map(|_| self.range(-1.0, 1.0));
             let r = norm(v);
@@ -92,19 +83,16 @@ impl SplitMix64 {
         }
     }
 
-    /// Random vector with length uniform in [rmin, rmax] and a uniform direction.
-    pub fn in_shell(&mut self, rmin: f64, rmax: f64) -> [f64; 3] {
+    fn in_shell(&mut self, rmin: f64, rmax: f64) -> [f64; 3] {
         let r = self.range(rmin, rmax);
         self.unit_vector().map(|c| r * c)
     }
 
-    /// Uniform in the cube [−1, 1]³.
-    pub fn in_cube(&mut self) -> [f64; 3] {
+    fn in_cube(&mut self) -> [f64; 3] {
         [0; 3].map(|_| self.range(-1.0, 1.0))
     }
 
-    /// Random charge in [−1, 1], bounded away from zero.
-    pub fn charge(&mut self) -> f64 {
+    fn charge(&mut self) -> f64 {
         let q = self.range(0.1, 1.0);
         if self.uniform() < 0.5 { -q } else { q }
     }

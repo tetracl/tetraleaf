@@ -19,7 +19,7 @@ use tetraleaf_ref::helmholtz::diagonal::{
 };
 use tetraleaf_ref::helmholtz::{Level, Workspace, direct, leaf, p2p, rcr};
 
-use crate::common::{C, SplitMix64, Worst, rel_l2, rel_l2_gradient};
+use crate::common::{C, Draws, SplitMix64, Worst, rel_l2, rel_l2_gradient};
 use crate::leaf_common::Field;
 use crate::translation_common::in_box;
 

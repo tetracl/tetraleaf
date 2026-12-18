@@ -7,7 +7,7 @@ use tetraleaf_math::radial::{bessel_j, hankel_h};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, direct, leaf, rcr};
 
-use crate::common::{C, SplitMix64};
+use crate::common::{C, Draws, SplitMix64};
 use crate::leaf_common::{CENTRE, Field, HALF};
 
 /// The half-width of the children.

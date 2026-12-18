@@ -17,7 +17,7 @@
 
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 
-use crate::common::{C, SplitMix64, Worst, rel_l2, rel_l2_gradient};
+use crate::common::{C, Draws, SplitMix64, Worst, rel_l2, rel_l2_gradient};
 use crate::leaf_common::{HALF, circumradius, frame, inside, shell};
 
 const P: usize = 24;

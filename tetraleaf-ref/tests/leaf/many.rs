@@ -5,7 +5,7 @@
 use tetraleaf_math::RealScalar;
 use tetraleaf_ref::{Frame, Workspace, leaf};
 
-use crate::common::{SplitMix64, frames, len, place};
+use crate::common::{Draws, SplitMix64, frames, len, place};
 
 /// The vector counts tested: one (the single-vector operator itself), three and eight.
 const VECTORS: [usize; 3] = [1, 3, 8];
