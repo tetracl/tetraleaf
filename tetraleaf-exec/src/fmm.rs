@@ -861,6 +861,7 @@ impl OtherRank for FmmError {
 /// | [`work_cut`](Self::work_cut) | on: the blocks cut again by modelled cost on several ranks |
 /// | [`cost_model`](Self::cost_model) | [`CostModel::calibrated`] for the strategy, precision and p |
 /// | [`near_rule`](Self::near_rule) | [`NearRuleChoice::CostModel`]: W and X pairs below the cost model's crossovers by P2P |
+/// | [`empty_boxes`](Self::empty_boxes) | off: every box's rows, empty or not |
 ///
 /// For `T = f32`, p > 8 is accepted but lies beyond the useful range (design §4): the
 /// error is then at the f32 floor already.
@@ -900,6 +901,7 @@ pub struct FmmBuilder<T> {
     work_cut: bool,
     cost_model: Option<CostModel>,
     near_rule: NearRuleChoice,
+    empty_boxes: bool,
     multipole_routing: MultipoleRouting,
     #[cfg(feature = "gpu")]
     tuning_hook: crate::tune::TuningHook,
@@ -944,6 +946,7 @@ impl<T> FmmBuilder<T> {
             work_cut: true,
             cost_model: None,
             near_rule: NearRuleChoice::CostModel,
+            empty_boxes: false,
             multipole_routing: MultipoleRouting::default(),
             #[cfg(feature = "gpu")]
             tuning_hook: crate::tune::TuningHook::default(),
@@ -1329,6 +1332,20 @@ impl<T> FmmBuilder<T> {
         self
     }
 
+    /// The empty-box rule (Helmholtz CH4.0g; `tetraleaf_plan::plan::PlanRules::empty_boxes`,
+    /// the rule of the Helmholtz FMM since CH4.0d1): a box whose subtree holds no target
+    /// loses its V, X, W and L2L rows, and a box whose subtree holds no source leaves the V, W
+    /// and M2M rows that name it. Only exact zeros are left out (a zero multipole, a local
+    /// that no target reads), so the output is the rule off's as values, −0 and +0 equal; on
+    /// P ranks it is the one-rank output of the same rule bit for bit. The plan is then built
+    /// once, on the octree's box index, from the points per leaf and box counted where the
+    /// points are (one all-to-all-v and the counts' exchange up the tree), with the near rule
+    /// in the same build. Off by default. Every rank must pass the same setting.
+    pub fn empty_boxes(mut self, on: bool) -> Self {
+        self.empty_boxes = on;
+        self
+    }
+
     /// How the multipole exchange moves each multipole to the ranks that read it (Phase 5S
     /// T8s, S8; tetraleaf-validate/results/phase5s-t8s.md §1): by default
     /// [`MultipoleRouting::Tree`] with [`TREE_FAN_OUT`], a box with more ranks reading it
@@ -1549,6 +1566,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
             &mut LaplacePlan {
                 crossovers,
                 cost_model: &cost_model,
+                empty_boxes: self.empty_boxes,
             },
             octree,
             &mut counts,
@@ -2294,6 +2312,8 @@ struct LaplacePlan<'m> {
     crossovers: Option<[f64; 2]>,
     /// The second cut's constants.
     cost_model: &'m CostModel,
+    /// The empty-box rule ([`FmmBuilder::empty_boxes`], Helmholtz CH4.0g).
+    empty_boxes: bool,
 }
 
 impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
@@ -2305,6 +2325,9 @@ impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
         counts: &mut PointCounts<'_>,
         comm: &C,
     ) -> Result<Plan, FmmError> {
+        if self.empty_boxes {
+            return empty_box_plan(octree, counts, self.crossovers, comm);
+        }
         let plan = Plan::new(octree).map_err(FmmError::Plan)?;
         match self.crossovers {
             Some(crossovers) => {
@@ -2353,6 +2376,45 @@ fn near_plan<C: CommunicatorCollectives>(
         octree,
         &PlanRules {
             near: Some(&NearRule::new(&counts, &predicate)),
+            ..PlanRules::default()
+        },
+    )
+    .map_err(FmmError::Plan)
+}
+
+/// The plan of `octree` with the empty-box rule and, where `crossovers` are given, the near
+/// rule of [`near_plan`] (Helmholtz CH4.0g; [`FmmBuilder::empty_boxes`]): built once on the
+/// octree's box index (`Plan::with_rules_on`), the points per local leaf from `counts` and
+/// every held box's and the W rows' ghost leaves' counts by `LeafCounts::exchange_with_boxes`.
+/// The near rule decides each pair from the same leaf counts as [`near_plan`]'s, so its rows
+/// are those of [`near_plan`] less the entries the empty-box rule leaves out.
+///
+/// # Collective operation
+///
+/// `BoxIndex::of_octree`, the counts' all-to-all-v (where not taken yet),
+/// `LeafCounts::exchange_with_boxes` and `Plan::with_rules_on`; every rank must enter.
+fn empty_box_plan<C: CommunicatorCollectives>(
+    octree: &Octree<'_, C>,
+    counts: &mut PointCounts<'_>,
+    crossovers: Option<[f64; 2]>,
+    comm: &C,
+) -> Result<Plan, FmmError> {
+    let index = BoxIndex::of_octree(octree).map_err(FmmError::Plan)?;
+    let (sources, targets) = counts.get(octree, &index, comm);
+    let boxes = LeafCounts::exchange_with_boxes(octree, &index, sources, targets)
+        .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
+    let [w, x] = crossovers.unwrap_or([0.0; 2]);
+    let predicate = |pair: LeafPair| match pair {
+        LeafPair::W { sources, .. } => (sources as f64) < w,
+        LeafPair::X { targets, .. } => (targets as f64) < x,
+    };
+    let near = crossovers.map(|_| NearRule::new(&boxes, &predicate));
+    Plan::with_rules_on(
+        octree,
+        index,
+        &PlanRules {
+            near: near.as_ref(),
+            empty_boxes: Some(&boxes),
             ..PlanRules::default()
         },
     )

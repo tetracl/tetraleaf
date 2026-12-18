@@ -502,6 +502,9 @@ pub struct Settings {
     /// library's default): the W and X pairs between leaves below
     /// its crossovers run as P2P.
     pub near_rule: NearRuleChoice,
+    /// The empty-box rule (`FmmBuilder::empty_boxes`, Helmholtz CH4.0g), or the library's default
+    /// if `None`.
+    pub empty_boxes: Option<bool>,
     /// The refinement target (`FmmBuilder::max_points_per_leaf`; Phase 6 T11, the leaf
     /// size per p), or the library's default of p and the backend if `None`
     /// (`fmm::default_max_points_per_leaf`).
@@ -556,6 +559,7 @@ impl Settings {
             device_gather: DeviceGather::Auto,
             device_reduction: DeviceReduction::ByChunk,
             near_rule: NearRuleChoice::CostModel,
+            empty_boxes: None,
             max_points_per_leaf: None,
         }
     }
@@ -1452,6 +1456,10 @@ pub struct Report {
     /// With a device backend, the bytes of its translations' scratch on this rank
     /// (`DeviceReport::scratch_bytes`, Phase 6 T7); `None` on the host.
     pub device_scratch_bytes: Option<u64>,
+    /// The V, W, X and M2M entries the empty-box rule left out of the plan
+    /// (`FmmBuilder::empty_boxes`, Helmholtz CH4.0g), summed over the ranks; zero with the
+    /// rule off.
+    pub empty_boxes: [u64; 4],
 }
 
 /// The resident size of this process in bytes and how it was read: the peak (`VmHWM`) from
@@ -2172,6 +2180,9 @@ fn builder<T: Stored + SimdScalar + Equivalence + Default>(settings: &Settings) 
     if let Some(model) = settings.cost_model {
         builder = builder.cost_model(model);
     }
+    if let Some(on) = settings.empty_boxes {
+        builder = builder.empty_boxes(on);
+    }
     builder.near_rule(settings.near_rule)
 }
 
@@ -2399,6 +2410,16 @@ pub fn run<T: Stored + SimdScalar + Equivalence + Default>(
         })
         .collect();
 
+    let left = fmm.plan().empty_boxes();
+    let local = [
+        left.v_without_targets + left.v_without_sources,
+        left.w_without_targets + left.w_without_sources,
+        left.x_without_targets,
+        left.m2m_without_sources,
+    ]
+    .map(|n| n as u64);
+    let mut empty_boxes = [0u64; 4];
+    comm.all_reduce_into(&local[..], &mut empty_boxes[..], SystemOperation::sum());
     Ok(Report {
         machine: if rank == 0 { machine() } else { String::new() },
         workload: *workload,
@@ -2421,6 +2442,7 @@ pub fn run<T: Stored + SimdScalar + Equivalence + Default>(
         recut: fmm.recut(),
         near_crossovers: fmm.near_rule().crossovers,
         device_scratch_bytes: device_scratch_bytes(&fmm),
+        empty_boxes,
     })
 }
 
@@ -3519,6 +3541,20 @@ impl Report {
                 }
                 // Helmholtz CH9.1a2b2: the charges, after every field of before.
                 fields.push(format!("density={}", self.workload.density.name()));
+                // Helmholtz CH4.0g: the empty-box rule and the entries it left out (V, W, X,
+                // M2M, all ranks), after every field of before.
+                fields.push(format!(
+                    "empty_boxes={}",
+                    match self.settings.empty_boxes {
+                        None => "default",
+                        Some(true) => "on",
+                        Some(false) => "off",
+                    }
+                ));
+                fields.push(format!(
+                    "empty_left_out={}",
+                    self.empty_boxes.map(|n| n.to_string()).join(",")
+                ));
                 format!("summary: {}", fields.join(" "))
             })
             .collect()
