@@ -10053,6 +10053,22 @@ request, using this template:
   back after it (slot ledger); group H next.
 - **Follow-ups:** CH7.9a (the device's leaf size by N), CH7.10 (the one-rank device build's pipeline); both off the lanes.
 
+## 2026-12-18: Group B fix: the machine class with every kind on the host fallback
+- **Done** (the locust lane, asked by the coordinating session `fmm-8a` before CHA.19): `HelmholtzFmmBuilder::machine_backend`
+  (the class-chosen constants, the points per leaf included, are the device's only where a kind runs on the device; with
+  every kind on the host fallback the host's), the hidden oracle setting `HelmholtzTuning::machine_class_backend` and
+  `helmholtz_device`'s `host_reference` for the device-against-host comparisons, a unit test. Record:
+  `docs/helmholtz/tasks/group-b.md`, "Fix after the merge".
+- **Findings:** CH7.9's CUDA class (NEON's table) made a CUDA build with every kind on the host fallback choose other M2L
+  forms than the host FMM on an x86 host, so `helmholtz_device`'s `check_host_bits` failed on dps31 since #413 (found by
+  `fmm-solo-cha-6e`); locust (NEON) and CI (the CPU runtime, the host's class) could not see it.
+- **Checks:** see the PR (dps31: `helmholtz_device` with `cuda` at 1, 2 and 4 ranks; the M6: fmt, Clippy with `cuda`, the
+  unit test).
+- **Decisions:** the full fallback's class in the library (the crate's rule holds as stated), the partial placements'
+  references by the oracle setting (recommended; standing rule, 2026-12-17).
+- **Laplace:** not touched.
+- **Follow-ups:** none; CHA.19 moves `helmholtz_device`'s device runs to CUDA and makes this check `/verify`'s.
+
 ## 2026-12-18: CH4.6b The optional FFTW back end of the φ step
 - **Done** (`/next-task CH4.6b`, a solo session beside the lanes): `HelmholtzPhiStep::Fftw` behind `tetraleaf-exec`'s
   `fftw = ["rlst/fftw_system"]` (CHR.3's wrapper with it): per level and direction one in-place c2c plan of N_φ points over a
@@ -10093,6 +10109,27 @@ request, using this template:
 - **Laplace:** not touched (no Laplace path; the product's Helmholtz path unchanged; the default graph without fftw-sys).
 - **Follow-ups:** none. FFTW's times against the product and rustfft are not taken (D7: the product the default, an FFT
   saves 1–2 % of a run; S9 timed FFTW per box on all three machines).
+
+## 2026-12-18: CHA.6e The Helmholtz device's slot step on the `SlotMap`
+- Done: the device's diagonal level call (`helmholtz/device/diagonal.rs`, built at attach) numbers its slots with
+  `take_slots` on one `SlotMap` of `HelmholtzDevice`, reserved once in `upload_translations` for the largest level; the
+  two vectors per call (`slot_of`, `slots`) are gone, kept as the unit test's oracle. `SlotMap` (and the `buffers`
+  module) visible in `crate::helmholtz`. A solo session off the lanes (group A's follow-up). Record
+  `docs/helmholtz/tasks/CHA.6e.md`.
+- Tests: `take_slots_is_the_old_slot_step` (the old builder, one map over growing and shrinking levels, its capacity
+  unchanged after the reserve). The Helmholtz device A/B against `main` (`cha-5d-ab.py`, CHA.6b's 8 lines): the M6's CPU
+  runtime and dps31's CUDA, 0 differ (lines 1–4 on the diagonal form: 24–144 diagonal launches). `helmholtz_device` on
+  the CPU runtime at 1, 2 and 4 ranks.
+- Checks: fmt, Clippy (default, examples, workspace, tetraleaf-exec `cpu,metal`; `cpu,cuda` on dps31), the CUDA check,
+  docs (and `--features cpu`), `cargo test --workspace` at opt-level 1 (the M6); the MPI list at 2 and 4 ranks; the PR
+  names each result. dps31's CUDA `helmholtz_device` fails since group B (#413), on `main` as on the branch, passing at
+  311ebdae: reported to the locust lane, fixed in #417 (838ca7f8, the machine class follows where the kinds run);
+  `helmholtz_device` on dps31's CUDA after merging it: passed at 1, 2 and 4 ranks (234, 528, 384 s).
+- Decisions: the map on the device operator, reserved at attach; CHA.6b's A/B lines reused (both recommended; standing
+  rule, 2026-12-17).
+- Laplace: not touched (the Helmholtz device path only).
+- Follow-ups: none (the CUDA `helmholtz_device` failure fixed in #417).
+
 
 ## 2026-12-18: Group I (CHA.9, CHA.10) Documentation of what is; housekeeping
 - **Done** (`/next-task group-i`, the Mac lane): CHA.9 (public rustdoc without narration; the crate CLAUDE.md files cut

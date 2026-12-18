@@ -284,6 +284,7 @@ use tetraleaf_plan::operator::{
 use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 
 use super::operator::HelmholtzOperator;
+use super::operator::buffers::SlotMap;
 use crate::device::{Counters, DataKind, TrafficByData};
 use crate::device_shared::Link;
 use crate::fmm::{FmmError, OperatorKind, Placement};
@@ -626,6 +627,9 @@ struct HelmholtzDevice {
     kind_sync: bool,
     /// A diagonal level's other pairs on the host at every degree (the builder's test aid).
     diagonal_rcr_on_host: bool,
+    /// The diagonal levels' sources to slots at attach (Helmholtz CHA.6e), grown once for the
+    /// largest level and empty between level calls.
+    diagonal_slots: SlotMap,
     inject: bool,
 }
 
@@ -669,6 +673,7 @@ impl HelmholtzDevice {
             host_calls: [0; OperatorKind::ALL.len()],
             kind_sync,
             diagonal_rcr_on_host,
+            diagonal_slots: SlotMap::default(),
             inject: false,
         }
     }
@@ -1104,6 +1109,9 @@ impl HelmholtzDevice {
     /// "The translations on the device"), per level and kind.
     fn upload_translations(&mut self, views: &PlanArrays) -> Result<Translations, FmmError> {
         let nlevels = views.boxes.len();
+        // The diagonal levels' slot map, once for the largest level (a level's sources are boxes).
+        let largest = views.boxes.iter().map(Vec::len).max().unwrap_or(0);
+        self.diagonal_slots.reserve(largest, largest);
         let (mut m2m, mut l2l, mut m2l) = (Vec::new(), Vec::new(), Vec::new());
         let (mut diagonal, mut matrix, mut plane_wave) = (Vec::new(), Vec::new(), Vec::new());
         for level in 0..nlevels {

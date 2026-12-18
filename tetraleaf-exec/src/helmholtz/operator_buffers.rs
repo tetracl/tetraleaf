@@ -8,16 +8,17 @@
 //! order, and has no bound (a level's signatures at once). The Rotation M2L's buffer by pairs
 //! (`RcrBuffer`) takes the budget alone: its slots are a chunk's pairs ordered by angle class, not
 //! distinct sources. No bit depends on a slot: each source's waves or signatures are computed
-//! alone.
+//! alone. The device's diagonal level call (`helmholtz::device`) numbers its slots on a [`SlotMap`]
+//! of its own, as the diagonal form's (Helmholtz CHA.6e).
 
 /// No slot: the box is not a source of the chunk or level.
-pub(super) const NO_SLOT: u32 = u32::MAX;
+pub(in crate::helmholtz) const NO_SLOT: u32 = u32::MAX;
 
 /// A level's distinct sources to slots: per box its slot (or [`NO_SLOT`]), per slot its box.
 /// Sized from the plan, or grown where nothing sized it, so that a level call allocates at most
 /// once for the largest level met; forgetting a slot touches only the listed boxes.
 #[derive(Debug, Default)]
-pub(super) struct SlotMap {
+pub(in crate::helmholtz) struct SlotMap {
     /// Per box of the level, its slot or [`NO_SLOT`].
     slot: Vec<u32>,
     /// Per slot, its box; the first `len` are taken.
@@ -27,7 +28,7 @@ pub(super) struct SlotMap {
 
 impl SlotMap {
     /// A map for levels of at most `boxes` boxes and `slots` slots, every box without a slot.
-    pub(super) fn new(boxes: usize, slots: usize) -> Self {
+    pub(in crate::helmholtz) fn new(boxes: usize, slots: usize) -> Self {
         Self {
             slot: vec![NO_SLOT; boxes],
             sources: vec![0; slots],
@@ -36,7 +37,7 @@ impl SlotMap {
     }
 
     /// Grows the map to at least `boxes` boxes and `slots` slots.
-    pub(super) fn reserve(&mut self, boxes: usize, slots: usize) {
+    pub(in crate::helmholtz) fn reserve(&mut self, boxes: usize, slots: usize) {
         if self.slot.len() < boxes {
             self.slot.resize(boxes, NO_SLOT);
         }
@@ -46,13 +47,13 @@ impl SlotMap {
     }
 
     /// The slots taken.
-    pub(super) fn len(&self) -> usize {
+    pub(in crate::helmholtz) fn len(&self) -> usize {
         self.len
     }
 
     /// Gives `source` the next slot unless it has one: false, with nothing changed, where it has
     /// none and `capacity` slots are taken.
-    pub(super) fn insert(&mut self, source: u32, capacity: usize) -> bool {
+    pub(in crate::helmholtz) fn insert(&mut self, source: u32, capacity: usize) -> bool {
         debug_assert!(capacity <= self.sources.len(), "the map holds the capacity");
         let slot = &mut self.slot[source as usize];
         if *slot != NO_SLOT {
@@ -68,7 +69,7 @@ impl SlotMap {
     }
 
     /// Forgets the slots from `len` on.
-    pub(super) fn truncate(&mut self, len: usize) {
+    pub(in crate::helmholtz) fn truncate(&mut self, len: usize) {
         for &source in &self.sources[len..self.len] {
             self.slot[source as usize] = NO_SLOT;
         }
@@ -76,12 +77,12 @@ impl SlotMap {
     }
 
     /// Forgets every slot.
-    pub(super) fn clear(&mut self) {
+    pub(in crate::helmholtz) fn clear(&mut self) {
         self.truncate(0);
     }
 
     /// Renumbers the slots in ascending box order.
-    pub(super) fn sort(&mut self) {
+    pub(in crate::helmholtz) fn sort(&mut self) {
         let sources = &mut self.sources[..self.len];
         sources.sort_unstable();
         for (j, &source) in sources.iter().enumerate() {
@@ -90,12 +91,12 @@ impl SlotMap {
     }
 
     /// The boxes of the slots taken, by slot.
-    pub(super) fn sources(&self) -> &[u32] {
+    pub(in crate::helmholtz) fn sources(&self) -> &[u32] {
         &self.sources[..self.len]
     }
 
     /// Per box, its slot or [`NO_SLOT`].
-    pub(super) fn slots(&self) -> &[u32] {
+    pub(in crate::helmholtz) fn slots(&self) -> &[u32] {
         &self.slot
     }
 
@@ -105,7 +106,7 @@ impl SlotMap {
     }
 
     /// Its bytes by capacity.
-    pub(super) fn capacity_bytes(&self) -> usize {
+    pub(in crate::helmholtz) fn capacity_bytes(&self) -> usize {
         4 * (self.slot.capacity() + self.sources.capacity())
     }
 }

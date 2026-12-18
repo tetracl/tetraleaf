@@ -141,6 +141,9 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   `helmholtz/machine.rs`, read through `MachineClass::of` (CHA.13), never in a `match isa` of their own;
   `tests/helmholtz/machine.rs` pins the partitions. The rule functions take `impl Into<Machine>` (ISA and backend;
   the builder passes `Agreed::machine`); CUDA is a class of its own, NEON's table until measured (CH7.9).
+  The backend's class only where a kind runs on the device (`machine_backend`): a full host fallback takes
+  the host's and its bits; a device-against-host test names the device's class on its host reference
+  (`HelmholtzTuning::machine_class_backend`; CHA.6e).
   The builder agrees each over the ranks. A test whose
   plan or levels must not depend on the machine names what reads it (`v_costs`, `wx_costs`,
   `diagonal_costs`, `yukawa_m2l_costs`, `m2l_max_degree`, `m2l_min_columns` or `batched_term(false)`,
@@ -148,19 +151,17 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
 - No default decision reads the partition (proposal §2, constraints 2 and 9): so the waves priced per
   source a rank computes (`HelmholtzTuning::rank_wave_sources`, CH4.3f) stay opt-in.
 - Per-node budgets (dense, waves, RCR, signatures) are divided by the ranks per node, so the levels may
-  depend on it; under `NodeTables::PerNode` the dense budget is not (one copy per node), nor the diagonal
-  form's conversions in its scratch check, nor its source signatures; the others still are (they bound
-  each rank's own buffers).
+  depend on it; under `NodeTables::PerNode` not the dense budget (one copy per node), the diagonal form's
+  conversions in its scratch check or its source signatures (the others bound each rank's own buffers).
 - Tables per node (`node_tables.rs`; `docs/design/node-tables.md`): under `NodeTables::PerNode` the
   tables are read from `tetraleaf-node` windows, the per-rank build's bits; every window is made on every
   rank of the node in one order (the levels agreed), held through an owned read guard for the tables'
   life, and freed when the FMM drops (a collective over the node). Never clone a table into a rayon
   worker (its drop could free a window off the MPI thread); keep the shared parts out of the table store.
-- Source signatures per node (`node_signatures.rs`): under `PerNode` (not `signatures_per_rank`, not
-  `pair_calls`, not a device backend) every level call of a level with the diagonal form is a collective
-  over the node (`NodeBuffer::write`, two barriers), so it must stay reached on every rank alike (the
-  evaluator calls every level's M2L on every rank; pruning and overrides agreed), and its S → F never
-  panics. The settings that decide it are agreed in step 1 (`HelmholtzFmmError::NodeTables`).
+- Source signatures per node (`node_signatures.rs`): under `PerNode` (not `signatures_per_rank`,
+  `pair_calls` or a device) each diagonal level call is a collective over the node (`NodeBuffer::write`,
+  two barriers): reached on every rank alike (every level's M2L called everywhere; pruning and overrides
+  agreed), its S → F never panicking; its settings agreed in step 1 (`HelmholtzFmmError::NodeTables`).
 - Settings that only move data, rows or threads (the top's byte cap, `MultipoleBuffers`, the assigned
   `Global` locals, the pool caps) change no bit of the output; their checks assert it.
 - The assigned `Global` locals go on the plan the evaluator runs only, after every choice the build makes
@@ -204,7 +205,8 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   holds the round trip. A type of `tetraleaf-plan` or of Laplace's paths gets no impl here (the harness parses it).
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
-  `m2l_tables_everywhere`, `translations_everywhere`, `far_steps_everywhere`, `phi_fingerprint_salt`.
+  `machine_class_backend`, `m2l_tables_everywhere`, `translations_everywhere`, `far_steps_everywhere`,
+  `phi_fingerprint_salt`.
   `TransferBuild::Direct` is the interpolated build's oracle, `PlaneWaveRaise::Level` that of `Leaves` and
   `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair` that of `PerBox`; `DampingFactor::RADII`
   is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger, Tightened}` and `YukawaVPrice::Chosen`
