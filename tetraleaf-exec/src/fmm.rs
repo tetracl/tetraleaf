@@ -1567,6 +1567,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
                 crossovers,
                 cost_model: &cost_model,
                 empty_boxes: self.empty_boxes,
+                pool: pool.as_deref(),
             },
             octree,
             &mut counts,
@@ -2314,6 +2315,8 @@ struct LaplacePlan<'m> {
     cost_model: &'m CostModel,
     /// The empty-box rule ([`FmmBuilder::empty_boxes`], Helmholtz CH4.0g).
     empty_boxes: bool,
+    /// The FMM's pool, for the plan's local loops (`PlanRules::pool`, Helmholtz CH4.0k).
+    pool: Option<&'m ThreadPool>,
 }
 
 impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
@@ -2326,13 +2329,18 @@ impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
         comm: &C,
     ) -> Result<Plan, FmmError> {
         if self.empty_boxes {
-            return empty_box_plan(octree, counts, self.crossovers, comm);
+            return empty_box_plan(octree, counts, self.crossovers, self.pool, comm);
         }
-        let plan = Plan::new(octree).map_err(FmmError::Plan)?;
+        // `Plan::new`'s plan, its loops on the pool.
+        let rules = PlanRules {
+            pool: self.pool,
+            ..PlanRules::default()
+        };
+        let plan = Plan::with_rules(octree, &rules).map_err(FmmError::Plan)?;
         match self.crossovers {
             Some(crossovers) => {
                 let counts = counts.get(octree, plan.index(), comm);
-                near_plan(octree, &plan, counts, crossovers, comm)
+                near_plan(octree, &plan, counts, crossovers, self.pool, comm)
             }
             None => Ok(plan),
         }
@@ -2364,6 +2372,7 @@ fn near_plan<C: CommunicatorCollectives>(
     plan: &Plan,
     (sources, targets): &(Vec<usize>, Vec<usize>),
     [w, x]: [f64; 2],
+    pool: Option<&ThreadPool>,
     comm: &C,
 ) -> Result<Plan, FmmError> {
     let counts = LeafCounts::exchange(plan, comm, sources, targets)
@@ -2376,6 +2385,7 @@ fn near_plan<C: CommunicatorCollectives>(
         octree,
         &PlanRules {
             near: Some(&NearRule::new(&counts, &predicate)),
+            pool,
             ..PlanRules::default()
         },
     )
@@ -2397,6 +2407,7 @@ fn empty_box_plan<C: CommunicatorCollectives>(
     octree: &Octree<'_, C>,
     counts: &mut PointCounts<'_>,
     crossovers: Option<[f64; 2]>,
+    pool: Option<&ThreadPool>,
     comm: &C,
 ) -> Result<Plan, FmmError> {
     let index = BoxIndex::of_octree(octree).map_err(FmmError::Plan)?;
@@ -2415,6 +2426,7 @@ fn empty_box_plan<C: CommunicatorCollectives>(
         &PlanRules {
             near: near.as_ref(),
             empty_boxes: Some(&boxes),
+            pool,
             ..PlanRules::default()
         },
     )
