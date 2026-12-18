@@ -141,12 +141,12 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   the branch, at every ε and split.
 
 ## Pending runs
-- Kathleen job 693833 (`small`, 2 nodes, 2 h 30, c11b-004/013 excluded; submitted 21:15, pending on resources):
+- Kathleen job 693838 (`small`, 2 nodes, 3 h, c11b-004/013 excluded; running from 22:04) from the branch at ed7d70fb:
   `TREES="/scratch/scratch/ucahtbe/fmm/src/main ." tools/helmholtz/tasks/group-g-runs.sh
-  /scratch/scratch/ucahtbe/fmm/runs/group-g/k1 map build` from the branch at f41e2477 (CHA.14 only; the plan's threading
-  came after): CHA.14's map cost (decision 1), the build by part on `main` and with CHA.14 (decision 4's baseline).
-- locust (queued in the ledger behind fmm-solo-ch9-1d, ~23:00): the build by part, the map at 10⁶, the empty-box timing,
-  D9 (host).
+  /scratch/scratch/ucahtbe/fmm/runs/group-g/k2 empty-time build`: CH4.0g's rule off and on (decision 2), and CH4.0k's build by
+  part with the counts on the pool (decision 4, the acceptance at 1 × 40).
+- locust (queued in the ledger behind fmm-solo-ch9-1d, ~23:00): `build` (1 × 72) and `empty-time`; then D9 (host) on both
+  machines after decision 2 settles the rule's default.
 
 ## Open questions
 None (the standing rule).
