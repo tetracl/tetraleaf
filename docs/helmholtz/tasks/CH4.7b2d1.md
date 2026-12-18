@@ -215,7 +215,9 @@ Under the lane rules of 2026-12-17 (#405: "every question takes the recommended 
 - Kathleen: `check.sbatch root strict`, job 693589 on c11f8c2c: passed (fmt, Clippy root and workspace, tests at opt-level
   1, rustdoc; 2,607 s, node-c11a-026).
 - locust: both release builds done (branch `/data/ucahtbe/fmm/tbetcke/h-ch4-7b2d1`, `main` c824185c
-  `/data/ucahtbe/fmm/detached-c824185c`); the timed runs wait for fmm-lane-locust-a3's "done" (about 00:25).
+  `/data/ucahtbe/fmm/detached-c824185c`). locust held in the ledger from 00:06. `threads` started 00:06, PID 1383593,
+  out `/data/ucahtbe/fmm/runs/ch4-7b2d1/neon/threads` (log `neon/threads.log`, `neon/runs.log`); then `cap`,
+  `large-ab` and `ab` (to `neon/`).
 - locust (NEON): `threads`, `cap`, `large-ab`, `ab` (above). Waits: NEON's default, report §5, the PR's readiness.
 
 ## Open questions
