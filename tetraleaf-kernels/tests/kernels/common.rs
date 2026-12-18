@@ -122,31 +122,26 @@ macro_rules! tests_on {
 }
 pub(crate) use tests_on;
 
-/// SplitMix64: a small seeded generator for test data.
-pub struct Rng(u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl Rng {
-    /// A generator from `seed`.
-    pub fn new(seed: u64) -> Self {
-        Self(seed)
-    }
-
-    /// The next 64 random bits.
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Draws {
     /// Uniform in `0..n`.
-    pub fn below(&mut self, n: usize) -> usize {
+    fn below(&mut self, n: usize) -> usize;
+
+    /// A random permutation of `0..n`.
+    fn permutation(&mut self, n: usize) -> Vec<u32>;
+
+    /// `n` random `u32`.
+    fn u32s(&mut self, n: usize) -> Vec<u32>;
+}
+
+impl Draws for SplitMix64 {
+    fn below(&mut self, n: usize) -> usize {
         (self.next_u64() % n as u64) as usize
     }
 
-    /// A random permutation of `0..n`.
-    pub fn permutation(&mut self, n: usize) -> Vec<u32> {
+    fn permutation(&mut self, n: usize) -> Vec<u32> {
         let mut p: Vec<u32> = (0..n as u32).collect();
         for i in (1..n).rev() {
             p.swap(i, self.below(i + 1));
@@ -154,8 +149,7 @@ impl Rng {
         p
     }
 
-    /// `n` random `u32`.
-    pub fn u32s(&mut self, n: usize) -> Vec<u32> {
+    fn u32s(&mut self, n: usize) -> Vec<u32> {
         (0..n).map(|_| self.next_u64() as u32).collect()
     }
 }
@@ -247,13 +241,13 @@ pub trait TestFloat: DeviceFloat + std::fmt::Debug {
     fn specials() -> Vec<Self>;
 
     /// Any bit pattern, NaNs included.
-    fn random_bits(rng: &mut Rng) -> Self {
+    fn random_bits(rng: &mut SplitMix64) -> Self {
         Self::from_bits(rng.next_u64())
     }
 
     /// A normal value of either sign with magnitude in [2⁻²⁰, 2²⁰): sums of two such
     /// values are never subnormal, so a flushing backend adds them exactly as the host.
-    fn random_normal(rng: &mut Rng) -> Self {
+    fn random_normal(rng: &mut SplitMix64) -> Self {
         let m = 1.0 + (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
         let e = rng.below(40) as i32 - 20;
         let s = if rng.next_u64() & 1 == 0 { 1.0 } else { -1.0 };

@@ -2,7 +2,7 @@
 
 use tetraleaf_simd::{Isa, exp::exp_slice};
 
-use crate::common::{Precision, Rng, bits, exp, isas};
+use crate::common::{Draws, Precision, SplitMix64, bits, exp, isas};
 
 /// Sampled values per test and precision.
 const SAMPLES: usize = 20_000;
@@ -11,7 +11,7 @@ const SAMPLES: usize = 20_000;
 /// operations every ISA rounds as IEEE 754 does; `tetraleaf_simd::exp`), on samples of the
 /// domain and below it.
 fn same_bits_on_every_isa<T: Precision>(test: &str) {
-    let mut rng = Rng(0xb175_0000);
+    let mut rng = SplitMix64::new(0xb175_0000);
     let mut x: Vec<T> = (0..SAMPLES).map(|_| rng.domain()).collect();
     x.extend([
         T::zero(),
@@ -48,7 +48,7 @@ fn same_bits_on_every_isa_f64() {
 /// A value's result depends neither on its lane nor on the slice length: every value of
 /// slices of every length 0..=3W, with zeros among them, equals its result alone.
 fn lane_independence<T: Precision>(test: &str) {
-    let mut rng = Rng(0x1a7e_e000);
+    let mut rng = SplitMix64::new(0x1a7e_e000);
     for isa in isas::<T>(test) {
         let w = isa.lanes::<T>();
         for len in 0..=3 * w {

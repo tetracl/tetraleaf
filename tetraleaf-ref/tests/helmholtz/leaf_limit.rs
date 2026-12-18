@@ -48,7 +48,7 @@
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 use tetraleaf_ref::{Workspace as LaplaceWorkspace, leaf as laplace};
 
-use crate::common::{C, SplitMix64, Worst, complexify, distance};
+use crate::common::{C, Draws, SplitMix64, Worst, complexify, distance};
 use crate::leaf_common::{
     CENTRE, HALF, KINDS, Kind, circumradius, frame, inside, shell, wavenumber,
 };

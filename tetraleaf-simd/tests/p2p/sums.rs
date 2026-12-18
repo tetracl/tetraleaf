@@ -7,8 +7,8 @@
 use proptest::prelude::*;
 
 use crate::common::{
-    BLOCK, Oracle, Precision, Problem, Rng, Worst, assert_within, fmm_shaped, gathered, kernels,
-    problem, run, runner, uniform,
+    BLOCK, Oracle, Precision, Problem, SplitMix64, Worst, assert_within, fmm_shaped, gathered,
+    kernels, problem, run, runner, uniform,
 };
 
 /// The source counts of the seeded sets.
@@ -73,9 +73,9 @@ fn cancelling<T: Precision>(test: &str) {
     let mut problem: Problem<T> = uniform(1000, 3 * BLOCK + 1, 0x00ca_9ce1);
     let rest: f64 = problem.charges[..999].iter().map(|&q| q.to_f64()).sum();
     problem.charges[999] = T::from_f64(-rest);
-    let mut rng = Rng(0x00ca_9ce2);
+    let mut rng = SplitMix64::new(0x00ca_9ce2);
     for x in &mut problem.targets {
-        x[0] = T::from_f64(rng.uniform(2.0, 4.0));
+        x[0] = T::from_f64(rng.range(2.0, 4.0));
     }
     let oracle = Oracle::new(&problem);
     let total: f64 = problem.charges.iter().map(|&q| q.to_f64()).sum();

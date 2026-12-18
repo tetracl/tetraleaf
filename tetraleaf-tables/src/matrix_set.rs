@@ -166,21 +166,15 @@ impl<T: RealScalar> MatrixSet<T> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use tetraleaf_test_support::SplitMix64;
 
-    /// SplitMix64: a small, deterministic generator, so the tests need no extra
-    /// dependency.
-    struct SplitMix64(u64);
-
-    impl SplitMix64 {
-        fn next_u64(&mut self) -> u64 {
-            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = self.0;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            z ^ (z >> 31)
-        }
-
+    /// The draws of these tests beyond the shared [`SplitMix64`]'s.
+    trait Signed {
         /// Uniform in [−1, 1).
+        fn signed(&mut self) -> f64;
+    }
+
+    impl Signed for SplitMix64 {
         fn signed(&mut self) -> f64 {
             2.0 * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)) - 1.0
         }
@@ -239,7 +233,7 @@ mod tests {
 
     #[test]
     fn apply_matches_naive_loop_bit_for_bit() {
-        let mut rng = SplitMix64(0x7ab1e5);
+        let mut rng = SplitMix64::new(0x7ab1e5);
         for n in [1, 4, 81] {
             let set = random_set::<f64>(&mut rng, n, 3);
             let x = random_vector::<f64>(&mut rng, n);
@@ -252,7 +246,7 @@ mod tests {
 
     #[test]
     fn apply_accumulates_onto_nonzero_y() {
-        let mut rng = SplitMix64(0xacc);
+        let mut rng = SplitMix64::new(0xacc);
         for n in [1, 4, 81] {
             let set = random_set::<f64>(&mut rng, n, 2);
             let x = random_vector::<f64>(&mut rng, n);
@@ -304,7 +298,7 @@ mod tests {
     #[test]
     fn cast_to_f32_equals_as_f32() {
         // Error measure: exact equality of every entry with `as f32`.
-        let mut rng = SplitMix64(0xca57);
+        let mut rng = SplitMix64::new(0xca57);
         let mut set = random_set::<f64>(&mut rng, 9, 4);
         // Entries that round differently from truncation, and a tie that rounds to even.
         set.matrix_mut(0)[0] = 1.0 + f64::EPSILON;
@@ -371,7 +365,7 @@ mod tests {
             count in 1usize..=4,
             seed in any::<u64>(),
         ) {
-            let mut rng = SplitMix64(seed);
+            let mut rng = SplitMix64::new(seed);
             let set = random_set::<f64>(&mut rng, n, count);
             let x = random_vector::<f64>(&mut rng, n);
             let y0 = random_vector::<f64>(&mut rng, n);

@@ -38,7 +38,7 @@ use super::{
     cube_columns, device_values, download, gpu_layouts, helmholtz_rows, kinds_at, launch,
     magnitudes, reference, run, uniform, upload, wavenumber,
 };
-use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
 
 /// The complex path's kinds at `k` with dipoles: real and complex moments, one vector.
 fn complex_kinds(k: [f64; 2]) -> [HelmholtzP2pKind; 2] {
@@ -51,7 +51,7 @@ fn complex_kinds(k: [f64; 2]) -> [HelmholtzP2pKind; 2] {
 
 /// The moment values of `n` points of path `kind`: 3w per point, each component `charge`'s law
 /// (2⁻²⁰ ≤ |d| ≤ 1, a random sign, zero one time in 64).
-fn moments(rng: &mut Rng, kind: HelmholtzP2pKind, n: usize) -> Vec<f64> {
+fn moments(rng: &mut SplitMix64, kind: HelmholtzP2pKind, n: usize) -> Vec<f64> {
     (0..3 * kind.charge_columns() * n)
         .map(|_| charge(rng))
         .collect()
@@ -157,7 +157,7 @@ fn dipole_magnitudes(k: C, y: &[[f64; 3]], d: &[[C; 3]], x: [f64; 3]) -> (f64, f
 
 /// FMM-shaped rows (`helmholtz_rows`) with moments at every point and `source_kind`.
 fn dipole_rows(
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
     tile: usize,
     kind: HelmholtzP2pKind,
     source_kind: SourceKind,
@@ -179,7 +179,7 @@ fn dipole_rows(
 /// 100}; every term with Re(k̂) r ≤ 2¹⁰ and Im(k̂) r ≤ 512 within the contract.
 fn pair_terms(device: &mut Device) {
     let count = 4096;
-    let mut rng = Rng::new(0x4e1_0101);
+    let mut rng = SplitMix64::new(0x4e1_0101);
     let mut leaves = Vec::with_capacity(count);
     while leaves.len() < count {
         let scale = 2f64.powf(-(rng.below(40) as f64));
@@ -331,7 +331,7 @@ fn sums(device: &mut Device) {
                 .enumerate()
             {
                 let seed = 0x4e1_0102 ^ (tile as u64) << 8 ^ (case as u64) << 1 ^ s as u64;
-                let mut rng = Rng::new(seed);
+                let mut rng = SplitMix64::new(seed);
                 let problem = dipole_rows(&mut rng, tile, kind, source_kind);
                 let output = run(device, &problem, layout, gradients, None);
                 let k = wavenumber(kind);
@@ -420,7 +420,7 @@ fn order(device: &mut Device) {
     let layouts = gpu_layouts(device);
     let split = fma_may_split(device.backend());
     for (case, kind) in bit_kinds().into_iter().enumerate() {
-        let mut rng = Rng::new(0x4e1_0103 ^ case as u64);
+        let mut rng = SplitMix64::new(0x4e1_0103 ^ case as u64);
         let tile = layouts[0].tile(device.info(), Precision::F64);
         let problem = dipole_rows(&mut rng, tile, kind, SourceKind::ChargesAndDipoles);
         let charges = Problem {
@@ -484,7 +484,7 @@ fn invariance_and_layouts(device: &mut Device) {
         let mut differ = 0usize;
         for source_kind in [SourceKind::Dipoles, SourceKind::ChargesAndDipoles] {
             let mut rng =
-                Rng::new(0x4e1_0104 ^ (case as u64) << 1 ^ source_kind.has_charges() as u64);
+                SplitMix64::new(0x4e1_0104 ^ (case as u64) << 1 ^ source_kind.has_charges() as u64);
             let tile = layouts[0].tile(device.info(), Precision::F64);
             let problem = dipole_rows(&mut rng, tile, kind, source_kind);
             for gradients in [false, true] {

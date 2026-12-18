@@ -8,7 +8,7 @@ use proptest::test_runner::{Config, TestRunner};
 use tetraleaf_kernels::Device;
 use tetraleaf_kernels::movement::{gather_columns, scatter_add_columns};
 
-use crate::common::{Rng, TestFloat, assert_bits, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, assert_bits, tests_on};
 
 /// Column sizes: (p + 1)² for p = 0, 3, 8, the kernels the other tests compile.
 const COLUMN_SIZES: [usize; 3] = [1, 16, 81];
@@ -28,7 +28,7 @@ fn cases() -> impl Strategy<Value = (usize, usize, usize, [usize; 3], u64)> {
         .prop_map(|(c, k, m, offsets, seed)| (COLUMN_SIZES[c], k, m, offsets, seed))
 }
 
-fn values<T: TestFloat>(rng: &mut Rng, len: usize) -> Vec<T> {
+fn values<T: TestFloat>(rng: &mut SplitMix64, len: usize) -> Vec<T> {
     (0..len).map(|_| T::random_normal(rng)).collect()
 }
 
@@ -56,7 +56,7 @@ fn gather_property<T: TestFloat>(
     device: &mut Device,
     (n, k, m, [ox, oi, oy], seed): (usize, usize, usize, [usize; 3], u64),
 ) {
-    let mut rng = Rng::new(seed);
+    let mut rng = SplitMix64::new(seed);
     let x_data = values::<T>(&mut rng, ox + k * n);
     let indices: Vec<u32> = (0..m).map(|_| rng.below(k) as u32).collect();
     let mut index_data = vec![0; oi];
@@ -81,7 +81,7 @@ fn scatter_add_property<T: TestFloat>(
     device: &mut Device,
     (n, k, m, [ox, oi, oy], seed): (usize, usize, usize, [usize; 3], u64),
 ) {
-    let mut rng = Rng::new(seed);
+    let mut rng = SplitMix64::new(seed);
     let m = m.min(k);
     let x_data = values::<T>(&mut rng, ox + k * n);
     let indices = rng.permutation(k)[..m].to_vec();

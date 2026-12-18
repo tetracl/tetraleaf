@@ -4,7 +4,9 @@
 
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
-use crate::common::{SplitMix64, Worst, dd_reference, gradient_error, magnitudes, potential_error};
+use crate::common::{
+    Draws, SplitMix64, Worst, dd_reference, gradient_error, magnitudes, potential_error,
+};
 
 /// Tolerance of `direct_sum` against the double-double reference, relative to the sum
 /// of term magnitudes.

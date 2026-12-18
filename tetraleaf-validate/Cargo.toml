@@ -31,6 +31,8 @@ tetraleaf-simd = { workspace = true }
 # The trees of the Helmholtz leaf rule on the reference workloads (Helmholtz CH3.0b).
 tetraleaf-octree = { workspace = true }
 mpi = { workspace = true }
+# `SplitMix64` and the cube and Plummer points, re-exported (Helmholtz CHA.4).
+tetraleaf-test-support = { workspace = true }
 # The device P2P rows of `p2p_kernels` (Phase 4 T6), feature `gpu`.
 tetraleaf-kernels = { workspace = true, optional = true }
 

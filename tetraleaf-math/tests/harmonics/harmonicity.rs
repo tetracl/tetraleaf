@@ -4,7 +4,7 @@
 use tetraleaf_math::Layout;
 use tetraleaf_math::harmonics::{irregular, regular};
 
-use crate::common::{SplitMix64, norm};
+use crate::common::{Draws, SplitMix64, norm};
 
 const P: usize = 30;
 

@@ -23,7 +23,7 @@ use tetraleaf_kernels::{BackendKind, Device, DeviceBuffer, Precision, SourceKind
 use tetraleaf_math::RealScalar;
 use tetraleaf_ref::p2p::direct_sum;
 
-use crate::common::{Rng, TestFloat, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, tests_on};
 
 /// The float types of the tests, with their unit roundoff.
 trait Real: TestFloat + RealScalar {
@@ -469,19 +469,19 @@ macro_rules! each_precision {
 
 /// A uniform leaf-scaled coordinate in [−1, 1], on the grid 2⁻⁵² and, unless zero, at
 /// least 2⁻²⁰ in magnitude: stored values of §3.13 lie in G₅₃.
-fn coordinate<T: Real>(rng: &mut Rng) -> T {
+fn coordinate<T: Real>(rng: &mut SplitMix64) -> T {
     let u = (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0;
     let u = (u * 2f64.powi(52)).round() / 2f64.powi(52);
     t(if u.abs() < 2f64.powi(-20) { 0.0 } else { u })
 }
 
 /// A uniform charge in [−1, 1).
-fn charge<T: Real>(rng: &mut Rng) -> T {
+fn charge<T: Real>(rng: &mut SplitMix64) -> T {
     t((rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0)
 }
 
 /// `n` random points of a leaf.
-fn points<T: Real>(rng: &mut Rng, n: usize) -> Vec<[T; 3]> {
+fn points<T: Real>(rng: &mut SplitMix64, n: usize) -> Vec<[T; 3]> {
     (0..n)
         .map(|_| [0; 3].map(|_| coordinate::<T>(rng)))
         .collect()
@@ -545,7 +545,7 @@ fn near_keys(target: (u32, [u32; 3])) -> Vec<(u32, [u32; 3])> {
 }
 
 /// An interior index on `level` (every neighbour and the parent's neighbours exist).
-fn interior(rng: &mut Rng, level: u32) -> [u32; 3] {
+fn interior(rng: &mut SplitMix64, level: u32) -> [u32; 3] {
     let n = 1usize << level;
     [0; 3].map(|_| (2 + rng.below(n.saturating_sub(4).max(1))).min(n - 1) as u32)
 }
@@ -553,7 +553,7 @@ fn interior(rng: &mut Rng, level: u32) -> [u32; 3] {
 /// FMM-shaped rows: per entry of `targets` a target leaf on a level of 2, 9 and 16 with
 /// that many targets and its near sources (`near_keys`) with random counts, at most
 /// `max_sources` sources per row, in ascending leaf order (the leaf itself first).
-fn fmm_rows<T: Real>(rng: &mut Rng, targets: &[usize], max_sources: usize) -> Problem<T> {
+fn fmm_rows<T: Real>(rng: &mut SplitMix64, targets: &[usize], max_sources: usize) -> Problem<T> {
     let levels = [2u32, 9, 16];
     let mut leaves: Vec<Leaf<T>> = targets
         .iter()
@@ -618,7 +618,7 @@ fn sizes(tile: usize) -> Vec<usize> {
 /// kernel domain 2⁻¹⁰⁸ ≤ r² ≤ 2⁷, within 8 u_T (φ) and 16 u_T (∇φ) of `tetraleaf_ref::p2p`.
 fn pair_terms(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_0001);
+        let mut rng = SplitMix64::new(0x7e57_0001);
         let flushing = device.backend() == BackendKind::Metal;
         let count = 32_768;
         let gradient_floor = if T::FLOAT == Precision::F32 {
@@ -629,7 +629,8 @@ fn pair_terms(device: &mut Device) {
         let mut leaves = Vec::with_capacity(count);
         while leaves.len() < count {
             let scale = 2f64.powf(-(rng.below(40) as f64));
-            let uniform = |rng: &mut Rng| (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+            let uniform =
+                |rng: &mut SplitMix64| (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
             let y: [T; 3] = [0; 3].map(|_| t(scale * (2.0 * uniform(&mut rng) - 1.0)));
             let mut dir: [f64; 3] = [0; 3].map(|_| 2.0 * uniform(&mut rng) - 1.0);
             let norm = dir.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -707,7 +708,7 @@ fn sums(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
         for layout in layouts(device) {
             let tile = layout.tile(device.info(), T::FLOAT);
-            let mut rng = Rng::new(0x7e57_0002 ^ tile as u64);
+            let mut rng = SplitMix64::new(0x7e57_0002 ^ tile as u64);
             let mut problem = fmm_rows::<T>(&mut rng, &sizes(tile), 4096);
             // A cancelling row: dipoles, pairs of opposite charges 2⁻¹⁰ apart, around a
             // leaf of targets, so that φ is far below Σ|q|/r.
@@ -761,7 +762,7 @@ fn sums(device: &mut Device) {
 /// sources, mapped neighbour sources that equal or round onto a target, and adversarial
 /// points at the leaf centres and faces on levels 2, 9 and 16; with the number of
 /// coincident pairs (the reference skips them).
-fn coincident_problem<T: Real>(rng: &mut Rng) -> (Problem<T>, usize) {
+fn coincident_problem<T: Real>(rng: &mut SplitMix64) -> (Problem<T>, usize) {
     // Below half a spacing of the sums it is added to (ĉ of magnitude ½ to 1).
     let tiny = if T::FLOAT == Precision::F32 {
         2f64.powi(-30)
@@ -907,7 +908,7 @@ fn coincident_problem<T: Real>(rng: &mut Rng) -> (Problem<T>, usize) {
 /// equals the sum over the non-coincident pairs within the sum contract.
 fn coincident(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_0003);
+        let mut rng = SplitMix64::new(0x7e57_0003);
         let (problem, coincident_pairs) = coincident_problem::<T>(&mut rng);
         for layout in layouts(device) {
             for gradients in [false, true] {
@@ -929,10 +930,10 @@ fn coincident(device: &mut Device) {
 /// largest numerator (boxes in opposite corners of level 16) and the leaf itself.
 fn frames(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_0004);
+        let mut rng = SplitMix64::new(0x7e57_0004);
         let mut keys: Vec<(u32, [u32; 3])> = Vec::new();
         let mut rows: Vec<Vec<u32>> = Vec::new();
-        let key = |rng: &mut Rng, level: u32| -> (u32, [u32; 3]) {
+        let key = |rng: &mut SplitMix64, level: u32| -> (u32, [u32; 3]) {
             (level, [0; 3].map(|_| rng.below(1 << level) as u32))
         };
         for lt in 0..=16u32 {
@@ -1066,7 +1067,7 @@ fn domain_ends(device: &mut Device) {
 /// (the last launches nothing).
 fn accumulation_and_empty_calls(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_0005);
+        let mut rng = SplitMix64::new(0x7e57_0005);
         let mut problem = fmm_rows::<T>(&mut rng, &[0, 5, 9, 16], 600);
         // Row 0 has no targets; row 1 gets no entries and row 2 one leaf without points.
         problem.rows[1].clear();
@@ -1128,7 +1129,7 @@ fn accumulation_and_empty_calls(device: &mut Device) {
 /// leaves of the level changes no leaf's bits; repeated launches give the same bits.
 fn invariance_and_determinism(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_0006);
+        let mut rng = SplitMix64::new(0x7e57_0006);
         let problem = fmm_rows::<T>(&mut rng, &[3, 11, 0, 20, 8, 1], 1500);
         for layout in layouts(device) {
             for gradients in [false, true] {
@@ -1213,7 +1214,7 @@ fn invariance_and_determinism(device: &mut Device) {
 /// without gradients.
 fn several_vectors(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_7105);
+        let mut rng = SplitMix64::new(0x7e57_7105);
         let m = 3;
         let base = fmm_rows::<T>(&mut rng, &[3, 11, 0, 20, 8, 1], 1500);
         // Vector v: the problem with its own charges.
@@ -1326,7 +1327,7 @@ fn several_vectors(device: &mut Device) {
 /// contract (§3.13 allows contraction to differ).
 fn layouts_agree(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
-        let mut rng = Rng::new(0x7e57_0007);
+        let mut rng = SplitMix64::new(0x7e57_0007);
         let problem = fmm_rows::<T>(&mut rng, &[7, 19, 33], 2000);
         for gradients in [false, true] {
             let outputs: Vec<(P2pLayout, Vec<T>)> = layouts(device)

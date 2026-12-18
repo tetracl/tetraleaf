@@ -51,6 +51,7 @@ use tetraleaf_validate::SplitMix64;
 use tetraleaf_validate::bench::{
     cores, cpu_model, median_time_per_call, performance_cores, target, toolchain,
 };
+use tetraleaf_validate::device_examples::relative_l2;
 use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Problem};
 
 /// The command line.
@@ -458,16 +459,6 @@ fn measure(
         }
     }
     rows
-}
-
-/// The relative L2 difference of `a` from `b`.
-fn relative_l2(a: &[f32], b: &[f32]) -> f64 {
-    let (mut d, mut r) = (0.0f64, 0.0f64);
-    for (&x, &y) in a.iter().zip(b) {
-        d += (f64::from(x) - f64::from(y)).powi(2);
-        r += f64::from(y).powi(2);
-    }
-    if r > 0.0 { (d / r).sqrt() } else { d.sqrt() }
 }
 
 /// The host operator's level call of `kind` on `threads` scoped threads, each a

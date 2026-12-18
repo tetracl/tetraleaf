@@ -30,8 +30,8 @@ use tetraleaf_ref::Frame;
 use tetraleaf_ref::p2p::direct_sum;
 
 use crate::common::{
-    LEVELS, SplitMix64, Worst, absolute_frame, dyadic_domain, len, norm, operator, random_pair,
-    source_chunk, sub, target_chunk,
+    Draws, LEVELS, SplitMix64, Worst, absolute_frame, dyadic_domain, len, norm, operator,
+    random_pair, source_chunk, sub, target_chunk,
 };
 
 /// The offsets of the chains.

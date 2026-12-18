@@ -20,7 +20,7 @@ use tetraleaf_math::{Layout, harmonics};
 use tetraleaf_ref::{Frame, Workspace, direct, leaf};
 
 use crate::common::{
-    EXACT_TOL, Kind, P_MAX, SplitMix64, Strict, Worst, degree_error, degree_norms, frames,
+    Draws, EXACT_TOL, Kind, P_MAX, SplitMix64, Strict, Worst, degree_error, degree_norms, frames,
     l2l_scale, l2l_shift, len, m2m_scale, m2m_shift, nested, norm, octants, p2m_magnitudes, place,
     random_coefficients,
 };

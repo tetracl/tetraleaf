@@ -48,7 +48,7 @@ use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
 use tetraleaf_tables::parts::Serial;
 use tetraleaf_tables::plane_wave::geometry::{Direction, slot_of};
 
-use super::common::{C, Rng};
+use super::common::{C, Signed, SplitMix64};
 
 /// The most the default counts may add to the converged counts' error, in units of the stated
 /// error (module documentation).
@@ -100,19 +100,19 @@ fn directions(index: usize) -> Vec<Direction> {
 /// The sources (level units, half-width 1, the source box at the origin): the corners, the
 /// centre and four seeded points; seeded charges, real if `real`, with Σ|q| = 1.
 fn sources(real: bool) -> (Vec<[f64; 3]>, Vec<C>) {
-    let mut rng = Rng(0xc462_0e5a);
+    let mut rng = SplitMix64::new(0xc462_0e5a);
     let mut points: Vec<[f64; 3]> = (0..8)
         .map(|c| [c & 4, c & 2, c & 1].map(|b| if b == 0 { -1.0 } else { 1.0 }))
         .collect();
     points.push([0.0; 3]);
     for _ in 0..4 {
-        points.push([(); 3].map(|_| rng.next()));
+        points.push([(); 3].map(|_| rng.signed()));
     }
     let mut charges: Vec<C> = points
         .iter()
         .map(|_| {
-            let im = if real { 0.0 } else { 0.5 * rng.next() };
-            C::new(0.5 * rng.next() + 0.75, im)
+            let im = if real { 0.0 } else { 0.5 * rng.signed() };
+            C::new(0.5 * rng.signed() + 0.75, im)
         })
         .collect();
     let total: f64 = charges.iter().map(|q| q.norm()).sum();

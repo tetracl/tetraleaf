@@ -3,7 +3,7 @@
 
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
-use crate::common::SplitMix64;
+use crate::common::{Draws, SplitMix64};
 
 /// Random pairs (x, y): both in the unit cube, far apart, and nearly coincident at a
 /// large offset from the origin.

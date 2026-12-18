@@ -2,24 +2,21 @@
 //! arithmetic, and the grouping, order and round trip of `Sender` and `Receiver` on
 //! hand-made routing data, with the all-to-all-v simulated. No MPI.
 use super::{Cycles, Receiver, Sender, bucket, max_per_item};
+use tetraleaf_test_support::SplitMix64;
 
-/// A small deterministic generator (SplitMix64), so that the tests need no dependency.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
-    }
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Draws {
+    fn below(&mut self, n: usize) -> usize;
 
     /// A random permutation of `0..n`, as slots.
+    fn permutation(&mut self, n: usize) -> Vec<u32>;
+}
+
+impl Draws for SplitMix64 {
+    fn below(&mut self, n: usize) -> usize {
+        (self.next_u64() % n as u64) as usize
+    }
+
     fn permutation(&mut self, n: usize) -> Vec<u32> {
         let mut slots: Vec<u32> = (0..n as u32).collect();
         for i in (1..n).rev() {
@@ -43,7 +40,7 @@ fn buckets_count_and_keep_the_element_order() {
 
 #[test]
 fn cycles_move_chunks_as_the_permutation_says() {
-    let mut rng = Rng(7);
+    let mut rng = SplitMix64::new(7);
     for n in 0..40 {
         let slots = rng.permutation(n);
         let cycles = Cycles::new(&slots);
@@ -234,7 +231,7 @@ fn simulated_ranks_group_by_leaf_in_origin_order_and_round_trip() {
     check_simulated(&[vec![]], &[0]);
 
     // Random routing data on 1 to 5 ranks.
-    let mut rng = Rng(11);
+    let mut rng = SplitMix64::new(11);
     for nranks in 1..=5 {
         let nleaves: Vec<usize> = (0..nranks).map(|_| rng.below(6)).collect();
         let owners: Vec<u32> = (0..nranks as u32)

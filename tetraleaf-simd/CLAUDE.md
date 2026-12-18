@@ -250,7 +250,8 @@ p2p_yukawa_dipoles}`; contract in docs/design/simd-p2p.md §4.13, tests in
     ignored tests.
 
 ## Allowed dependencies
-tetraleaf-math, thiserror; dev-dependencies: tetraleaf-ref, proptest.
+tetraleaf-math, thiserror; dev-dependencies: tetraleaf-ref, proptest, tetraleaf-test-support (the
+tests' generator, Helmholtz CHA.4).
 No MPI, no octree, no rlst, no CubeCL, no external SIMD crate, and no dependency on
 tetraleaf-validate (not even as a dev-dependency). Anything else needs asking first.
 

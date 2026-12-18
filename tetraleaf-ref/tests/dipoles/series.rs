@@ -13,7 +13,7 @@
 
 use tetraleaf_ref::{Frame, Workspace, leaf, p2p};
 
-use crate::common::{SQRT3, SplitMix64, frames, len, norm, place};
+use crate::common::{Draws, SQRT3, SplitMix64, frames, len, norm, place};
 
 /// The degrees checked, each against [`tolerance`].
 const DEGREES: [usize; 3] = [4, 12, 30];

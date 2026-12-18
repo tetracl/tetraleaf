@@ -7,7 +7,7 @@
 use tetraleaf_octree::morton;
 
 use crate::common::{
-    Kind, STRATEGIES, SplitMix64, dyadic_domain, grid_points, len, operator, p2p_choices,
+    Draws, Kind, STRATEGIES, SplitMix64, dyadic_domain, grid_points, len, operator, p2p_choices,
     random_coefficients, source_chunk, target_chunk,
 };
 

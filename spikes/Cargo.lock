@@ -4623,6 +4623,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tetraleaf-test-support"
+version = "0.1.0-dev"
+
+[[package]]
 name = "tetraleaf-validate"
 version = "0.1.0-dev"
 dependencies = [
@@ -4633,6 +4637,7 @@ dependencies = [
  "tetraleaf-ref",
  "tetraleaf-simd",
  "tetraleaf-tables",
+ "tetraleaf-test-support",
 ]
 
 [[package]]

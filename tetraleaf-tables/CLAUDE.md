@@ -223,7 +223,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   chains; for the device arrays (`arrays_match_the_steps`) tetraleaf-kernels' checks, root CLAUDE.md).
 
 ## Allowed dependencies
-tetraleaf-math, tetraleaf-ref, num-traits, thiserror (the cache's errors); dev-dependencies: proptest.
+tetraleaf-math, tetraleaf-ref, num-traits, thiserror (the cache's errors); dev-dependencies: proptest,
+tetraleaf-test-support (the tests' generator, Helmholtz CHA.4).
 Not allowed: MPI, tetraleaf-octree, tetraleaf-plan or CubeCL; rlst (foreseen for C6.2's SVD
 compression, dropped at Phase 6 T1; if it comes, without its `mpi` feature, so that the tests still
 need no MPI); serde or another serialiser; rayon (threads come from the caller's `Parts`);

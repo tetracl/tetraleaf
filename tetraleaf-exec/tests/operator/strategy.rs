@@ -10,8 +10,8 @@ use tetraleaf_tables::cache::TableKind;
 use tetraleaf_tables::geometry::m2l_offsets;
 
 use crate::common::{
-    Kind, STRATEGIES, SplitMix64, Worst, degree_error, dense, len, operator, random_coefficients,
-    random_pair, terms,
+    Draws, Kind, STRATEGIES, SplitMix64, Worst, degree_error, dense, len, operator,
+    random_coefficients, random_pair, terms,
 };
 
 /// The rule of Phase 6 T11, restated: PlaneWave from f64 p = 7 and f32 p = 8, Batched
