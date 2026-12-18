@@ -399,13 +399,15 @@ fn the_table_build_formulas() {
 }
 
 /// A pair's price in the cost model (`HelmholtzCosts::level_costs`' M2L constant per V pair) on a
-/// level of degree `p` running `m2l`.
+/// level of degree `p` running `m2l`, a large level (2²⁰ boxes with a V row: NEON's cache term on,
+/// Helmholtz CHA.7d5).
 fn model_pair(costs: &HelmholtzCosts, p: usize, m2l: LevelM2l) -> f64 {
     let level = LevelWork {
         degree: p,
         translation: p,
         m2l,
         skipped: [false; 8],
+        v_boxes: 1 << 20,
     };
     let m2l_index = OperatorKind::ALL
         .iter()

@@ -3410,6 +3410,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                     self.diagonal_classes(l).as_deref(),
                 ),
                 skipped: self.skipped(l, pairs),
+                v_boxes: self.v_boxes(l),
             })
             .collect()
     }
@@ -3471,8 +3472,17 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                     chosen[l].as_ref().map(|c| &c.classes[..]),
                 ),
                 skipped: self.skipped(l, pairs),
+                v_boxes: self.v_boxes(l),
             })
             .collect()
+    }
+
+    /// The level's boxes with a V row summed over the ranks, from the diagonal form's shapes (the
+    /// builder's; 0 without them): [`LevelWork::v_boxes`] (Helmholtz CHA.7d5).
+    fn v_boxes(&self, level: usize) -> u64 {
+        self.diagonal_shapes()
+            .and_then(|shapes| shapes.get(level))
+            .map_or(0, |shape| shape.targets)
     }
 
     /// The cost model's M2L of `level` ([`LevelM2l`]), which runs `m2l` with `waves` waves per
