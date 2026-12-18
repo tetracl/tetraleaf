@@ -96,7 +96,8 @@ Twelve decisions:
    merged by its session once every CI job is green; a PR with questions waits for the answer.
 5. **HR**: CHR.3 leaves HR.G under D7 and is CH4.6b's.
 6. **D10**: the device transform as a GEMM; CH0.5 a bounded measurement.
-7. **D3 on the device**: f64 only at H7's close; f32 and Metal refused at build; CH7.7 the follow-up.
+7. **D3 on the device**: f64 only at H7's close; f32 and Metal refused at build; CH7.7 the follow-up (done 2026-12-18:
+   f32 on CUDA and Metal at ε ≥ 10⁻⁴).
 8. **H7.G's *Needs***: CH7.5e, then CH7.5d, leave them if not merged by the night of Wednesday
    2026-12-16.
 9. **CH9.1**: split into CH9.1a–c, the matrix in tiers within about 12 hours per machine; CH7.6 is its

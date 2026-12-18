@@ -10221,3 +10221,31 @@ request, using this template:
 - **Coordination:** #417, CHA.6e (#415), CH4.6b (#416) and group I (#414) merged into the branch; dps31 for every
   correctness run; locust held 14:09–14:35 for D9 (after CHA.22, before group D's fit).
 - **Follow-ups:** CHA.19a (the plane-wave modules' shared half), off the lanes.
+
+## 2026-12-18: CH7.7 Helmholtz on the device in f32 and on Metal
+- **Done** (`/next-task CH7.7`, the locust lane's last task): the Helmholtz family in f32, host and device. The accuracy
+  harness in f32 (`Case::precision`, `--precision`; `helmholtz_accuracy --backend`); RCR's f32 range checked before the
+  build (`range::check_for`, `Width`); f32's floor `F32_MIN_TOLERANCE` = 10⁻⁴ (`HelmholtzFmmError::F32Tolerance`); the
+  Helmholtz kernels in f32 (their f64 scalar arguments now the working type, rounded once on the host,
+  `DeviceFloat::round_from`; the leaf kernels' f32 thresholds); the device operator generic over `DeviceScalar`, f32 on
+  CUDA and Metal, f64 on Metal `PrecisionUnsupported` (`DevicePrecision` removed); CONVENTIONS §3.15 "Range (f32)",
+  `CONVENTION_VERSION` 6, the fixtures regenerated (headers only). Record `docs/helmholtz/tasks/CH7.7.md`, report
+  `tetraleaf-validate/results/helmholtz-ch7-7.md`.
+- **Findings:**
+  - The host f32 FMM, never run before, meets ε at 10⁻³ and 10⁻⁴ on real k (kD 10–500), complex k, Yukawa and the
+    constant density; at 10⁻⁵ the constant density under complex k misses (∇φ 1.43·10⁻⁵), at 10⁻⁶ Yukawa at κD = 30
+    returned NaN (degrees 19–20 at s < 1), which the range check now refuses.
+  - The f32 M2L tables overflow from q = 18 at s < 1 (CH2.3b's probe, exactly), 32 at k̂₂ = 3 + 0.5i; M2M's and L2L's
+    f32 limit is f64's. The P2P phase bound and M9's underflow need no refusal (measured; argued in the report).
+  - The diagonal form in f32 is within 1.007× Rotation's, a named `PlaneWave` within 1.063×.
+  - Metal refused every Helmholtz kernel's MSL (`double` from the f64 scalar arguments); fixed, the device f32 FMM on
+    Metal is within 1.02× the host f32 FMM's errors, at 1, 2 and 4 ranks.
+- **Checks:** see the PR (the M6: fmt, Clippy with every feature set, the crates' tests at opt-level 1, `helmholtz_fmm`
+  and `helmholtz_device` at 2 and 4 ranks, Metal's `helmholtz_device` at 1, 2 and 4, the fixtures' generators and
+  checks, `check_3_15.py`, `crosscheck_scipy.py`, `repo-checks.py`; dps31: CUDA kernels, exec with `cuda`, the MPI
+  device list at 1, 2, 4).
+- **Decisions:** the record's 1–15, taken as recommended (standing rule, 2026-12-17); among them the floor 10⁻⁴, the
+  version bump, the kernels' f32 checks against f64, the precision module kept (C17).
+- **Laplace:** untouched: `DeviceFloat` gains `LaunchArg<RuntimeArg = Self>`, `round_from` and `widen`, which Laplace's
+  kernels do not call; no Laplace kernel, path or output changes (the crates' Laplace tests unchanged and passing).
+- **Follow-ups:** none.

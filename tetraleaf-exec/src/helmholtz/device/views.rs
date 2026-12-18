@@ -6,7 +6,7 @@ use std::ops::Range;
 use tetraleaf_kernels::view::{
     BoxCoordinates, GroupedArrays, IndexView, LeafCoordinates, PointOffsets,
 };
-use tetraleaf_kernels::{KernelError, Precision};
+use tetraleaf_kernels::KernelError;
 use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::{Csr, GroupedCsr};
 use tetraleaf_plan::plan::Plan;
@@ -265,7 +265,7 @@ impl<T: DeviceScalar> HelmholtzDevice<T> {
         let info = self.link.device.info().clone();
         let kind = source_kind(self.host.densities().sources());
         layout
-            .check_sources(&info, Precision::F64, kind)
+            .check_sources(&info, T::FLOAT, kind)
             .map_err(device_error)?;
         let nleaves = views.leaves.len();
         let nlevels = views.near.len();

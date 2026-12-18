@@ -22,7 +22,6 @@
 
 use std::ops::Range;
 
-use tetraleaf_kernels::Precision;
 use tetraleaf_kernels::translate::{
     Accumulate, GemmPolicy, GroupedPlan, Operands, PlanSettings, Tables, TranslationScratch,
     default_scratch_bytes, grouped,
@@ -280,10 +279,10 @@ impl<T: DeviceScalar> HelmholtzDevice<T> {
         let bound = nboxes * vectors * planes;
         let info = self.link.device.info().clone();
         let settings = PlanSettings {
-            gather: static_gather(info.backend, Precision::F64, n),
+            gather: static_gather(info.backend, T::FLOAT, n),
             ..PlanSettings::new(
                 n,
-                static_layout(&info, Precision::F64, n),
+                static_layout(&info, T::FLOAT, n),
                 GemmPolicy::HandWritten,
                 default_scratch_bytes(&info),
             )
