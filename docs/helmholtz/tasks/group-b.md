@@ -206,6 +206,12 @@ lane's machine).
   device A/B (8 lines, 1 and 2 ranks) the same fingerprints and errors, only the device table's transfer counts differ;
   Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass; `helmholtz_device` on CUDA at
   2 and 4 ranks pass; the ignored CUDA tests pass (02:38).
+- **Running (locust, from 03:27):** `/data/ucahtbe/fmm/runs-group-b-chain.sh` in the branch's tree (af5dc47b, main merged),
+  base tree `/data/ucahtbe/fmm/group-b-base` now at main 3e4cce46: the CUDA correctness rerun (Laplace's device A/B,
+  the Helmholtz lines, Clippy `cpu,cuda`, `cargo test --features cuda --release`, `helmholtz_device` at 2 and 4 ranks;
+  status in `/data/ucahtbe/fmm/runs/group-b-correct2/status`), then `group-b-runs.sh` build, residency, kinds,
+  lalpha, leaf into `/data/ucahtbe/runs/group-b/` (log `/data/ucahtbe/fmm/logs/group-b-campaign.log`). Then lnear and
+  D9. locust held in the ledger to 09:30.
 - The campaign's builds done on locust (02:42; out-dir `/data/ucahtbe/runs/group-b/`, base tree
   `/data/ucahtbe/fmm/group-b-base` at a9364c46). locust handed to group C at 02:43 (first in the queue); group B's
   campaign queued after it in the ledger. When it is our turn: `tools/gh200/sync.sh`, then on locust from the tree
