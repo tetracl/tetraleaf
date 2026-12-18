@@ -1537,11 +1537,11 @@ item is removed only where the task names it.
   table stating the ranges (B31). Report `tetraleaf-validate/results/helmholtz-cha-6a.md`, record
   `docs/helmholtz/tasks/CHA.6a.md`. Signed off at the plan (constraint 1): "Go (Recommended)"; Kathleen's two
   untouched paths in unaligned builds as placement, on #399: "Q1 as recommended".
-- [ ] **CHA.6b The device lists on the same traversal.** *Done when:* Laplace's `device.rs` `plane_wave_parents` and the
-  Helmholtz device's `chunk_lists` built from `driver::plane`'s parent runs and slot table; both lists the same as
-  `main`'s over the device tests' levels; the device outputs bit for bit; CUDA D9 on locust for Laplace's device path.
-  *Needs:* CHA.6a. *Machines:* locust (dps31 for x86 CUDA correctness). Also (the H5 gate's triage, review 2026-12-06,
-  L2): the third traversal.
+- [x] **CHA.6b The device lists on the same traversal.** Laplace's `plane_wave_parents` and the Helmholtz device's
+  `chunk_lists` on `driver::plane` (`parent_frames`, list kernels); lists equal to the old builders (test oracles), every
+  device output bit for bit `main`'s (CPU runtime, CUDA x86 and GH200); D9 within noise on CUDA and on the host (Kathleen
+  aligned; placement in normal builds taken as recommended). Report `tetraleaf-validate/results/helmholtz-cha-6b.md`, record
+  `docs/helmholtz/tasks/CHA.6b.md`. Signed off at the plan: "Go: CUDA + host D9 (Recommended)".
 - [ ] **CHA.6c One slot map and one chunk budget for the Helmholtz M2L buffers.** *Done when:* `PlaneBuffer`,
   `RcrBuffer` and `DiagonalBuffer` on one `SlotMap` (a level's distinct sources to slots) and one `ChunkBudget` (bound,
   peak); every output bit for bit at every bound; Helmholtz only. *Needs:* CHA.6a. Also (the H4 gate's triage, review
@@ -1553,6 +1553,7 @@ item is removed only where the task names it.
   *Machines:* locust, Kathleen. Also (review 2026-12-14, B33; review 2026-12-16, B42). Also (CHA.6a §4): D9's quiet gate
   on locust by the load average and a check at each run's end (another project's tests, as the same user, evaded the
   `ps` gate and disturbed both of CHA.6a's locust launches).
+  Also (CHA.6b §4): CUDA f64 p = 8 at N = 10⁶ read 44.5–48.8 ms on locust on 2026-12-17 (`main` and the branch alike).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a

@@ -2290,7 +2290,14 @@ impl HelmholtzDevice {
             .host
             .plane_wave_buffer()
             .map_or(usize::MAX, |bytes| bytes / block_bytes);
-        let lists = plane_wave::chunks(v, boxes, window, (merge, geometry), vectors, capacity);
+        let lists = plane_wave::chunks(
+            v,
+            (boxes, level),
+            window,
+            (merge, geometry),
+            vectors,
+            capacity,
+        );
         if lists.is_empty() {
             return Ok(None);
         }
