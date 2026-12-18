@@ -143,8 +143,9 @@ Each `<question>: <option> (recommended; standing rule, 2026-12-17)`.
 ## Pending runs
 - Kathleen 693841 (`small`, 4 nodes, 3.5 h; submitted 2026-12-18 22:40): `tools/helmholtz/tasks/group-e-runs.sh
   /scratch/scratch/ucahtbe/fmm/runs/group-e/campaign time bits` after the release build; decides CH2.3e's time and bits.
-- Kathleen 693842 (`singlenode`, c11b-004/013 excluded): D9 host, `STAGES=anchor group-a-kathleen.sh`, A
-  `src/detached-9390844a` (the merge base), B the branch tree, out `runs/group-e/d9`; decides constraint 1's times.
+- Kathleen 693842: **done** (813 s, node-c11a-097; A `src/detached-9390844a`, B 67d8d017): D9 host passes, every row's
+  Δ median within A's spread (largest f64 p = 3 +1.50 ms against 3.11, f32 p = 8 +1.06 against 1.65), errors equal on
+  every row; raw outputs `~/projects/fmm-archive/kathleen/group-e/d9/`. Draft PR #424.
 - Kathleen 693843 (`singlenode`): `check.sbatch root strict` (`/verify`'s workspace checks); then `mpi.sbatch 1 2 4 8` in
   the same tree.
 - locust D9 host (`group-a-anchor.sh`, BACKENDS=host, GATE=1): queued in the ledger behind fmm-lane-locust (~02:00–03:00).
