@@ -57,6 +57,7 @@
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
+//! | `--form-choice` | `rules`, `build`, `build:<n>`, `default` (the library's) | `form_choice` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
 //! | `--diagonal` | `off`, `rule`, `auto`, a tolerance (list) | `diagonal` |
@@ -87,9 +88,9 @@ use tetraleaf_exec::fmm::MultipoleRouting;
 use tetraleaf_exec::helmholtz::rules::{v_costs, wx_costs};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts, DipolePricing,
-    FieldNorm, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep, MultipoleBuffers, NodeTables,
-    PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit, SourceType, TopBytes,
-    TransferBuild, VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaTerm, YukawaVPrice,
+    FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep, MultipoleBuffers,
+    NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning, RcrSplit, SourceType,
+    TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -304,6 +305,8 @@ pub struct HarnessFlags {
     pub top_bytes: Option<Option<TopBytes>>,
     /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
     pub points_per_thread: Option<Option<PointsPerThread>>,
+    /// `--form-choice` (`Some(None)`: `default`; Helmholtz CH4.7b2a).
+    pub form_choice: Option<Option<FormChoice>>,
     /// `--routing`.
     pub routing: Option<MultipoleRouting>,
     /// `--global-assignment` (`Some(None)`: `default`).
@@ -579,6 +582,7 @@ impl HarnessFlags {
         "--work-cut",
         "--top-bytes",
         "--points-per-thread",
+        "--form-choice",
         "--routing",
         "--global-assignment",
         "--multipole-buffers",
@@ -737,6 +741,12 @@ impl HarnessFlags {
                     .map(|n| Some(PointsPerThread::Points(n))),
             }
             .map(|c| self.points_per_thread = Some(c))
+            .is_some(),
+            "--form-choice" => match value {
+                "default" => Some(None),
+                choice => choice.parse::<FormChoice>().ok().map(Some),
+            }
+            .map(|c| self.form_choice = Some(c))
             .is_some(),
             "--top-bytes" => match value {
                 "off" => Some(Some(TopBytes::Unbounded)),
@@ -1020,6 +1030,7 @@ impl HarnessFlags {
         set(&mut case.work_cut, &self.work_cut);
         set(&mut case.top_bytes, &self.top_bytes);
         set(&mut case.points_per_thread, &self.points_per_thread);
+        set(&mut case.form_choice, &self.form_choice);
         if let Some(routing) = self.routing {
             case.routing = Some(routing);
         }
@@ -1199,6 +1210,19 @@ mod tests {
                 Box::new(|c| c.points_per_thread = None),
             ),
             ("--points-per-thread off", Box::new(|_| {})),
+            ("--form-choice default", Box::new(|_| {})),
+            (
+                "--form-choice build",
+                Box::new(|c| c.form_choice = Some(FormChoice::Build { evaluations: 1 })),
+            ),
+            (
+                "--form-choice build:3",
+                Box::new(|c| c.form_choice = Some(FormChoice::Build { evaluations: 3 })),
+            ),
+            (
+                "--form-choice rules",
+                Box::new(|c| c.form_choice = Some(FormChoice::Rules)),
+            ),
             (
                 "--points-per-thread 512",
                 Box::new(|c| c.points_per_thread = Some(PointsPerThread::Points(512))),

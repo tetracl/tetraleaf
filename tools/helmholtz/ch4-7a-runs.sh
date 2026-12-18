@@ -23,6 +23,8 @@
 #                the checksums (K: w1@100 4x10 and 1x40, w3@100 4x10 and 1x40; L: w1@100 4x18 and 1x72, w3@100 4x18 and
 #                1x72; ε 1e-6).
 #   smoke <b>    one launch per case, the branch's defaults (the script's check).
+#   form <b>     Helmholtz CH4.7b2a: each case and large case (ε 10⁻⁶) under `--form-choice rules` and `build`, one launch
+#                each (the levels the form choice moves and the errors).
 #
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), P2P (an extra `--p2p` value, e.g. avx2: the AVX2 class on
 # Kathleen), TIMEOUT per launch (default 600 s), DRY_RUN (print the launches only), GATE=1 (wait for a quiet machine
@@ -207,6 +209,23 @@ large)
         l=$(label "$problem" 1e-6 "$split") t=${split#*x}
         run "$l-on" "$b" "$problem" 1e-6 "$split" "$t"
         run "$l-off" "$b" "$problem" 1e-6 "$split" "$t" --points-per-thread off
+    done
+    ;;
+form)
+    # Helmholtz CH4.7b2a: each case and each large case (ε 10⁻⁶) under `--form-choice rules` and `build`, one launch
+    # each, for the levels the rule moves and the errors (docs/helmholtz/tasks/CH4.7b2a.md, "Machine runs").
+    b=$1
+    for c in "${CASES[@]}"; do
+        read -r problem split eps <<< "$c"
+        l=$(label "$problem" "$eps" "$split") t=${split#*x}
+        run "$l-rules" "$b" "$problem" "$eps" "$split" "$t" --form-choice rules
+        run "$l-build" "$b" "$problem" "$eps" "$split" "$t" --form-choice build
+    done
+    for c in "${LARGE[@]}"; do
+        read -r problem split <<< "$c"
+        l=$(label "$problem" 1e-6 "$split") t=${split#*x}
+        run "$l-rules" "$b" "$problem" 1e-6 "$split" "$t" --form-choice rules
+        run "$l-build" "$b" "$problem" 1e-6 "$split" "$t" --form-choice build
     done
     ;;
 smoke)

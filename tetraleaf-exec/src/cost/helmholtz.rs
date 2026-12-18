@@ -789,6 +789,22 @@ pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
     ],
 };
 
+/// The load factor λ of x86's builds (Helmholtz CH4.7b2a): a part built in the FMM at full threads
+/// over its one-thread [`TableBuildCosts`], the median over CH4.7b1b's FMM levels above 0.5 ms, the
+/// families pooled (18 levels on AVX-512 and AVX2, 1.02–1.71; `tetraleaf-validate/results/
+/// helmholtz-ch4-7b1b.md` §4; CH4.7b1b's question 2, signed off 2026-12-17).
+pub const BUILD_LOAD_X86: f64 = 1.37;
+
+/// The load factor λ of NEON's builds (Helmholtz CH4.7b2a; as [`BUILD_LOAD_X86`], 23 levels on locust,
+/// 0.88–1.52).
+pub const BUILD_LOAD_NEON: f64 = 1.05;
+
+/// The load factor λ of the machine class of `isa` ([`BUILD_LOAD_X86`], [`BUILD_LOAD_NEON`];
+/// `helmholtz/machine.rs`; Helmholtz CH4.7b2a).
+pub fn build_load_factor(isa: Isa) -> f64 {
+    MachineClass::of(isa).constants().build_load
+}
+
 /// The [`TableBuildCosts`] of the machine class of `isa`: NEON's for NEON, x86's for AVX-512, AVX2
 /// and the scalar kernel (`helmholtz/machine.rs`; Helmholtz CH4.7b1b).
 pub fn table_build_costs(isa: Isa) -> TableBuildCosts {

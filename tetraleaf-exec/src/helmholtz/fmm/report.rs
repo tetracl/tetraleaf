@@ -99,6 +99,13 @@ where
         self.fmm.ranks_per_node
     }
 
+    /// The levels the form choice on the build weighed (Helmholtz CH4.7b2a;
+    /// `HelmholtzTuning::form_choice`, [`LevelFormChoice`](crate::helmholtz::LevelFormChoice)), empty
+    /// under the rules alone.
+    pub fn form_choices(&self) -> &'a [crate::helmholtz::LevelFormChoice] {
+        self.operator().form_choices()
+    }
+
     /// The threads of this rank's pool as built (Helmholtz CH4.7a): the threads asked for
     /// ([`HelmholtzFmmBuilder::threads`]) capped by the points
     /// ([`rules::capped_threads`](crate::helmholtz::rules::capped_threads),
