@@ -31,7 +31,10 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   Laplace's table families. `geometry`: box geometry from Morton keys. `threading`: the
   threading rules and `ThreadingReport`.
 - `device` and `tune` (feature `gpu`): `DeviceOperator`, its reports and transfer accounting; the
-  autotuner and its cache.
+  autotuner and its cache. `device.rs` keeps the operator, the transfer accounting, `Link`, the driver and the tests;
+  its private `device/` modules (CHA.8), each public item re-exported at its `device::` path: `settings`, `report`,
+  `output`, `views`, `state`, `translations`, `plane_wave`, `build` (`DeviceOperator::new`: `host_phase`, then
+  `device_phase`), `tuning`, `evaluation`, `calls`.
 - `helmholtz`: `Wavenumber` (`mod.rs`), `rules` (the leaf rule, and every constant and rule function re-exported,
   CHA.5e), `degree`, `densities`, `operator` (with the
   private `operator_plane_wave.rs`, `operator_rcr.rs`, `operator_diagonal.rs`, `operator_phi.rs`,
