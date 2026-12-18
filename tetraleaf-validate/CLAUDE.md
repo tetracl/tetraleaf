@@ -251,6 +251,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.
+- The matrix beyond the two-hour budget (CH9.1d1; `results/helmholtz-ch9-1d.md`): `tools/helmholtz/tasks/ch9-1d-runs.sh`'s
+  steps (SKIP, the M6's `m6`); `ch9-1-runs.sh`'s BOXES_STUDY and the stage `eps` taking EPS; `ch9-1c-tables.py`'s `levels`
+  (G9), `memory`, `laplace`, `fft`, `boxes` and the potentials-only rows in `compare`.
 
 ## Tests
 - Building this crate, and so `cargo test -p tetraleaf-validate`, needs MPI. One MPI-initialising test
