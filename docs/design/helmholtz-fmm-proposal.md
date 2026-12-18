@@ -945,10 +945,12 @@ The Yukawa operator is the real case of the same code: real coefficients, real t
   source points per occupied leaf, all-reduced): a target's field is at least about the kernel at s, so a far field
   below it carries nothing (W3 at 10⁶, κD = 1000: the evaluation 0.34× at 10⁻⁸); a pruned leaf's M2P runs unless its W
   sources' level is pruned too (`tetraleaf-validate/results/helmholtz-group-d.md` §5). For large κ the coarse levels' calls, translations and tables
-  disappear; the plan and the exchanges still move their multipoles as zeros (8–33 % of the
-  remote multipoles on W3 at 10⁶ points and 40 ranks, `tetraleaf-validate/results/helmholtz-ch2-3c.md`
-  §5), so the replicated top's all-gather, the one term of the Phase 5S model that grows with P,
-  shrinks only once CH2.3e leaves them out (amended at H2.G).
+  disappear; the plan keeps their rows, and the pruned levels are the evaluator's zero levels: no
+  exchange (the reduction, the replicated top's all-gather, the multipole exchange, the assigned locals' copies) moves
+  their multipoles or locals, which stay zero (amended at H2.G; amended at CH2.3e). CH2.3c counted 8–33 % of the remote
+  multipoles on W3 at 10⁶ points and 40 ranks on pruned levels (`tetraleaf-validate/results/helmholtz-ch2-3c.md` §5), but
+  as values moved they were 0.3–2.6 % at κD = 100 and 300 (all of them at κD = 1000, every level pruned), and the
+  evaluation is 0.97–1.00× at 40 and 160 ranks (`tetraleaf-validate/results/helmholtz-group-e.md`).
 - **Real M2L**: every strategy of Section 5.3 applies in real arithmetic; the
   high-frequency regime does not occur.
 - **Scaling** above κ r_l ≈ 1 as in Section 3.4.
@@ -2613,6 +2615,11 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   have questions about the implementation the recommended option should be chosen"): Section 3.5, "Calibrated" (complex k's
   term without CH5.1b's ramp; no term without gradients) and the Yukawa term's paragraph (the plateau without gradients);
   Section 5.5, "Pruning" (the second clause by the points' spacing).
+
+- **Amended at CH2.3e (group E), 2026-12-18** (`tetraleaf-validate/results/helmholtz-group-e.md`, record
+  `docs/helmholtz/tasks/group-e.md`; taken as recommended under the standing rule, the user, 2026-12-17: "whenever the agents
+  have questions about the implementation the recommended option should be chosen"): Section 5.5, "Pruning" (the pruned
+  levels moved by no exchange, with the measured share and time).
 
 ## Appendix B. The stability check behind Section 3.6
 
