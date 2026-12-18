@@ -391,9 +391,21 @@ W,X` with the device's, five launches each in A B B A A order (`--evals 10`), `w
 Not adopted: the device's crossovers convert far fewer pairs but move the evaluation by 0.945–1.060×, within the spreads
 (0.2–15 %), three cases 5–6 % slower. Laplace's device keeps the host model's crossovers under `Auto`.
 
-D9_PLACEHOLDER
+## 8. D9 (CHA.8b, constraint 1)
 
-## 8. Reproduction
+Laplace's device code changes by moves (`Link` and three functions into `device_shared.rs`) and two new `DataKind`s, which
+Laplace never moves; its host path is untouched. `tools/helmholtz/ch7-5f-runs.sh`'s stage `bench` (`tetraleaf-bench
+--backend cuda --precision f32,f64 --degree 8 --n 1000000`, `Auto`: PlaneWave on the device), `main` 3e4cce46 (A) against the
+branch af5dc47b (B), ten launches A B B A A B B A A B, the gate quiet (no other GPU process, load ≤ 1.1), the evaluation's
+median of 10 per launch, ms:
+| precision | p | main (ms) | branch (ms) | spread (ms) | Δ median | within noise | errors equal |
+| --- | ---: | --- | --- | ---: | ---: | --- | --- |
+| f32 | 8 | 25.06, 25.90, 25.36, 26.53, 25.04 | 25.62, 25.53, 25.66, 25.52, 25.75 | 1.50 | +0.26 (+1.0%) | yes | yes |
+| f64 | 8 | 45.18, 48.60, 45.41, 56.01, 48.55 | 48.34, 48.26, 45.06, 49.47, 48.89 | 10.83 | -0.21 (-0.4%) | yes | yes |
+
+Within the noise at both precisions, the errors equal; Laplace's device outputs are bit for bit `main`'s (18 files, §1).
+
+## 9. Reproduction
 
 On locust from the branch's tree (`tools/gh200/sync.sh`; base tree a checkout of `main`):
 

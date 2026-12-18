@@ -9941,3 +9941,43 @@ request, using this template:
   job beside the Kathleen lane's.
 - **Follow-ups:** CHA.22 (the redistribution's cost on one rank, the evaluation's "other"); CHA.6e (the Helmholtz device's
   slot step on the `SlotMap`); both off the lanes.
+
+## 2026-12-18: Group B (CHA.8b, CH7.8, CH7.9, CH7.5g) The device's structure, resident expansions and constants
+- **Done** (`/next-task group-b`, the locust lane's first merged group): CHA.8's device part as CHA.8b (`device_shared.rs`:
+  `Link`, `point_offsets`, `source_kind`, `same_type` for both device operators; `helmholtz/device/` in `mod`, `leaf`,
+  `views`, `rcr`, `diagonal`, `exchange`, `matrix`, `plane_wave`); CH7.8's resident expansions (per-level device buffers in
+  the evaluator's layout, every `HostData` exchange event mirrored by gathers and scatters, a host mirror only where a host
+  level call has work, transfers by `DataKind` with `SentLocals`/`ReceivedLocals` added, `HelmholtzReport::exchange_values`
+  the oracle, `HelmholtzDeviceCounters::{build_traffic, evaluation_traffic, host_calls, diagonal_s2f}`,
+  `HelmholtzTuning::device_kind_sync`, no source-signature store for the device's diagonal levels); CH7.9's
+  `helmholtz::Machine` and CUDA's class (NEON's table); the harness's `--device-kind-sync`, the "Device" table's host calls
+  and S → F; `ch9-1-runs.sh`'s `DEVICE_ARGS`, `DEVICE_MEMORY_MS`; `tools/helmholtz/group-b-runs.sh`, `group-b-tables.py`.
+  Report `tetraleaf-validate/results/helmholtz-group-b.md`, record `docs/helmholtz/tasks/group-b.md`.
+- **Findings:**
+  - Residency: the CUDA evaluation 0.560× `main`'s (27 cases, 0.326–0.916), bit for bit; transfers per evaluation from up to
+    14 GB up and 7.7 GB down to MBs (one upload, one download, one sync on one rank); the GPU's peak memory up to +2.4 GB.
+  - The one-rank device build (B39) is the point pipeline (routes ≤ 2.0 s, plan ≤ 1.9 s), not the tables (≤ 0.28 s).
+  - The device's costs: P2P 2.8 thread-ns per interaction (host 12), M2P and P2L per point about the host's, so the W/X
+    crossovers on CUDA 2–20× the host's; the host's own refit reproduces NEON's table. The φ step 10–36 % of a diagonal call.
+  - Laplace's device crossovers (CH7.5g) N_W 14–85, N_X 12–31, against the host model's 217–1,780 and 73–855.
+  - Three candidates, none faster beyond the noise: CUDA's W/X costs × 5 (0.989× median), Laplace's device crossovers
+    (0.945–1.060×), 256 points per leaf (the large W3 0.78–0.91×, the small trees 1.4–1.8× slower).
+- **Checks:** the M6: fmt, Clippy (default, `cpu,metal`, workspace crates), the CUDA check, docs with `cpu`, the exec unit and
+  non-MPI tests at opt-level 1, `cargo test -p tetraleaf-validate` (and `--features cpu --test device_fmm`), the MPI list at 2
+  and 4 ranks (opt-level 1), `helmholtz_device` on the CPU runtime at 1, 2 and 4 ranks; locust: Clippy `cpu,cuda`, `cargo test
+  -p tetraleaf-exec --features cuda --release` and `-- --ignored`, `helmholtz_device` on CUDA at 2 and 4 ranks, Laplace's
+  device A/B 18 files bit for bit, the Helmholtz device lines `main`'s fingerprints; D9 on CUDA within noise.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–11: Laplace's `Link` shared; the per-call
+  regions removed; the host mirror (a separate one, a recorded deviation); per-level columns; CUDA's own class; the decision
+  rule; the three candidates refused by it; B39 to a follow-up; D9 on CUDA alone.
+- **Self-review** (a subagent): no blocking finding; fixed: `check_exchanges` (2 and 4 ranks, `Assigned`/`Shared` locals,
+  `Shared`/`PerLevel` buffers, the one-rank bits, `device_kind_sync` the same bits), the one-rank minimum asserted to run,
+  the launch bound derived, the diagonal host pairs counted as a host call, `expansions`' doc; decision 3's deviation and
+  B3's bit-for-bit scope (NEON hosts) recorded.
+- **Deviations:** a separate host mirror (the batches' inputs are read-only); B5 adopted no constant; the device's per-unit
+  costs refitted with a per-call term (the small calls carry the launch).
+- **Laplace:** `device.rs`'s moves and two new `DataKind`s (Laplace never moves them): bit for bit, D9 within noise on CUDA;
+  its host path untouched.
+- **Coordination:** locust held 01:17–02:43 (correctness) and 03:26–05:25 (the campaign); handed to group C at 02:43 and
+  back after it (slot ledger); group H next.
+- **Follow-ups:** CH7.9a (the device's leaf size by N), CH7.10 (the one-rank device build's pipeline); both off the lanes.

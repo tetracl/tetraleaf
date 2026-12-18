@@ -211,50 +211,8 @@ lane's machine).
 
 ## Pending runs
 
-- locust, correctness chain (`/data/ucahtbe/fmm/runs-group-b-locust.sh`, out `/data/ucahtbe/fmm/runs/group-b-correct/`,
-  started 01:17 on the residency commit b759c120): the Laplace device A/B on CUDA 18 files bit for bit; the Helmholtz
-  device A/B (8 lines, 1 and 2 ranks) the same fingerprints and errors, only the device table's transfer counts differ;
-  Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass; `helmholtz_device` on CUDA at
-  2 and 4 ranks pass; the ignored CUDA tests pass (02:38).
-- **Campaign results so far** (tables by `group-b-tables.py` from `/data/ucahtbe/runs/group-b/`):
-  - residency (03:41–03:54): evaluation 0.560× main (geomean over 27 cases, 0.326–0.916), transfers from GBs to MBs (1
-    upload, 1 download on most), checksums the same everywhere, GPU memory up to +2.4 GB (W2 kD = 500, 10⁻⁸); the large
-    W1/W2 rows' M2M and L2L at level 2 (p 129–135 > 84) on the host (`host calls` M2M 1, L2L 1). Build: the tables
-    0.03–0.28 s; routes up to 2.0 s, plan up to 1.9 s, octree up to 0.5 s (B39: the pipeline, not the tables).
-  - kinds (03:54–04:07): device P2P 2.8–3.1 thread-ns per interaction (host 11–12, NEON's table 14.0); M2P and P2L per
-    point about the host's; the W/X crossovers on the device 2–20× the host's (about 5× at the median); the host's own
-    refit reproduces NEON's table (M2P at p = 10: 188 against 175). The diagonal levels' S → F share 0.10–0.36 (A33).
-  - lalpha (04:07–04:08): Laplace's device crossovers N_W 14–85, N_X 12–31 (below the host model's: 107/35 at f64 p = 3
-    Dense, 421/184 at p = 8 Rotation).
-  - leaf (04:08–04:16): at 1e-6, 256 points per leaf against today's 128 (NEON's): W1 kD = 500 evaluation 0.913×, build
-    0.61×; W2 kD = 500 1.020×, 0.70×; W3u kD = 200 0.893×, 0.63×; the errors fall with the leaf size, within ε.
-  - wx (04:17–04:42, A B B A, CUDA's W/X costs NEON's × 5): B ÷ A median 0.989, geomean 0.983 over 27 cases, spreads
-    2–10 %, one case at 1.030: **not beyond the noise; refused**, CUDA keeps NEON's W/X costs (the rule above).
-  - lnear (04:42–04:59, Laplace's crossovers, 5 launches each): device ÷ host model 0.945–1.060, spreads 0.2–15 %, three
-    cases 1.05–1.06: **not beyond the noise; refused**, Laplace's device keeps the host model's crossovers.
-- **Running on locust (from 05:01):** the leaf candidate's A/B: `CAND=/data/ucahtbe/fmm/group-b-cand2` (CUDA's points
-  per leaf [256, 256]), `AB_NAME=leaf EPS=1e-3,1e-6 group-b-runs.sh … cand-build ab` into `ab-leaf-*`; status line
-  "leaf-ab done" in `/data/ucahtbe/fmm/runs/group-b-correct2/status`. Then D9.
-- **Done (locust, 03:27–03:41, af5dc47b against main 3e4cce46):** Laplace's device A/B on CUDA 18 files bit for bit;
-  the Helmholtz device lines (8, at 1 and 2 ranks) `main`'s fingerprints and errors (only the transfer counts differ);
-  Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass (25 executables);
-  `helmholtz_device` on CUDA at 2 and 4 ranks pass. The M6 on af5dc47b: the MPI list at 2 and 4 ranks pass,
-  `helmholtz_device` on the CPU runtime at 1 rank pass (2 and 4 on 31663a18).
-- **Running (locust, from 03:27):** `/data/ucahtbe/fmm/runs-group-b-chain.sh` in the branch's tree (af5dc47b, main merged),
-  base tree `/data/ucahtbe/fmm/group-b-base` now at main 3e4cce46: the CUDA correctness rerun (Laplace's device A/B,
-  the Helmholtz lines, Clippy `cpu,cuda`, `cargo test --features cuda --release`, `helmholtz_device` at 2 and 4 ranks;
-  status in `/data/ucahtbe/fmm/runs/group-b-correct2/status`), then `group-b-runs.sh` build, residency, kinds,
-  lalpha, leaf into `/data/ucahtbe/runs/group-b/` (log `/data/ucahtbe/fmm/logs/group-b-campaign.log`). Then lnear and
-  D9. locust held in the ledger to 09:30.
-- The campaign's builds done on locust (02:42; out-dir `/data/ucahtbe/runs/group-b/`, base tree
-  `/data/ucahtbe/fmm/group-b-base` at a9364c46). locust handed to group C at 02:43 (first in the queue); group B's
-  campaign queued after it in the ledger. When it is our turn: `tools/gh200/sync.sh`, then on locust from the tree
-  `nohup bash -c ". tools/gh200/env.sh && tools/helmholtz/group-b-runs.sh /data/ucahtbe/runs/group-b
-  /data/ucahtbe/fmm/group-b-base residency kinds lalpha leaf"`, then `group-b-tables.py lalpha <out> <out>/lnear.txt`
-  and `LNEAR=<out>/lnear.txt … lnear`, then D9.
-- The M6: the MPI list at 2 and 4 ranks (opt-level 1) pass; `cargo test -p tetraleaf-exec --lib --test helmholtz --test
-  operator --test geometry` (opt-level 1) pass; `cargo test -p tetraleaf-validate` and `--features cpu --test device_fmm`
-  pass; `helmholtz_device` on the CPU runtime at 1, 2 and 4 ranks pass.
+None. Every run is done (locust 01:17–02:43 and 03:26–05:25); raw outputs in `~/projects/fmm-archive/locust/runs/group-b/`;
+locust released in the ledger at 05:26.
 
 ## Notes for a resumed session
 
