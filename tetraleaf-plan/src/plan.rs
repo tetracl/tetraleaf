@@ -103,7 +103,7 @@ use std::{collections::HashMap, error::Error, fmt, ops::Range};
 use mpi::{collective::SystemOperation, traits::CommunicatorCollectives};
 use rayon::{
     ThreadPool,
-    iter::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator},
+    iter::{IntoParallelIterator, ParallelIterator},
 };
 use tetraleaf_octree::{
     MortonKey, Octree,
@@ -170,7 +170,8 @@ pub struct PlanRules<'a> {
     pub global_locals: Option<&'a GlobalLocals<'a>>,
     /// The caller's thread pool for the build's local loops (Helmholtz CH4.0k): with a pool,
     /// the held keys' checks and each level's rows are built in contiguous ranges of boxes on
-    /// its threads and joined in order, and the levels finished in parallel; the plan is the
+    /// its threads and joined in order on the calling thread, which allocates every array of
+    /// the plan and finishes the levels; the plan is the
     /// serial build's bit for bit, and its errors are the serial build's (the first range's in
     /// box order). Every collective stays on the calling thread; no work on the pool calls
     /// MPI. Without a pool the build is serial. Unlike the rules, it changes no row.
@@ -569,34 +570,29 @@ impl Plan {
                 }
                 _ => ranges.into_iter().map(pass).collect(),
             };
-            let mut joined: Option<PartialLevel> = None;
+            // Joined into buffers of the calling thread, not into a range's (a pool thread's,
+            // from another allocator arena and on a node of two sockets possibly the other's
+            // memory): the plan's arrays are allocated where the serial build allocates them
+            // (Helmholtz CH4.0k; D9 read 2–8 % slower evaluations with the first range's).
+            let mut joined = PartialLevel::new();
             for piece in pieces {
                 let (piece, ghosts, pairs, left_out) = piece?;
                 ghost_leaves.extend(ghosts);
                 near_pairs.add(pairs);
                 empty_boxes.add(left_out);
-                match &mut joined {
-                    None => joined = Some(piece),
-                    Some(joined) => joined.append(piece),
-                }
+                joined.append(piece);
             }
-            partial.push(joined.expect("every level has at least one range"));
+            partial.push(joined);
         }
         index.set_ghost_leaves(ghost_leaves);
 
-        // Second pass: the near and X views in leaf indices, the levels in parallel on a pool.
-        let finish = |(level, partial): (usize, PartialLevel)| partial.finish(&index, level);
-        let levels: Vec<_> = match rules.pool {
-            Some(pool) => pool.install(|| {
-                partial
-                    .into_par_iter()
-                    .enumerate()
-                    .map(finish)
-                    .collect::<Vec<_>>()
-            }),
-            None => partial.into_iter().enumerate().map(finish).collect(),
-        };
-        let levels = levels.into_iter().collect::<Result<Vec<_>, _>>()?;
+        // Second pass: the near and X views in leaf indices, on the calling thread, which so
+        // allocates every array of the plan.
+        let levels = partial
+            .into_iter()
+            .enumerate()
+            .map(|(level, partial)| partial.finish(&index, level))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let deepest_block_level = map
             .blocks()
@@ -1081,19 +1077,7 @@ fn first_pass(
         &mut EmptyBoxes,
     ),
 ) -> Result<PartialLevel, PlanError> {
-    let mut partial = PartialLevel {
-        v: GroupedBuilder::new(NOFFSETS),
-        m2m_local: GroupedBuilder::new(NOCTANTS),
-        m2m_global: GroupedBuilder::new(NOCTANTS),
-        l2l: GroupedBuilder::new(NOCTANTS),
-        p2m: CsrBuilder::default(),
-        w: CsrBuilder::default(),
-        l2p: CsrBuilder::default(),
-        u_offsets: vec![0],
-        u_entries: Vec::new(),
-        x_offsets: vec![0],
-        x_entries: Vec::new(),
-    };
+    let mut partial = PartialLevel::new();
     let malformed = |key, reason| PlanError::MalformedTree { key, reason };
     let mut v_row = Vec::new();
 
@@ -1377,6 +1361,23 @@ fn children_with_sources(
 }
 
 impl PartialLevel {
+    /// No rows yet.
+    fn new() -> Self {
+        Self {
+            v: GroupedBuilder::new(NOFFSETS),
+            m2m_local: GroupedBuilder::new(NOCTANTS),
+            m2m_global: GroupedBuilder::new(NOCTANTS),
+            l2l: GroupedBuilder::new(NOCTANTS),
+            p2m: CsrBuilder::default(),
+            w: CsrBuilder::default(),
+            l2p: CsrBuilder::default(),
+            u_offsets: vec![0],
+            u_entries: Vec::new(),
+            x_offsets: vec![0],
+            x_entries: Vec::new(),
+        }
+    }
+
     /// Append the rows of `other`, the next range of boxes of the level, after those of
     /// `self`: the rows a pass over both ranges in order would have built.
     fn append(&mut self, other: Self) {

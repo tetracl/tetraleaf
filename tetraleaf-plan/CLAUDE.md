@@ -98,7 +98,7 @@ the contract; the points that matter most when changing them:
 - **Listed boxes are routinely ghosts** — V and W entries are children of remote
   neighbours. `exchange` moves their data; the plan provides topology only.
 - **The pool** (`PlanRules::pool`, Helmholtz CH4.0k): the held keys' checks and each level's rows built
-  in contiguous ranges of boxes on the caller's pool, joined in order, the levels finished in parallel;
+  in contiguous ranges of boxes on the caller's pool, joined in order on the calling thread (which allocates every array, CH4.0k's D9);
   the serial plan bit for bit and its first error (`a_plan_on_a_pool_is_the_serial_plan`, whose unit-test
   build splits levels from 8 boxes; `mpi_regressions`' empty-box plan on 3 threads). No collective runs on
   the pool, so `NearRule`'s predicates are `Sync`; a predicate's memo is per thread (tetraleaf-exec's
