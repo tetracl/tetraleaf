@@ -11,8 +11,8 @@ only if `sync_issues.py --issue-of` names one); CHA.12 is an HA task (review 202
 
 | Item | Member | State | Commits |
 | --- | --- | --- | --- |
-| F1 | CHA.12: one entry-point macro set | next | |
-| F2 | CH4.0f: Batched's split across the matrix's rows | | |
+| F1 | CHA.12: one entry-point macro set | done: `arch/entries.rs` (`isa_entries!`), the ISA files 3,091 → 1,191 lines (+825); every entry point identical to `main`'s (`tools/entry_points.py`: 74 NEON, 152 x86_64; one codegen unit 70, 152); simd's tests, clippy both targets; D9 in F5 | b1581027 |
+| F2 | CH4.0f: Batched's split across the matrix's rows | next | |
 | F3 | CH4.2d: dispatched kernels for the diagonal pair and the conversions | | |
 | F4 | CH4.9c: Laplace's P2M and L2P by SIMD kernels | | |
 | F5 | The campaign: D9 and the members' timings on Kathleen and locust; `/verify` | | |
