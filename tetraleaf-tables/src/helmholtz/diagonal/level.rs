@@ -34,8 +34,9 @@
 //! threaded caller may split the source boxes and a chunk's targets over threads without
 //! changing a bit (proposal §2, constraint 2).
 
-use tetraleaf_math::{Complex, RealScalar};
+use tetraleaf_math::Complex;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
+use tetraleaf_simd::SimdScalar;
 
 use super::{BLOCK_BOXES, ConversionScratch, Conversions};
 
@@ -62,7 +63,7 @@ pub struct Signatures<T> {
     boxes: usize,
 }
 
-impl<T: RealScalar> Clone for Signatures<T> {
+impl<T: SimdScalar> Clone for Signatures<T> {
     fn clone(&self) -> Self {
         let mut out = Self::new(self.samples, self.capacity);
         let len = self.capacity * self.stride;
@@ -73,7 +74,7 @@ impl<T: RealScalar> Clone for Signatures<T> {
     }
 }
 
-impl<T: RealScalar> Signatures<T> {
+impl<T: SimdScalar> Signatures<T> {
     /// The samples per line of [`SIGNATURE_ALIGN`] bytes.
     fn line() -> usize {
         let size = size_of::<Complex<T>>();
@@ -269,7 +270,7 @@ impl<T: RealScalar> Signatures<T> {
     }
 }
 
-impl<T: RealScalar> Conversions<T> {
+impl<T: SimdScalar> Conversions<T> {
     /// S → F of a batch of boxes into boxes `first..` of `signatures`: each box's signature
     /// is [`s2f`](Self::s2f)'s bit for bit.
     ///
@@ -412,7 +413,7 @@ impl<T: RealScalar> Conversions<T> {
     }
 }
 
-impl<T: RealScalar> ConversionScratch<T> {
+impl<T: SimdScalar> ConversionScratch<T> {
     /// The bytes of the scratch of degree p ([`bytes`](Self::bytes) without making it).
     pub fn bytes_for(p: usize) -> usize {
         let w = 4 * BLOCK_BOXES;
@@ -466,7 +467,7 @@ impl ScratchShape {
 /// the tables, the threads' scratch and the sources' signatures whole, then the largest chunk
 /// of accumulators that fits; `None` when the floor of [`BLOCK_BOXES`] targets (or all, if
 /// fewer) does not fit, where the level runs RCR. A function of its arguments alone.
-pub fn scratch_shape<T: RealScalar>(
+pub fn scratch_shape<T: SimdScalar>(
     p: usize,
     sources: usize,
     targets: usize,
@@ -479,7 +480,7 @@ pub fn scratch_shape<T: RealScalar>(
 /// As [`scratch_shape`], without the tables (`tables` 0): the rank's own part of the scratch where
 /// the conversions are one copy per node and counted once per node (Helmholtz CH8.0c1; tetraleaf-exec's
 /// `NodeTables::PerNode`). A function of its arguments alone.
-pub fn scratch_shape_without_tables<T: RealScalar>(
+pub fn scratch_shape_without_tables<T: SimdScalar>(
     p: usize,
     sources: usize,
     targets: usize,
@@ -490,7 +491,7 @@ pub fn scratch_shape_without_tables<T: RealScalar>(
 }
 
 /// [`scratch_shape`] with or without the tables.
-fn shape_of<T: RealScalar>(
+fn shape_of<T: SimdScalar>(
     p: usize,
     sources: usize,
     targets: usize,
@@ -535,14 +536,14 @@ fn shape_of<T: RealScalar>(
 /// a chunk of target accumulators, the conversions' scratch and a gather buffer of
 /// [`BLOCK_BOXES`] expansions. Sized at construction; [`m2l_level`] allocates nothing.
 #[derive(Debug)]
-pub struct LevelBuffers<T> {
+pub struct LevelBuffers<T: SimdScalar> {
     sources: Signatures<T>,
     accumulators: Signatures<T>,
     scratch: ConversionScratch<T>,
     expansions: Vec<T>,
 }
 
-impl<T: RealScalar> Clone for LevelBuffers<T> {
+impl<T: SimdScalar> Clone for LevelBuffers<T> {
     fn clone(&self) -> Self {
         Self {
             sources: self.sources.clone(),
@@ -553,7 +554,7 @@ impl<T: RealScalar> Clone for LevelBuffers<T> {
     }
 }
 
-impl<T: RealScalar> LevelBuffers<T> {
+impl<T: SimdScalar> LevelBuffers<T> {
     /// Buffers for `conversions`' degree with room for `sources` source signatures and a chunk
     /// of `chunk` targets ([`ScratchShape::chunk`]).
     ///
@@ -609,7 +610,7 @@ impl<T: RealScalar> LevelBuffers<T> {
 /// slot not below `sources.len()`, a box out of range), the buffers have fewer source slots
 /// than `sources`, or another degree.
 #[allow(clippy::too_many_arguments)]
-pub fn m2l_level<T: RealScalar, F>(
+pub fn m2l_level<T: SimdScalar, F>(
     conversions: &Conversions<T>,
     multipoles: &[T],
     sources: &[usize],

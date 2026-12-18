@@ -275,6 +275,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 mod arch;
+mod diagonal;
 pub mod exp;
 mod isa;
 mod kernel;
@@ -285,6 +286,7 @@ pub mod sincos;
 mod toolchain;
 mod waves;
 
+pub use diagonal::DiagonalKernel;
 pub use isa::{Isa, IsaUnavailable};
 pub use kernel::{HelmholtzCharges, HelmholtzMoments, P2pKernel};
 pub use matrix::{MatrixKernel, MulAdd, UnknownMulAdd};
@@ -307,6 +309,8 @@ impl SimdScalar for f64 {}
 /// precision.
 mod sealed {
     use crate::arch::{self, AvailableIsa, exp::ExpConstants, sincos::SincosConstants};
+    use tetraleaf_math::Complex;
+
     use crate::{Isa, MulAdd, WaveTables};
 
     /// Implemented only for f32 and f64.
@@ -463,6 +467,35 @@ mod sealed {
             c: &mut [&mut [Self]],
             c_columns: &[usize],
             pack: &mut [Self],
+        );
+
+        /// [`DiagonalKernel::product`](crate::DiagonalKernel::product) in this precision,
+        /// with shapes already checked (Helmholtz CH4.2d).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `DiagonalKernel::product`, plus the ISA"
+        )]
+        fn diagonal_product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[Self],
+            lda: usize,
+            x: &[Self],
+            ldx: usize,
+            c: &mut [Self],
+            ldc: usize,
+        );
+
+        /// [`DiagonalKernel::pair`](crate::DiagonalKernel::pair) in this precision, with
+        /// lengths already checked (Helmholtz CH4.2d).
+        fn diagonal_pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<Self>],
+            f: &[Complex<Self>],
+            w: &[Complex<Self>],
+            reverse: bool,
         );
 
         /// [`WaveKernel::merge`](crate::WaveKernel::merge) in this precision, with shapes
@@ -655,6 +688,29 @@ mod sealed {
             pack: &mut [f32],
         ) {
             arch::accumulate_rows_f32(isa, mul_add, n, rows, a, b, b_offsets, c, c_columns, pack);
+        }
+        fn diagonal_product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[f32],
+            lda: usize,
+            x: &[f32],
+            ldx: usize,
+            c: &mut [f32],
+            ldc: usize,
+        ) {
+            arch::diagonal_product_f32(isa, m, n, k, a, lda, x, ldx, c, ldc);
+        }
+        fn diagonal_pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<f32>],
+            f: &[Complex<f32>],
+            w: &[Complex<f32>],
+            reverse: bool,
+        ) {
+            arch::diagonal_pair_f32(isa, g, f, w, reverse);
         }
 
         #[inline]
@@ -851,6 +907,29 @@ mod sealed {
             pack: &mut [f64],
         ) {
             arch::accumulate_rows_f64(isa, mul_add, n, rows, a, b, b_offsets, c, c_columns, pack);
+        }
+        fn diagonal_product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[f64],
+            lda: usize,
+            x: &[f64],
+            ldx: usize,
+            c: &mut [f64],
+            ldc: usize,
+        ) {
+            arch::diagonal_product_f64(isa, m, n, k, a, lda, x, ldx, c, ldc);
+        }
+        fn diagonal_pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<f64>],
+            f: &[Complex<f64>],
+            w: &[Complex<f64>],
+            reverse: bool,
+        ) {
+            arch::diagonal_pair_f64(isa, g, f, w, reverse);
         }
 
         #[inline]

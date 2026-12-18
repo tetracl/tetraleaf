@@ -10,7 +10,10 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-simd
 Map (kernel: task, contract, tests):
 - `P2pKernel::evaluate`, `evaluate_many`, `evaluate_dipoles`: Phase 3S T3–T5, Phase 6 T5, T8
   (§4.8, `tests/p2p/dipoles.rs`); AVX-512 Phase 6 T6 (`tetraleaf-validate/results/phase6-avx512.md`).
-- `MatrixKernel`: Phase 6 T2. `WaveKernel`, `WaveTables` (`arch::waves`): Phase 6 T13, `tests/waves.rs`.
+- `MatrixKernel`: Phase 6 T2; `accumulate_rows` (the row slices, CH4.0f; `tests/matrix.rs`). `WaveKernel`,
+  `WaveTables` (`arch::waves`): Phase 6 T13, `tests/waves.rs`.
+- `DiagonalKernel` (`arch::diagonal`, `ComplexSimd` per vector ISA): CH4.2d, the diagonal form's product
+  (`gemm_acc`'s chain) and pair (num-complex's `g + w * f`), bit for bit the scalar loops, `tests/diagonal.rs`.
 - `exp::exp_slice` (`arch::exp`): CH2.4a, §4.9, `tests/exp`. `sincos::sincos_slice`: CH3.4a, §4.11.
 - `evaluate_yukawa` (CH2.4b, §4.10), `evaluate_helmholtz` with `HelmholtzCharges` (CH3.4b, §4.12),
   `evaluate_helmholtz_dipoles`/`evaluate_yukawa_dipoles` with `HelmholtzMoments` (CH9.0c1, §4.13), on
@@ -164,7 +167,8 @@ Map (kernel: task, contract, tests):
   calls `#[target_feature]` entry points. The uses are calling an entry point after
   `P2pKernel::new` (or the dispatch in `src/arch/mod.rs`) checked the ISA, intrinsics
   inside the vector layer, and vector loads and stores from slices whose bounds the
-  code checked. The layer trait `arch::Simd` is safe to call: its methods take the
+  code checked; and (CH4.2d) viewing `&[Complex<T>]` as interleaved `&[T]` in `arch/mod.rs`'s dispatch
+  (num-complex's `Complex` is `#[repr(C)]`). The layer trait `arch::Simd` is safe to call: its methods take the
   ISA's zero-sized token (`Neon`, `Avx2`, `Avx512`), which exists only on a CPU with
   the ISA; the entry points make it with `new_unchecked`, the tests with `try_new`. Every block
   has a `// SAFETY:` comment; the crate denies `unsafe_op_in_unsafe_fn` and

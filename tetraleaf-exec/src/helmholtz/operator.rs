@@ -4384,6 +4384,7 @@ impl<T: SimdScalar> Scratch<T> {
                 &kernel.diagonal,
                 &kernel.diagonal_settings,
                 kernel.densities.vectors(),
+                kernel.matrix.isa(),
             ),
         }
     }

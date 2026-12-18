@@ -9,8 +9,8 @@
 //! calls the kernel's body, generic over the layer, with the ISA's block constants. The
 //! constants stay in the ISA's module, measured there, and are read by name at the
 //! invocation: `K_F32`, `K_F64` (P2P), `DIPOLE_K`, `YUKAWA_K`, `HELMHOLTZ_K`, `MANY_K`,
-//! `MANY_VG`, `MANY_K_GRADIENT`, `MANY_VG_GRADIENT`, `MATRIX_ROWS_F32`, `MATRIX_ROWS_F64` and
-//! `WAVES_BLOCK`. The Helmholtz family's dipole entry points are `arch::dipoles`' (CH9.0c1),
+//! `MANY_VG`, `MANY_K_GRADIENT`, `MANY_VG_GRADIENT`, `MATRIX_ROWS_F32`, `MATRIX_ROWS_F64`,
+//! `WAVES_BLOCK`, `DIAGONAL_ROWS` and `DIAGONAL_VECTORS`. The Helmholtz family's dipole entry points are `arch::dipoles`' (CH9.0c1),
 //! invoked from here in their place.
 
 /// The inverse square root's entry point of one precision.
@@ -576,6 +576,60 @@ macro_rules! accumulate_rows_entries {
 
 pub(crate) use accumulate_rows_entries;
 
+/// The diagonal form's entry points of one precision (Helmholtz CH4.2d; `arch::diagonal`): the
+/// column product, tiles of `DIAGONAL_ROWS` rows by `DIAGONAL_VECTORS` vectors, and the pair.
+macro_rules! diagonal_entries {
+    ($feature:literal, $token:ident, $isa:literal, $product:ident, $pair:ident, $t:ty) => {
+        #[doc = concat!(
+            "C[m × n] += A[m × k] X[k × n] on ", $isa, " (`arch::diagonal::product_body`), in \
+             the precision of its name, with shapes checked by the caller."
+        )]
+        ///
+        /// Not inlined, so that the dispatch stays one call and the inlining check
+        /// finds the function by name.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `DiagonalKernel::product`"
+        )]
+        pub(crate) fn $product(
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[$t],
+            lda: usize,
+            x: &[$t],
+            ldx: usize,
+            c: &mut [$t],
+            ldc: usize,
+        ) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::diagonal::product_body::<$t, $token, DIAGONAL_ROWS, DIAGONAL_VECTORS>(
+                s, m, n, k, a, lda, x, ldx, c, ldc,
+            );
+        }
+
+        #[doc = concat!(
+            "The diagonal pair g += w · f on ", $isa, " (`arch::diagonal::pair_body`), in the \
+             precision of its name, interleaved complex values, with lengths checked by the \
+             caller."
+        )]
+        ///
+        /// Not inlined, as the product's entry point.
+        #[target_feature(enable = $feature)]
+        #[inline(never)]
+        pub(crate) fn $pair(g: &mut [$t], f: &[$t], w: &[$t], reverse: bool) {
+            // SAFETY: as in `rsqrt_entry`.
+            let s = unsafe { $token::new_unchecked() };
+            $crate::arch::diagonal::pair_body::<$t, $token>(s, g, f, w, reverse);
+        }
+    };
+}
+
+pub(crate) use diagonal_entries;
+
 /// The plane-wave entry points of one precision (Phase 6 T13; the bodies of `arch::waves`),
 /// `waves` with `WAVES_BLOCK` register blocks.
 macro_rules! waves_entries {
@@ -901,6 +955,22 @@ macro_rules! isa_entries {
             accumulate_rows_f64_fused,
             f64,
             MATRIX_ROWS_F64
+        );
+        $crate::arch::entries::diagonal_entries!(
+            $feature,
+            $token,
+            $isa,
+            diagonal_product_f32,
+            diagonal_pair_f32,
+            f32
+        );
+        $crate::arch::entries::diagonal_entries!(
+            $feature,
+            $token,
+            $isa,
+            diagonal_product_f64,
+            diagonal_pair_f64,
+            f64
         );
     };
 }

@@ -56,6 +56,11 @@ impl<T: SimdScalar> Simd<T> for Scalar {
     }
 
     #[inline(always)]
+    fn div(self, a: T, b: T) -> T {
+        a / b
+    }
+
+    #[inline(always)]
     fn mul(self, a: T, b: T) -> T {
         a * b
     }

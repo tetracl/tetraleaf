@@ -36,11 +36,11 @@ use std::arch::x86_64::{
     __m256, __m256d, _CMP_EQ_OQ, _mm_rsqrt_ps, _mm256_add_epi32, _mm256_add_epi64, _mm256_add_pd,
     _mm256_add_ps, _mm256_andnot_pd, _mm256_andnot_ps, _mm256_broadcast_sd, _mm256_broadcast_ss,
     _mm256_castpd_si256, _mm256_castps_si256, _mm256_castsi256_pd, _mm256_castsi256_ps,
-    _mm256_cmp_pd, _mm256_cmp_ps, _mm256_cvtpd_ps, _mm256_cvtps_pd, _mm256_fmadd_pd,
-    _mm256_fmadd_ps, _mm256_fnmadd_pd, _mm256_fnmadd_ps, _mm256_loadu_pd, _mm256_loadu_ps,
-    _mm256_max_pd, _mm256_max_ps, _mm256_mul_pd, _mm256_mul_ps, _mm256_rsqrt_ps, _mm256_set1_pd,
-    _mm256_set1_ps, _mm256_setr_pd, _mm256_setr_ps, _mm256_slli_epi32, _mm256_slli_epi64,
-    _mm256_storeu_pd, _mm256_storeu_ps, _mm256_sub_pd, _mm256_sub_ps,
+    _mm256_cmp_pd, _mm256_cmp_ps, _mm256_cvtpd_ps, _mm256_cvtps_pd, _mm256_div_pd, _mm256_div_ps,
+    _mm256_fmadd_pd, _mm256_fmadd_ps, _mm256_fnmadd_pd, _mm256_fnmadd_ps, _mm256_loadu_pd,
+    _mm256_loadu_ps, _mm256_max_pd, _mm256_max_ps, _mm256_mul_pd, _mm256_mul_ps, _mm256_rsqrt_ps,
+    _mm256_set1_pd, _mm256_set1_ps, _mm256_setr_pd, _mm256_setr_ps, _mm256_slli_epi32,
+    _mm256_slli_epi64, _mm256_storeu_pd, _mm256_storeu_ps, _mm256_sub_pd, _mm256_sub_ps,
 };
 
 use super::Simd;
@@ -111,6 +111,12 @@ impl Simd<f32> for Avx2 {
     fn sub(self, a: __m256, b: __m256) -> __m256 {
         // SAFETY: the token proves AVX2 and FMA.
         unsafe { _mm256_sub_ps(a, b) }
+    }
+
+    #[inline(always)]
+    fn div(self, a: __m256, b: __m256) -> __m256 {
+        // SAFETY: the token proves AVX2 and FMA.
+        unsafe { _mm256_div_ps(a, b) }
     }
 
     #[inline(always)]
@@ -263,6 +269,12 @@ impl Simd<f64> for Avx2 {
     }
 
     #[inline(always)]
+    fn div(self, a: __m256d, b: __m256d) -> __m256d {
+        // SAFETY: the token proves AVX2 and FMA.
+        unsafe { _mm256_div_pd(a, b) }
+    }
+
+    #[inline(always)]
     fn mul(self, a: __m256d, b: __m256d) -> __m256d {
         // SAFETY: the token proves AVX2 and FMA.
         unsafe { _mm256_mul_pd(a, b) }
@@ -372,6 +384,66 @@ impl Simd<f64> for Avx2 {
     }
 }
 
+/// The complex lanes of AVX2 (Helmholtz CH4.2d; `arch::diagonal`): four complex values per f32
+/// vector, two per f64 vector; `addsub` subtracts on the real lanes and adds on the imaginary.
+impl super::diagonal::ComplexSimd<f32> for Avx2 {
+    #[inline(always)]
+    fn complex_mul_add(self, g: __m256, w: __m256, f: __m256) -> __m256 {
+        use std::arch::x86_64::{
+            _mm256_addsub_ps, _mm256_movehdup_ps, _mm256_moveldup_ps, _mm256_permute_ps,
+        };
+        // SAFETY: the token proves AVX2 and FMA (AVX implied).
+        let (wr, wi, fs) = unsafe {
+            (
+                _mm256_moveldup_ps(w),
+                _mm256_movehdup_ps(w),
+                _mm256_permute_ps::<0b1011_0001>(f),
+            )
+        };
+        let (t1, t2) = (
+            Simd::<f32>::mul(self, wr, f),
+            Simd::<f32>::mul(self, wi, fs),
+        );
+        // SAFETY: as above.
+        Simd::<f32>::add(self, g, unsafe { _mm256_addsub_ps(t1, t2) })
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: __m256) -> __m256 {
+        use std::arch::x86_64::{_mm256_permutevar8x32_ps, _mm256_setr_epi32};
+        // SAFETY: the token proves AVX2.
+        unsafe { _mm256_permutevar8x32_ps(v, _mm256_setr_epi32(6, 7, 4, 5, 2, 3, 0, 1)) }
+    }
+}
+
+impl super::diagonal::ComplexSimd<f64> for Avx2 {
+    #[inline(always)]
+    fn complex_mul_add(self, g: __m256d, w: __m256d, f: __m256d) -> __m256d {
+        use std::arch::x86_64::{_mm256_addsub_pd, _mm256_movedup_pd, _mm256_permute_pd};
+        // SAFETY: the token proves AVX2 and FMA (AVX implied).
+        let (wr, wi, fs) = unsafe {
+            (
+                _mm256_movedup_pd(w),
+                _mm256_permute_pd::<0b1111>(w),
+                _mm256_permute_pd::<0b0101>(f),
+            )
+        };
+        let (t1, t2) = (
+            Simd::<f64>::mul(self, wr, f),
+            Simd::<f64>::mul(self, wi, fs),
+        );
+        // SAFETY: as above.
+        Simd::<f64>::add(self, g, unsafe { _mm256_addsub_pd(t1, t2) })
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: __m256d) -> __m256d {
+        use std::arch::x86_64::_mm256_permute2f128_pd;
+        // SAFETY: the token proves AVX2 (AVX implied).
+        unsafe { _mm256_permute2f128_pd::<1>(v, v) }
+    }
+}
+
 /// Target vectors per P2P block in f32 (signed off in Phase 3S T2,
 /// spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 3).
 pub(crate) const K_F32: usize = 1;
@@ -419,6 +491,12 @@ pub(crate) const MATRIX_ROWS_F32: usize = 2;
 pub(crate) const MATRIX_ROWS_F64: usize = 2;
 /// Register blocks of the plane waves' `waves` (`arch::waves::waves_body`): two register blocks: AVX2's 16 registers hold two blocks' accumulators (Phase 6 T13; four elsewhere).
 pub(crate) const WAVES_BLOCK: usize = 2;
+
+/// Rows of C per tile of the diagonal form's product (`arch::diagonal::product_body`; Helmholtz
+/// CH4.2d): 16 vector registers: 4 accumulators, 2 rows of X and the broadcast. Chosen by the register count, not measured.
+pub(crate) const DIAGONAL_ROWS: usize = 2;
+/// Vectors of columns per tile of the diagonal form's product (as [`DIAGONAL_ROWS`]).
+pub(crate) const DIAGONAL_VECTORS: usize = 2;
 
 // Every entry point of this ISA (Helmholtz CHA.12; `arch::entries`).
 super::entries::isa_entries!("avx2,fma", Avx2, "AVX2 + FMA");

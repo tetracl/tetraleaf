@@ -94,6 +94,12 @@ impl Simd<f32> for Neon {
     }
 
     #[inline(always)]
+    fn div(self, a: float32x4_t, b: float32x4_t) -> float32x4_t {
+        // SAFETY: the token proves NEON.
+        unsafe { vdivq_f32(a, b) }
+    }
+
+    #[inline(always)]
     fn mul(self, a: float32x4_t, b: float32x4_t) -> float32x4_t {
         // SAFETY: the token proves NEON.
         unsafe { vmulq_f32(a, b) }
@@ -221,6 +227,12 @@ impl Simd<f64> for Neon {
     }
 
     #[inline(always)]
+    fn div(self, a: float64x2_t, b: float64x2_t) -> float64x2_t {
+        // SAFETY: the token proves NEON.
+        unsafe { vdivq_f64(a, b) }
+    }
+
+    #[inline(always)]
     fn mul(self, a: float64x2_t, b: float64x2_t) -> float64x2_t {
         // SAFETY: the token proves NEON.
         unsafe { vmulq_f64(a, b) }
@@ -309,6 +321,54 @@ impl Simd<f64> for Neon {
     }
 }
 
+/// The complex lanes of NEON (Helmholtz CH4.2d; `arch::diagonal`): two complex values per f32
+/// vector, one per f64 vector.
+impl super::diagonal::ComplexSimd<f32> for Neon {
+    #[inline(always)]
+    fn complex_mul_add(self, g: float32x4_t, w: float32x4_t, f: float32x4_t) -> float32x4_t {
+        use std::arch::aarch64::{vrev64q_f32, vtrn1q_f32, vtrn2q_f32};
+        let negate_re = Simd::<f32>::load(self, &[-1.0, 1.0, -1.0, 1.0]);
+        // SAFETY: the token proves NEON.
+        let (wr, wi, fs) = unsafe { (vtrn1q_f32(w, w), vtrn2q_f32(w, w), vrev64q_f32(f)) };
+        // [wr fr, wr fi] and [wi fi, wi fr], rounded; the second's re negated (exact), so the
+        // sum is [wr fr − wi fi, wr fi + wi fr], each rounded once.
+        let t1 = Simd::<f32>::mul(self, wr, f);
+        let t2 = Simd::<f32>::mul(self, Simd::<f32>::mul(self, wi, fs), negate_re);
+        Simd::<f32>::add(self, g, Simd::<f32>::add(self, t1, t2))
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: float32x4_t) -> float32x4_t {
+        use std::arch::aarch64::vextq_f32;
+        // SAFETY: the token proves NEON.
+        unsafe { vextq_f32::<2>(v, v) }
+    }
+}
+
+impl super::diagonal::ComplexSimd<f64> for Neon {
+    #[inline(always)]
+    fn complex_mul_add(self, g: float64x2_t, w: float64x2_t, f: float64x2_t) -> float64x2_t {
+        use std::arch::aarch64::{vdupq_laneq_f64, vextq_f64};
+        let negate_re = Simd::<f64>::load(self, &[-1.0, 1.0]);
+        // SAFETY: the token proves NEON.
+        let (wr, wi, fs) = unsafe {
+            (
+                vdupq_laneq_f64::<0>(w),
+                vdupq_laneq_f64::<1>(w),
+                vextq_f64::<1>(f, f),
+            )
+        };
+        let t1 = Simd::<f64>::mul(self, wr, f);
+        let t2 = Simd::<f64>::mul(self, Simd::<f64>::mul(self, wi, fs), negate_re);
+        Simd::<f64>::add(self, g, Simd::<f64>::add(self, t1, t2))
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: float64x2_t) -> float64x2_t {
+        v
+    }
+}
+
 /// Target vectors per P2P block in f32 (signed off in Phase 3S T2,
 /// spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 3).
 pub(crate) const K_F32: usize = 2;
@@ -358,6 +418,12 @@ pub(crate) const MATRIX_ROWS_F32: usize = 4;
 pub(crate) const MATRIX_ROWS_F64: usize = 4;
 /// Register blocks of the plane waves' `waves` (`arch::waves::waves_body`): four register blocks, as on the scalar layer and AVX-512 (`arch::waves::BLOCK`).
 pub(crate) const WAVES_BLOCK: usize = super::waves::BLOCK;
+
+/// Rows of C per tile of the diagonal form's product (`arch::diagonal::product_body`; Helmholtz
+/// CH4.2d): 32 vector registers: 8 accumulators, 2 rows of X and the broadcast. Chosen by the register count, not measured.
+pub(crate) const DIAGONAL_ROWS: usize = 4;
+/// Vectors of columns per tile of the diagonal form's product (as [`DIAGONAL_ROWS`]).
+pub(crate) const DIAGONAL_VECTORS: usize = 2;
 
 // Every entry point of this ISA (Helmholtz CHA.12; `arch::entries`).
 super::entries::isa_entries!("neon", Neon, "NEON");

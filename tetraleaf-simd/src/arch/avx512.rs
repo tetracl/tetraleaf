@@ -41,11 +41,12 @@
 use std::arch::x86_64::{
     __m512, __m512d, __mmask8, __mmask16, _CMP_EQ_OQ, _mm512_add_epi32, _mm512_add_epi64,
     _mm512_add_pd, _mm512_add_ps, _mm512_castpd_si512, _mm512_castps_si512, _mm512_castsi512_pd,
-    _mm512_castsi512_ps, _mm512_cmp_pd_mask, _mm512_cmp_ps_mask, _mm512_fmadd_pd, _mm512_fmadd_ps,
-    _mm512_fnmadd_pd, _mm512_fnmadd_ps, _mm512_loadu_pd, _mm512_loadu_ps, _mm512_maskz_mov_pd,
-    _mm512_maskz_mov_ps, _mm512_max_pd, _mm512_max_ps, _mm512_mul_pd, _mm512_mul_ps,
-    _mm512_rsqrt14_pd, _mm512_rsqrt14_ps, _mm512_set1_pd, _mm512_set1_ps, _mm512_slli_epi32,
-    _mm512_slli_epi64, _mm512_storeu_pd, _mm512_storeu_ps, _mm512_sub_pd, _mm512_sub_ps,
+    _mm512_castsi512_ps, _mm512_cmp_pd_mask, _mm512_cmp_ps_mask, _mm512_div_pd, _mm512_div_ps,
+    _mm512_fmadd_pd, _mm512_fmadd_ps, _mm512_fnmadd_pd, _mm512_fnmadd_ps, _mm512_loadu_pd,
+    _mm512_loadu_ps, _mm512_maskz_mov_pd, _mm512_maskz_mov_ps, _mm512_max_pd, _mm512_max_ps,
+    _mm512_mul_pd, _mm512_mul_ps, _mm512_rsqrt14_pd, _mm512_rsqrt14_ps, _mm512_set1_pd,
+    _mm512_set1_ps, _mm512_slli_epi32, _mm512_slli_epi64, _mm512_storeu_pd, _mm512_storeu_ps,
+    _mm512_sub_pd, _mm512_sub_ps,
 };
 
 use super::Simd;
@@ -113,6 +114,12 @@ impl Simd<f32> for Avx512 {
     fn sub(self, a: __m512, b: __m512) -> __m512 {
         // SAFETY: the token proves AVX-512F.
         unsafe { _mm512_sub_ps(a, b) }
+    }
+
+    #[inline(always)]
+    fn div(self, a: __m512, b: __m512) -> __m512 {
+        // SAFETY: the token proves AVX-512F.
+        unsafe { _mm512_div_ps(a, b) }
     }
 
     #[inline(always)]
@@ -253,6 +260,12 @@ impl Simd<f64> for Avx512 {
     }
 
     #[inline(always)]
+    fn div(self, a: __m512d, b: __m512d) -> __m512d {
+        // SAFETY: the token proves AVX-512F.
+        unsafe { _mm512_div_pd(a, b) }
+    }
+
+    #[inline(always)]
     fn mul(self, a: __m512d, b: __m512d) -> __m512d {
         // SAFETY: the token proves AVX-512F.
         unsafe { _mm512_mul_pd(a, b) }
@@ -351,6 +364,81 @@ impl Simd<f64> for Avx512 {
     }
 }
 
+/// The complex lanes of AVX-512F (Helmholtz CH4.2d; `arch::diagonal`): eight complex values per
+/// f32 vector, four per f64 vector; the masked subtraction takes the real lanes' difference and
+/// the imaginary lanes' sum.
+impl super::diagonal::ComplexSimd<f32> for Avx512 {
+    #[inline(always)]
+    fn complex_mul_add(self, g: __m512, w: __m512, f: __m512) -> __m512 {
+        use std::arch::x86_64::{
+            _mm512_add_ps, _mm512_mask_sub_ps, _mm512_movehdup_ps, _mm512_moveldup_ps,
+            _mm512_permute_ps,
+        };
+        // SAFETY: the token proves AVX-512F.
+        unsafe {
+            let (wr, wi, fs) = (
+                _mm512_moveldup_ps(w),
+                _mm512_movehdup_ps(w),
+                _mm512_permute_ps::<0b1011_0001>(f),
+            );
+            let (t1, t2) = (
+                Simd::<f32>::mul(self, wr, f),
+                Simd::<f32>::mul(self, wi, fs),
+            );
+            Simd::<f32>::add(
+                self,
+                g,
+                _mm512_mask_sub_ps(_mm512_add_ps(t1, t2), 0x5555, t1, t2),
+            )
+        }
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: __m512) -> __m512 {
+        use std::arch::x86_64::{_mm512_permutexvar_ps, _mm512_set_epi32};
+        // SAFETY: the token proves AVX-512F.
+        unsafe {
+            _mm512_permutexvar_ps(
+                _mm512_set_epi32(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14),
+                v,
+            )
+        }
+    }
+}
+
+impl super::diagonal::ComplexSimd<f64> for Avx512 {
+    #[inline(always)]
+    fn complex_mul_add(self, g: __m512d, w: __m512d, f: __m512d) -> __m512d {
+        use std::arch::x86_64::{
+            _mm512_add_pd, _mm512_mask_sub_pd, _mm512_movedup_pd, _mm512_permute_pd,
+        };
+        // SAFETY: the token proves AVX-512F.
+        unsafe {
+            let (wr, wi, fs) = (
+                _mm512_movedup_pd(w),
+                _mm512_permute_pd::<0xFF>(w),
+                _mm512_permute_pd::<0x55>(f),
+            );
+            let (t1, t2) = (
+                Simd::<f64>::mul(self, wr, f),
+                Simd::<f64>::mul(self, wi, fs),
+            );
+            Simd::<f64>::add(
+                self,
+                g,
+                _mm512_mask_sub_pd(_mm512_add_pd(t1, t2), 0x55, t1, t2),
+            )
+        }
+    }
+
+    #[inline(always)]
+    fn reverse_complex(self, v: __m512d) -> __m512d {
+        use std::arch::x86_64::{_mm512_permutexvar_pd, _mm512_set_epi64};
+        // SAFETY: the token proves AVX-512F.
+        unsafe { _mm512_permutexvar_pd(_mm512_set_epi64(1, 0, 3, 2, 5, 4, 7, 6), v) }
+    }
+}
+
 /// Target vectors per P2P block in f32 (optimisation.md §5.2): 32 vector registers hold
 /// two vectors' 2 × 7 accumulators and coordinates with room for the inverse square
 /// root's chains. Measured on one core of Kathleen's Xeon Gold 6248 (`p2p_kernels --quick`,
@@ -399,6 +487,12 @@ pub(crate) const MATRIX_ROWS_F32: usize = 4;
 pub(crate) const MATRIX_ROWS_F64: usize = 4;
 /// Register blocks of the plane waves' `waves` (`arch::waves::waves_body`): four register blocks, as on the scalar layer and NEON (`arch::waves::BLOCK`).
 pub(crate) const WAVES_BLOCK: usize = super::waves::BLOCK;
+
+/// Rows of C per tile of the diagonal form's product (`arch::diagonal::product_body`; Helmholtz
+/// CH4.2d): 32 vector registers: 8 accumulators, 2 rows of X and the broadcast. Chosen by the register count, not measured.
+pub(crate) const DIAGONAL_ROWS: usize = 4;
+/// Vectors of columns per tile of the diagonal form's product (as [`DIAGONAL_ROWS`]).
+pub(crate) const DIAGONAL_VECTORS: usize = 2;
 
 // Every entry point of this ISA (Helmholtz CHA.12; `arch::entries`).
 super::entries::isa_entries!("avx512f", Avx512, "AVX-512F");

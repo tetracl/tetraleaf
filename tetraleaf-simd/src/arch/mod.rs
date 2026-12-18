@@ -58,6 +58,7 @@
 pub(crate) mod avx2;
 #[cfg(target_arch = "x86_64")]
 pub(crate) mod avx512;
+pub(crate) mod diagonal;
 pub(crate) mod dipoles;
 pub(crate) mod entries;
 pub(crate) mod exp;
@@ -70,6 +71,8 @@ pub(crate) mod sincos;
 #[cfg(test)]
 mod tests;
 pub(crate) mod waves;
+
+use tetraleaf_math::Complex;
 
 use crate::{Isa, IsaUnavailable, MulAdd, SimdScalar, WaveTables};
 
@@ -122,6 +125,8 @@ pub(crate) trait Simd<T: SimdScalar>: Copy {
     fn add(self, a: Self::V, b: Self::V) -> Self::V;
     /// a − b.
     fn sub(self, a: Self::V, b: Self::V) -> Self::V;
+    /// a / b, correctly rounded (Helmholtz CH4.9c: the leaf harmonics' recurrence).
+    fn div(self, a: Self::V, b: Self::V) -> Self::V;
     /// a · b.
     fn mul(self, a: Self::V, b: Self::V) -> Self::V;
     /// a · b + c, fused (one rounding).
@@ -934,6 +939,102 @@ accumulate_rows_dispatch!(
     accumulate_rows_f64,
     accumulate_rows_f64_fused
 );
+
+/// Generates the dispatch of the diagonal form's entry points for one precision (Helmholtz
+/// CH4.2d): the product, and the pair on complex slices viewed as interleaved reals.
+macro_rules! diagonal_dispatch {
+    ($product:ident, $pair:ident, $t:ty) => {
+        /// C[m × n] += A[m × k] X[k × n] on `isa`
+        /// ([`DiagonalKernel::product`](crate::DiagonalKernel::product)) in the precision of
+        /// its name, with shapes already checked by the caller.
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `DiagonalKernel::product`, plus the ISA"
+        )]
+        pub(crate) fn $product(
+            isa: AvailableIsa,
+            m: usize,
+            n: usize,
+            k: usize,
+            a: &[$t],
+            lda: usize,
+            x: &[$t],
+            ldx: usize,
+            c: &mut [$t],
+            ldc: usize,
+        ) {
+            match isa.0 {
+                Isa::Scalar => diagonal::product_body::<$t, _, { matrix::SCALAR_ROWS }, 1>(
+                    scalar::Scalar,
+                    m,
+                    n,
+                    k,
+                    a,
+                    lda,
+                    x,
+                    ldx,
+                    c,
+                    ldc,
+                ),
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: `isa` is available (`AvailableIsa`), so the CPU has NEON, the
+                // feature the entry point enables.
+                Isa::Neon => unsafe { neon::$product(m, n, k, a, lda, x, ldx, c, ldc) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available, so the CPU has AVX2 and FMA, the features the
+                // entry point enables.
+                Isa::Avx2 => unsafe { avx2::$product(m, n, k, a, lda, x, ldx, c, ldc) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: `isa` is available, so the CPU has AVX-512F, AVX2 and FMA, the
+                // features the entry point enables or implies.
+                Isa::Avx512 => unsafe { avx512::$product(m, n, k, a, lda, x, ldx, c, ldc) },
+                // The ISAs of other architectures, which are never available.
+                isa => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+
+        /// g += w · f per complex value (w backwards with `reverse`) on `isa`
+        /// ([`DiagonalKernel::pair`](crate::DiagonalKernel::pair)) in the precision of its
+        /// name, with lengths already checked by the caller.
+        pub(crate) fn $pair(
+            isa: AvailableIsa,
+            g: &mut [Complex<$t>],
+            f: &[Complex<$t>],
+            w: &[Complex<$t>],
+            reverse: bool,
+        ) {
+            let (len, g) = (2 * g.len(), g.as_mut_ptr().cast::<$t>());
+            // SAFETY: `Complex<T>` is `#[repr(C)]` with the fields `re` and `im` of type T
+            // (num-complex's documentation), so a slice of L values is 2L values of T,
+            // interleaved, at the same address, aligned for T; the views borrow the slices for
+            // this call only, `g` mutably and alone.
+            let (g, f, w) = unsafe {
+                (
+                    core::slice::from_raw_parts_mut(g, len),
+                    core::slice::from_raw_parts(f.as_ptr().cast::<$t>(), 2 * f.len()),
+                    core::slice::from_raw_parts(w.as_ptr().cast::<$t>(), 2 * w.len()),
+                )
+            };
+            match isa.0 {
+                Isa::Scalar => diagonal::pair_scalar(g, f, w, reverse),
+                #[cfg(target_arch = "aarch64")]
+                // SAFETY: as in the product's dispatch.
+                Isa::Neon => unsafe { neon::$pair(g, f, w, reverse) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the product's dispatch.
+                Isa::Avx2 => unsafe { avx2::$pair(g, f, w, reverse) },
+                #[cfg(target_arch = "x86_64")]
+                // SAFETY: as in the product's dispatch.
+                Isa::Avx512 => unsafe { avx512::$pair(g, f, w, reverse) },
+                // The ISAs of other architectures, which are never available.
+                isa => unreachable!("`{isa}` is not available on this machine"),
+            }
+        }
+    };
+}
+
+diagonal_dispatch!(diagonal_product_f32, diagonal_pair_f32, f32);
+diagonal_dispatch!(diagonal_product_f64, diagonal_pair_f64, f64);
 
 /// Generates the dispatch of the plane-wave entry points for one precision (Phase 6 T13):
 /// the scalar layer runs the generic bodies of [`waves`], the other ISAs their entry points.

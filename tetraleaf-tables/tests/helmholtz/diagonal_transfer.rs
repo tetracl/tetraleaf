@@ -25,6 +25,7 @@ use tetraleaf_ref::helmholtz::diagonal::{
     SignatureWorkspace, THETA, Transfer, class_of, classes,
 };
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf, rcr};
+use tetraleaf_simd::SimdScalar;
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offset_index, m2l_offsets};
 use tetraleaf_tables::helmholtz::TableChoice;
 use tetraleaf_tables::helmholtz::diagonal::{
@@ -466,7 +467,7 @@ fn error(a: &Field, b: &Field) -> f64 {
 }
 
 /// The tables' level call for one pair: S → F, the pair, F → R into a zero local.
-fn tables_local<T: RealScalar>(
+fn tables_local<T: SimdScalar>(
     m2l: &DiagonalM2l<T>,
     conversions: &Conversions<T>,
     offset: usize,
@@ -537,7 +538,7 @@ enum Reference {
 
 /// The tables' M2L of each offset in `offsets` against ref's RCR, within 2E of its class
 /// (`floor` says how an offset above it is read), the tables built directly.
-fn against_rcr<T: RealScalar>(
+fn against_rcr<T: SimdScalar>(
     ka: f64,
     eta: f64,
     p: usize,
@@ -563,7 +564,7 @@ fn against_rcr<T: RealScalar>(
 /// `reference`, within 2E of its class (`floor` says how an offset above it is read against
 /// RCR; against the direct build every offset is read strictly).
 #[allow(clippy::too_many_arguments)]
-fn against<T: RealScalar>(
+fn against<T: SimdScalar>(
     build: TransferBuild,
     against: Reference,
     ka: f64,
