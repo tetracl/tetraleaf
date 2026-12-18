@@ -1981,9 +1981,9 @@ impl HelmholtzTuning {
     }
 
     /// The build steps that serve the far field run on a tree without one too (default `false`:
-    /// on a tree of one leaf, the agreed octree's depth 0, the build counts no box's subtree and
-    /// prices no near rule, as no level holds a V, W or X pair; Helmholtz CH4.7b2d2): the trusted
-    /// path of the one-leaf build, a test hook. No output changes.
+    /// on a tree of depth at most 1, one leaf or the root's children, the build counts no box's
+    /// subtree and prices no near rule, as no level holds a V, W or X pair; Helmholtz CH4.7b2d2):
+    /// the trusted path of the build without a far field, a test hook. No output changes.
     #[doc(hidden)]
     pub fn far_steps_everywhere(mut self, everywhere: bool) -> Self {
         self.far_steps_everywhere = everywhere;

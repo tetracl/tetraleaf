@@ -401,9 +401,9 @@ where
                     agreed,
                     comm,
                 )?;
-                // A tree of one leaf has no far field (Helmholtz CH4.7b2d2): no box's subtree
-                // counted, no near rule priced. Its depth is the agreed octree's, the same on
-                // every rank, so every rank skips the same collectives.
+                // A tree of depth at most 1 has no far field (Helmholtz CH4.7b2d2): no box's
+                // subtree counted, no near rule priced. Its depth is the agreed octree's, the same
+                // on every rank, so every rank skips the same collectives.
                 let near = if builder.far_field(&index) {
                     let boxes = builder.box_counts((octree, &index), points)?;
                     builder.near_prices(octree, boxes, &levels, agreed, comm)?
@@ -1046,16 +1046,17 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Whether the build runs the steps that serve the far field on the tree of `index`: on a tree
-    /// of more than one level (one leaf has no V, W or X pair), or under the test hook
-    /// `far_steps_everywhere` (Helmholtz CH4.7b2d2). A function of the agreed octree's depth and the
-    /// settings alone, the same on every rank.
+    /// of more than two levels, or under the test hook `far_steps_everywhere` (Helmholtz CH4.7b2d2).
+    /// A tree of depth at most 1 has no far field: the root's children all touch, so no level holds
+    /// a V, W or X pair. A function of the agreed octree's depth and the settings alone, the same on
+    /// every rank.
     pub(super) fn far_field(&self, index: &BoxIndex) -> bool {
-        index.nlevels() > 1 || self.tuning.far_steps_everywhere
+        index.nlevels() > 2 || self.tuning.far_steps_everywhere
     }
 
     /// The near rules' prices of a tree without a far field ([`far_field`](Self::far_field)
-    /// false; Helmholtz CH4.7b2d2): no counts, so no plan rule; no crossover is read. Without
-    /// communication.
+    /// false; Helmholtz CH4.7b2d2): no counts, so no plan rule (no pair to convert, and an empty box
+    /// does no work any output reads); no crossover is read. Without communication.
     pub(super) fn no_near_prices(&self, levels: &Levels, agreed: &Agreed) -> NearPrices {
         let n = levels.degrees.len();
         NearPrices {

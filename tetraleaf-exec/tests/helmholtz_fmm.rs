@@ -1074,35 +1074,46 @@ fn pool_work_model(fmm: &HelmholtzFmm<'_, f64>) -> f64 {
         .sum()
 }
 
-/// The one-leaf build (Helmholtz CH4.7b2d2): on a tree of one leaf (every point in one box, the
-/// agreed octree's depth 0) the build counts no box's subtree and prices no near rule, and the
-/// output is that of the build with the far field's steps (`far_steps_everywhere`, the trusted
-/// path) bit for bit, under the library's near rules and empty-box rule, at every rank count and
-/// against the one-rank FMM. The tree is one leaf by a leaf size of every point.
+/// The build without a far field (Helmholtz CH4.7b2d2): on a tree of depth at most 1 (one leaf,
+/// or the root's children, which all touch) the build counts no box's subtree and prices no near
+/// rule, and the output is that of the build with the far field's steps (`far_steps_everywhere`,
+/// the trusted path) bit for bit, under the library's near rules and empty-box rule, at every rank
+/// count and against the one-rank FMM: one leaf by a leaf size of every point, and the root's
+/// children by a quarter of them (a cube's octant holds about an eighth).
 fn check_one_leaf(scenario: &Scenario, comm: &SimpleCommunicator) {
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let name = &format!("{}, one leaf", scenario.name);
     let all = scenario.n.0 + scenario.n.1.unwrap_or(0);
-    let builder = |everywhere: bool| {
-        default_builder(scenario)
-            .max_points_per_leaf(all)
-            .tune(|t| {
-                t.empty_boxes(true)
-                    .near_v(VNear::CostModel)
-                    .near_wx(WxNear::CostModel)
-                    .far_steps_everywhere(everywhere)
-            })
-    };
-    let (fmm, reference) = run(&builder(true), &inputs, kind, comm);
-    let levels = fmm.nlevels();
-    drop(fmm);
-    assert_eq!(levels, 1, "{name}: the tree has {levels} levels");
-    let (_, got) = run(&builder(false), &inputs, kind, comm);
-    assert_same(name, &got, &reference, comm);
-    check_one_rank(name, &builder(false), &inputs, kind, &got, comm);
-    if comm.rank() == 0 {
-        println!("{name}: the one-leaf build bit for bit the far field's steps");
+    for (leaf, levels) in [(all, 1), (all / 4, 2)] {
+        let name = &format!("{}, {levels} levels", scenario.name);
+        let builder = |everywhere: bool| {
+            default_builder(scenario)
+                .max_points_per_leaf(leaf)
+                .tune(|t| {
+                    t.empty_boxes(true)
+                        .near_v(VNear::CostModel)
+                        .near_wx(WxNear::CostModel)
+                        .far_steps_everywhere(everywhere)
+                })
+        };
+        let (fmm, reference) = run(&builder(true), &inputs, kind, comm);
+        let got_levels = fmm.nlevels();
+        drop(fmm);
+        if levels == 2 && got_levels > 2 {
+            if comm.rank() == 0 {
+                println!(
+                    "{name}: {got_levels} levels at a quarter of the points per leaf, not run"
+                );
+            }
+            continue;
+        }
+        assert_eq!(got_levels, levels, "{name}: the tree's levels");
+        let (_, got) = run(&builder(false), &inputs, kind, comm);
+        assert_same(name, &got, &reference, comm);
+        check_one_rank(name, &builder(false), &inputs, kind, &got, comm);
+        if comm.rank() == 0 {
+            println!("{name}: the build without a far field bit for bit the far field's steps");
+        }
     }
 }
 
