@@ -9810,3 +9810,43 @@ request, using this template:
   and density per `OURS` and `t9-device`'s use of `T9_DISTS`/`T9_DENSITY` documented.
 - **Follow-ups:** CH9.1d: `ch9-1c-tables.py`'s `expected_outputs` knows no `laplace` run (it would report a run Laplace row
   missing `<laplace: CH9.1a2>`); B15's p = 8 not at matched accuracy (above).
+
+## 2026-12-18: CH4.7b2d1 The pool capped by the planned work
+- **Done** (`/next-task CH4.7b2`, item 2 of the priority list after H9, the Kathleen lane; CH4.7b2 split into a–d at
+  CH4.7b2a's plan, CH4.7b2d into d1 and d2 at this one): `HelmholtzTuning::work_per_thread` (`WorkPerThread`:
+  `Machine`, `Seconds`, `Off`), `rules::work_capped_threads`, `default_work_per_thread` per class (`machine.rs`), the
+  planned work W of `HelmholtzFmmBuilder::work_pool` / `planned_pool_work`, made of `HelmholtzCosts` over the plan's counts
+  (the waves per box by the time rule's model) and `HelmholtzOperator::planned_table_builds` on the levels with V pairs.
+  W, the cap and the pools' counts are agreed in one all-reduce. `report().pool_work()`; the harness's
+  `--work-per-thread` and "pool work s". `tools/helmholtz/ch4-7b2d1-runs.sh`, `ch4-7b2d1-tables.py`. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`, record `docs/helmholtz/tasks/CH4.7b2d1.md`.
+- **Findings:**
+  - w by the plan's reading: AVX-512 8 ms (the grid's edge), AVX2 4 ms, NEON 4 ms.
+  - Adoption against the points cap: AVX-512 passes (0.893; W3 at kD = 10, 10⁻⁸ 0.72, W3 at kD = 10, 10⁻³, 4 × 10 0.65).
+    AVX2 fails (0.982; W1 at kD = 10 1.26). NEON fails (1.064; W2 at kD = 10 1.31–1.34): the model's W does not order
+    NEON's small trees as their best thread counts do.
+  - Against `main`: AVX-512's flagged runs 0.929 (W3 at kD = 10, 10⁻⁸ 22.1 → 15.4 ms, below FMM3D's 20.9 ms), NEON 0.996;
+    every checksum `main`'s.
+  - A pool built after the plan starts its threads on the build's NUMA node (Kathleen 1 × 40: 41 busy threads on 21
+    physical cores, the evaluation 1.20–1.28× slower until the scheduler spreads them). The rule keeps the step-2 pool
+    unless the counts differ by more than an eighth.
+- **Checks:**
+  - M6: fmt; Clippy and rustdoc of exec and validate; exec's `tests/helmholtz`; `helmholtz_fmm` and `helmholtz_near` at
+    1, 2, 4 ranks (opt-level 1); validate's tests.
+  - Kathleen: `check.sbatch root strict` (job 693589).
+  - The scripts' selftest and shellcheck.
+- **Decisions:** taken as recommended under the lane rules (#405): the split; AVX2 and NEON keep the points cap; the
+  pool's placement as built (the plan, the decision table's row CH4.7b2d1).
+- **Self-review** (a subagent):
+  - blocking, fixed: the cap's values were not agreed over the ranks (a mixed-class job would hang); the model test
+    `pool_work_model` was missing;
+  - fixed: the 39 → 40 rebuild (the eighth), NaN W, a pruned waves level, `check_defaults`' two threads, docs, the
+    `threads` stage rerun under the final placement.
+- **Deviations:** the pool's placement changed after the data (report §4, §8). `large-ab` was added. The two 1 × T
+  crossing cases did not cross. `pool_work()` gives W alone, and W lives in `fmm/build.rs`.
+- **Laplace:** not touched.
+- **Coordination:** locust after the mac lane's CHA.6b and the locust lane's CH4.7b2a (slot ledger, #407); Kathleen's
+  check job 693586 cancelled when the code moved under it, rerun as 693589.
+- **Follow-ups:** CH4.7b2d2 (group C), and folding `planned_table_builds` with CH4.7b2a's `planned_form_builds` (an Also
+  on CH4.7b2b, below). A NEON work model that tracks its small trees is not pursued (the points cap holds there); CH4.7b2b's
+  campaign re-reads the caps with the refitted models.
