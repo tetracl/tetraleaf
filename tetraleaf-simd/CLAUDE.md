@@ -141,7 +141,12 @@ Map (kernel: task, contract, tests):
   inlining in untouched functions (Helmholtz CH2.4a: NEON's `sums_f32` called `sums_body`'s
   first closure out of line in the default release build; with `-C codegen-units=1` every
   existing function was identical to `main`'s). Compare a change's existing entry points with
-  `main`'s at the default settings and with one codegen unit, and report both.
+  `main`'s at the default settings and with one codegen unit, and report both:
+  `tools/entry_points.py dump` on the release test binaries of each side (aarch64, and x86_64 by
+  `--target`), then `diff` (Helmholtz CHA.12: every entry point identical).
+- Entry points are written once, in `arch/entries.rs` (`isa_entries!`, Helmholtz CHA.12): a new kernel
+  adds its macro there and its line to `isa_entries!`, never to one ISA's file; an ISA's file holds its
+  layer, its inverse square root and its block constants.
 - Generic over `T: SimdScalar` (f32 and f64, sealed); no allocation, threads or MPI in
   a kernel (`WaveKernel::tables` allocates, once). Write only into the caller's slices.
 - Hand-written `core::arch` intrinsics only: no portable SIMD crate (`pulp`, `wide`,

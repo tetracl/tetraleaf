@@ -59,6 +59,7 @@ pub(crate) mod avx2;
 #[cfg(target_arch = "x86_64")]
 pub(crate) mod avx512;
 pub(crate) mod dipoles;
+pub(crate) mod entries;
 pub(crate) mod exp;
 pub(crate) mod matrix;
 #[cfg(target_arch = "aarch64")]
