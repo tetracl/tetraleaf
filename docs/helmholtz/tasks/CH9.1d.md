@@ -172,7 +172,8 @@ about 15 h (tier 6's closed rows out).
   (314 launches, every one exit 0; archived `fmm-archive/kathleen/runs/ch9-1d/a`). Step `t1a` 693683 done 09:57–11:10 (214
   launches, exit 0), but its `lv-*` rows matched at the matrix's T3 only: the stage `eps` read each row's ε from the
   matrix, not EPS (fixed in 9586dd26: `ch9-1-tables.py eps --eps`, passed by `ch9-1-runs.sh`); step `t1a-levels` reruns
-  their matches and timed builds at D1 (10⁻⁵ and 10⁻⁷'s matches added), keeping the node rows' lines.
+  their matches and timed builds at D1 (10⁻⁵ and 10⁻⁷'s matches added), keeping the node rows' lines: 693715 done
+  13:54–14:05, every case of `levels` (10⁻⁷, 10⁻⁸) traced.
   The multi-node rows 693684 (4 nodes `small`, after group D's 693680) done 12:46–12:55, every step passed (archived
   `nodes2`, `nodes4`; one node's from `t1a` and, for W3 at 10⁶ and kD = 200, `t1b`).
   Steps `b` + `c` 693712 done 10:58–13:54 (b 4,877 s, 446 launches; c 5,661 s, 70): exit 0 but FMM3D's own failures at
@@ -186,7 +187,7 @@ about 15 h (tier 6's closed rows out).
 
 ## Pending runs
 - Kathleen, `singlenode`, archived as each ends: `t1b` + `d` + `e` (submitted 11:12),
-  `t1a-levels` (submitted 11:20, queued behind them by the cap of 2). Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
+  Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
 - Do not sync Kathleen's tree before its queued jobs end: they call the script's old path `tools/helmholtz/ch9-1d-runs.sh`
   (moved to `tools/helmholtz/tasks/` with `main`'s group I, #414, merged into this branch at 14:05).
