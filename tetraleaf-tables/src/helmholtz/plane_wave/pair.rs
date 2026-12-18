@@ -55,8 +55,8 @@
 //! modes, waves, shifts and sums stay complex. The waves of a real multipole are
 //! conjugate-symmetric in α (X(α + π) = X̄(α)), as §3.14's are, and so is every shift factor at a
 //! real offset (λₖ and tₖ real), so the incoming waves are too. A level built **halved**
-//! ([`LevelLayout::new`]'s `halved`, Helmholtz CH2.1d3d) keeps of a node with Nₖ even only the
-//! values j < Nₖ/2 ([`NodeBlock::len`] Nₖ/2, [`NodeBlock::full`] Nₖ): its waves, shifts and merge
+//! ([`PlaneWaveLevel::halved`], `merge::PlaneWaveM2l::build`'s `halved`; Helmholtz CH2.1d3d) keeps
+//! of a node with Nₖ even only the values j < Nₖ/2 ([`NodeBlock::len`] Nₖ/2, [`NodeBlock::full`] Nₖ): its waves, shifts and merge
 //! run on half the values, and [`PlaneWaveLevel::sums_from_waves`] forms each order's half sum
 //! S'ₘ and then Sₘ = S'ₘ + (−1)ᵐ S̄'ₘ (2 Re S'ₘ for m even, 2i Im S'ₘ for m odd), the sum over
 //! every value up to rounding. A node with Nₖ odd keeps all its values. Halving is Yukawa's

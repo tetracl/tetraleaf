@@ -1415,7 +1415,7 @@ impl HelmholtzFmmBuilder {
         } else {
             0.0
         };
-        let pruned = match (self.tuning.pruning, agreed.tolerance) {
+        match (self.tuning.pruning, agreed.tolerance) {
             (Pruning::Threshold(theta), Some(epsilon)) if occupied_level != u64::MAX => {
                 let leaf_level = occupied_level as usize;
                 if self.tuning.pruning_spacing {
@@ -1433,8 +1433,7 @@ impl HelmholtzFmmBuilder {
                 }
             }
             _ => 0,
-        };
-        pruned
+        }
     }
 
     /// What the operator reads from the first plan: Auto's level shapes and m* (two
@@ -1741,9 +1740,7 @@ impl HelmholtzFmmBuilder {
             Option<&ThreadPool>,
             Option<&Node>,
         ),
-        levels: &Levels,
-        near: &NearPrices,
-        predicted: Option<(Prediction, Vec<usize>)>,
+        (levels, near, predicted): (&Levels, &NearPrices, Option<(Prediction, Vec<usize>)>),
         comm: &C,
     ) -> Result<(HelmholtzOperator<T, Unbuilt>, Plan, Chosen), HelmholtzFmmError>
     where

@@ -401,6 +401,10 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     /// or 1, a level with a precision and a domain has Re k̂ = 0, the reach is not finite or not
     /// above the source's reach, or a counted quadrature of a level built is not that level's
     /// (its κ, precision or reach differ).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the family's one build (CHA.5e) takes every input of its parts and the parts' map and store"
+    )]
     pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],

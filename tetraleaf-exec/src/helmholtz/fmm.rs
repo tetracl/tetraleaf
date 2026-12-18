@@ -1297,9 +1297,7 @@ impl HelmholtzFmmBuilder {
             operator,
             plan,
             (&tree, &leaf_points, pruned, pool, agreed.node_sources()),
-            &levels,
-            &near,
-            predicted,
+            (&levels, &near, predicted),
             comm,
         )?;
         timings.replan = lap(&mut clock);
