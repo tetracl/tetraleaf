@@ -1,0 +1,164 @@
+# Group C: CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c
+
+Started 2026-12-18 on `tbetcke/h-group-c` (Kathleen lane; `/next-task group-c`). Roadmap: "The merged groups
+(2026-12-17)", group C ("CH4.7b2b's choice is priced by the time rule and `HelmholtzCosts`, which CHA.13a, CHA.7d5 and
+CH4.3f refit; apart, each refit moves the choices and CH4.7b2b's campaign runs again. CH4.3f's drift diagnosis and
+CHA.13a's isolating stage come first; CH4.7c runs on the same cases."). Proposal: §10 CH4.7 (CH4.7b2b–c, CH4.7b2d2,
+CH4.7c), CH4.3 (CH4.3f); CHA.13a and CHA.7d5 are HA tasks (no §10 row; acceptance the roadmap's *Done when* with
+constraint 1). The PR is `Part of #145` (H4's issue) for the CH4 members.
+
+## Members
+
+The checkpoint of the group (the lane rules, #405/#407): each member's state and commits; a session after a summary or
+a restart resumes from this table, "Decisions taken as recommended" and "Pending runs".
+
+| # | Member | State | Commits |
+| --- | --- | --- | --- |
+| 1 | CH4.7b2c The counted quadrature handed to the build | next (code) | |
+| 2 | CH4.7b2d2 The one-leaf path | after 1 (code) | |
+| 3 | CH4.3f The time rule's costs at many ranks per node | drift stage first (Kathleen, no code) | |
+| 4 | CHA.13a The two cost models' diagonal pair | isolating stage with 3's runs | |
+| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | locust, after the Mac lane's hold | |
+| 6 | CH4.7b2b The rule as the default | the campaign after 1–5 | |
+| 7 | CH4.7c The leaf rules | on 6's cases | |
+
+## Goal
+One PR that settles the Helmholtz host's choices for small and large trees on refitted cost models: the counted quadrature
+reused by the build (1), a direct-sum path for one-leaf trees (2), the Kathleen drift diagnosed and the time rule's costs
+read per ranks per node (3), the two models' diagonal pair explained (4), NEON's small diagonal levels priced (5), then one
+campaign per machine that adopts (or not, per class) CH4.7b2a's build-aware form choice (6) and weighs the leaf rules (7).
+
+## Acceptance (the roadmap's *Done when*, verbatim)
+- **CH4.7b2c:** `PlaneWaveM2l::build` takes a level's quadrature where the operator counted it first (the `Global` weights
+  on several ranks, Yukawa's Auto choice, CH4.7b2a's form choice on every waves level with V pairs), so that no level
+  counts its nodes twice; the tables bit for bit; the build's "replan" and waves parts against `main` on CH4.5's large
+  cases at 4 × 10 and 4 × 18 (three launches).
+- **CH4.7b2d2:** a tree without a far field (one leaf) built with only the steps a direct sum needs, bit for bit the FMM
+  path's at every rank count; the one-leaf flagged runs' builds against `main` (W1 and W2 at kD = 10 on Kathleen, W2 at
+  kD = 10, 10⁻⁸ on locust; three launches).
+- **CH4.3f:** the waves' cost per box at one rank per core on W3's dense levels explained (Kathleen 40 × 1, W3 at
+  kD = 500, 10⁻⁸, level 4: 20.5 s against 2.5 s at 1 × 40, the form 2.6 s; CH4.3b2c's report §8) and the time rule's
+  costs fitted per ranks per node (or read from the rank's share), the dense-level misses at one rank per node (3.5 % and
+  2.2 % of the levels' time, its §5) refitted or closed, verified as CH4.3b2a on Kathleen and locust at 1 × N and N × 1.
+  Also (B12): first Kathleen's drift within a launch diagnosed (CH4.3b2c §6: the same setting 1.09–1.20× slower the
+  second time; an `off, off` launch, `numastat`, 2 × 20 against 1 × 40), before constants are fitted again.
+- **CHA.13a:** the step's cause found and the time rule refitted on it, or the difference kept and stated as two
+  measures; the `the_two_models_price_the_pairs_alike` band moved with the record. Also (A32): before either model is
+  refitted, a stage that isolates the diagonal pair from the box (a level with the form forced, pairs per box varied) and
+  one that runs RCR.
+- **CHA.7d5:** the term fitted (CHA.7d3's `diagonal_cache`, with the case weights compared) and verified held out on W1
+  at kD where the levels cross it, or the deviation kept and stated.
+- **CH4.7b2b:** the campaign (three launches per setting) on CH9.1c's nine flagged runs, CH4.5 §3.4's six Kathleen rows
+  and CH4.5's large cases, on Kathleen and locust, reads the adoption rule (geometric mean of build plus one evaluation
+  over the flagged runs and the six rows at most 0.95 of today's, no large case slower than 1.03×, every changed choice
+  within ε; else the class keeps today's rule) per class; the default changed where it passes (the calibrations made
+  under the old default listed and each said to bind or not); each flagged run against FMM3D's call, those that stay
+  named with the cause. Alsos: restrict the moves to levels where the build decides (read by the campaign); the waves
+  priced without wasting their count (1 does it); fold `planned_table_builds` with `planned_form_builds`, one planned
+  build model; re-read the pool's caps on the refitted models.
+- **CH4.7c:** A9's density-aware leaf rule weighed beside c_leaf, and A11's 128 against 256 points per leaf on NEON (W1
+  and W2 at kD = 250–1000 on locust at 1 × 72 and 4 × 18, the build and the evaluation apart), each adopted or recorded
+  as considered.
+
+## Read first
+- Records: `docs/helmholtz/tasks/CH4.7a.md`, `CH4.7b1b.md`, `CH4.7b1c.md`, `CH4.7b2a.md`, `CH4.7b2d1.md`, `CHA.13.md`,
+  `CHA.7d3.md`; reports `helmholtz-ch4-3b2c.md` §6 (drift), §8 (many ranks per node), `helmholtz-ch4-7a.md` §3a–§4 (the
+  one-leaf builds' parts), `helmholtz-ch4-7b2a.md`, `helmholtz-ch4-7b2d1.md`, `helmholtz-cha-7d3.md` §4.
+- Code: `tetraleaf-tables/src/helmholtz/plane_wave/merge.rs` (`PlaneWaveM2l::build`, `build_levels`) and `quadrature.rs`;
+  `tetraleaf-exec/src/helmholtz/operator.rs` (`Kernel::wave_counts` and its cache, the build at "PlaneWaveM2l::build",
+  `planned_form_builds`, `planned_table_builds`, `plane_wave_waves`); `helmholtz/fmm/build.rs` (`Levels::wave_counts`,
+  the build's steps); `cost/helmholtz.rs` (`TableBuildCosts`, `HelmholtzCosts`, `DiagonalCosts`); `helmholtz/machine.rs`;
+  `tests/helmholtz/machine.rs` (`the_two_models_price_the_pairs_alike`).
+
+## Changes
+
+**1. CH4.7b2c** (tetraleaf-tables, tetraleaf-exec; Helmholtz only):
+- `PlaneWaveM2l::build(k_root, degrees, precisions, reach, counted, parts, store)`: `counted: &[Option<Quadrature>]`,
+  empty or one per level; a level whose `counted[l]` is `Some` takes it in place of counting its nodes (asserted to be
+  the level's: κ_l's bits, the precision, the reach), so the tables are the counted build's bit for bit. One `build` per
+  family stays (CHA.5e); every caller passes `&[]` where it counted nothing.
+- `Kernel::wave_counts`' cache keeps the quadratures (`Arc<Quadrature>`), the counts read from them; the operator's
+  build hands the cached quadratures of the levels it builds. The builder's own count before the operator exists
+  (`Levels::wave_counts`, Yukawa's raised price, CH2.1d3c2) goes into the operator's cache through a crate-private seed,
+  so it is not counted a second time either.
+- Data movement: none (host tables).
+
+**2. CH4.7b2d2** (tetraleaf-exec; Helmholtz only): the builder recognises a tree without a far field before the plan (one
+leaf on every rank's agreed tree: the octree's depth 0 after the leaf rule) and builds a direct evaluator: the settings,
+the octree (for the points' order and the ranks' shares), the P2P scratch, no counts, plan, operator tables, replan or
+far-field evaluator. Its evaluation runs the same near kernel on the same leaf in the same order as the FMM's U-list pass
+on that leaf, so every output is the FMM path's bit for bit at every rank count (the leaf's points live on one rank; the
+others take part in the same collectives with nothing). The design is fixed on reading `fmm/build.rs` and the
+evaluator; where the FMM's one-leaf evaluation does any step a direct sum does not (an empty L2P, a zero local), the
+direct path skips it and the bits are shown equal by test.
+
+**3. CH4.3f** (no code unless the fit needs it): stages `drift` and `ranks` of `tools/helmholtz/group-c-runs.sh`
+(below); the time rule's constants per ranks per node where the diagnosis gives a per-rank-share term, in
+`helmholtz/machine.rs`.
+
+**4. CHA.13a**: stage `isolate`: W1 and W3 (pairs per box high and low), the diagonal form forced
+(`--diagonal-costs form`) and RCR forced (`--diagonal-costs rcr`), `--levels`, at 1 × 40 and 1 × 72, the levels' times
+against pairs and boxes; the fit separates a per-box term (conversions) from the per-pair product. Refit
+`DiagonalCosts` or `HelmholtzCosts`' diagonal term on it, or state the two measures; move the test's band.
+
+**5. CHA.7d5**: the `diagonal_cache` term of CHA.7d3 fitted on locust (the levels' signature values per node against the
+L3), verified held out on W1 at the kD where the levels cross 1.7 × 10⁶ values.
+
+**6. CH4.7b2b**: `FormChoice::Build { n: 1 }` the default per class where the adoption rule passes; one planned build
+model (`planned_table_builds` and `planned_form_builds` folded); the moves restricted to build-decided levels if the
+campaign reads that; the pool caps re-read.
+
+**7. CH4.7c**: the leaf rules weighed on 6's cases; no default change unless the campaign gives one.
+
+## Tests that prove it
+- 1: tables: `build` with each level's `Quadrature::with_reach` handed equals the build without (bit for bit, every
+  level's tables and shifts; a store run too), a mismatched quadrature panics; `print_the_hashes` before and after.
+  exec: a counter of quadrature counts (test hook) shows one count per level on the form choice, Yukawa's Auto and
+  `Global` weights paths; the FMM's outputs bit for bit `main`'s (the harness A/B `cha-5d-ab.py`).
+- 2: a one-leaf FMM (W1 and W2 at kD = 10's sizes, a few hundred points; charges, dipoles, gradients on and off, several
+  vectors) against the FMM path forced (a test hook) bit for bit at 1, 2, 4 ranks (`helmholtz_fmm`'s MPI executable),
+  and against `direct_sum` within the P2P contract; the report says the path taken.
+- 3–7: runs (below); the time rule's and cost models' unit tests move with any refit, the machine tests' bands with the
+  record.
+
+## Checks
+`/verify`: the M6 `cargo fmt`, Clippy and the tests of the crates touched (tables, exec, validate), the MPI list at 2 and
+4 ranks; Kathleen `check.sbatch root strict` and `mpi.sbatch` for the workspace checks (the Kathleen lane's rule);
+`print_the_hashes` before and after 1.
+
+## Machine runs
+- **Kathleen** (slot ledger, one line per campaign; `singlenode`, c11b-004 and c11b-013 excluded):
+  - `drift` (CH4.3f, first; built from `main`'s code, the runs need no change): W3 at N = 10⁶, kD = 200, ε 10⁻⁶ and 10⁻⁸,
+    `--diagonal off,off,off,off` at 1 × 40 and at 2 × 20 (a rank per socket), `numastat -p` of the ranks after each run,
+    and the same at 1 × 40 with `numactl --interleave=all`; plus `--evaluations 4` in one build. Reading, fixed now: the
+    drift is "within the launch" if the second `off` is ≥ 1.05× the first in both layouts' medians of three launches; its
+    cause is NUMA placement if the interleaved or 2 × 20 launch removes it (≤ 1.03×) and numastat shows the 1 × 40
+    launch's pages on one node.
+  - `ranks` (CH4.3f): W3 at kD = 500, 10⁻⁸ and W1 at kD = 500, 10⁻⁶, 10⁻⁸ at 40 × 1, 2 × 20, 4 × 10 and 1 × 40,
+    `--levels`, the waves' level 4 per box and its sources per rank (ghosts) against the one-rank constant.
+  - `isolate` (CHA.13a), the campaign of 6 (`flagged`, `rows`, `large`, A B B A, three launches per setting), 1's
+    "replan"/waves parts at 4 × 10 and 2's one-leaf builds against `main`.
+- **locust** (one holder; queued behind the Mac lane's hold to 2026-12-18 05:30): CHA.7d5's fit and held-out runs, 1's
+  parts at 4 × 18, 2's W2 at kD = 10, 10⁻⁸, 3's 72 × 1 and 1 × 72, 4's `isolate` on NEON, 6's campaign, 7's A11 runs.
+- Decision rules, before the runs: as each member's acceptance states; a time read on medians of three launches; errors
+  on `helmholtz_accuracy`'s samples (relative ℓ2 of φ and ∇φ against the sampled direct sum), the target ε.
+
+## Constraints and risks
+Constraint 1: no Laplace path is touched (tetraleaf-tables' change is in `helmholtz::plane_wave`, Laplace's `plane_wave`
+untouched; no tetraleaf-plan, octree, simd or Laplace kernel change), so no D9. Constraint 9 (rules functions of k, w, p,
+ε): the per-ranks-per-node constants read the layout, which is a machine input like the class, stated in the record.
+Risk: the group is large; each member is its own commits and its own checkpoint here.
+
+## Decisions taken as recommended
+(standing rule, 2026-12-17; each also in the roadmap's decision table and the PR)
+1. CH4.7b2c's interface: a `counted` slice on the one `build` (recommended) rather than a second constructor.
+2. The builder's pre-operator count seeds the operator's cache (recommended), so Yukawa's raised price counts once too.
+3. CH4.7b2d2's one-leaf test: the tree's depth after the leaf rule is 0 on the agreed tree (recommended), not a point
+   count threshold, so the path is exactly the case with no far field.
+4. CH4.3f's drift reading as fixed under "Machine runs" before the runs.
+
+## Pending runs
+None yet.
+
+## Open questions
+None (the lane rules: each question takes the recommended option, recorded above).
