@@ -99,15 +99,34 @@ where
         self.fmm.ranks_per_node
     }
 
+    /// The levels the form choice on the build weighed (Helmholtz CH4.7b2a;
+    /// `HelmholtzTuning::form_choice`, [`LevelFormChoice`](crate::helmholtz::LevelFormChoice)), empty
+    /// under the rules alone.
+    pub fn form_choices(&self) -> &'a [crate::helmholtz::LevelFormChoice] {
+        self.operator().form_choices()
+    }
+
     /// The threads of this rank's pool as built (Helmholtz CH4.7a): the threads asked for
     /// ([`HelmholtzFmmBuilder::threads`]) capped by the points
     /// ([`rules::capped_threads`](crate::helmholtz::rules::capped_threads),
-    /// `HelmholtzTuning::points_per_thread`); 1 without a pool.
+    /// `HelmholtzTuning::points_per_thread`), or under a work cap by the planned work
+    /// ([`rules::work_capped_threads`](crate::helmholtz::rules::work_capped_threads),
+    /// `HelmholtzTuning::work_per_thread`, [`pool_work`](Self::pool_work); Helmholtz CH4.7b2d1); 1
+    /// without a pool.
     pub fn threads(&self) -> usize {
         self.fmm
             .pool
             .as_ref()
             .map_or(1, |pool| pool.current_num_threads())
+    }
+
+    /// The planned work the pool's work cap read (Helmholtz CH4.7b2d1;
+    /// `HelmholtzTuning::work_per_thread`): the modelled seconds at one thread of the build's pool
+    /// work and one evaluation on the largest rank (the cost model per level and kind over the plan's
+    /// counts, the waves per box by the time rule's model, the M2L tables' modelled build on the
+    /// levels with V pairs), agreed; `None` without a work cap.
+    pub fn pool_work(&self) -> Option<f64> {
+        self.fmm.pool_work
     }
 
     /// Where the matrix M2L families' tables live, as built

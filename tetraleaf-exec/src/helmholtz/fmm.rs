@@ -13,7 +13,9 @@
 //!    Re k = 0, runs every M2L setting since Helmholtz CH2.1d2);
 //! 2. whether any rank has a point; then the thread pool, its threads capped by the most points
 //!    one rank passes (Helmholtz CH4.7a; `HelmholtzTuning::points_per_thread`), which changes no
-//!    bit;
+//!    bit; under a work cap (Helmholtz CH4.7b2d1; `HelmholtzTuning::work_per_thread`) a pool of the
+//!    count the plan's modelled work gives replaces it after the operator's settings where the two
+//!    counts differ by more than an eighth;
 //! 3. the domain, the supplied one or the bounding box of every rank's points, with every
 //!    point strictly inside it;
 //! 4. the octree of every point, with the leaf rule (proposal §3.7):
@@ -254,15 +256,15 @@ use crate::pipeline::{
 use crate::threading::REQUIRED_MPI_THREADING;
 
 pub use crate::cost::helmholtz::{
-    DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86, DipolePrices,
-    HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
-    HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86,
-    TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE, VCosts, WX_COSTS_NEON,
-    WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
-    YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
-    YUKAWA_WX_COSTS_X86, dipole_prices_for, helmholtz_costs, raised_crossover, table_build_costs,
-    v_after_plan_crossover, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
-    wx_crossovers, yukawa_raised_crossover,
+    BUILD_LOAD_NEON, BUILD_LOAD_X86, DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86,
+    DipolePrices, HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
+    HELMHOLTZ_COSTS_X86, HelmholtzCosts, LevelCosts, LevelM2l, LevelWork, TABLE_BUILD_COSTS_NEON,
+    TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, V_P2P_POTENTIAL_SHARE,
+    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
+    YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, dipole_prices_for,
+    helmholtz_costs, raised_crossover, table_build_costs, v_after_plan_crossover, v_costs,
+    v_costs_for, v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 
 mod build;
@@ -814,7 +816,9 @@ impl HelmholtzFmmBuilder {
     /// The output is the same at every thread count. With more than one, MPI must provide
     /// at least `Threading::Funneled`. The pool takes fewer where the points are few
     /// (Helmholtz CH4.7a; [`rules::capped_threads`](super::rules::capped_threads),
-    /// `HelmholtzTuning::points_per_thread`); `HelmholtzFmm::report`'s `threads` gives the count built.
+    /// `HelmholtzTuning::points_per_thread`) or, under a work cap, where the planned work is small
+    /// (Helmholtz CH4.7b2d1; [`rules::work_capped_threads`](super::rules::work_capped_threads),
+    /// `HelmholtzTuning::work_per_thread`); `HelmholtzFmm::report`'s `threads` gives the count built.
     pub fn threads(mut self, threads: usize) -> Self {
         self.threads = threads;
         self
@@ -1223,7 +1227,30 @@ impl HelmholtzFmmBuilder {
 
         // The operator's settings, `YukawaVPrice::Chosen`'s second plan, then the tables.
         let operator = self.operator::<T>(densities, &domain, &levels, &agreed, shapes)?;
+        // The form choice on the build (Helmholtz CH4.7b2a), on the agreed shapes, before Yukawa's
+        // chosen plan, the V rule after the plan and the tables: Auto on real and complex k only.
+        let operator = match self.tuning.form_choice {
+            FormChoice::Build { evaluations }
+                if self.m2l == HelmholtzM2l::Auto
+                    && self.k.kind() != super::WavenumberKind::Yukawa =>
+            {
+                operator.with_form_choice(
+                    &self.priced_cost_model(agreed.isa),
+                    &table_build_costs(agreed.isa),
+                    build_load_factor(agreed.isa),
+                    evaluations,
+                    self.tuning.pair_calls,
+                    self.gradients,
+                )
+            }
+            _ => operator,
+        };
         let operator_settings = lap(&mut clock);
+        // Under a work cap (Helmholtz CH4.7b2d1): the pool by the plan's modelled work, the
+        // operator on it.
+        let (operator, pool_work) =
+            self.work_pool(operator, (&plan, &leaf_points, &levels), &mut agreed, comm)?;
+        timings.pool += lap(&mut clock);
         let pool = agreed.pool.as_deref();
         let (operator, plan, chosen) = self.yukawa_chosen(
             operator,
@@ -1341,6 +1368,7 @@ impl HelmholtzFmmBuilder {
             max_points_per_leaf: agreed.max_points_per_leaf,
             c_leaf: self.tuning.c_leaf,
             pool: agreed.pool,
+            pool_work,
             packed: Vec::new(),
             charges: vec![T::zero(); strengths * points.sources.nreceived()],
             received_output: vec![T::zero(); output_values * points.targets.nreceived()],
@@ -1389,6 +1417,10 @@ pub struct HelmholtzTuning {
     top_bytes: TopBytes,
     /// The pool's cap by the points (Helmholtz CH4.7a).
     points_per_thread: PointsPerThread,
+    /// The rule of each level's M2L form (Helmholtz CH4.7b2a).
+    form_choice: FormChoice,
+    /// The pool's cap by the planned work (Helmholtz CH4.7b2d1).
+    work_per_thread: WorkPerThread,
     /// Where the multipole exchange keeps its buffers (Helmholtz CH8.8).
     multipole_buffers: MultipoleBuffers,
     /// Where the shared ancestors' locals are formed (Helmholtz CH8.6b).
@@ -1453,6 +1485,8 @@ impl Default for HelmholtzTuning {
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
             points_per_thread: PointsPerThread::Machine,
+            form_choice: FormChoice::Rules,
+            work_per_thread: WorkPerThread::Machine,
             multipole_buffers: MultipoleBuffers::Shared,
             global_assignment: GlobalAssignment::Assigned,
             work_cut: false,
@@ -1587,6 +1621,34 @@ impl HelmholtzTuning {
     /// before CH4.7a. The output is the same bit for bit at every setting.
     pub fn points_per_thread(mut self, cap: PointsPerThread) -> Self {
         self.points_per_thread = cap;
+        self
+    }
+
+    /// The rule of each level's M2L form ([`FormChoice`], Helmholtz CH4.7b2a; default
+    /// [`FormChoice::Rules`]). Under [`FormChoice::Build`] only the levels it moves to RCR change, each
+    /// to the override's RCR at its degree.
+    pub fn form_choice(mut self, choice: FormChoice) -> Self {
+        self.form_choice = choice;
+        self
+    }
+
+    /// The pool's cap by the planned work (Helmholtz CH4.7b2d1; default [`WorkPerThread::Machine`],
+    /// the machine class's seconds per thread where its calibration passed, else no work cap):
+    /// each rank's pool takes [`work_capped_threads`] of the threads asked for, with the planned
+    /// work W of the largest rank, agreed (the cost model per level and kind over the plan's counts
+    /// and the M2L tables' modelled build, at one thread; `HelmholtzFmm::report`'s `pool_work`). The
+    /// cap, W and the pools' counts are agreed over the ranks (the cap the largest seconds per thread,
+    /// none where a rank's class has none). The points cap's pool
+    /// ([`points_per_thread`](Self::points_per_thread)) is built after step 2 as without a work
+    /// cap and serves the steps before the operator's settings; after them the work cap's count
+    /// replaces it where the two differ by more than an eighth of the work cap's (a pool built after
+    /// the plan starts its threads near the build's memory, so the large trees, where both caps give
+    /// every thread, keep the early one).
+    /// Without a work cap ([`WorkPerThread::Off`], or
+    /// `Machine` on a class without its constant) the pool is the points cap's alone, as before
+    /// CH4.7b2d1. The output is the same bit for bit at every setting.
+    pub fn work_per_thread(mut self, cap: WorkPerThread) -> Self {
+        self.work_per_thread = cap;
         self
     }
 
@@ -2132,6 +2194,30 @@ impl PointsPerThread {
     }
 }
 
+/// The rule that chooses each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a,
+/// `docs/helmholtz/tasks/CH4.7b2a.md`): the rules of the setting alone (the default), or the build
+/// weighed too, where one solve or a few are the use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FormChoice {
+    /// The setting's rules alone (Batched's crossover, the waves, the time rule): the choice before
+    /// Helmholtz CH4.7b2a.
+    #[default]
+    Rules,
+    /// Under [`HelmholtzM2l::Auto`] on real and complex k, a level with V pairs runs RCR at its degree
+    /// where λ × RCR's M2L tables' build plus `evaluations` × its evaluation lies below the same for
+    /// the form the rules give it (Batched's matrices, the waves, the diagonal form). The builds are
+    /// `TableBuildCosts`' of the machine class, the evaluations the cost model's
+    /// ([`HelmholtzCosts`]) on the level's agreed V pairs and boxes, λ the class's load factor
+    /// (`rules::build_load_factor`). A level it moves runs as under an [`M2lOverride`] to RCR (its
+    /// degree, tables and level call), on the plan the near rules built for the form the rules
+    /// gave it: bit for bit the override's output with the near rules off, where the override's
+    /// V crossovers (priced by RCR) do not move the plan.
+    Build {
+        /// The evaluations the build is weighed against (at least 1).
+        evaluations: u64,
+    },
+}
+
 /// The points per thread of the pool's cap by machine class (Helmholtz CH4.7a;
 /// [`PointsPerThread::Machine`]). It reads the ISA alone (constraint 9).
 ///
@@ -2163,6 +2249,84 @@ pub fn capped_threads(threads: usize, points: usize, per_thread: Option<usize>) 
     match per_thread {
         Some(per_thread) => threads.min(points.div_ceil(per_thread.max(1))).max(1),
         None => threads,
+    }
+}
+
+/// The modelled seconds per thread of the pool's cap by the planned work
+/// (`HelmholtzTuning::work_per_thread`; Helmholtz CH4.7b2d1): a pool gets the threads its
+/// planned work can use ([`work_capped_threads`]), however many points it holds. The thread count
+/// changes no bit of the output.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum WorkPerThread {
+    /// The machine class's constant ([`default_work_per_thread`]), the default: no work cap on a
+    /// class without one.
+    #[default]
+    Machine,
+    /// This many modelled seconds per thread (positive and finite).
+    Seconds(f64),
+    /// No work cap: the points cap alone ([`PointsPerThread`]), the build before CH4.7b2d1.
+    Off,
+}
+
+impl WorkPerThread {
+    /// The modelled seconds per thread under the P2P kernel's ISA `isa`, `None` without a work
+    /// cap.
+    ///
+    /// # Panics
+    ///
+    /// If `Seconds` is not positive and finite.
+    pub fn resolve(self, isa: Isa) -> Option<f64> {
+        match self {
+            Self::Machine => default_work_per_thread(isa),
+            Self::Seconds(seconds) => {
+                assert!(
+                    seconds > 0.0 && seconds.is_finite(),
+                    "the work per thread must be positive and finite, got {seconds}"
+                );
+                Some(seconds)
+            }
+            Self::Off => None,
+        }
+    }
+}
+
+/// The modelled seconds per thread of the pool's cap by the planned work by machine class
+/// (Helmholtz CH4.7b2d1; [`WorkPerThread::Machine`]), `None` on a class that keeps the points
+/// cap. It reads the ISA alone (constraint 9).
+///
+/// ```
+/// use tetraleaf_exec::helmholtz::rules::default_work_per_thread;
+/// use tetraleaf_exec::operator::Isa;
+///
+/// assert!(default_work_per_thread(Isa::Neon).is_none_or(|w| w > 0.0));
+/// ```
+pub fn default_work_per_thread(isa: Isa) -> Option<f64> {
+    super::machine::MachineClass::of(isa)
+        .constants()
+        .work_per_thread
+}
+
+/// The threads of the pool under the work cap (Helmholtz CH4.7b2d1): `threads` capped at
+/// ⌈`work` / `per_thread`⌉, at least one, with `work` the planned work in modelled seconds at one
+/// thread of the largest rank, agreed over the ranks (`HelmholtzTuning::work_per_thread`), and
+/// `per_thread` the modelled seconds one thread takes.
+///
+/// ```
+/// use tetraleaf_exec::helmholtz::rules::work_capped_threads;
+///
+/// assert_eq!(work_capped_threads(40, 0.0125, 0.004), 4);
+/// assert_eq!(work_capped_threads(40, 10.0, 0.004), 40);
+/// assert_eq!(work_capped_threads(40, 0.0, 0.004), 1);
+/// assert_eq!(work_capped_threads(1, 0.0125, 0.004), 1);
+/// assert_eq!(work_capped_threads(40, f64::NAN, 0.004), 40);
+/// ```
+pub fn work_capped_threads(threads: usize, work: f64, per_thread: f64) -> usize {
+    let wanted = (work / per_thread).ceil();
+    // A work that is not a number caps nothing.
+    if wanted.is_nan() || wanted >= threads as f64 {
+        threads
+    } else {
+        (wanted as usize).max(1)
     }
 }
 
@@ -2352,7 +2516,10 @@ pub struct HelmholtzBuildTimings {
     pub load: Duration,
     /// The pool of the FMM's threads, after step 2 (Helmholtz CH4.7a: its threads capped by the
     /// points, [`HelmholtzTuning::points_per_thread`]) and the agreement of its build; in
-    /// [`settings`](Self::settings) before.
+    /// [`settings`](Self::settings) before. Under a work cap (Helmholtz CH4.7b2d1,
+    /// [`HelmholtzTuning::work_per_thread`]) also the work cap's step after the operator's
+    /// settings: the planned work it reads and the pool built in place of the first where the
+    /// counts differ.
     pub pool: Duration,
 }
 
@@ -2520,6 +2687,8 @@ where
     /// The maximum leaf width in wavelengths as built (Helmholtz CH4.0d3).
     c_leaf: f64,
     pool: Option<Arc<ThreadPool>>,
+    /// The planned work the pool's work cap read, agreed (Helmholtz CH4.7b2d1), if one did.
+    pool_work: Option<f64>,
     /// The caller's columns packed point-major (c m per source) for the forward move, when
     /// there is more than one column; allocated by the first evaluation that needs it.
     packed: Vec<T>,

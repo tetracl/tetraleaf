@@ -9842,6 +9842,73 @@ request, using this template:
 - **Laplace:** touched (`driver/plane.rs`'s types and argument, `device.rs`' lists): bit for bit, D9 as above.
 - **Follow-ups:** CHA.6c, CHA.6d (Also: the CUDA number above).
 
+## 2026-12-17: CH4.7b2a The form choice on the build, opt-in
+- **Done** (`/next-task CH4.7b2`; CH4.7b2 split at the plan into CH4.7b2a–d, all on the list, the user: "b2a–b2d, all on
+  list (Recommended)"; CH4.7b2d taken by fmm-lane-kathleen; CH4.7b2b–c to group C under the lane rules of #405):
+  `FormChoice` (`HelmholtzTuning::form_choice`, `Rules` the default), the rule on the operator (`with_form_choice`,
+  `planned_form_builds`, the moved levels joined to an override's `forced_rcr`), λ per class (`BUILD_LOAD_X86` 1.37,
+  `BUILD_LOAD_NEON` 1.05, `rules::build_load_factor`), `HelmholtzOperator::form_choices`; the harness's `--form-choice`
+  and table "Form choice"; `ch4-7a-runs.sh form`, `ch4-7b2a-tables.py`. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b2a.md`, record `docs/helmholtz/tasks/CH4.7b2a.md`.
+- **Findings:**
+  - At one evaluation the rule moves Batched's levels of the flagged small trees to RCR (Kathleen's W3 at kD = 10, 10⁻³
+    build 27.7 → 5.4 ms, W4's sphere 142 → 39 ms, one launch each), and on CH4.5's large cases the form's levels and a
+    waves level, where the cost model prices RCR's evaluation lower than the time rule does.
+  - The errors stay within ε on every case whose choice changes, on every class.
+  - The rule's planned work first counted V-free levels' waves (CH4.7b1a's 40 ms back); fixed.
+  - On NEON a moved waves level wastes the quadrature its pricing built (W2, W3 at kD = 10, 10⁻⁶: build doubled), and the
+    evaluation-decided moves were slower on every large case: Alsos on CH4.7b2b.
+  - CH4.7b1c's misses at n = 1: the forced form no better on 16 of 18 case–class pairs.
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test --workspace` 1,813, the MPI list at 2 and 4 ranks, the
+  debug time of `helmholtz_m2l`).
+- **Decisions:** the split, the evaluations by `HelmholtzCosts`, CH4.7b2b's adoption rule (the user, 2026-12-17,
+  "(Recommended)" each); none left, under #405's rule.
+- **Self-review** (a subagent): see the PR.
+- **Deviations:** λ from data that predates the reading; the large-n test reworded; the waves' recount fixed; the runs as a
+  stage of CH4.7a's script.
+- **Laplace:** not touched.
+- **Follow-ups:** CH4.7b2b (the campaign and the default; group C), CH4.7b2c (group C).
+
+## 2026-12-18: CH4.7b2d1 The pool capped by the planned work
+- **Done** (`/next-task CH4.7b2`, item 2 of the priority list after H9, the Kathleen lane; CH4.7b2 split into a–d at
+  CH4.7b2a's plan, CH4.7b2d into d1 and d2 at this one): `HelmholtzTuning::work_per_thread` (`WorkPerThread`:
+  `Machine`, `Seconds`, `Off`), `rules::work_capped_threads`, `default_work_per_thread` per class (`machine.rs`), the
+  planned work W of `HelmholtzFmmBuilder::work_pool` / `planned_pool_work`, made of `HelmholtzCosts` over the plan's counts
+  (the waves per box by the time rule's model) and `HelmholtzOperator::planned_table_builds` on the levels with V pairs.
+  W, the cap and the pools' counts are agreed in one all-reduce. `report().pool_work()`; the harness's
+  `--work-per-thread` and "pool work s". `tools/helmholtz/ch4-7b2d1-runs.sh`, `ch4-7b2d1-tables.py`. Report
+  `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`, record `docs/helmholtz/tasks/CH4.7b2d1.md`.
+- **Findings:**
+  - w by the plan's reading: AVX-512 8 ms (the grid's edge), AVX2 4 ms, NEON 4 ms.
+  - Adoption against the points cap: AVX-512 passes (0.893; W3 at kD = 10, 10⁻⁸ 0.72, W3 at kD = 10, 10⁻³, 4 × 10 0.65).
+    AVX2 fails (0.982; W1 at kD = 10 1.26). NEON fails (1.064; W2 at kD = 10 1.31–1.34): the model's W does not order
+    NEON's small trees as their best thread counts do.
+  - Against `main`: AVX-512's flagged runs 0.929 (W3 at kD = 10, 10⁻⁸ 22.1 → 15.4 ms, below FMM3D's 20.9 ms), NEON 0.996;
+    every checksum `main`'s.
+  - A pool built after the plan starts its threads on the build's NUMA node (Kathleen 1 × 40: 41 busy threads on 21
+    physical cores, the evaluation 1.20–1.28× slower until the scheduler spreads them). The rule keeps the step-2 pool
+    unless the counts differ by more than an eighth.
+- **Checks:**
+  - M6: fmt; Clippy and rustdoc of exec and validate; exec's `tests/helmholtz`; `helmholtz_fmm` and `helmholtz_near` at
+    1, 2, 4 ranks (opt-level 1); validate's tests.
+  - Kathleen: `check.sbatch root strict` (job 693589).
+  - The scripts' selftest and shellcheck.
+- **Decisions:** taken as recommended under the lane rules (#405): the split; AVX2 and NEON keep the points cap; the
+  pool's placement as built (the plan, the decision table's row CH4.7b2d1).
+- **Self-review** (a subagent):
+  - blocking, fixed: the cap's values were not agreed over the ranks (a mixed-class job would hang); the model test
+    `pool_work_model` was missing;
+  - fixed: the 39 → 40 rebuild (the eighth), NaN W, a pruned waves level, `check_defaults`' two threads, docs, the
+    `threads` stage rerun under the final placement.
+- **Deviations:** the pool's placement changed after the data (report §4, §8). `large-ab` was added. The two 1 × T
+  crossing cases did not cross. `pool_work()` gives W alone, and W lives in `fmm/build.rs`.
+- **Laplace:** not touched.
+- **Coordination:** locust after the mac lane's CHA.6b and the locust lane's CH4.7b2a (slot ledger, #407); Kathleen's
+  check job 693586 cancelled when the code moved under it, rerun as 693589.
+- **Follow-ups:** CH4.7b2d2 (group C), and folding `planned_table_builds` with CH4.7b2a's `planned_form_builds` (an Also
+  on CH4.7b2b, below). A NEON work model that tracks its small trees is not pursued (the points cap holds there); CH4.7b2b's
+  campaign re-reads the caps with the refitted models.
+
 ## 2026-12-18: Group A (CHA.6c, CHA.6d) One slot map and one chunk budget; B42's anchor
 - **Done** (`/next-task group-a`, the Mac lane's first merged group; CHA.6 done with it, CHA.6a–d): CHA.6c's
   `helmholtz/operator_buffers.rs` (`SlotMap`, `ChunkBudget`) under `PlaneBuffer`, `RcrBuffer` (the budget alone) and

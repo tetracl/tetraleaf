@@ -32,12 +32,12 @@ use super::operator::{
     YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YukawaM2lCosts,
 };
 use crate::cost::helmholtz::{
-    DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86, DipolePrices, HELMHOLTZ_COSTS_AVX2,
-    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts, TABLE_BUILD_COSTS_NEON,
-    TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86, VCosts, WX_COSTS_NEON,
-    WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2, YUKAWA_DIPOLE_PRICES_NEON,
-    YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
-    YUKAWA_WX_COSTS_X86,
+    BUILD_LOAD_NEON, BUILD_LOAD_X86, DIPOLE_PRICES_AVX2, DIPOLE_PRICES_NEON, DIPOLE_PRICES_X86,
+    DipolePrices, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, HelmholtzCosts,
+    TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86, TableBuildCosts, V_COSTS_NEON, V_COSTS_X86,
+    VCosts, WX_COSTS_NEON, WX_COSTS_X86, WxCosts, YUKAWA_DIPOLE_PRICES_AVX2,
+    YUKAWA_DIPOLE_PRICES_NEON, YUKAWA_DIPOLE_PRICES_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86,
 };
 use crate::operator::Isa;
 
@@ -115,8 +115,13 @@ pub(crate) struct MachineConstants {
     pub(crate) points_per_leaf: [usize; 2],
     /// The points per thread of the pool's cap (`default_points_per_thread`; Helmholtz CH4.7a).
     pub(crate) points_per_thread: usize,
+    /// The modelled seconds per thread of the pool's cap by the planned work, `None` where the
+    /// class keeps the points cap (`default_work_per_thread`; Helmholtz CH4.7b2d1).
+    pub(crate) work_per_thread: Option<f64>,
     /// The tables' build per family and level (`table_build_costs`; Helmholtz CH4.7b1b).
     pub(crate) table_build: TableBuildCosts,
+    /// The builds' load factor at full threads (`build_load_factor`; Helmholtz CH4.7b2a).
+    pub(crate) build_load: f64,
 }
 
 /// Batched's m* on AVX-512 with one plane (Helmholtz CH4.0).
@@ -171,6 +176,26 @@ const POINTS_PER_THREAD_AVX2: usize = 512;
 /// [`POINTS_PER_THREAD_X86`]: 256 at 1.044, 512 at 1.111).
 const POINTS_PER_THREAD_NEON: usize = 256;
 
+/// The modelled seconds per thread of the pool's cap by the planned work on x86 (AVX-512 and the
+/// scalar kernel; Helmholtz CH4.7b2d1, `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`): of
+/// {0.25, 0.5, 1, 2, 4, 8} ms, the largest within 2 % of the best geometric mean of build plus one
+/// evaluation over the best thread count on CH4.7a's flagged runs (Kathleen, AVX-512: 1.020 against
+/// 4 ms's 1.013), adopted on the work cap against the points cap over those and the held-out cases
+/// (0.893, no case above 1.05 net of its spread). The scalar kernel takes it unmeasured.
+const WORK_PER_THREAD_X86: Option<f64> = Some(8e-3);
+
+/// The modelled seconds per thread of the pool's cap by the planned work on AVX2 (Helmholtz
+/// CH4.7b2d1): none, so the points cap holds. Its reading gave 4 ms (1.051 against 2 ms's 1.038),
+/// which failed the adoption (0.982; W1 at kD = 10, 2 × 20: one thread against the points cap's
+/// four, 1.26); `WorkPerThread::Seconds(4e-3)` runs it.
+const WORK_PER_THREAD_AVX2: Option<f64> = None;
+
+/// The modelled seconds per thread of the pool's cap by the planned work on NEON (Helmholtz
+/// CH4.7b2d1): none, so the points cap holds. Its reading gave 4 ms (1.108 against 2 ms's 1.092),
+/// which failed the adoption (1.064; W2 at kD = 10 1.31–1.34, four and five threads against the
+/// points cap's ten); `WorkPerThread::Seconds(4e-3)` runs it.
+const WORK_PER_THREAD_NEON: Option<f64> = None;
+
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
 const SCALAR: MachineConstants = MachineConstants {
@@ -191,7 +216,9 @@ const SCALAR: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_X86,
+    work_per_thread: WORK_PER_THREAD_X86,
     table_build: TABLE_BUILD_COSTS_X86,
+    build_load: BUILD_LOAD_X86,
 };
 
 /// NEON's class (locust; the M6 takes it, measured there for Batched's crossovers and m*).
@@ -212,7 +239,9 @@ const NEON: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_NEON,
     points_per_leaf: [128, 256],
     points_per_thread: POINTS_PER_THREAD_NEON,
+    work_per_thread: WORK_PER_THREAD_NEON,
     table_build: TABLE_BUILD_COSTS_NEON,
+    build_load: BUILD_LOAD_NEON,
 };
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
@@ -234,7 +263,9 @@ const AVX2: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX2,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_AVX2,
+    work_per_thread: WORK_PER_THREAD_AVX2,
     table_build: TABLE_BUILD_COSTS_X86,
+    build_load: BUILD_LOAD_X86,
 };
 
 /// AVX-512's class (Kathleen): x86's costs; the waves from degree 12 with two planes, where they
@@ -256,7 +287,9 @@ const AVX512: MachineConstants = MachineConstants {
     yukawa_batched_min_columns: &YUKAWA_AVX512,
     points_per_leaf: [256, 256],
     points_per_thread: POINTS_PER_THREAD_X86,
+    work_per_thread: WORK_PER_THREAD_X86,
     table_build: TABLE_BUILD_COSTS_X86,
+    build_load: BUILD_LOAD_X86,
 };
 
 #[cfg(test)]

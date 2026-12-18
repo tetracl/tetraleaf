@@ -6,15 +6,15 @@
 
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::{
-    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
-    HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86, V_COSTS_NEON, V_COSTS_X86,
-    WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
-    YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON,
-    YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
+    BUILD_LOAD_NEON, BUILD_LOAD_X86, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, HELMHOLTZ_COSTS_AVX2,
+    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86,
+    V_COSTS_NEON, V_COSTS_X86, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_M2L_COSTS_AVX2,
+    YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    capped_threads, default_max_points_per_leaf, default_points_per_thread, diagonal_costs,
-    dipole_prices_for, helmholtz_costs, table_build_costs, v_costs, v_costs_for, wx_costs,
-    wx_costs_for, yukawa_m2l_costs,
+    build_load_factor, capped_threads, default_max_points_per_leaf, default_points_per_thread,
+    default_work_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs, table_build_costs,
+    v_costs, v_costs_for, work_capped_threads, wx_costs, wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
     DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, TableBuildCosts, WavenumberKind,
@@ -265,6 +265,25 @@ fn the_points_per_thread_by_class() {
     assert_eq!(capped_threads(8, 0, None), 8);
 }
 
+/// The modelled seconds per thread of the pool's work cap by class (Helmholtz CH4.7b2d1): 8 ms on
+/// AVX-512 and the scalar kernel (x86's), none on AVX2 (its adoption failed) and NEON (the points
+/// cap holds); the rule's edges.
+#[test]
+fn the_work_per_thread_by_class() {
+    for isa in ISAS {
+        let want = match isa {
+            Neon | Avx2 => None,
+            _ => Some(8e-3),
+        };
+        assert_eq!(default_work_per_thread(isa), want, "{isa:?}");
+    }
+    assert_eq!(work_capped_threads(72, 0.0125, 0.004), 4);
+    assert_eq!(work_capped_threads(72, 0.012, 0.004), 3);
+    assert_eq!(work_capped_threads(72, 1e3, 0.004), 72);
+    assert_eq!(work_capped_threads(72, 0.0, 0.004), 1);
+    assert_eq!(work_capped_threads(1, 1e3, 0.004), 1);
+}
+
 /// The tables' build costs by class (Helmholtz CH4.7b1b): x86's for AVX-512, AVX2 and the scalar
 /// kernel (one machine, and no table build reads the ISA), NEON's own; every constant finite and
 /// non-negative, each family priced above zero at p = 10 on both classes.
@@ -301,6 +320,23 @@ fn the_table_build_costs_by_class() {
         }
     }
     assert_ne!(TABLE_BUILD_COSTS_X86, TABLE_BUILD_COSTS_NEON);
+}
+
+/// The builds' load factor by class (Helmholtz CH4.7b2a): x86's for AVX-512, AVX2 and the scalar kernel,
+/// NEON's own, each at least 1 and below 2 (CH4.7b1b's FMM builds read 0.88–1.71 of the model).
+#[test]
+fn the_build_load_factor_by_class() {
+    for isa in ISAS {
+        let want = if isa == Neon {
+            BUILD_LOAD_NEON
+        } else {
+            BUILD_LOAD_X86
+        };
+        assert_eq!(build_load_factor(isa), want, "{isa:?}");
+    }
+    for load in [BUILD_LOAD_X86, BUILD_LOAD_NEON] {
+        assert!((1.0..2.0).contains(&load), "{load}");
+    }
 }
 
 /// `TableBuildCosts`' formulas (Helmholtz CH4.7b1b), each family at q = p + 1 against its form

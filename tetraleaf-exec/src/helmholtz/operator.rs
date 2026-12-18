@@ -618,7 +618,7 @@ use super::machine::MachineClass;
 use super::node_signatures::{self, FormLevel, NodeSignatures};
 use super::node_tables;
 use super::{Densities, LeafScratch, Wavenumber, WavenumberKind};
-use crate::cost::helmholtz::{LevelM2l, LevelWork, TableBuildCosts};
+use crate::cost::helmholtz::{LevelCosts, LevelM2l, LevelWork, TableBuildCosts};
 use crate::driver::{self, Columns, Execution, HostKernel, debug_check_octant, offset_index};
 use crate::fmm::OperatorKind;
 use crate::geometry::{Domain, radius, relative_frame};
@@ -1261,6 +1261,24 @@ impl TableTimings {
     }
 }
 
+/// One level the form choice on the build weighed (Helmholtz CH4.7b2a;
+/// [`HelmholtzOperator::form_choices`]): the planned form, its cost and RCR's in seconds (λ × the build
+/// plus n × the evaluation), and whether the level moved to RCR. A measurement report.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LevelFormChoice {
+    /// The level.
+    pub level: usize,
+    /// The form the rules give it (the cost model's [`LevelM2l`]).
+    pub form: LevelM2l,
+    /// The form's modelled cost, seconds.
+    pub form_cost: f64,
+    /// RCR's modelled cost, seconds.
+    pub rcr_cost: f64,
+    /// Whether the level runs RCR.
+    pub to_rcr: bool,
+}
+
 /// The modelled build of an operator's tables per level (Helmholtz CH4.7b1b;
 /// [`HelmholtzOperator::modelled_table_builds`]), seconds of [`TableBuildCosts`], 0 on a level
 /// without the family's tables. A measurement report.
@@ -1552,6 +1570,11 @@ struct Kernel<T: SimdScalar> {
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
     /// measurement setting; empty by default.
     overrides: Vec<M2lOverride>,
+    /// The levels the form choice on the build moves to RCR (Helmholtz CH4.7b2a;
+    /// `with_form_choice`), joined to an override's RCR.
+    build_rcr: Vec<bool>,
+    /// The form choice's costs per level considered, empty without it (Helmholtz CH4.7b2a).
+    form_choices: Vec<LevelFormChoice>,
     /// The batched M2L's column kernel, on the P2P kernel's ISA (scalar for the reference).
     matrix: MatrixKernel<T>,
     /// The P2P kernel of `tetraleaf-simd`, or `None` for the reference.
@@ -1742,6 +1765,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             yukawa_choices: Vec::new(),
             wave_counts: Mutex::new(HashMap::new()),
             overrides: Vec::new(),
+            build_rcr: Vec::new(),
+            form_choices: Vec::new(),
             matrix: MatrixKernel::detect(MulAdd::Separate),
             p2p: Some(P2pKernel::detect()),
             reference_leaves: false,
@@ -1967,6 +1992,18 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self.table_timings.scratch += clock.elapsed();
         self.execution.pool = Some(pool);
         self.size_rcr_buffer();
+        self
+    }
+
+    /// The pool `pool` in place of the one set before, or none (Helmholtz CH4.7b2d1: the builder's
+    /// pool of the work cap replaces the early one), before the tables only.
+    ///
+    /// # Panics
+    ///
+    /// On a built operator.
+    pub(crate) fn replace_pool(mut self, pool: Option<Arc<ThreadPool>>) -> Self {
+        assert!(!S::BUILT, "the pool is replaced before the tables only");
+        self.execution.pool = pool;
         self
     }
 
@@ -3602,6 +3639,182 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         &self.kernel.plane_wave_report
     }
 
+    /// The form choice on the build (Helmholtz CH4.7b2a; `FormChoice::Build`): on each level from 2
+    /// with V pairs in the agreed shapes ([`with_level_shapes`](Self::with_level_shapes)),
+    /// not pruned, whose planned M2L is Batched, the waves or the diagonal form, the level runs RCR
+    /// at its degree where `load` × RCR's M2L tables' build plus `evaluations` × RCR's evaluation lies
+    /// below the same for the planned form. The builds are `build`'s, the evaluations `costs`'
+    /// ([`HelmholtzCosts::level_costs`](crate::helmholtz::HelmholtzCosts::level_costs)): α per V pair
+    /// times the pairs, plus the per-box constant times the level's boxes and the per-call one. A
+    /// function of the settings, the agreed shapes and the constants alone (constraint 9), so the
+    /// same on every rank. Without shapes, nothing moves. Records [`form_choices`](Self::form_choices).
+    pub(crate) fn with_form_choice(
+        mut self,
+        costs: &crate::helmholtz::HelmholtzCosts,
+        build: &TableBuildCosts,
+        load: f64,
+        evaluations: u64,
+        pairs: bool,
+        gradients: bool,
+    ) -> Self {
+        let Some(shapes) = self.kernel.shapes.clone() else {
+            return self;
+        };
+        // No waves counted on a level without V pairs (Helmholtz CH4.7b1a: no quadrature for a level
+        // that runs no pair); no level is weighed there either.
+        let uncounted: Vec<bool> = (0..self.nlevels())
+            .map(|l| shapes.get(l).is_none_or(|s| s.pairs == 0))
+            .collect();
+        let work = self.planned_level_work_counting(pairs, &uncounted);
+        let builds = self.planned_form_builds(build);
+        let rotation: Vec<LevelWork> = work
+            .iter()
+            .map(|w| LevelWork {
+                m2l: LevelM2l::Rotation,
+                ..*w
+            })
+            .collect();
+        let form_costs = costs.level_costs(&work, gradients);
+        let rcr_costs = costs.level_costs(&rotation, gradients);
+        let n = evaluations.max(1) as f64;
+        let mut moved = vec![false; work.len()];
+        let mut choices = Vec::new();
+        for l in 2..work.len() {
+            let Some(shape) = shapes.get(l).copied() else {
+                continue;
+            };
+            let Some(form_build) = builds.get(l).copied().flatten() else {
+                continue;
+            };
+            if shape.pairs == 0 || self.kernel.pruned(l) {
+                continue;
+            }
+            let evaluation = |c: &LevelCosts| {
+                c.alpha[OperatorKind::M2l as usize] * shape.pairs as f64
+                    + c.m2l_box * shape.targets as f64
+                    + c.m2l_call
+            };
+            let form = load * form_build * 1e9 + n * evaluation(&form_costs[l]);
+            let rcr = load * build.rcr_m2l(work[l].degree) * 1e9 + n * evaluation(&rcr_costs[l]);
+            moved[l] = rcr < form;
+            choices.push(LevelFormChoice {
+                level: l,
+                form: work[l].m2l,
+                form_cost: form * 1e-9,
+                rcr_cost: rcr * 1e-9,
+                to_rcr: moved[l],
+            });
+        }
+        self.kernel.form_choices = choices;
+        if moved.contains(&true) {
+            self.kernel.build_rcr = moved;
+            self.select_tables();
+        }
+        self
+    }
+
+    /// The form choice's levels and costs (Helmholtz CH4.7b2a; [`LevelFormChoice`]), empty without it;
+    /// the FMM's `HelmholtzReport::form_choices`.
+    #[doc(hidden)]
+    pub fn form_choices(&self) -> &[LevelFormChoice] {
+        &self.kernel.form_choices
+    }
+
+    /// The modelled build of the form each level would run under the settings, before the tables
+    /// (Helmholtz CH4.7b2a): Batched's matrices, the waves with their quadrature, or the diagonal form
+    /// on the choice's classes, in seconds of `build`; `None` on a level that runs RCR or a form not
+    /// modelled (Dense, Classes).
+    pub(crate) fn planned_form_builds(&self, build: &TableBuildCosts) -> Vec<Option<f64>> {
+        let kernel = &self.kernel;
+        let parts = PoolParts(self.execution.pool.as_deref());
+        let (
+            LevelDegrees {
+                forced_rcr,
+                mut classes_off,
+                precisions,
+                degrees,
+                ..
+            },
+            m2l,
+        ) = self.planned(&parts);
+        let rcr: Vec<bool> = (0..degrees.len())
+            .map(|l| l >= 2 && m2l[l] == HelmholtzM2l::Rotation)
+            .collect();
+        let chosen = kernel.choose_diagonal(&degrees, &rcr, &forced_rcr, &mut classes_off);
+        let k_root = kernel.tables.k_hat(0);
+        (0..degrees.len())
+            .map(|l| match m2l[l] {
+                HelmholtzM2l::PlaneWave => {
+                    let precision = precisions.as_ref().and_then(|p| p[l])?;
+                    let kappa = level_kappa(k_root, l).norm();
+                    Some(
+                        build.quadrature(kappa, precision)
+                            + build.plane_wave(degrees[l], kappa, precision),
+                    )
+                }
+                HelmholtzM2l::Batched => Some(build.batched(degrees[l])),
+                HelmholtzM2l::Rotation => chosen[l]
+                    .as_ref()
+                    .map(|c| build.diagonal(degrees[l], c.classes.len())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The modelled seconds of each level's M2L tables at one thread from `costs`, from the settings
+    /// alone, before the tables (Helmholtz CH4.7b2d1, the pool's cap by the planned work): on a
+    /// level whose planned M2L ([`planned_m2l`](Self::planned_m2l)) is the waves their quadrature and
+    /// tables at the level's degree and precision; Batched's matrices on a matrix level (Dense and
+    /// Classes priced as Batched); the diagonal form's tables at its planned classes; RCR's M2L
+    /// tables on the levels from 2 that run RCR or the diagonal form. Whether a level holds a V pair
+    /// is the caller's: the tables are built only there (CH8.5, CH4.7a).
+    pub(crate) fn planned_table_builds(&self, costs: &TableBuildCosts) -> Vec<f64> {
+        let kernel = &self.kernel;
+        let parts = PoolParts(self.execution.pool.as_deref());
+        let (
+            LevelDegrees {
+                forced_rcr,
+                mut classes_off,
+                precisions,
+                degrees,
+                ..
+            },
+            m2l,
+        ) = self.planned(&parts);
+        let rcr: Vec<bool> = (0..degrees.len())
+            .map(|l| l >= 2 && m2l[l] == HelmholtzM2l::Rotation)
+            .collect();
+        let chosen = kernel.choose_diagonal(&degrees, &rcr, &forced_rcr, &mut classes_off);
+        let k_root = kernel.tables.k_hat(0);
+        (0..degrees.len())
+            .map(|l| {
+                let p = degrees[l];
+                match m2l[l] {
+                    HelmholtzM2l::PlaneWave => {
+                        match precisions.as_ref().and_then(|levels| levels[l]) {
+                            Some(precision) => {
+                                let kappa = level_kappa(k_root, l).norm();
+                                costs.quadrature(kappa, precision)
+                                    + costs.plane_wave(p, kappa, precision)
+                            }
+                            None => 0.0,
+                        }
+                    }
+                    HelmholtzM2l::Batched | HelmholtzM2l::Dense | HelmholtzM2l::Classes => {
+                        costs.batched(p)
+                    }
+                    _ if l < 2 => 0.0,
+                    _ => {
+                        let diagonal = chosen[l]
+                            .as_ref()
+                            .map_or(0.0, |c| costs.diagonal(c.p, c.classes.len()));
+                        diagonal + costs.rcr_m2l(p)
+                    }
+                }
+            })
+            .collect()
+    }
+
     /// The modelled build of the tables built per level (Helmholtz CH4.7b1b; [`ModelledTableBuilds`]),
     /// from `costs` at the built degrees, precisions and classes: a measurement getter, beside the
     /// reports of the families' builds ([`plane_wave_table_build`](Self::plane_wave_table_build),
@@ -4090,6 +4303,11 @@ impl<T: SimdScalar> Kernel<T> {
                 OverrideM2l::Rcr | OverrideM2l::Off => forced_rcr[o.level] = true,
                 OverrideM2l::RcrClasses(classes) => classes_off[o.level] = Some(classes.clone()),
             }
+        }
+        // The levels the form choice on the build moves to RCR (Helmholtz CH4.7b2a): an override's
+        // RCR at the degree the level would run at.
+        for (forced, &moved) in forced_rcr.iter_mut().zip(&kernel.build_rcr) {
+            *forced |= moved;
         }
         let k_root = kernel.tables.k_hat(0);
         let tolerance = kernel.tolerances.as_ref().map(LevelTolerances::epsilon);

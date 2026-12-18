@@ -27,7 +27,7 @@ use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, HelmholtzDiagonal,
     HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, NodeTables, Output, PointsPerThread, Pruning,
-    VNear, Wavenumber, WxNear,
+    VNear, Wavenumber, WorkPerThread, WxNear,
 };
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
@@ -348,6 +348,7 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
                 .auto_plane_wave(scenario.k.0 != 0.0)
                 .node_tables(NodeTables::PerRank)
                 .points_per_thread(PointsPerThread::Off)
+                .work_per_thread(WorkPerThread::Off)
         })
 }
 

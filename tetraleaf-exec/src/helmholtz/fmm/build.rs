@@ -35,7 +35,10 @@
 //!    agreement.
 //!
 //! The pool comes between steps 2 and 3 ([`agreed_pool`](HelmholtzFmmBuilder::agreed_pool),
-//! Helmholtz CH4.7a): its threads capped by the points step 2 agrees.
+//! Helmholtz CH4.7a): its threads capped by the points step 2 agrees. Under a work cap
+//! ([`work_pool`](HelmholtzFmmBuilder::work_pool), Helmholtz CH4.7b2d1, after step 6's operator
+//! settings) a pool of the count the plan's modelled work gives replaces it where the two differ by
+//! more than [`POOL_KEEP_SHARE`].
 //!
 //! `build` runs them, reads the clock between them, and builds the evaluator, the coordinates and
 //! the [`HelmholtzFmm`](super::HelmholtzFmm). Every collective of a step runs on every rank in
@@ -70,11 +73,12 @@ use super::super::rules::{
     DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
     auto_batched_min_columns, auto_plane_wave_min_degree, auto_yukawa_batched_max_degree,
     auto_yukawa_batched_min_columns, capped_threads, diagonal_costs, min_leaf_level, offset_class,
-    pruned_levels, yukawa_m2l_costs,
+    pruned_levels, table_build_costs, work_capped_threads, yukawa_m2l_costs,
 };
 use super::super::{
-    Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelShape,
-    LevelTolerances, NodeTables, Pruning, ResolvedDegrees, WavenumberKind, YukawaM2lCosts,
+    Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelM2l,
+    LevelShape, LevelTolerances, NodeTables, Pruning, ResolvedDegrees, WavenumberKind,
+    YukawaM2lCosts,
 };
 use super::{
     HelmholtzFmmBuilder, HelmholtzFmmError, LeafVShape, MAX_TERM_DEGREE, OpenedDevice, VAfterPlan,
@@ -82,6 +86,8 @@ use super::{
     v_after_plan_crossover, v_crossover, wx_crossovers, yukawa_raised_crossover,
 };
 use crate::cost::helmholtz::{LevelCosts, block_level_counts, block_weights, global_weight};
+use crate::cost::level_counts;
+use crate::fmm::OperatorKind;
 use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
@@ -102,10 +108,17 @@ type NearPredicates<'a> = (
 /// The V rule's cache of a parent's leaf mask and target count ([`v_group`]).
 type ParentCache = Cell<Option<(MortonKey, u8, Option<usize>)>>;
 
+/// The share of the work cap's count within which the pool built after step 2 stays (Helmholtz
+/// CH4.7b2d1, [`HelmholtzFmmBuilder::work_pool`]): a pool built after the plan starts its threads
+/// near the build's memory, so a near count does not pay for a new one.
+const POOL_KEEP_SHARE: f64 = 0.125;
+
 /// The values steps 1 and 2 agree over the ranks.
 pub(super) struct Agreed {
     /// The pool of the FMM's threads, if it has more than one: none from `agree_settings`, built
-    /// by [`pool`](HelmholtzFmmBuilder::agreed_pool) after it (Helmholtz CH4.7a).
+    /// by [`agreed_pool`](HelmholtzFmmBuilder::agreed_pool) after it (Helmholtz CH4.7a), replaced
+    /// under a work cap by [`work_pool`](HelmholtzFmmBuilder::work_pool) where its count differs
+    /// (Helmholtz CH4.7b2d1).
     pub(super) pool: Option<Arc<ThreadPool>>,
     /// The most points (sources plus targets) one rank passes, agreed in step 2 (Helmholtz CH4.7a).
     pub(super) points: usize,
@@ -659,6 +672,11 @@ impl HelmholtzFmmBuilder {
     /// After step 2 (Helmholtz CH4.7a): the pool of [`capped_threads`] threads, the threads asked
     /// for capped by step 2's agreed points under `HelmholtzTuning::points_per_thread` at this
     /// rank's ISA, and its build agreed (one all-reduce, on every rank whatever the threads).
+    /// Under a work cap (Helmholtz CH4.7b2d1) it serves the steps before the operator's settings
+    /// and stays where [`work_pool`](Self::work_pool) asks the same count: a pool built after the
+    /// plan starts its threads on the node that holds the build's memory (Kathleen, one rank of 40
+    /// threads over two sockets: 41 busy threads on 21 cores, the evaluation 1.2–1.3× slower until
+    /// the scheduler spreads them; `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`).
     ///
     /// # Collective operation
     pub(super) fn agreed_pool<C: CommunicatorCollectives>(
@@ -670,6 +688,136 @@ impl HelmholtzFmmBuilder {
         let threads = capped_threads(self.threads, agreed.points, per_thread);
         agreed.pool = agree(comm, Self::pool(threads))?;
         Ok(())
+    }
+
+    /// Under a work cap (`HelmholtzTuning::work_per_thread`; Helmholtz CH4.7b2d1), after the
+    /// operator's settings: the planned work W of every rank
+    /// ([`planned_pool_work`](Self::planned_pool_work)), its largest over the ranks (one
+    /// all-reduce), and where [`work_capped_threads`] differs from the pool's count (the points
+    /// cap's, [`agreed_pool`](Self::agreed_pool)), a pool of that count in its place, the operator
+    /// on it. Returns the operator and the agreed W, `None` without a work cap.
+    ///
+    /// The cap is each rank's class's (`WorkPerThread::resolve` at its ISA), agreed as its largest
+    /// seconds per thread over the ranks and none where any rank has none (constraint 9), as are
+    /// W and the pools' counts, so that every rank builds or keeps a pool alike. The points cap's
+    /// pool stays where its count lies within [`POOL_KEEP_SHARE`] of the work cap's on every rank:
+    /// a new pool's threads start near the build's memory (on Kathleen one rank's 40 threads
+    /// rebuilt at 40 ran 1.2–1.3× slower, and W1 at kD = 50 went from 39 to 40), so a near count
+    /// is not worth one.
+    ///
+    /// # Collective operation
+    ///
+    /// On every rank alike, whatever the settings: one all-reduce, and the pool's agreement where
+    /// the agreed values replace it.
+    pub(super) fn work_pool<T, C>(
+        &self,
+        operator: HelmholtzOperator<T, Unbuilt>,
+        (plan, leaf_points, levels): (&Plan, &LeafPoints, &Levels),
+        agreed: &mut Agreed,
+        comm: &C,
+    ) -> Result<(HelmholtzOperator<T, Unbuilt>, Option<f64>), HelmholtzFmmError>
+    where
+        T: SimdScalar + Equivalence + Default,
+        C: CommunicatorCollectives,
+    {
+        let cap = self.tuning.work_per_thread.resolve(agreed.isa);
+        let work = match cap {
+            Some(_) => self.planned_pool_work(&operator, plan, leaf_points, levels, agreed.isa),
+            None => 0.0,
+        };
+        let built = agreed
+            .pool
+            .as_ref()
+            .map_or(1, |pool| pool.current_num_threads()) as f64;
+        // W (a model that is not finite caps nothing), the seconds per thread (none: ∞) and the
+        // pools' counts, largest and smallest, agreed in one all-reduce.
+        let local = [
+            if work.is_finite() {
+                work
+            } else {
+                f64::INFINITY
+            },
+            cap.unwrap_or(f64::INFINITY),
+            built,
+            -built,
+        ];
+        let [work, per_thread, most, fewest] = reduced(comm, &local, SystemOperation::max())[..]
+        else {
+            unreachable!("four values reduced")
+        };
+        if per_thread.is_infinite() {
+            return Ok((operator, None));
+        }
+        let threads = work_capped_threads(self.threads, work, per_thread);
+        if most == -fewest && (most - threads as f64).abs() <= POOL_KEEP_SHARE * threads as f64 {
+            return Ok((operator, Some(work)));
+        }
+        // The old pool goes first, so that its threads end before the new ones start.
+        agreed.pool = None;
+        let operator = operator.replace_pool(None);
+        agreed.pool = agree(comm, Self::pool(threads))?;
+        Ok((operator.replace_pool(agreed.pool.clone()), Some(work)))
+    }
+
+    /// This rank's planned work (Helmholtz CH4.7b2d1), the modelled seconds at one thread of the
+    /// pool's work in the build and one evaluation, from the settings, the plan and its points per
+    /// leaf before the tables: the cost model per level and kind (`priced_cost_model`, as the cut
+    /// prices; `HelmholtzCosts::level_costs`) of [`HelmholtzOperator::planned_level_work`] with no
+    /// waves counted (their quadrature is the build's to count), over `cost::level_counts` of the
+    /// plan (a ghost leaf's sources taken as this rank's mean per local leaf: their counts come
+    /// with the evaluator's exchange); a level with waves priced instead per box with a V row by the
+    /// time rule's model ([`DiagonalCosts::plane_wave`], `levels`' agreed costs) at its degree; and
+    /// on each level with a V pair on this rank, its M2L tables' modelled build
+    /// ([`HelmholtzOperator::planned_table_builds`] by the class's `TableBuildCosts`), counted once
+    /// per rank: an overestimate where a node's ranks share the tables (`NodeTables::PerNode`) or a
+    /// table store holds them, and a level whose M2L is left out or pruned prices no waves. Without
+    /// communication.
+    pub(super) fn planned_pool_work<T, S>(
+        &self,
+        operator: &HelmholtzOperator<T, S>,
+        plan: &Plan,
+        (sources, targets): &LeafPoints,
+        levels: &Levels,
+        isa: Isa,
+    ) -> f64
+    where
+        T: SimdScalar + Equivalence + Default,
+        S: TableState,
+    {
+        let uncounted = vec![true; operator.nlevels()];
+        let work = operator.planned_level_work_counting(self.tuning.pair_calls, &uncounted);
+        let costs = self
+            .priced_cost_model(isa)
+            .level_costs(&work, self.gradients);
+        let tables = operator.planned_table_builds(&table_build_costs(isa));
+        let leaves = plan.index().leaves().len();
+        let mean = match sources.len() {
+            0 => 0,
+            n => (sources.iter().sum::<usize>() + n / 2) / n,
+        };
+        let mut all = sources.clone();
+        all.resize(leaves.max(sources.len()), mean);
+        let counts = level_counts(plan, &all, targets);
+        let waves = levels.costs.plane_wave;
+        (0..counts.len().min(work.len()))
+            .map(|l| {
+                let modelled = costs[l].cost(&counts[l])
+                    + match work[l].m2l {
+                        LevelM2l::PlaneWave { .. }
+                            if !work[l].skipped[OperatorKind::M2l as usize] =>
+                        {
+                            counts[l].v_boxes as f64 * DiagonalCosts::unit(waves, work[l].degree)
+                        }
+                        _ => 0.0,
+                    };
+                let built = if counts[l].kinds.get(OperatorKind::M2l) > 0 {
+                    tables[l]
+                } else {
+                    0.0
+                };
+                modelled * 1e-9 + built
+            })
+            .sum()
     }
 
     /// Step 4: the leaf key of every point (sources, then targets) and the octree with the leaf
