@@ -14,11 +14,11 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CH2.3h Yukawa's plateau (and complex k's) when no gradients are asked | code done (default waits for D-1, D-2) | 43c1e30f |
-| 2 | CH2.3g Pruning by the points' spacing | code done (opt-in until D-3) | bf1934af |
-| 3 | CH2.1d3d The waves' halving on Yukawa | code done (opt-in until D-4) | feac66e4 |
-| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | code done (opt-in until D-5; the Rotation refit with 5) | 70d5b883 |
-| 5 | CHA.7d4 Yukawa's cost model constants | – | – |
+| 1 | CH2.3h Yukawa's plateau (and complex k's) when no gradients are asked | **done** (D-1 the plateau, D-2 the field-norm part; defaults 291c8754) | 43c1e30f, 291c8754 |
+| 2 | CH2.3g Pruning by the points' spacing | **done** (D-3, decision 9: on by default) | bf1934af, 291c8754 |
+| 3 | CH2.1d3d The waves' halving on Yukawa | **done** (D-4: on, the host; priced at the full count, decision 8) | feac66e4, e9d0b073, 291c8754 |
+| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | **done** (D-5: `Before` stays, `Predicted` an opt-in; B23's refit x86 800 + 4.29 q³) | 70d5b883, ca. 13:50 commit |
+| 5 | CHA.7d4 Yukawa's cost model constants | x86 and AVX2 **done** (held out 0.068 against 0.746); NEON next (locust queue) | scaffold, x86/AVX2 commit |
 
 The code of 1–4 first (each its own commits, tests first), then one accuracy campaign and one timing campaign per
 machine for 1–4, then the fits of 4 (Rotation) and 5 on the final code, then their held-out verification.
@@ -242,28 +242,15 @@ Risks: the group is large; each member is its own commits and its own checkpoint
    on (decision 9); D-4 the halving on (host); D-5 `Before` stays, `Predicted` an opt-in.
 
 ## Pending runs
-- **Discarded, 07:15** (outputs kept aside as `runs/group-d/k1-bad`, `k2-bad` on Kathleen, `neon-bad` on locust): job 693670
-  (cancelled), the finished split jobs 693673 and 693674, and the first NEON stream. `helmholtz_accuracy` built each run's
-  case from `base_case` plus the fields its loop copies, so `--pruning-spacing` and `--wave-halving` were parsed and dropped:
-  its launches ran neither candidate (`prune`, `halve`, `time-prune` and `time-halve` measured nothing; the others ran
-  without the candidates). `helmholtz_boxes` applies every flag, so its runs were right; all are rerun anyway, on one
-  binary. Fixed in 4d27b913 (each case from `HarnessFlags::case`); checked on the M6 (W1 at κD = 30: level 2's waves 2555 →
-  1864 halved; W3 at κD = 1000: 3 → 4 levels pruned with the clause). The same drop hit `--wave-sources ranks`; group C's
-  quoted gain was measured while the price was its branch's default (its decision 11).
-- **Kathleen job 693680** (4 nodes, `small`, 12 h limit, c11b-004/013 excluded; tree `src/tbetcke_h-group-d` at 4d27b913,
-  built in the job): `group-d-campaign.sh /scratch/scratch/ucahtbe/fmm/runs/group-d/k3` with streams
-  `auto:deg-y,prune,prune-boxes`, `auto:deg-c,norm,halve`, `avx2:deg-y,deg-c,norm,halve`,
-  `auto:time-deg,time-prune,time-halve,time-pred` (`DEG_C_RULES=ch2-3h-plateau`: the field-norm candidate only if the plateau
-  fails D-1). A launch at 10⁵ takes seconds, so the time stages fit one stream (decision 6's split jobs not needed again).
-- **Kathleen job 693689** (4 nodes, `small`, `afterany:693680`; built in the job at e9d0b073, decision 8's pricing):
-  `group-d-campaign.sh .../runs/group-d/k4` with streams `auto:time-halve,time-halve-large,halve`, `auto:time-pred`,
-  `auto:time-deg,time-prune`, `avx2:halve`: the time stages and the halving's errors on the final code (693680's time
-  stages and `halve` ran the halved pricing; its accuracy stages stand, the pricing moving only Auto's choice of the waves).
-- **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at 4d27b913, rebuilt at e9d0b073 at 07:45 under
-  the running stream: its later launches and the time stages run decision 8's pricing): NEON accuracy `group-d-runs.sh
-  /data/ucahtbe/runs/group-d/neon deg-y deg-c norm halve`, then in the same chain `time-halve` and `time-pred` at every ε with
-  GATE=1 into `neon-time/` (decision 7 not taken).
-- After both: the defaults per D-1 to D-5, then the fits (5, and 4's Rotation) on the final code, Kathleen and locust.
+- **locust** (queued in the ledger behind CHA.22's and CHA.19's D9s): NEON's `fit` and `ver` (`group-d-runs.sh
+  /data/ucahtbe/runs/group-d/neon-fit fit ver`, RANKS 72 × 1), for `YUKAWA_COSTS_NEON` (now the complex path's) and NEON's
+  Rotation pair (its intercept 270 already below the bound).
+- **Kathleen 693736** (`check.sbatch root strict`), **693737** (`mpi.sbatch 1 2 4 8`), **693738** (exec with `--features cpu`:
+  Clippy, the device operator tests, `helmholtz_device`), each 2 nodes `small` (both `singlenode` slots held by CH9.1d's chain),
+  tree at b144df39.
+- Done: Kathleen 693680 (accuracy), 693689 (time stages, `halve` on the final pricing), 693735 (the fits); locust's accuracy
+  and time stages (outputs copied to the M6's scratchpad, to be archived under `~/projects/fmm-archive/`). Discarded: 693670,
+  693673, 693674 and the first NEON stream (the harness's dropped flags).
 
 ## Open questions
 None (the lane rules: each question takes the recommended option, recorded above).
