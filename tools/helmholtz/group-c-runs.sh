@@ -28,6 +28,13 @@
 #               one launch per setting at 1 × T: the form forced where a class passes (`--diagonal-costs form`; the
 #               "Diagonal M2L" table's S → F, F → R and pair thread-seconds) and RCR forced (`--diagonal-costs rcr`);
 #               ROUNDS rounds (default 3).
+#   campaign <b> CH4.7b2b's campaign: every flagged run (FLAGGED), CH4.5 §3.4's six rows (W1 and W2 at kD = 30 and W3 at
+#               kD = 10 at 10⁻³, random and constant density, at the node's split) and CH4.5's large cases (W1 and W3 at
+#               kD = 100 at 10⁻⁶, at the node's split and 1 × T), `--settings defaults --levels` under `--form-choice
+#               rules` (today's default), `build` and `decided`, one setting per launch, three rounds in rotated order.
+#   leaves <b>  CH4.7c's A11 (NEON): W1 and W2 at kD = 250, 500 and 1000 at 10⁻⁶ at 1 × T and 4 × T/4, `--leaf-size 128`
+#               against 256, three rounds, A B B A.
+# P2P (an extra `--p2p` value of every `--settings defaults` launch, e.g. avx2: the AVX2 class on Kathleen),
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), TIMEOUT per launch (default 1800 s), DRY_RUN (print the
 # launches only), GATE=1 (wait for a quiet machine before each launch; QUIET in % of a core, default 50), as
 # tools/helmholtz/ch4-7b2d1-runs.sh. `tools/helmholtz/group-c-tables.py <stage> <out-dir>…` reads the outputs. Times are
@@ -156,7 +163,10 @@ case_run() {
     read -r problem split eps <<< "$3"
     shift 3
     local workload=${problem%@*} kd=${problem#*@}
-    run "$n" "$b" "$split" - --workload "$workload" --kd "$kd" --eps "$eps" --settings defaults "$@"
+    local p2p=()
+    [ -n "${P2P:-}" ] && p2p=(--p2p "$P2P")
+    run "$n" "$b" "$split" - --workload "$workload" --kd "$kd" --eps "$eps" --settings defaults \
+        ${p2p[@]+"${p2p[@]}"} "$@"
 }
 
 # `label <case>`: a file-name part, e.g. w4-sphere-10-1e-3-4x10.
@@ -167,7 +177,54 @@ label() {
     echo "$name-$kd-$eps-$split"
 }
 
+case $MACHINE in
+K) node=4x10 full=1x40 ;;
+L) node=4x18 full=1x72 ;;
+*) node=2x3 full=1x6 ;;
+esac
+SIX=()
+for dens in random constant; do
+    for p in w1@30 w2@30 w3@10; do
+        SIX+=("$p $node 1e-3 $dens")
+    done
+done
+CAMPAIGN_LARGE=("w1@100 $node 1e-6" "w1@100 $full 1e-6" "w3@100 $node 1e-6" "w3@100 $full 1e-6")
+
 case $stage in
+campaign)
+    b=$1
+    for round in 1 2 3; do
+        case $round in
+        1) order="rules build decided" ;;
+        2) order="decided build rules" ;;
+        *) order="build rules decided" ;;
+        esac
+        for c in "${FLAGGED[@]}" "${SIX[@]}" "${CAMPAIGN_LARGE[@]}"; do
+            read -r problem split eps dens <<< "$c"
+            l=$(label "$problem $split $eps")${dens:+-$dens}
+            extra=()
+            [ -n "$dens" ] && [ "$dens" != random ] && extra=(--density "$dens")
+            for choice in $order; do
+                case_run "$l-$choice-r$round" "$b" "$problem $split $eps" --form-choice "$choice" \
+                    ${extra[@]+"${extra[@]}"}
+            done
+        done
+    done
+    ;;
+leaves)
+    b=$1
+    for round in 1 2 3; do
+        for c in "w1@250" "w1@500" "w1@1000" "w2@250" "w2@500" "w2@1000"; do
+            for split in $full $node; do
+                l=$(label "$c $split 1e-6")
+                if [ "$round" = 2 ]; then order="256 128"; else order="128 256"; fi
+                for leaf in $order; do
+                    case_run "$l-leaf$leaf-r$round" "$b" "$c $split 1e-6" --leaf-size "$leaf"
+                done
+            done
+        done
+    done
+    ;;
 isolate)
     b=$1
     for round in $(seq 1 "${ROUNDS:-3}"); do
