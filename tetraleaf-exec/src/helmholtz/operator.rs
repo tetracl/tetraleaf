@@ -2353,9 +2353,24 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self.kernel.plane_wave_raise
     }
 
+    /// The waves per direction every rule prices on `level`: [`plane_wave_waves`](Self::plane_wave_waves)'s,
+    /// but the full count on a halved Yukawa level (Helmholtz CH2.1d3d, group D's decision 8).
+    fn priced_waves(&self, level: usize) -> usize {
+        let kernel = &self.kernel;
+        match kernel.plane_wave_level(level) {
+            Some(l) => l.tables().blocks().iter().map(|b| b.full).sum(),
+            None => kernel.wave_left_out(level).map_or(0, |precision| {
+                let mut levels = vec![None; level + 1];
+                levels[level] = Some(precision);
+                let parts = PoolParts(self.execution.pool.as_deref());
+                kernel.wave_counts(kernel.tables.k_hat(0), &levels, &parts)[level]
+            }),
+        }
+    }
+
     /// The waves per direction of `level`, Σₖ Nₖ of its quadrature, under
     /// [`HelmholtzM2l::PlaneWave`] (or [`HelmholtzM2l::Auto`] with waves); 0 where the level
-    /// runs another M2L.
+    /// runs another M2L; on a halved Yukawa level the values run (Helmholtz CH2.1d3d).
     ///
     /// On a level left without its tables (no V pair on any rank, Helmholtz CH8.5) the count is
     /// its quadrature's, built on the first call and kept (Helmholtz CH4.7b1a: never in the build).
@@ -3459,6 +3474,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// bodies). [`planned_level_work`](Self::planned_level_work) gives the same before the tables
     /// (Helmholtz CHA.7e2).
     pub fn level_work(&self, pairs: bool) -> Vec<LevelWork> {
+        // `priced_waves`: the full count where Yukawa's waves are halved, as the rules price them and as
+        // `planned_level_work` counts them (group D's decision 8).
         (0..self.nlevels())
             .map(|l| LevelWork {
                 degree: self.degree(l),
@@ -3466,7 +3483,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                 m2l: self.level_m2l(
                     l,
                     self.m2l_on(l),
-                    self.plane_wave_waves(l),
+                    self.priced_waves(l),
                     self.diagonal_classes(l).as_deref(),
                 ),
                 skipped: self.skipped(l, pairs),
