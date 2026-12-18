@@ -73,8 +73,9 @@ Risk: a stale slot left in the map between levels; `take_slots` clears first and
 - dps31: Clippy `cpu,cuda` passed. `cargo test -p tetraleaf-exec --features cuda --release`: `helmholtz_device` fails,
   the same on `main` (d0cf1ae0) and passing at 311ebdae (`main` before group B, #413): "cuda: clusters, kD = 20, p = 8,
   real charges, separate targets with 1 vectors: not bit for bit on every rank" (`host_fallback(EVERY_KIND)` against the
-  host FMM). Not CHA.6e's: handed to the locust lane, who take it into CHA.19 (their reading: CH7.9's CUDA machine class,
-  NEON's table, against the x86 host's AVX2 class). The rest of the suite with `--no-fail-fast` (fd4e354c): every other executable passed (the lib's 60, `helmholtz` 194, the
+  host FMM). Not CHA.6e's: reported to the locust lane, fixed in #417 (838ca7f8; CH7.9's CUDA machine class, NEON's table,
+  against the x86 host's AVX2 class: the full host fallback now takes the host's class). After merging it:
+  `helmholtz_device` on dps31's CUDA passed at 1, 2 and 4 ranks (234, 528, 384 s). The rest of the suite with `--no-fail-fast` (fd4e354c): every other executable passed (the lib's 60, `helmholtz` 194, the
   five Helmholtz FMM executables, `mpi_exec`, `invariance`, `operator` 40, …).
 - `/verify` on the M6: fmt, Clippy (default, examples, workspace, `cpu,metal`), the CUDA check, docs (and `--features
   cpu`) passed; `cargo test --workspace` at opt-level 1 (`target/opt1`) 1,833 passed, 0 failed; `run-mpi-tests.sh` at

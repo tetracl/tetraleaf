@@ -10123,9 +10123,10 @@ request, using this template:
 - Checks: fmt, Clippy (default, examples, workspace, tetraleaf-exec `cpu,metal`; `cpu,cuda` on dps31), the CUDA check,
   docs (and `--features cpu`), `cargo test --workspace` at opt-level 1 (the M6); the MPI list at 2 and 4 ranks; the PR
   names each result. dps31's CUDA `helmholtz_device` fails since group B (#413), on `main` as on the branch, passing at
-  311ebdae: handed to the locust lane, taken into CHA.19.
+  311ebdae: reported to the locust lane, fixed in #417 (838ca7f8, the machine class follows where the kinds run);
+  `helmholtz_device` on dps31's CUDA after merging it: passed at 1, 2 and 4 ranks (234, 528, 384 s).
 - Decisions: the map on the device operator, reserved at attach; CHA.6b's A/B lines reused (both recommended; standing
   rule, 2026-12-17).
 - Laplace: not touched (the Helmholtz device path only).
-- Follow-ups: none of CHA.6e's; the CUDA `helmholtz_device` failure is CHA.19's (the locust lane, 2026-12-18).
+- Follow-ups: none (the CUDA `helmholtz_device` failure fixed in #417).
 
