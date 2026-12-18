@@ -220,8 +220,6 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
   `t1-cross` 693820 done 18:58–19:26, 200 launches exit 0).
   Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
-- Do not sync Kathleen's tree before its queued jobs end: they call the script's old path `tools/helmholtz/ch9-1d-runs.sh`
-  (moved to `tools/helmholtz/tasks/` with `main`'s group I, #414, merged into this branch at 14:05).
 - locust: built at 15b13de1 (tree `/data/ucahtbe/fmm/tbetcke/h-ch9-1d`, 2026-12-18 15:00; the release examples and the
   `rustfft` build), Kathleen's grid tables copied to `/data/ucahtbe/runs/ch9-1d/k/grid`. After group F's hold (agreed with
   fmm-lane-mac, 15:00; ended 16:08) running from 16:09: `t1a` done 16:09–17:01 (217 launches, exit 0, ours at 4 × 18 and
