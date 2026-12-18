@@ -1337,7 +1337,7 @@ mod tests {
     /// level of a uniform and an adaptive tree (p = 8).
     #[test]
     fn plane_wave_parents_are_the_builders_before_the_shared_traversal() {
-        use tetraleaf_plan::plan::Plan;
+        use tetraleaf_plan::plan::{Plan, PlanRules};
         let tables = HostPlaneWaveTables::<f64>::build(8);
         let mut parents = 0;
         for map in test_trees() {
@@ -1345,7 +1345,9 @@ mod tests {
             let root = morton::root();
             let partition =
                 tetraleaf_octree::octree::PartitionMap::new(vec![root], vec![0, 1], &[false], 0);
-            let plan = Plan::from_key_types(&map, nlevels, &partition).expect("a plan");
+            let plan =
+                Plan::from_key_types_with_rules(&map, nlevels, &partition, &PlanRules::default())
+                    .expect("a plan");
             for (level, lists) in plan.levels().iter().enumerate() {
                 let ours = plane_wave_parents(plan.index(), level, lists.v(), &tables);
                 let before = plane_wave_parents_before(plan.index(), level, lists.v(), &tables);
