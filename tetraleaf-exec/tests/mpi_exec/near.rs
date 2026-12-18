@@ -44,6 +44,10 @@ static NEAR_SEEN: std::sync::Mutex<Vec<(&'static str, usize)>> = std::sync::Mute
 /// one-rank `Fmm` of the same rule over the union bit for bit (`check_one_rank`); the
 /// report (the choice, the crossovers of the cost model). The rule of the cost model is
 /// the default since Phase 6 T11, so every other check of the scenario runs it.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the check's inputs, and the `Tally` it counts into (CHA.8)"
+)]
 pub fn check_near_rule<T: Stored + SimdScalar + Equivalence + Default>(
     builder: &FmmBuilder<T>,
     (sources, targets): (&[[f64; 3]], &[[f64; 3]]),

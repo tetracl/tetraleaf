@@ -24,6 +24,10 @@ static BATCHED_SEEN: std::sync::Mutex<Vec<BatchedKey>> = std::sync::Mutex::new(V
 /// φ and ∇φ) and at those threads with the same bits; on several ranks the fused output
 /// is bit for bit the one-rank fused `Fmm` over the union (rank-count invariance). Nothing
 /// under another strategy.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the check's inputs, and the `Tally` it counts into (CHA.8)"
+)]
 pub fn check_batched<'o, T: Stored + SimdScalar + Equivalence + Default>(
     builder: &FmmBuilder<T>,
     points: (&[[f64; 3]], &[[f64; 3]]),
