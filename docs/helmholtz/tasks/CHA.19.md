@@ -167,9 +167,7 @@ licenses`; the spikes' `cargo check` with `metal` (M6) and `cuda` (dps31); `carg
 - Interleaved, done: the group B regression on x86 CUDA, #417 merged 838ca7f8 (record `group-b.md`, "Fix after the merge").
 
 ## Pending runs
-- dps31: `cargo test -p tetraleaf-exec --features cuda --release -- --ignored` (the CUDA gates) and whether `--features
-  metal` builds on Linux; logs `dps31:/local/betcke/fmm/runs/cha-19/exec-ignored.log`, `metal-linux.log`. Decides only the
-  report's §4.1 line and §3's Metal sentence.
+- dps31: done (the CUDA gates all passed; `--features metal` builds on Linux, so CI lints it, abe3cd02).
 - locust: D9, host and CUDA, `main` against the branch (`tools/helmholtz/group-a-anchor.sh`, GATE=1), queued in the slot
   ledger behind group D (about 15:00), group I and CHA.22. The PR stays a draft until it is done.
 

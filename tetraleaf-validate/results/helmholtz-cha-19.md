@@ -102,7 +102,7 @@ Branch at b6108c8b/dd42386d (the last two commits change docs, CI and braces onl
 | `cargo test -p tetraleaf-validate --features cuda --release --test device_fmm` | passed (Laplace smoke and Helmholtz W1 at kD = 10 and 10 + 1i) |
 | `cargo test --workspace` at CI's opt-level 1 (`target/opt1`) | 1,831 passed, 0 failed |
 | `run-mpi-tests.sh build`, `run … 2 4` (CI's MPI list, opt-level 1) | 36 of 36 passed |
-| `cargo test -p tetraleaf-exec --features cuda --release -- --ignored` (the gates) | PENDING-IGNORED |
+| `cargo test -p tetraleaf-exec --features cuda --release --no-fail-fast -- --ignored` (the gates; `main` with #415, #417 merged) | every gate passed: `accuracy` 149 s, `adaptive` 122 s, `device_cuda` 208 s, `device_fmm` 511 s, `device_ranks` 118 s, `dipoles` 162 s, `multi_rank` 2,143 s, `operator`'s 7 CUDA tests 113 s, the ignored Helmholtz test 169 s |
 
 What the first CUDA run found, each a test that had only ever run on the CPU runtime:
 
