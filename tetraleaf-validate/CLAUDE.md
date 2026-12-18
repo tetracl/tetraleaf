@@ -226,9 +226,11 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   both examples); the matrix's `vec8` and `pot` modifiers and `memory` runs; `check_fmm3d_measures`' `fmm3d_vectors`.
 - The regular volume grid (CH9.1a2b1; `results/helmholtz-ch9-1a2b1.md`; review M26, M33): `helmholtz_workloads::Workload::Grid`
   (`grid:<n>`, n = m³ cell centres; the harness's own, not the census's); `check_grid`; the matrix's `m26`, `m33` rows.
-- The form choice on the build (CH4.7b2a; `docs/helmholtz/tasks/CH4.7b2a.md`): `Case::form_choice` (`None` in both
-  constructors), `--form-choice`, `Row::form_choices` and the table "Form choice"; `tools/helmholtz/ch4-7a-runs.sh`'s stage
-  `form`, `ch4-7b2a-tables.py`.
+- The form choice on the build (CH4.7b2a; `docs/helmholtz/tasks/CH4.7b2a.md`): `Case::form_choice` (`Rules` in `Case::new`
+  since CH4.7b2b's default `Machine`, `None` in `Case::defaults`), `--form-choice` (`machine`, `rules`, `build`, `decided`,
+  `matrices`), `Row::form_choices` and the table "Form choice"; `tools/helmholtz/ch4-7a-runs.sh`'s stage `form`,
+  `ch4-7b2a-tables.py`; group C's campaign (`tools/helmholtz/group-c-runs.sh campaign`, `group-c-tables.py campaign`,
+  `results/helmholtz-group-c.md`).
 - Laplace's rows of the final comparison (CH9.1a2b2; `results/helmholtz-ch9-1a2b2.md`; the H4 gate's B14, B15): `scaling::ChargeDensity`
   and `Workload::density` (`Random` in `Workload::new`), `scaling --density`, `density=` at the summary's end; `tests/scaling.rs`'
   `constant_density`; `tools/scaling/run.sh`'s `T9_DISTS`, `T9_STRATEGY`, `T9_DENSITY`; `ch9-1-runs.sh`'s stage `laplace`.

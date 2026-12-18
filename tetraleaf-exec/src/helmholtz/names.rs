@@ -385,23 +385,36 @@ impl FromStr for Pruning {
 impl fmt::Display for FormChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Machine => f.write_str("machine"),
             Self::Rules => f.write_str("rules"),
             Self::Build { evaluations } => write!(f, "build:{evaluations}"),
+            Self::BuildDecided { evaluations } => write!(f, "decided:{evaluations}"),
+            Self::Matrices { evaluations } => write!(f, "matrices:{evaluations}"),
         }
     }
 }
 
-/// Parses the [`Display`](fmt::Display) form, and `build` for `build:1`.
+/// Parses the [`Display`](fmt::Display) form, and `build`, `decided` and `matrices` for one evaluation.
 impl FromStr for FormChoice {
     type Err = UnknownSetting;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let expected = "`rules`, `build` or `build:<n ≥ 1>`";
+        let expected = "`rules`, `build`, `build:<n ≥ 1>`, `decided`, `decided:<n ≥ 1>`, `matrices` or `matrices:<n ≥ 1>`";
+        let count = |prefix: &str| {
+            s.strip_prefix(prefix)
+                .and_then(|n| n.parse::<u64>().ok())
+                .filter(|&n| n >= 1)
+        };
         match s {
+            "machine" => Ok(Self::Machine),
             "rules" => Ok(Self::Rules),
             "build" => Ok(Self::Build { evaluations: 1 }),
-            _ => match s.strip_prefix("build:").and_then(|n| n.parse::<u64>().ok()) {
-                Some(evaluations) if evaluations >= 1 => Ok(Self::Build { evaluations }),
+            "decided" => Ok(Self::BuildDecided { evaluations: 1 }),
+            "matrices" => Ok(Self::Matrices { evaluations: 1 }),
+            _ => match (count("build:"), count("decided:"), count("matrices:")) {
+                (Some(evaluations), _, _) => Ok(Self::Build { evaluations }),
+                (_, Some(evaluations), _) => Ok(Self::BuildDecided { evaluations }),
+                (_, _, Some(evaluations)) => Ok(Self::Matrices { evaluations }),
                 _ => unknown("form choice", s, expected),
             },
         }

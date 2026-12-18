@@ -7,13 +7,14 @@ Progress is logged in `docs/helmholtz/progress.md`; each task's plan is
 `docs/helmholtz/tasks/<ID>.md`; each milestone's gate report is
 `docs/helmholtz/gates/<milestone>.md`.
 
-Status (2026-12-18, CH4.7b2d1): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
+Status (2026-12-18, group C): **every milestone closed: HR, H0 to H9** (H9 on 2026-12-17, `docs/helmholtz/gates/H9.md`;
 the gates' reports in `docs/helmholtz/gates/`). From 2026-12-18 the open tasks run as **the merged groups** (below; the user,
-2026-12-17) in three lanes, every question taken as recommended; the priority list after H9 ended with CHA.5f (#390), CH4.7a
-(#395), CH4.7b1 (#397, #400, #403), CHA.6a (#399) and CH9.1a2 (#398, #401, #404) done. The work in flight then is done: CHA.6b (#408), CH4.7b2a (#409: the form
-choice on the build, opt-in) and CH4.7b2d1 (the pool capped by the planned work, x86 at 8 ms per thread, AVX2 and NEON
-keeping the points cap; report `helmholtz-ch4-7b2d1.md`). Next per lane: Mac A, H, I, F; locust B, CHA.19, CH7.7;
-Kathleen C, D, G, E; CH9.1d last. No timed run on the M6. The project was renamed
+2026-12-17) in three lanes, every question taken as recommended. Done: CHA.6b (#408), CH4.7b2a (#409), CH4.7b2d1 (#406), group
+A (#410) and group C (CH4.7b2c, CH4.7b2d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c; CH4.7 and CH4.7b2 closed): the form
+choice weighs Batched's build at one evaluation by default on every measured class (`FormChoice::Matrices`), six of CH9.1c's
+nine flagged runs now below FMM3D's call; Kathleen's drift is NUMA placement; the waves' price per source a rank computes an
+opt-in (constraints 2 and 9); follow-ups CH4.3g, CH4.7d, CH4.7e, CH8.10 off the list (report `helmholtz-group-c.md`). Next per
+lane: Mac H, I, F; locust B, CHA.19, CH7.7; Kathleen D, G, E; CH9.1d last. No timed run on the M6. The project was renamed
 tetraleaf on 2026-11-21. The history of this line until H6.G is in
 `progress.md` and in this file's history (`git show 4b5b37f:docs/helmholtz/roadmap.md`); until H1.G
 in `git show 8475009:docs/helmholtz/roadmap.md`; until the H4 gate in `git show
@@ -26,7 +27,7 @@ until CH4.9a2b in `git show 9401720:docs/helmholtz/roadmap.md`; until CH4.9b1 in
 c2ccf51:docs/helmholtz/roadmap.md`; until CH4.9b2 in `git show 2a65aa1:docs/helmholtz/roadmap.md`;
 until CH2.1a in `git show 72bcf40:docs/helmholtz/roadmap.md`; until CH2.1b in `git show
 2413c5b:docs/helmholtz/roadmap.md`; until CH2.1c in `git show b8d37fc:docs/helmholtz/roadmap.md`; until CH2.1e in `git show
-4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b2 in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2a in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2d1 in `git show 4667812d:docs/helmholtz/roadmap.md`.
+4f8027d:docs/helmholtz/roadmap.md`; until CH2.2a in `git show 49208e4:docs/helmholtz/roadmap.md`; until CH2.2b1 in `git show 63a7a4f:docs/helmholtz/roadmap.md`; until CH2.2b2 in `git show f47d676:docs/helmholtz/roadmap.md`; until CH2.2b3a in `git show 98ca266:docs/helmholtz/roadmap.md`; until CH2.2b3b in `git show 40814db:docs/helmholtz/roadmap.md`; until CH2.2c in `git show 394d928:docs/helmholtz/roadmap.md`; until CH2.3a in `git show 147fb28:docs/helmholtz/roadmap.md`; until CH2.3b in `git show 2f38ccf:docs/helmholtz/roadmap.md`; until CH2.1d2 in `git show db87412:docs/helmholtz/roadmap.md`; until CH2.1d3b in `git show 2d79dff:docs/helmholtz/roadmap.md`; until CH2.1d3c1 in `git show 81bd0c6:docs/helmholtz/roadmap.md`; until CH2.1d3c2 in `git show 78368d2:docs/helmholtz/roadmap.md`; until CH2.5 in `git show 3991d9d5:docs/helmholtz/roadmap.md`; until H2.G in `git show 719be362:docs/helmholtz/roadmap.md`; until CHA.9a1 in `git show 31163a28:docs/helmholtz/roadmap.md`; until CHA.9a2 in `git show 340c8665:docs/helmholtz/roadmap.md`; until CHA.9a3 in `git show c5331c30:docs/helmholtz/roadmap.md`; until CHA.8a in `git show f36be06c:docs/helmholtz/roadmap.md`; until CH2.3f1 in `git show 7b0c8156:docs/helmholtz/roadmap.md`; until CH5.1a in `git show 6fa469bf:docs/helmholtz/roadmap.md`; until CH5.1c1 in `git show 49ca355b:docs/helmholtz/roadmap.md`; until CH5.1c2 in `git show 1b4208ab:docs/helmholtz/roadmap.md`; until CH5.3 in `git show c4b8e7d2:docs/helmholtz/roadmap.md`; until the H5 gate in `git show 4c1d3422:docs/helmholtz/roadmap.md`; until CH5.4b2 in `git show 989f3bb1:docs/helmholtz/roadmap.md`; until the H5 gate's second run in `git show 3b4a1554:docs/helmholtz/roadmap.md`; until CHA.15 in `git show 6b26aff1:docs/helmholtz/roadmap.md`; until CHA.7a1 in `git show a158ea44:docs/helmholtz/roadmap.md`; until CHA.7a2 in `git show 5374aed2:docs/helmholtz/roadmap.md`; until CH8.0a in `git show 993fe2de:docs/helmholtz/roadmap.md`; until CH8.0b in `git show 0b4882f4:docs/helmholtz/roadmap.md`; until CH8.0c1 in `git show 65f8401e:docs/helmholtz/roadmap.md`; until CH8.0c2a in `git show 230d1943:docs/helmholtz/roadmap.md`; until CH8.0c2b in `git show 6c6dea2a:docs/helmholtz/roadmap.md`; until CH8.0c3 in `git show eeabc0d1:docs/helmholtz/roadmap.md`; until CHA.7b in `git show d7490c72:docs/helmholtz/roadmap.md`; until CH8.0d in `git show 8d80aa89:docs/helmholtz/roadmap.md`; until CHA.7c in `git show 1b8a7aac:docs/helmholtz/roadmap.md`; until CHA.7d1 in `git show 79aac917:docs/helmholtz/roadmap.md`; until CHA.7d2 in `git show dec4a6a7:docs/helmholtz/roadmap.md`; until CHA.7d3 in `git show 1bb73c10:docs/helmholtz/roadmap.md`; until CHA.7e1 in `git show 37f6bcda:docs/helmholtz/roadmap.md`; until the plan of 2026-12-12 in `git show 3ec30253:docs/helmholtz/roadmap.md`; until the HR, H0 and H8 gate in `git show 28debd14:docs/helmholtz/roadmap.md`; until the H7 gate in `git show 225bcd35:docs/helmholtz/roadmap.md`; until the H9 gate in `git show 4513c3a5:docs/helmholtz/roadmap.md`; until CH8.4 in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7a in `git show c34397fb:docs/helmholtz/roadmap.md`; until CH4.7b1a in `git show 40e0de5a:docs/helmholtz/roadmap.md`; until CH9.1a2a in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1b in `git show 2778dfe0:docs/helmholtz/roadmap.md`; until CH4.7b1c in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b1 in `git show 3e09031a:docs/helmholtz/roadmap.md`; until CH9.1a2b2 in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2a in `git show ad148fad:docs/helmholtz/roadmap.md`; until CH4.7b2d1 in `git show 4667812d:docs/helmholtz/roadmap.md`; until group C in `git show 3e4cce46:docs/helmholtz/roadmap.md`.
 
 ## How `/next-task` reads this file
 
@@ -324,6 +325,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D13 | RLST's `fftw_mkl` back end | – | – | – | withdrawn (RLST ≥ 0.11 has none) |
 | D14 | Ownership and schedule of Phase HR | – | – | – | closed (RLST 0.11.0 and 0.12.0) |
 | CH4.7b2d1 | The pool's work cap per machine class, and where the pool is built | the plan's readings (`docs/helmholtz/tasks/CH4.7b2d1.md`) | CH4.7b2d1 | CH4.7b2b | taken as recommended 2026-12-18 (lane rules, #405; no question to the user): CH4.7b2d split into d1 and d2; x86 8 ms per thread the default (adopted, 0.893), AVX2 and NEON keep the points cap (their 4 ms failed, 1.26 and 1.34), no re-reading after the data; the points cap's pool from step 2 kept unless the work cap's count differs by more than an eighth (a late pool crowds one NUMA node; report §4) |
+| Group C | CH4.7b2c–d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c's choices | the plan's readings (`docs/helmholtz/tasks/group-c.md`, decisions 1–12) | group C | CH4.3g, CH4.7d, CH4.7e, CH8.10 | taken as recommended 2026-12-18 (the standing rule; no question to the user): the `counted` slice; the builder's count seeds the operator; no far field at depth ≤ 1; the drift's reading and no library change; one build path; the form choice priced without its counted quadrature; CHA.13a's two measures; CH4.7b2b's three candidates (`Matrices` the default on AVX-512, AVX2, NEON); A9 and A11 considered; the price per source a rank computes an opt-in, not the default (constraints 2 and 9; a departure from CH4.3f's "or read from the rank's share") |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -869,16 +871,14 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 - [x] **CH4.3e c_leaf re-decided with the rule.** c_leaf 4 the default (0.874× and 0.790× c_leaf
   2's, from the under-resolved W3). Report `tetraleaf-validate/results/helmholtz-ch4-3e.md`. Signed off on #253: D11, §3.7, §5.1, §5.7
   amended.
-- [ ] **CH4.3f The time rule's costs at many ranks per node.** (Added at CH4.3b2c, its question
-  4, signed off 2026-11-22; off the list, kept off at CH4.5, its question 3, signed off 2026-11-24.) *Done when:* the waves' cost per box at one rank per
-  core on W3's dense levels explained (Kathleen 40 × 1, W3 at kD = 500, 10⁻⁸, level 4: 20.5 s
-  against 2.5 s at 1 × 40, the form 2.6 s; CH4.3b2c's report §8) and the time rule's costs fitted per
-  ranks per node (or read from the rank's share), the dense-level misses at one rank per node (3.5 %
-  and 2.2 % of the levels' time, its §5) refitted or closed, verified as CH4.3b2a on Kathleen and
-  locust at 1 × N and N × 1. Also (the H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review
-  2026-11-24, B12): first Kathleen's drift within a launch diagnosed (CH4.3b2c §6: the same
-  setting 1.09–1.20× slower the second time; an `off, off` launch, `numastat`, 2 × 20 against
-  1 × 40), before constants are fitted again. *Needs:* CH4.3b2c. *Machines:* Kathleen, locust.
+- [x] **CH4.3f The time rule's costs at many ranks per node.** Kathleen's drift within a launch is NUMA placement (a later
+  build's pages on node 0: 1.20–1.23× at 1 × 40; none at a rank per socket). At 40 × 1 each rank converts its ghosts' waves
+  (W3 at kD = 500's level 4: 672 sources for 104 targets), priced by the opt-in `rank_wave_sources` (23.76 → 6.59 s), not the
+  default (constraints 2 and 9; decision 11); §5's misses closed by CH4.7b1c's scoring; NEON's waves unit → CH4.7d. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §2–§3, §9.
+- [ ] **CH4.3g The build's memory first touched on the pool.** Added at group C (CH4.3f, report §2), off the list. A later
+  build in a process lands 85–94 % of its pages on NUMA node 0 at 1 × 40 and evaluates up to 1.23× slower. *Done when:* the
+  evaluator's and the operator's large stores first touched by the pool's threads (or the drift stated as the advice: a rank
+  per socket), measured with group C's `drift` stage. *Needs:* –. *Machines:* Kathleen.
 - CH4.4 kD sweep, with the FMM3D gate. Split on 2026-11-22 into CH4.4a and CH4.4b.
 - [x] **CH4.4a The kD sweep beside FMM3D.** Within ε on W1 to kD = 1000, W2 to 500, W3 to 200
   (at most 0.76 ε); one box at 114.7 ε beyond D1. Report `tetraleaf-validate/results/helmholtz-ch4-4a.md`. Signed off on #255.
@@ -889,36 +889,10 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   cost, CH4.8b §3; R10 of the H4 gate's second run), its faster variant (`default` alone on the plane wave at kD = 500 and
   the eight constant-density cases, CH4.4a's runs; review 2026-11-24, B11). Report `tetraleaf-validate/results/helmholtz-ch4-5.md`.
   Signed off on #257 (2026-11-24): CH4.2d, CH4.3f off the list, CH4.7 added.
-- CH4.7 The form choice prices the tables' build for small trees. (Added at CH4.5, its
-  question 4, signed off 2026-11-24; off the list.) *Done when:* the time rule (or the leaf rule) weighs the build of
-  Batched's matrices and the diagonal tables against the evaluation where one solve is the use, so
-  that the six Kathleen rows they explain (CH4.5 §3.4: W1 and W2 at kD = 30 and W3 at kD = 10, both
-  densities, 10⁻³; Batched at p = 11, 15–101 ms of the build) are not slower than FMM3D's call,
-  verified on CH4.5's small cases on Kathleen and locust with the large cases unchanged. Also (the
-  H4 gate's triage, the user on #258, 2026-11-24: "Accept all (Recommended)"; review 2026-11-24, A9, A10): a density-aware leaf rule
-  weighed beside c_leaf (the width cap only on boxes above a point count, the P2P phase contract
-  the hard cap), since c_leaf 4's gain is the under-resolved W3's alone (CH4.3e: 0.995 and 1.000
-  without it); the time rule's choices scored per level on cases outside its fit (W2; the M6
-  with the user's go-ahead). Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, A11): 128 against 256 points per
-  leaf on NEON after H4 (CH4.0d3 chose 128 at ε ≥ 10⁻⁷ for the evaluation alone; at 1 × 72 W1 at
-  kD = 1000 builds in 13.4–14.0 s at 128 against 7.6 s at 256, CH4.5 §5): W1 and W2 at kD = 250–1000
-  on locust at 1 × 72 and 4 × 18, the build and the evaluation apart. Also (from CH4.6a2, its report
-  §5–§6): the levels the time rule keeps on the waves where the form runs faster under either φ
-  step, Kathleen's W3 at kD = 500, 10⁻⁸, level 4 (0.87× with the product) and locust's W1 at
-  kD = 200, 10⁻⁷, level 4 (0.61×), W1 at kD = 500, 10⁻⁸, level 5 (0.91×) and W3 at kD = 200, 10⁻⁸,
-  level 3 (0.88×), in that scoring. *Needs:* CH4.5. *Machines:* Kathleen, locust.
-  Also (review 2026-12-16, A31): W2 at kD = 10 on locust as a test case (0.007 s at 10⁻³ and 10⁻⁸, the latter one leaf;
-  0.021 s at 10⁻⁶, flagged against FMM3D): every flagged case of the final comparison is a build loss on a small problem.
-  Also (CH9.1c2 §3–§4, the traces of all nine flagged runs): those nine as its test cases on both machines (Kathleen's W1,
-  W2, W3 at kD = 10 and W4's sphere at 10⁻³; locust's W2, W3 at kD = 10 and W4's cube at 10⁻³); the plane-wave tables priced
-  beside Batched's matrices and the diagonal tables (41 ms of a 50 ms build on Kathleen's W3 at kD = 10, 10⁻⁸); each
-  thread's scratch sized for the tables (6.8 ms at 1 × 72 on 1,276 points); a one-leaf tree built with only the steps a
-  direct sum needs (the settings, octree, counts, scratch and replan: 3.8–4.2 ms against FMM3D's 2.7–5.0 ms call on W1, W2
-  at kD = 10). On the priority list from 2026-12-17, item 2 (the H9 gate, question 4; the user: "1-4 as recommended").
-  Split on 2026-12-17 at CH4.7a's plan into CH4.7a, CH4.7b1, CH4.7b2 (on the priority list, item 2) and CH4.7c (off the
-  list) (the user: "a, b1, b2 on; c off (Recommended)"); the form choice weighs the build against n evaluations, n = 1 by
-  default and settable (the user: "n = 1, settable (Recommended)"); a §10 row CH4.7 added (the user: "Add a CH4.7 row
-  (Recommended)"; proposal Appendix A). The parent's Alsos go to the sub-tasks as below.
+- [x] CH4.7 The form choice prices the tables' build for small trees: CH4.7a, CH4.7b1 (a–c), CH4.7b2 (a–d), CH4.7c, all done
+  (group C, 2026-12-18, the last). Added at CH4.5 (its question 4; the user on #257: "Accept all 4 decisions as recommended.");
+  on the priority list from 2026-12-17 (the H9 gate); split at CH4.7a's plan (the user: "a, b1, b2 on; c off (Recommended)";
+  n = 1, settable; a §10 row CH4.7). Its Alsos went to the sub-tasks; the full line in `git show a9364c46:docs/helmholtz/roadmap.md`.
 - [x] **CH4.7a The build's fixed steps on small trees.** The pool capped by the points (G 1024 AVX-512, 512 AVX2, 256 NEON;
   the cap alone 0.732 locust, 0.933 Kathleen AVX-512), the V rule after the plan before the tables (no
   waves' tables on a level it empties, no RCR M2L tables where no V pair), bit for bit; locust's W2 and W3 at 10⁻⁶ now below FMM3D's call, Kathleen's five
@@ -947,69 +921,40 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   rule within 1.05× of the fastest option on 52/53 levels (AVX-512), 53/54 (AVX2), 46/51 (NEON); every miss the waves kept
   against a faster form at ε ≤ 10⁻⁷ (an Also on CH4.7b2). Report `tetraleaf-validate/results/helmholtz-ch4-7b1c.md`, record
   `docs/helmholtz/tasks/CH4.7b1c.md`.
-- CH4.7b2 The form chosen on build plus n evaluations. *Done when:* each level's M2L form minimises its tables'
-  build (CH4.7b1) plus n times its evaluation (n = 1 by default, a `HelmholtzTuning` setting); the FMM's errors on every
-  case whose choice changes within ε on each machine class; the nine flagged runs of CH9.1c and CH4.5 §3.4's six Kathleen
-  rows not slower than FMM3D's call, or the report names each that stays and why, and CH4.5's large cases unchanged, on
-  Kathleen and locust (the campaign, three launches per setting). *Needs:* CH4.7b1a, CH4.7b1b, CH4.7b1c. *Machines:*
-  Kathleen, locust.
-  Also (CH4.7a §3–§4): the pool's cap by the planned work rather than the points (Kathleen's W3 at kD = 10, 10⁻⁸: all V
-  pairs converted, 2 threads per rank, 1.06 on AVX-512 and 1.18 on AVX2 of the uncapped); a tree without a far field built
-  with only the steps a direct sum needs (the one-leaf W1 and W2 at kD = 10: 3.0–4.6 ms of octree, counts, plan, operator
-  and evaluator against FMM3D's 2.7–5.0 ms call). Also (CH4.7b1b §4–§5): the build model at the threads it runs on (x86's
-  diagonal and waves parts 1.3–1.7× their one-thread time; question 2 of CH4.7b1b); and the quadrature a level's count
-  builds handed to the tables' build (`PlaneWaveM2l::build` taking it, a `tetraleaf-tables` change), so that a waves level
-  with V pairs under the assigned locals on several ranks counts its nodes once. Also (CH4.7b1c §2, §5): the waves against
-  the form at ε ≤ 10⁻⁷, k a ≥ 10, where the time rule keeps the waves and the form runs 1.10–1.64× faster (x86's W3 at
-  kD = 500, 10⁻⁸, level 4; NEON's W1 at kD = 200, 10⁻⁷, level 4, W3 at kD = 200, 10⁻⁸, level 3, W2 at kD = 250, 10⁻⁸,
-  level 4), weighed with the form's larger build.
-  Split on 2026-12-17 at its plan (`docs/helmholtz/tasks/CH4.7b2a.md`) into CH4.7b2a–d, all on the priority list (the user:
-  "b2a–b2d, all on list (Recommended)"); each candidate's evaluation priced by the cost model per level and kind,
-  `HelmholtzCosts` (the user: "HelmholtzCosts, every form (Recommended)"); CH4.7b2b adopts the rule per class if the
-  geometric mean of build plus one evaluation over CH9.1c's flagged runs and CH4.5 §3.4's rows is at most 0.95 of today's,
-  no large case of CH4.5 runs slower than 1.03× and every case whose choice changes stays within ε, else that class keeps
-  today's rule (the user: "Gain on flagged, none lost (Recommended)"). The Alsos go to the sub-tasks as below.
+- [x] CH4.7b2 The form chosen on build plus n evaluations: CH4.7b2a (#409), CH4.7b2b, CH4.7b2c, CH4.7b2d (d1 #406, d2), all
+  done; the adoption rule (the user: "Gain on flagged, none lost (Recommended)") read per class in CH4.7b2b. Its Also on the
+  waves against the form at ε ≤ 10⁻⁷ (CH4.7b1c §2, §5) is CH4.7d.
 - [x] **CH4.7b2a The rule, opt-in.** `FormChoice::Build { n }` (a `HelmholtzTuning` setting, `Rules` the default): a level
   moves to RCR where λ × the build plus n × the evaluation is the lower (`TableBuildCosts`, `HelmholtzCosts`, λ x86 1.37,
   NEON 1.05), bit for bit the RCR override; errors within ε where a level moves on every class; no default changes.
   Report `tetraleaf-validate/results/helmholtz-ch4-7b2a.md`, record `docs/helmholtz/tasks/CH4.7b2a.md`.
-- [ ] **CH4.7b2b The rule as the default.** *Done when:* the campaign (three launches per setting) on CH9.1c's nine flagged
-  runs, CH4.5 §3.4's six Kathleen rows and CH4.5's large cases, on Kathleen and locust, reads the adoption rule above per
-  class; the default changed where it passes (the calibrations made under the old default listed and each said to bind or
-  not); each flagged run against FMM3D's call, those that stay named with the cause. *Needs:* CH4.7b2a, CH4.7b2c,
-  CH4.7b2d. *Machines:* Kathleen, locust. Also (CH4.7b2a §2–§3): CH4.7b2a moves a level only to RCR, so "each level's form
-  minimises build plus n evaluations" is met over {the rules' form, RCR}; and on CH4.5's large cases its moves decided by
-  the evaluation (the cost model's M2L against the time rule) made the evaluation slower (W1 at kD = 100: 0.11 → 0.15 s;
-  W3: 1.04–1.08×; NEON's W3 level 6: 1.14×). The campaign reads whether to restrict the moves to levels where the build
-  decides. Also (CH4.7b2a, NEON): pricing a waves level's evaluation builds its quadrature, which a move to RCR then wastes
-  (locust's W2 and W3 at kD = 10, 10⁻⁶: build 8.8 → 17.7 ms, 9.3 → 19.4 ms); price the waves without their count, or hand the
-  count's quadrature to the build (CH4.7b2c).
-  Also (CH4.7b2d1): fold CH4.7b2d1's `planned_table_builds` (the pool's work cap) with CH4.7b2a's `planned_form_builds`, one
-  planned build model; and re-read the pool's caps (x86's 8 ms, AVX2's and NEON's points cap) on the refitted models.
-- [ ] **CH4.7b2c The counted quadrature handed to the build.** *Done when:* `PlaneWaveM2l::build` takes a level's quadrature
-  where the operator counted it first (the `Global` weights on several ranks, Yukawa's Auto choice, CH4.7b2a's form choice
-  on every waves level with V pairs), so that no level
-  counts its nodes twice; the tables bit for bit; the build's "replan" and waves parts against `main` on CH4.5's large cases
-  at 4 × 10 and 4 × 18 (three launches). *Needs:* CH4.7b1b. *Machines:* Kathleen, locust.
-- [ ] **CH4.7b2d The pool by planned work, and the one-leaf path.** *Done when:* the pool's threads capped by the planned
-  work rather than the points (CH4.7a §3–§4: Kathleen's W3 at kD = 10, 10⁻⁸, all V pairs converted, 1.06 and 1.18 of the
-  uncapped); a tree without a far field built with only the steps a direct sum needs (the one-leaf W1 and W2 at kD = 10);
-  bit for bit; the flagged runs' builds against `main` (three launches). *Needs:* CH4.7a. *Machines:* Kathleen, locust.
-  Split on 2026-12-17 at its plan (`docs/helmholtz/tasks/CH4.7b2d1.md`; two features, two campaigns) into CH4.7b2d1 and
-  CH4.7b2d2, both on the priority list (item 2).
+- [x] **CH4.7b2b The rule as the default.** `FormChoice::Machine` the default, `Matrices { 1 }` (the build weighed on
+  Batched's levels) on AVX-512, AVX2 and NEON: 0.636, 0.574 and 0.699 of `Rules`' over the flagged runs and the six
+  rows, the large cases ≤ 1.025, 1.002, 1.014; `Build` and `BuildDecided` failed; one planned build model; six of the
+  nine flagged runs now below FMM3D's call. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §8.
+- [x] **CH4.7b2c The counted quadrature handed to the build.** `PlaneWaveM2l::build`'s `counted`; the tables bit for bit;
+  the waves' tables part about halved on CH4.5's large cases (4 × 10, 4 × 18). Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §5, §9.
+- [x] CH4.7b2d The pool by planned work, and the one-leaf path: CH4.7b2d1 (#406), CH4.7b2d2, both done.
 - [x] **CH4.7b2d1 The pool capped by the planned work.** `WorkPerThread`: min(T, ⌈W / w⌉), W the plan's modelled work
   (agreed), the points cap's pool kept within an eighth (a late pool crowds one NUMA node); x86 8 ms (0.893 of the points
   cap; W3 at kD = 10, 10⁻⁸ 0.72), AVX2 and NEON keep the points cap (1.26, 1.34 losses); `main` 0.929 (AVX-512), 0.996
   (NEON), bit for bit. Report `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`, record `docs/helmholtz/tasks/CH4.7b2d1.md`.
   Decisions taken as recommended (lane rules, #405).
-- [ ] **CH4.7b2d2 The one-leaf path.** *Done when:* a tree without a far field (one leaf) built with only the steps a
-  direct sum needs, bit for bit the FMM path's at every rank count; the one-leaf flagged runs' builds against `main` (W1 and
-  W2 at kD = 10 on Kathleen, W2 at kD = 10, 10⁻⁸ on locust; three launches). *Needs:* CH4.7b2d1. *Machines:* Kathleen,
+- [x] **CH4.7b2d2 The one-leaf path.** A tree of depth ≤ 1 (no far field) builds without the box counts and the near rules'
+  prices, bit for bit (`far_steps_everywhere` the trusted path) at 1, 2, 4 ranks; the flagged depth-1 trees 0.914–0.927 of
+  `main`'s build (Kathleen, locust). Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §6, §9.
+- [x] **CH4.7c The leaf rules.** A9 considered, not built (decision 10); A11: 128 points per leaf on NEON evaluates
+  5–18 % faster and builds 1.3–1.8× slower, so 256 wins one solve on W1, W2 at kD = 250–1000, against CH4.0d3's set:
+  recorded (decision 12), CH4.7e. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §10.
+- [ ] **CH4.7d The waves against the form at ε ≤ 10⁻⁷.** Added at group C (CH4.7b1c §2, §5's misses, an Also on CH4.7b2 the
+  group did not take; report §9), off the list. NEON's time rule prices W3 at kD = 500, 10⁻⁸'s level 4 waves at 0.36 s against
+  a measured 7.67 s at 72 × 1 and keeps them where the form runs 1.2× (1 × 72) to 3.9× (72 × 1) faster. *Done when:* the
+  waves' unit refitted per class at iprec 3 and p_w ≥ 41 (the levels of CH4.7b1c's misses), verified as CH4.3b2a on
+  Kathleen and locust at 1 × N and N × 1. *Needs:* –. *Machines:* Kathleen, locust.
+- [ ] **CH4.7e NEON's leaf size weighed on the build.** Added at group C (CH4.7c's A11, report §10), off the list. *Done
+  when:* the points per leaf on NEON chosen by build plus n evaluations (n = 1 as the form choice) over CH4.0d3's set and
+  W1, W2 at kD = 250–1000 (a rule by kD where they disagree), the calibrations made at 128 listed. *Needs:* –. *Machines:*
   locust.
-- [ ] **CH4.7c The leaf rules.** (Off the list.) *Done when:* A9's density-aware leaf rule (the width cap only on boxes
-  above a point count, the P2P phase contract the hard cap) weighed beside c_leaf, and A11's 128 against 256 points per leaf
-  on NEON (W1 and W2 at kD = 250–1000 on locust at 1 × 72 and 4 × 18, the build and the evaluation apart), each adopted or
-  recorded as considered. *Needs:* CH4.7b2. *Machines:* Kathleen, locust.
 - CH4.6a The optional rustfft back end of the φ step. Added at CH0.9 (D7; the user on #264,
   2026-11-26: "Q1-3 as recommended"; proposal §6.7, §10). Split on 2026-11-26 into CH4.6a1–a3,
   measuring before the second grid is built (the user: "Split a1/a2/a3 (Recommended)"); rustfft
@@ -1370,6 +1315,10 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `docs/helmholtz/tasks/CH8.9.md`: under `Shared` 1 GiB per node gives the lower peak in all eight cases (W1 kD = 1000,
   W3 kD = 500 at 1, 2, 4 × 40, W1 and W3 kD = 500 at 4 × 160; −1.2 to −2.8 GB), −1.1 % time on both at 4 × 40, bit for bit:
   `TOP_NODE_BYTES` 1 GiB again, §6.6 amended. *Sign-off:* the reading, "As proposed (Recommended)", 2026-12-15.
+- [ ] **CH8.10 The waves' tables per node.** Added at group C (CH4.3f, report §3), off the list. At p_w ≥ 41 a source's
+  outgoing waves cost 1.4–2.9× more at 4 × 10 and 40 × 1 than at 1 × 40 (each rank reads its own copy of the level's waves
+  tables). *Done when:* the waves' tables built once per node (as CH8.0b's families) or the slowdown stated as the advice,
+  measured with group C's `ranks` stage. *Needs:* –. *Machines:* Kathleen, locust.
 - [x] **H8.G Gate.** Report `docs/helmholtz/gates/H8.md` (with HR's and H0's); review `docs/reviews/2026-12-14-H8.md`.
   Closed 2026-12-14 (the user, 2026-12-14: "Close all three (Recommended)", "Apply C1–C4 (Recommended)", "Accept all (Recommended)", "Keep CH9.1d off (Recommended)"): corrections C1–C4 (proposal Appendix A); the gate's runs on Kathleen (692266: the H2
   and H5 gates' cases at 4 × 10 under the 4 GiB cap and `Assigned`, 72 of 72 rows identical; 692267, 692286: the 2-node
@@ -1651,12 +1600,9 @@ item is removed only where the task names it.
   complex path's `HelmholtzCosts`, unmeasured. *Done when:* Yukawa's constants fitted per class on W1 at fixed N
   (`w1:<n>`, `--kd 0 --kim κ`) and verified held out as CHA.7d2, or the complex path's kept with the deviation
   stated. *Needs:* CHA.7d3. *Machines:* Kathleen, locust.
-- [ ] **CHA.7d5 NEON's small diagonal levels in the cost model.** Added at CHA.7d3 (its report §4, question 2 of PR #330,
-  signed off 2026-12-11: "Q1-3 as recommended"), off the priority list and not in H8.G's *Needs*: on locust a diagonal pair costs about 11 q² ns less on levels
-  whose signatures per node (boxes with a V row × q²) stay below about 1.7 × 10⁶ values (the L3), at every q: kD = 300's
-  M2L modelled 1.21 of the measured, kD ≤ 200's 1.5–1.6. *Done when:* the term fitted (CHA.7d3's `diagonal_cache`, with the
-  case weights compared) and verified held out on W1 at kD where the levels cross it, or the deviation kept and stated.
-  *Needs:* CHA.7d3. *Machines:* locust.
+- [x] **CHA.7d5 NEON's small diagonal levels in the cost model.** `HelmholtzCosts::diagonal_cache` (s q² per diagonal pair
+  where the level's boxes with a V row × q² reach K = 1.76 × 10⁶), NEON's RCR and diagonal constants refitted with it in place
+  of the q step: held out (W1 at kD = 250–400, 300, 700) 0.158 against 0.246. Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §7.
 - [x] **CHA.7e The work-weighted cut in the Helmholtz build.** Split from CHA.7 on 2026-12-10. The steps of
   `FmmBuilder::build` that both builders run (the counts before the points move, the plan, the second cut and its
   plan, the routing by node) in `pipeline`, behind a crate-private trait the two builders implement; the Helmholtz
@@ -1786,14 +1732,9 @@ item is removed only where the task names it.
   Record `docs/helmholtz/tasks/CHA.13.md`. `helmholtz/machine.rs`: one `MachineClass::of(isa)` and one table per class
   for every class-chosen constant, partitions pinned (`tests/helmholtz/machine.rs`), every output bit for bit `main`'s;
   the two cost models' diagonal-over-RCR prices related by a test (they differ 1.4–4.2×, CHA.13a).
-- [ ] **CHA.13a The two cost models' diagonal pair.** Added at CHA.13 (its record, "Results"), off the priority list
-  and not in H9.G's *Needs*. The time rule (`DiagonalCosts`) prices a diagonal pair at 0.09–0.26 of an RCR pair, the
-  cut's model (`HelmholtzCosts`) at 0.16–0.43, up to 4.2× more on x86 from its step at q ≥ 90. *Done when:* the step's
-  cause found and the time rule refitted on it, or the difference kept and stated as two measures; the
-  `the_two_models_price_the_pairs_alike` band moved with the record. *Needs:* CHA.13. *Machines:* Kathleen, locust.
-  Also (review 2026-12-16, A32): before either model is refitted, a stage that isolates the diagonal pair from the box (a
-  level with the form forced, pairs per box varied) and one that runs RCR; the constants moved 2–3× between CHA.7d2 and
-  CHA.7d3.
+- [x] **CHA.13a The two cost models' diagonal pair.** Measured apart, the diagonal pair has no step at q ≥ 90 and RCR grows
+  past q³ from p ≈ 50 (x86 and NEON); the cut's model carries that growth in its diagonal step: two measures, kept (no
+  time-rule choice moves); the test's band stays, its docs naming the record (decision 8). Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §4, §9.
 - [ ] **CHA.14 The octree's neighbour map built on first use.** Added at the H4 gate's second run
   (the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, C10).
   `Octree::new` and `repartition` (`tetraleaf-octree/src/octree.rs:629`, `:797`) build

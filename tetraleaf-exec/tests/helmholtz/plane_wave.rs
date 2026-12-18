@@ -239,6 +239,10 @@ fn yukawas_auto_waves_by_the_model() {
         assert!(candidates.len() >= 3, "{epsilon:e}: {candidates:?}");
         assert_eq!(precisions(&free), precisions(&plane_wave), "{epsilon:e}");
         assert_eq!(levels(&free), levels(&plane_wave), "{epsilon:e}");
+        // The cost model counted each candidate's quadrature, and the build took those counts
+        // (Helmholtz CH4.7b2c); PlaneWave's operator counted none before its build.
+        assert_eq!(free.plane_wave_counted_levels(), candidates, "{epsilon:e}");
+        assert!(plane_wave.plane_wave_counted_levels().is_empty());
         // At 10⁻⁷ the waves are raised to 28 or more.
         if epsilon < 1e-6 {
             assert!(candidates.iter().all(|&l| free.degree(l) >= 28));
@@ -639,6 +643,7 @@ fn the_waves_buffer_is_bounded() {
         &DEGREES,
         &precisions,
         RHO_MAX,
+        &[],
         &Serial,
         None,
     );

@@ -113,6 +113,7 @@ fn the_crossover_after_the_plan_is_the_runs_time_over_the_p2ps() {
         class_pairs[33] = pairs - pairs / 2;
         DiagonalShape {
             targets,
+            sources: 0,
             class_pairs,
         }
     };
@@ -170,6 +171,7 @@ fn the_raised_crossover_is_the_waves_cost_per_box_over_the_pairs_per_leaf() {
             class_pairs[5] = 16_000;
             let level = DiagonalShape {
                 targets: 1_000,
+                sources: 0,
                 class_pairs,
             };
             assert!(close(

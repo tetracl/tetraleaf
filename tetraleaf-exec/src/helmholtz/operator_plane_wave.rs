@@ -160,7 +160,10 @@ impl<T: SimdScalar> Kernel<T> {
             .map(|l| precisions[l].filter(|_| leave_out(l)))
             .collect();
         if left.iter().all(Option::is_none) {
-            return (Some(precisions.to_vec()), Vec::new());
+            // No level with waves (a tree too shallow for the rule's levels, one leaf among them):
+            // no tables to build, not even the merge's geometry (Helmholtz CH4.7b2d2).
+            let any = precisions.iter().any(Option::is_some);
+            return (any.then(|| precisions.to_vec()), Vec::new());
         }
         let built: Vec<Option<Precision>> = (0..precisions.len())
             .map(|l| precisions[l].filter(|_| !leave_out(l)))
