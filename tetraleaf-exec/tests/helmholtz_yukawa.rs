@@ -557,8 +557,9 @@ fn yukawa_term_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// Yukawa's waves by the degree rule's term (Helmholtz CH2.1d2b) on `scenario` under the default
-/// rule (`DegreeRule::CALIBRATED`, its Yukawa term): each level's tolerance by hand, ε_l = ε
+/// Yukawa's waves by the degree rule's term (Helmholtz CH2.1d2b) on `scenario` under the rule with its
+/// Yukawa term read alike with and without gradients (`DegreeRule::CH5_4B`, the default's before Helmholtz
+/// CH2.3h, which drops the term without gradients): each level's tolerance by hand, ε_l = ε
 /// min(1, e^{c₂ κ a}/max(1, c κ a₀)) at κ a = √3 κ̂₀ 2⁻ˡ and κ a₀ = √3 κ̂₀ (κ̂₀ = κ/2 on the unit
 /// cube), kept at min(ε, 10⁻⁸) or above; the precision and the degree of each level with waves
 /// from it; the errors against the direct sum within the bound and within `PLANE_WAVE_RATIO` of
@@ -572,7 +573,7 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     let name = format!("{}: PlaneWave by the term", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
-    let rule = builder(scenario).tune(|t| t.degree_rule(DegreeRule::CALIBRATED));
+    let rule = builder(scenario).tune(|t| t.degree_rule(DegreeRule::CH5_4B));
     let (fmm, rotation) = run(&rule, &inputs, kind, comm);
     let base = fmm.degrees().to_vec();
     drop(fmm);
@@ -594,7 +595,7 @@ fn check_yukawa_term_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> bo
     // The operator's tolerances are the degrees' (Helmholtz CHA.7f), the by-hand values below.
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     let handed = Degrees::Tolerance(epsilon)
-        .resolve_levels(&DegreeRule::CALIBRATED, &k, fmm.domain(), fmm.nlevels())
+        .resolve_levels(&DegreeRule::CH5_4B, &k, fmm.domain(), fmm.nlevels())
         .unwrap()
         .tolerances;
     assert_eq!(op.level_tolerances(), handed.as_ref(), "{name}");

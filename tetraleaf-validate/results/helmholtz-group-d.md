@@ -137,6 +137,36 @@ against `Chosen`'s 16–30 %; build plus one evaluation 0.995–1.003×, short o
 
 ## 8. CHA.7d4: Yukawa's cost model, and Yukawa's Rotation per pair
 
+Stages `fit` and `ver` (Kathleen 693735, 40 ranks × 1 thread, one node; Yukawa on W1 at 10⁶ points, ε = 10⁻⁶, `--work --levels
+--evaluations 3`, the final defaults): the fit at κD = 3, 30, 300 under the defaults and named Batched, Dense and Rotation
+(`fit-w1`, `-bat`, `-den`, `-rot`), AVX2's P2P (`--p2p avx2`); held out at κD = 10, 100. CHA.7d3's fit
+(`tools/helmholtz/group-d-fit.py`, on `cha-7d3-fit.py`): per part Σ |modelled − measured| / Σ measured.
+
+x86 (AVX-512) held out, the refitted constants against the complex path's (the constants these runs were made with):
+
+| part | measured s | complex path's | refitted |
+| --- | ---: | ---: | ---: |
+| L2L | 5.20 | 0.171 | 0.026 |
+| L2P | 16.19 | 0.126 | 0.024 |
+| M2L | 241.79 | 0.943 | 0.094 |
+| M2M | 4.94 | 1.298 | 0.011 |
+| P2M | 9.12 | 0.030 | 0.024 |
+| P2P | 83.01 | 0.375 | 0.013 |
+| **all** | 360.25 | 0.746 | 0.068 |
+
+**D-6 takes the refitted constants** (`YUKAWA_COSTS_X86`): P2P 3.33 ns per interaction (the complex path's 4.58), Rotation 3.88 q³,
+Batched 0.49 q⁴ with a step 0.32 q⁴ from q = 21, Dense 2.85 q⁴ with 0.29 q⁴ from q = 21. AVX2 (`YUKAWA_COSTS_AVX2`): x86's but P2P
+7.38 ns (x86's P2M and L2P within 10 % on its rows). Terms no fit run exercised keep the complex path's: P2L and M2P are
+`YUKAWA_WX_COSTS_X86`'s (no W or X pair converted), the waves `HELMHOLTZ_COSTS_X86`'s (no fit run kept them: at these κD Auto
+runs Batched and Rotation; the waves are priced at their full count, decision 8), the translations' top terms and knees x86's
+(no translation above the first far level, Helmholtz CH8.3; no degree near the knees).
+
+Yukawa's V rule's Rotation per pair (B23: 1700 + 4.2 q³ ns, the intercept 44 % of the price at p = 7): refitted on the Rotation
+levels of the same runs (q = 17–24) as a + b q³ with a at most the complex path's 800, scaled to the V costs' units by the old
+constants' own total over the same levels (1.130, so that the V rule's P2P comparison keeps its calibration): **800 + 4.29 q³**
+(the intercept at its bound; free, 1,073 in these units). The same price within 1 % at q = 17–24, 0.78× at q = 8; held out 1.13 %
+against the old constants' 1.23 % (D-6). NEON's (270 + 1.46 q³) already has its intercept below the complex path's.
+
 ## 9. The calibrations made under the old defaults
 
 - **CH2.3h's degrees without gradients** (Yukawa, complex k): CH2.1d3a (Yukawa's Batched crossover), CH2.1d3b (Auto's waves on
