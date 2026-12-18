@@ -742,14 +742,17 @@ fn check_complex_pruning_default(scenario: &Scenario, comm: &SimpleCommunicator)
         comm.rank()
     );
     // The cost model per level (Helmholtz CHA.7d2): a pruned level's calls do no work, so its
-    // constants are 0 but P2P's (and L2L's into the first level below the pruned ones).
+    // constants are 0 but P2P's (and L2L's into the first level below the pruned ones), and but the
+    // last pruned level's M2P, whose W sources lie on the first unpruned level (Helmholtz CH2.3g: M2P
+    // skips by its sources' level; the first clause leaves no leaf there, so no W row).
     let costs = fmm.report().level_costs(&HELMHOLTZ_COSTS_X86);
-    let free = costs.iter().take(n).all(|c| {
+    let free = costs.iter().take(n).enumerate().all(|(l, c)| {
         c.m2l_box == 0.0
             && c.m2l_call == 0.0
             && OperatorKind::ALL
                 .into_iter()
                 .filter(|&kind| kind != OperatorKind::P2p)
+                .filter(|&kind| kind != OperatorKind::M2p || l + 1 < n)
                 .all(|kind| c.alpha[kind as usize] == 0.0)
     }) && costs[n].alpha[OperatorKind::L2l as usize] == 0.0;
     assert!(
