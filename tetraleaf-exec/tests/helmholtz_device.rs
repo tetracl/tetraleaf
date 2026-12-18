@@ -80,6 +80,8 @@ use mpi::Threading;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
 #[cfg(feature = "gpu")]
+#[cfg(feature = "gpu")]
+use tetraleaf_exec::device::DataKind;
 use tetraleaf_exec::fmm::Placement;
 use tetraleaf_exec::fmm::{Backend, FmmError, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::{
@@ -240,15 +242,6 @@ const ERROR_RATIO: f64 = 1e-3;
 /// Every kind on the host fallback: the host FMM's bits.
 const EVERY_KIND: [OperatorKind; 8] = OperatorKind::ALL;
 
-/// The leaf operators with device kernels (Helmholtz CH7.3d), on the device by default.
-#[cfg(feature = "gpu")]
-const LEAF_KINDS: [OperatorKind; 4] = [
-    OperatorKind::P2m,
-    OperatorKind::P2l,
-    OperatorKind::L2p,
-    OperatorKind::M2p,
-];
-
 /// The kinds that read or write the expansions: the leaf operators (Helmholtz CH7.3d) and the
 /// translations (CH7.1b: M2M, L2L, and M2L on the levels whose M2L is Rotation's). P2P alone on
 /// the device names them in `host_fallback`.
@@ -275,18 +268,25 @@ fn on_device(fallback: &[OperatorKind]) -> Vec<OperatorKind> {
         .collect()
 }
 
-/// The transfers of the last evaluation of `fmm`, agreed by every rank, with the kinds
-/// `device` on the device and every other kind on the host (`placement`). At most one upload of
-/// the local source store and one zeroing launch (none where the rank holds no value); per level
-/// whose local leaves hold a target a download and an upload for each of L2P, M2P and P2P on the
-/// host (a call whose leaves hold no target moves nothing: a balanced tree has empty leaves);
-/// per level at most one launch for each kind on the device (M2M one per pass, two), one upload
-/// for each leaf kind on the device and one download for P2M and P2L on the device, and per level
-/// two uploads and one download for each translation call on the device (M2M's two passes, L2L,
-/// M2L: Helmholtz CH7.1b); the output's download; on several ranks at most one upload of the ghost
-/// tail; one sync per download. Without a kind that moves the expansions on the device, the
-/// downloads of the host-fallback calls come in whole levels (CH7.2a's count). The bytes are not
-/// asserted.
+/// The transfers of the last evaluation of `fmm`, agreed by every rank, with the kinds `device`
+/// on the device and every other kind on the host (`placement`), the expansions resident on the
+/// device (Helmholtz CH7.8), by kind of data (`evaluation_traffic`):
+/// - the local source store's values up at most once, the ghost tail at most once, the output down
+///   once and nothing else of the output;
+/// - each exchange's packed values exactly its values ([`HelmholtzReport::exchange_values`]): the
+///   sent ones down (one download per reduction level and local-exchange level that sends, one for
+///   the top and the multipole exchange), the received ones up;
+/// - the host-fallback level calls (`host_calls`) alone move the expansions: per call at most two
+///   regions down and one up (a diagonal level's other pairs on the host two down and one up), and
+///   only where they ran; the kinds that move the target output at most a download and an upload
+///   per level whose local leaves hold a target;
+/// - no host call of a kind on the device but M2L (a family the device does not take);
+/// - one sync per download; on one rank with every kind on the device and no host call, Laplace's
+///   minimum: one upload, one download, one sync.
+///
+/// The launches: at most the zeroing ones (the output's, and each level's multipoles and locals),
+/// one per level and kind on the device (M2M one per pass), the exchanges' gathers and scatters,
+/// beside the diagonal, matrix and exponential level calls' own.
 #[cfg(feature = "gpu")]
 fn check_transfers(
     fmm: &HelmholtzFmm<'_, f64>,
@@ -296,6 +296,7 @@ fn check_transfers(
 ) {
     let counters = fmm.device_counters().expect("a device FMM");
     let evaluation = counters.evaluation;
+    let traffic = counters.evaluation_traffic;
     let leaves = fmm.plan().index().leaves();
     let nlevels = fmm.plan().nlevels() as u64;
     let levels = (0..fmm.plan().nlevels())
@@ -306,14 +307,22 @@ fn check_transfers(
     let count = |kinds: &[OperatorKind]| kinds.iter().filter(|&&kind| placed(kind)).count() as u64;
     // The host-fallback kinds that move the target output: a download and an upload per level.
     let output_kinds = 3 - count(&[OperatorKind::L2p, OperatorKind::M2p, OperatorKind::P2p]);
-    let leaf_kinds = count(&LEAF_KINDS);
-    let expanding = count(&[OperatorKind::P2m, OperatorKind::P2l]);
-    // The translation calls per level: M2M's two passes, L2L, M2L.
-    let translations =
-        2 * count(&[OperatorKind::M2m]) + count(&[OperatorKind::L2l, OperatorKind::M2l]);
-    let fallback = evaluation.downloads.saturating_sub(1);
-    let uploads = evaluation.uploads;
-    let launches = 1 + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels;
+    let host_calls: u64 = counters.host_calls.iter().sum();
+    let expansion_calls = host_calls - counters.host_calls[OperatorKind::P2p as usize];
+    // A diagonal level's other pairs on the host: its two regions down, its locals up.
+    let diagonal_host = u64::from(counters.diagonal_host_pairs > 0) * nlevels;
+    let x = fmm.report().exchange_values();
+    let bytes = |values: usize| 8 * values as u64;
+    let get = |data: DataKind| traffic.get(data);
+    let launches = 1
+        + 2 * nlevels
+        + (count(&DEVICE_KINDS) + count(&[OperatorKind::M2m])) * nlevels
+        + 9 * nlevels;
+    let fallback = [DataKind::FallbackMultipoles, DataKind::FallbackLocals]
+        .map(get)
+        .iter()
+        .fold((0, 0), |(down, up), t| (down + t.downloads, up + t.uploads));
+    let output = get(DataKind::FallbackTargetOutput);
     let mut checks = vec![
         (
             evaluation.launches
@@ -321,8 +330,9 @@ fn check_transfers(
                 - counters.matrix_launches
                 - counters.plane_wave_launches
                 <= launches,
-            "at most the zeroing launch and a launch per level and kind on the device, beside the \
-             diagonal, matrix and exponential level calls' launches",
+            "at most the zeroing launches, a launch per level and kind on the device and the \
+             exchanges' gathers and scatters, beside the diagonal, matrix and exponential level \
+             calls' launches",
         ),
         (
             counters.diagonal_launches == 0 || placed(OperatorKind::M2l),
@@ -340,16 +350,58 @@ fn check_transfers(
             evaluation.syncs == evaluation.downloads,
             "one sync per download",
         ),
-        (evaluation.downloads >= 1, "the output's download"),
         (
-            fallback <= output_kinds * levels + (expanding + translations) * nlevels,
-            "at most a download per level and kind (M2M per pass)",
+            traffic.total().uploads == evaluation.uploads
+                && traffic.total().downloads == evaluation.downloads,
+            "every transfer counted by its kind of data",
         ),
         (
-            uploads
-                <= 1 + ghosts + output_kinds * levels + (leaf_kinds + 2 * translations) * nlevels,
-            "the uploads: the fallbacks', the leaf calls', the translations', the sources' and the \
-             ghosts'",
+            get(DataKind::Output).downloads == 1 && get(DataKind::Output).uploads == 0,
+            "the output's one download",
+        ),
+        (
+            get(DataKind::Charges).uploads <= 1 && get(DataKind::Charges).downloads == 0,
+            "the local source store's one upload",
+        ),
+        (
+            get(DataKind::GhostSources).uploads <= ghosts,
+            "the ghost tail's one upload",
+        ),
+        (
+            get(DataKind::SentReduction).download_bytes == bytes(x.sent_reduction)
+                && get(DataKind::SentReduction).downloads == x.send_levels[0] as u64
+                && get(DataKind::ReceivedReduction).upload_bytes == bytes(x.received_reduction),
+            "the upward reduction's values",
+        ),
+        (
+            get(DataKind::SentMultipoles).download_bytes == bytes(x.sent_multipoles)
+                && get(DataKind::SentMultipoles).downloads == u64::from(x.sent_multipoles > 0)
+                && get(DataKind::TopMultipoles).upload_bytes == bytes(x.received_top)
+                && get(DataKind::ReceivedMultipoles).upload_bytes == bytes(x.received_multipoles),
+            "the multipole exchange's and the replicated top's values",
+        ),
+        (
+            get(DataKind::SentLocals).download_bytes == bytes(x.sent_locals)
+                && get(DataKind::SentLocals).downloads == x.send_levels[1] as u64
+                && get(DataKind::ReceivedLocals).upload_bytes == bytes(x.received_locals),
+            "the assigned Global locals' values",
+        ),
+        (
+            fallback.0 <= 2 * (expansion_calls + diagonal_host)
+                && fallback.1 <= expansion_calls + diagonal_host,
+            "the expansions move only for host-fallback level calls",
+        ),
+        (
+            output.downloads <= output_kinds * levels && output.uploads <= output_kinds * levels,
+            "the target output's regions only for host-fallback leaf-output kinds",
+        ),
+        (
+            OperatorKind::ALL.iter().all(|&kind| {
+                kind == OperatorKind::M2l
+                    || !placed(kind)
+                    || counters.host_calls[kind as usize] == 0
+            }),
+            "no host call of a kind on the device but M2L",
         ),
         (
             OperatorKind::ALL.iter().all(|&kind| {
@@ -363,21 +415,20 @@ fn check_transfers(
             "each kind where placed",
         ),
     ];
-    if count(&EXPANSION_KINDS) == 0 {
-        let extra = uploads.checked_sub(fallback);
+    if comm.size() == 1
+        && count(&DEVICE_KINDS) == DEVICE_KINDS.len() as u64
+        && host_calls == 0
+        && counters.diagonal_host_pairs == 0
+    {
         checks.push((
-            output_kinds == 0 || fallback.is_multiple_of(output_kinds),
-            "a download per host-fallback kind and level",
-        ));
-        checks.push((
-            extra.is_some_and(|extra| extra <= 1 + ghosts),
-            "the uploads: the fallbacks', the sources' and the ghosts'",
+            evaluation.uploads <= 1 && evaluation.downloads == 1 && evaluation.syncs == 1,
+            "one rank, every kind on the device: one upload, one download, one sync",
         ));
     }
     if comm.rank() == 0 {
         println!(
-            "{what}: rank 0 evaluation: {} launches, {} uploads, {} downloads",
-            evaluation.launches, evaluation.uploads, evaluation.downloads
+            "{what}: rank 0 evaluation: {} launches, {} uploads, {} downloads, host calls {:?}",
+            evaluation.launches, evaluation.uploads, evaluation.downloads, counters.host_calls
         );
     }
     let failed: Vec<&str> = checks
@@ -386,7 +437,10 @@ fn check_transfers(
         .map(|(_, why)| *why)
         .collect();
     if !failed.is_empty() {
-        eprintln!("rank {}: {what}: {failed:?}; {evaluation:?}", comm.rank());
+        eprintln!(
+            "rank {}: {what}: {failed:?}; {evaluation:?}; {traffic:?}; {x:?}",
+            comm.rank()
+        );
     }
     assert!(everywhere(failed.is_empty(), comm), "{what}: the transfers");
 }
@@ -984,8 +1038,8 @@ fn check_matrix_locals(
         .filter(|&kind| kind != OperatorKind::M2l)
         .collect();
     let builder = builder.clone().vectors(m).host_fallback(fallback);
-    let (host, _) = run(&builder, &inputs, scenario.charges, comm);
-    let (device, _) = run(
+    let (mut host, _) = run(&builder, &inputs, scenario.charges, comm);
+    let (mut device, _) = run(
         &builder.clone().backend(backend),
         &inputs,
         scenario.charges,
@@ -996,6 +1050,7 @@ fn check_matrix_locals(
     let mut worst = (0.0f64, 0);
     for &(level, _) in &levels {
         let (d, h) = (device.expansions(level).1, host.expansions(level).1);
+        let (d, h) = (d.as_slice(), h.as_slice());
         // Agreed before the sums, so that a failure stops every rank.
         assert!(
             everywhere(d.len() == h.len(), comm),
@@ -1138,8 +1193,8 @@ fn check_plane_wave_locals(
         .filter(|&kind| kind != OperatorKind::M2l)
         .collect();
     let builder = builder.clone().vectors(m).host_fallback(fallback);
-    let (host, _) = run(&builder, &inputs, scenario.charges, comm);
-    let (device, _) = run(
+    let (mut host, _) = run(&builder, &inputs, scenario.charges, comm);
+    let (mut device, _) = run(
         &builder.clone().backend(backend),
         &inputs,
         scenario.charges,
@@ -1150,6 +1205,7 @@ fn check_plane_wave_locals(
     let mut worst = (0.0f64, 0);
     for &(level, _) in &levels {
         let (d, h) = (device.expansions(level).1, host.expansions(level).1);
+        let (d, h) = (d.as_slice(), h.as_slice());
         assert!(
             everywhere(d.len() == h.len(), comm),
             "{what}: level {level}'s locals differ in length on some rank"

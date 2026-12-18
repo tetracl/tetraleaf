@@ -1296,6 +1296,7 @@ impl HelmholtzFmmBuilder {
                 device,
                 &self.host_fallback,
                 self.tuning.diagonal_rcr_on_host,
+                self.tuning.device_kind_sync,
             )),
             #[cfg(not(feature = "gpu"))]
             Some(never) => match never {},
@@ -1338,10 +1339,30 @@ impl HelmholtzFmmBuilder {
             let target_input = evaluator.target_input_store().clone();
             // The plan's views for the device P2P and leaf operators (Helmholtz CH7.2c, CH7.3d).
             let views = super::device::PlanArrays::of(evaluator.plan());
+            // The evaluator's stores' shapes and its exchanges' lists, for the expansions on the
+            // device (Helmholtz CH7.8).
+            let shapes = [
+                super::device::Shape::of(evaluator.multipoles()),
+                super::device::Shape::of(evaluator.locals()),
+            ];
+            let exchanges = super::device::ExchangeIndices::new(
+                evaluator.reduction_exchange(),
+                evaluator.multipole_exchange(),
+                evaluator.top_exchange(),
+                evaluator.local_exchange(),
+            );
             let Calls::Device(driver) = &mut evaluator.operator_mut().inner else {
                 unreachable!("matched above")
             };
-            let attached = driver.attach(&source_counts, local, &target_input, &views);
+            let [multipole_shape, local_shape] = &shapes;
+            let attached = driver.attach(
+                &source_counts,
+                local,
+                &target_input,
+                &views,
+                [multipole_shape, local_shape],
+                &exchanges,
+            );
             agree(comm, attached)?;
         }
         timings.load = lap(&mut clock);
@@ -1454,6 +1475,9 @@ pub struct HelmholtzTuning {
     /// With a device backend, a diagonal level's other pairs on the host after its download, for
     /// the tests (Helmholtz CH7.4b).
     diagonal_rcr_on_host: bool,
+    /// With a device backend, a sync after every level call on the device, for the kind timings'
+    /// breakdown (Helmholtz CH7.8).
+    device_kind_sync: bool,
     /// Under `NodeTables::PerNode`, the diagonal form's source signatures per rank, for the
     /// measurement (Helmholtz CH8.0c2a).
     signatures_per_rank: bool,
@@ -1515,6 +1539,7 @@ impl Default for HelmholtzTuning {
             pruning: Pruning::default(),
             pair_calls: false,
             diagonal_rcr_on_host: false,
+            device_kind_sync: false,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
         }
@@ -2072,6 +2097,17 @@ impl HelmholtzTuning {
         self
     }
 
+    /// With a device backend, waits for the device after every level call (Helmholtz CH7.8;
+    /// default false), so that [`HelmholtzFmm::kind_timings`] are a breakdown of the device's work
+    /// by kind: a measurement setting, which adds a sync per level call and changes no output.
+    /// Without it a level call on the device only queues its launches, and its time lands in the
+    /// next call that waits. Ignored by [`Backend::Host`].
+    #[doc(hidden)]
+    pub fn device_kind_sync(mut self, on: bool) -> Self {
+        self.device_kind_sync = on;
+        self
+    }
+
     /// Under [`NodeTables::PerNode`], forms the diagonal form's source signatures on every rank
     /// that reads them, as under `PerRank`, rather than once per node (Helmholtz CH8.0c2a; default
     /// false), for the measurement of what the node's signatures cost and save: a measurement setting,
@@ -2299,6 +2335,33 @@ pub struct GlobalLocalsReport {
     pub sent: usize,
     /// The locals this rank receives per evaluation.
     pub received: usize,
+}
+
+/// The values the evaluator's exchanges of the expansions move on one rank per evaluation, by
+/// exchange (Helmholtz CH7.8): from the exchanges' box lists and the stores' sizes per level, the
+/// oracle of the Helmholtz device operator's transfers (`HelmholtzDeviceCounters`'
+/// `evaluation_traffic`). All zero on one rank.
+///
+/// Doc-hidden with its one source, `HelmholtzReport::exchange_values`.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExchangeValues {
+    /// The multipoles the upward reduction sends, over its levels.
+    pub sent_reduction: usize,
+    /// The children it receives.
+    pub received_reduction: usize,
+    /// This rank's boxes of the replicated top and the multipole exchange's sent boxes.
+    pub sent_multipoles: usize,
+    /// The other ranks' boxes of the replicated top that this rank holds.
+    pub received_top: usize,
+    /// The ghost multipoles the multipole exchange receives.
+    pub received_multipoles: usize,
+    /// The assigned `Global` locals the local exchange sends.
+    pub sent_locals: usize,
+    /// The ones it receives.
+    pub received_locals: usize,
+    /// The levels at which the upward reduction sends; at which the local exchange sends.
+    pub send_levels: [usize; 2],
 }
 
 /// What a rank holds of one level's expansions and of the replicated top, in values of `T`
@@ -2550,6 +2613,15 @@ impl<T: SimdScalar + Equivalence + Default> TimedCalls for Calls<T> {
             Self::Pairs(PerPair(operator)) => operator.skips(kind, level, true),
             #[cfg(feature = "gpu")]
             Self::Device(driver) => driver.host().skips(kind, level, false),
+        }
+    }
+
+    // A device level call only queues its launches; under `device_kind_sync` (Helmholtz CH7.8)
+    // the timer waits for them.
+    fn sync(&mut self) {
+        #[cfg(feature = "gpu")]
+        if let Self::Device(driver) = self {
+            driver.sync();
         }
     }
 }
@@ -3033,10 +3105,17 @@ where
     /// level's local window only, from box [`local_window`](HelmholtzReport::local_window)`(level).start`
     /// (Helmholtz CH8.1d).
     #[doc(hidden)]
-    pub fn expansions(&self, level: usize) -> (&[T], &[T]) {
+    ///
+    /// With a device backend the expansions live on the device (Helmholtz CH7.8): this downloads
+    /// the level (two syncs), counted with the next evaluation's transfers.
+    pub fn expansions(&mut self, level: usize) -> (Vec<T>, Vec<T>) {
+        #[cfg(feature = "gpu")]
+        if let Calls::Device(driver) = &mut self.evaluator.operator_mut().inner {
+            return driver.expansions(level);
+        }
         (
-            self.evaluator.multipoles().level(level).as_slice(),
-            self.evaluator.locals().level(level).as_slice(),
+            self.evaluator.multipoles().level(level).as_slice().to_vec(),
+            self.evaluator.locals().level(level).as_slice().to_vec(),
         )
     }
 }

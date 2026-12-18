@@ -213,6 +213,46 @@ where
         fmm::exchange_traffic(&self.fmm.evaluator)
     }
 
+    /// The values the exchanges of the expansions move on this rank per evaluation (Helmholtz
+    /// CH7.8; [`ExchangeValues`]), from the exchanges' box lists and the evaluator's stores' sizes:
+    /// the oracle of the device operator's transfers.
+    pub fn exchange_values(&self) -> ExchangeValues {
+        let evaluator = &self.fmm.evaluator;
+        let (multipoles, locals) = (evaluator.multipoles(), evaluator.locals());
+        let reduction = evaluator.reduction_exchange();
+        let exchange = evaluator.multipole_exchange();
+        let top = evaluator.top_exchange();
+        let local = evaluator.local_exchange();
+        let values = |boxes: &[u32], size: usize| boxes.len() * size;
+        let mut out = ExchangeValues::default();
+        for level in reduction.levels() {
+            let size = multipoles.size(level);
+            let sent = values(reduction.send_boxes(level), size);
+            out.sent_reduction += sent;
+            out.send_levels[0] += usize::from(sent > 0);
+            out.received_reduction += values(reduction.receive_boxes(level), size);
+        }
+        for level in 0..exchange.nlevels() {
+            let size = multipoles.size(level);
+            out.sent_multipoles += values(exchange.send_boxes(level), size);
+            out.received_multipoles += values(exchange.receive_boxes(level), size);
+        }
+        out.sent_multipoles += top.sent_keys().map(|r| top.chunk(r).len()).sum::<usize>();
+        out.received_top = top
+            .received_keys()
+            .iter()
+            .map(|&r| top.chunk(r).len())
+            .sum();
+        for level in local.levels() {
+            let size = locals.size(level);
+            let sent = values(local.send_boxes(level), size);
+            out.sent_locals += sent;
+            out.send_levels[1] += usize::from(sent > 0);
+            out.received_locals += values(local.receive_boxes(level), size);
+        }
+        out
+    }
+
     /// The node the build handed the multipole exchange's forwarding tree (Helmholtz CHA.7b): the
     /// rank in the communicator of the first rank of this rank's `split_shared` node. For the
     /// tests, which check it against their own split, and the harness, which groups the ranks'

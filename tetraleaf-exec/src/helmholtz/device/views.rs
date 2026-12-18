@@ -11,6 +11,7 @@ use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::{Csr, GroupedCsr};
 use tetraleaf_plan::plan::Plan;
 
+use crate::device::DataKind;
 use crate::fmm::FmmError;
 
 use super::HelmholtzDevice;
@@ -274,10 +275,9 @@ impl HelmholtzDevice {
             let mut uploaded = Vec::with_capacity(lists.len());
             for (level, (offsets, entries)) in lists.iter().enumerate() {
                 let columns = bound(level);
-                uploaded.push(
-                    self.link
-                        .build(|d| IndexView::upload(d, offsets, entries, columns))?,
-                );
+                uploaded.push(self.link.build(DataKind::Indices, |d| {
+                    IndexView::upload(d, offsets, entries, columns)
+                })?);
             }
             Ok::<_, FmmError>(uploaded)
         };
@@ -301,15 +301,19 @@ impl HelmholtzDevice {
             x,
             w,
             l2p,
-            leaves: self
-                .link
-                .build(|d| LeafCoordinates::upload(d, &views.leaves))?,
-            boxes: self
-                .link
-                .build(|d| BoxCoordinates::upload(d, &views.boxes))?,
+            leaves: self.link.build(DataKind::Geometry, |d| {
+                LeafCoordinates::upload(d, &views.leaves)
+            })?,
+            boxes: self.link.build(DataKind::Geometry, |d| {
+                BoxCoordinates::upload(d, &views.boxes)
+            })?,
             window_starts: views.windows.iter().map(|w| w.start).collect(),
-            source_offsets: self.link.build(|d| PointOffsets::upload(d, &sources))?,
-            target_offsets: self.link.build(|d| PointOffsets::upload(d, &targets))?,
+            source_offsets: self
+                .link
+                .build(DataKind::Indices, |d| PointOffsets::upload(d, &sources))?,
+            target_offsets: self
+                .link
+                .build(DataKind::Indices, |d| PointOffsets::upload(d, &targets))?,
             k_hat,
         })
     }

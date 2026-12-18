@@ -244,19 +244,20 @@ use std::ops::Range;
 use mpi::traits::Equivalence;
 use tetraleaf_kernels::p2p::P2pLayout;
 use tetraleaf_kernels::translate::TranslationScratch;
-use tetraleaf_kernels::{Device, DeviceBuffer, KernelError, movement};
+use tetraleaf_kernels::{Device, DeviceBuffer, DeviceSlice, DeviceSliceMut, KernelError, movement};
 use tetraleaf_plan::operator::{
     FmmOperator, FmmSizes, HostData, L2l, L2p, M2l, M2m, M2p, P2l, P2m, P2p, UpwardPass,
 };
-use tetraleaf_plan::store::LeafStore;
+use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 
 use super::operator::HelmholtzOperator;
-use crate::device::Counters;
-use crate::device_shared::same_type;
+use crate::device::{Counters, DataKind, TrafficByData};
+use crate::device_shared::{Link, same_type};
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::operator::SimdScalar;
 
 mod diagonal;
+mod exchange;
 mod leaf;
 mod matrix;
 mod plane_wave;
@@ -264,6 +265,8 @@ mod rcr;
 mod views;
 
 use self::diagonal::DiagonalCall;
+pub(crate) use self::exchange::ExchangeIndices;
+use self::exchange::Exchanges;
 use self::leaf::p2p_layout;
 use self::matrix::MatrixCall;
 use self::plane_wave::PlaneWaveCall;
@@ -295,6 +298,18 @@ pub struct HelmholtzDeviceCounters {
     /// (Helmholtz CH7.5d2): four per chunk of parents (the outgoing waves, merge, gather, the
     /// locals), within `evaluation`'s.
     pub plane_wave_launches: u64,
+    /// The transfers of the build by kind of data (Helmholtz CH7.8).
+    pub build_traffic: TrafficByData,
+    /// The transfers of the last evaluation by kind of data (Helmholtz CH7.8): with every kind
+    /// on the device and on one rank, the local source store's values up and the target output
+    /// down; on several ranks the exchanges' packed values besides; host-fallback level calls
+    /// their regions.
+    pub evaluation_traffic: TrafficByData,
+    /// The level calls with work of the last evaluation that ran on the host operator, per kind
+    /// in [`OperatorKind::ALL`] order (Helmholtz CH7.8; review 2026-12-16, B44): the kinds under
+    /// `host_fallback`, the levels above the kernels' degrees, the M2L families the device does
+    /// not take (Classes).
+    pub host_calls: [u64; OperatorKind::ALL.len()],
 }
 
 /// The Helmholtz device operator as the FMM drives it, for any `T` of the FMM; only f64 has
@@ -305,11 +320,12 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
     /// Where `kind` runs.
     fn placement(&self, kind: OperatorKind) -> Placement;
     /// Allocates the device's stores once the evaluator exists, and uploads its copy of the
-    /// target input after step 8 and the plan's views (Helmholtz CH7.2c, CH7.3d), and allocates
-    /// the buffer of the expansions' regions (CH7.3d): `source_counts` the
-    /// points of every leaf of the source store's numbering, of which the first
+    /// target input after step 8 and the plan's views (Helmholtz CH7.2c, CH7.3d): `source_counts`
+    /// the points of every leaf of the source store's numbering, of which the first
     /// `local_sources` are local (the ghost tail after them); the source store's coordinates
-    /// follow with every evaluation. No level call runs before it.
+    /// follow with every evaluation. The multipoles and locals in the shapes of the evaluator's
+    /// stores `multipoles` and `locals`, and the exchanges' packed columns of `exchanges`
+    /// (Helmholtz CH7.8). No level call runs before it.
     ///
     /// # Errors
     ///
@@ -321,6 +337,8 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
         local_sources: usize,
         target_input: &LeafStore<T>,
         views: &PlanArrays,
+        shapes: [&Shape; 2],
+        exchanges: &ExchangeIndices,
     ) -> Result<(), FmmError>;
     /// Uploads the local leaves of the source store, `values` its values (the coordinates
     /// and the strengths of this evaluation), before the evaluator's stages.
@@ -335,6 +353,12 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
     fn counters(&self) -> HelmholtzDeviceCounters;
     /// The test hook: the next evaluation fails on this rank at its download.
     fn inject_error(&mut self);
+    /// The multipoles and the locals of `level` on the device, downloaded (for tests,
+    /// `HelmholtzFmm::expansions`; two syncs); empty after a device error.
+    fn expansions(&mut self, level: usize) -> (Vec<T>, Vec<T>);
+    /// Waits for the device after a level call, under the measurement setting `kind_sync`
+    /// (Helmholtz CH7.8), so that the host clock's kind timings are a breakdown; else nothing.
+    fn sync(&mut self);
 }
 
 /// Why a level call finds the stores: the build attaches them before the evaluator runs.
@@ -354,35 +378,125 @@ const ON_DEVICE: [OperatorKind; 8] = [
     OperatorKind::P2p,
 ];
 
-/// The device and the first error of its operations.
-struct Link {
-    device: Device,
-    error: Option<KernelError>,
+/// The two kinds of expansion the device holds (Helmholtz CH7.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Expansion {
+    Multipoles,
+    Locals,
 }
 
-impl Link {
-    /// Runs `op` on the device unless an earlier operation failed, and keeps its failure.
-    fn run<R>(&mut self, op: impl FnOnce(&mut Device) -> Result<R, KernelError>) -> Option<R> {
-        if self.error.is_some() {
-            return None;
+impl Expansion {
+    /// The data kind of a host-fallback call's transfers of this expansion.
+    fn fallback(self) -> DataKind {
+        match self {
+            Self::Multipoles => DataKind::FallbackMultipoles,
+            Self::Locals => DataKind::FallbackLocals,
         }
-        op(&mut self.device)
-            .map_err(|error| self.error = Some(error))
-            .ok()
+    }
+}
+
+/// The shape of one of the evaluator's level stores (Helmholtz CH7.8): per level the boxes it holds
+/// (every box for the multipoles, the local window for the locals, CH8.1d) and the values per box.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Shape {
+    windows: Vec<Range<usize>>,
+    sizes: Vec<usize>,
+}
+
+impl Shape {
+    /// The shape of `store`.
+    pub(crate) fn of<T: Copy + Default>(store: &LevelBuffers<T>) -> Self {
+        let levels = 0..store.nlevels();
+        Self {
+            windows: levels.clone().map(|level| store.boxes(level)).collect(),
+            sizes: levels.map(|level| store.size(level)).collect(),
+        }
     }
 
-    /// [`run`](Self::run) at build, where a failure ends the build.
-    fn build<R>(
-        &mut self,
-        op: impl FnOnce(&mut Device) -> Result<R, KernelError>,
-    ) -> Result<R, FmmError> {
-        self.run(op).ok_or_else(|| {
-            FmmError::Device(
-                self.error
-                    .take()
-                    .map_or_else(String::new, |error| error.to_string()),
-            )
+    /// The values of `level`.
+    fn values(&self, level: usize) -> usize {
+        self.windows[level].len() * self.sizes[level]
+    }
+
+    /// Zeroed host buffers of this shape: the layout of the evaluator's store.
+    fn buffers(&self) -> LevelBuffers<f64> {
+        LevelBuffers::windowed(&self.windows, &self.sizes)
+    }
+}
+
+/// One kind of expansion on the device (Helmholtz CH7.8): a buffer per level, the evaluator's
+/// store's layout of the level (box i of the window at `(i − window start) · size`).
+struct Levels {
+    buffers: Vec<DeviceBuffer<f64>>,
+    shape: Shape,
+}
+
+impl Levels {
+    /// Allocates the levels of `shape` on the device, zeroed.
+    fn alloc(link: &mut Link, shape: &Shape) -> Result<Self, FmmError> {
+        let mut buffers = Vec::with_capacity(shape.sizes.len());
+        for level in 0..shape.sizes.len() {
+            let values = shape.values(level).max(1);
+            buffers.push(link.build(DataKind::Output, |d| d.alloc::<f64>(values))?);
+        }
+        Ok(Self {
+            buffers,
+            shape: shape.clone(),
         })
+    }
+
+    /// The values of `level`.
+    fn slice(&self, level: usize) -> DeviceSlice<'_, f64> {
+        self.buffers[level].slice(..self.shape.values(level))
+    }
+
+    /// The values of `level`, mutably.
+    fn slice_mut(&mut self, level: usize) -> DeviceSliceMut<'_, f64> {
+        let values = self.shape.values(level);
+        self.buffers[level].slice_mut(..values)
+    }
+
+    /// The values of level `input` and, mutably, of level `output` (M2M's, L2L's), two levels.
+    fn pair(
+        &mut self,
+        input: usize,
+        output: usize,
+    ) -> (DeviceSlice<'_, f64>, DeviceSliceMut<'_, f64>) {
+        assert_ne!(input, output, "two levels");
+        let (nin, nout) = (self.shape.values(input), self.shape.values(output));
+        let (low, high) = self.buffers.split_at_mut(input.max(output));
+        let (a, b) = (&mut low[input.min(output)], &mut high[0]);
+        if input < output {
+            (a.slice(..nin), b.slice_mut(..nout))
+        } else {
+            (b.slice(..nin), a.slice_mut(..nout))
+        }
+    }
+
+    /// Zeroes every level (one launch each).
+    fn zero(&mut self, link: &mut Link) {
+        for buffer in &mut self.buffers {
+            link.run(DataKind::Output, |d| {
+                movement::zero(d, buffer.as_slice_mut())
+            });
+        }
+    }
+}
+
+/// The host copies of the expansions that host-fallback level calls work on (Helmholtz CH7.8),
+/// in the evaluator's stores' layout: allocated at attach where some level call with work runs on
+/// the host operator.
+struct Mirror {
+    multipoles: LevelBuffers<f64>,
+    locals: LevelBuffers<f64>,
+}
+
+impl Mirror {
+    fn of(&mut self, expansion: Expansion) -> &mut LevelBuffers<f64> {
+        match expansion {
+            Expansion::Multipoles => &mut self.multipoles,
+            Expansion::Locals => &mut self.locals,
+        }
     }
 }
 
@@ -424,12 +538,14 @@ struct Stores {
     target_output: DeviceBuffer<f64>,
     /// The host mirror of the target output: the host-fallback calls' and the output pass's.
     mirror: LeafStore<f64>,
-    /// The region of the host stores' expansions a leaf call on the device reads or adds into
-    /// (Helmholtz CH7.3d), or a translation adds into (CH7.1b): the largest of a level's
-    /// multipoles and a local window's locals.
-    expansions: DeviceBuffer<f64>,
-    /// The region a translation reads (Helmholtz CH7.1b), of `expansions`' length.
-    inputs: DeviceBuffer<f64>,
+    /// The multipoles, every box of every level (Helmholtz CH7.8).
+    multipoles: Levels,
+    /// The locals, every level's local window (Helmholtz CH7.8).
+    locals: Levels,
+    /// The host copies of the expansions for host-fallback level calls, where one has work.
+    expansions: Option<Mirror>,
+    /// The exchanges' packed columns (Helmholtz CH7.8).
+    exchanges: Exchanges,
     views: Views,
     translations: Translations,
 }
@@ -458,6 +574,16 @@ struct HelmholtzDevice {
     /// The launches of the exponential M2L's level calls since the evaluation's start (Helmholtz
     /// CH7.5d2).
     plane_wave_launches: u64,
+    /// The transfers of the build by kind of data (Helmholtz CH7.8).
+    build_traffic: TrafficByData,
+    /// The transfers of the last evaluation by kind of data.
+    evaluation_traffic: TrafficByData,
+    /// The level calls with work run by the host operator since the evaluation's start, per kind
+    /// (Helmholtz CH7.8; review 2026-12-16, B44).
+    host_calls: [u64; OperatorKind::ALL.len()],
+    /// A sync after every level call on the device (Helmholtz CH7.8, a measurement setting), so
+    /// that the host clock's kind timings are a breakdown.
+    kind_sync: bool,
     /// A diagonal level's other pairs on the host at every degree (the builder's test aid).
     diagonal_rcr_on_host: bool,
     inject: bool,
@@ -471,6 +597,7 @@ impl HelmholtzDevice {
         device: Device,
         host_fallback: &[OperatorKind],
         diagonal_rcr_on_host: bool,
+        kind_sync: bool,
     ) -> Self {
         let mut placement = [Placement::Host; OperatorKind::ALL.len()];
         for kind in ON_DEVICE {
@@ -484,6 +611,7 @@ impl HelmholtzDevice {
             layout: p2p_layout(&device),
             link: Link {
                 device,
+                traffic: TrafficByData::default(),
                 error: None,
             },
             placement,
@@ -495,32 +623,113 @@ impl HelmholtzDevice {
             diagonal_host_pairs: 0,
             matrix_launches: 0,
             plane_wave_launches: 0,
+            build_traffic: TrafficByData::default(),
+            evaluation_traffic: TrafficByData::default(),
+            host_calls: [0; OperatorKind::ALL.len()],
+            kind_sync,
             diagonal_rcr_on_host,
             inject: false,
         }
     }
 
     /// Runs a host-fallback call of a leaf-output kind on `leaves`: the region of the device
-    /// target output into the mirror, `call` on the mirror's region, the region back.
+    /// target output into the mirror, `call` on the mirror's region (and the expansions'
+    /// mirror, where one exists), the region back.
     fn on_output(
         &mut self,
         leaves: Range<usize>,
-        call: impl FnOnce(&mut HelmholtzOperator<f64>, &mut LeafStore<f64>),
+        call: impl FnOnce(&mut HelmholtzOperator<f64>, &mut LeafStore<f64>, Option<&mut Mirror>),
     ) {
         let stores = self.stores.as_mut().expect(ATTACHED);
         let size = stores.mirror.point_size();
         let values = values_of(stores.mirror.point_offsets(), size, leaves.clone());
+        let data = DataKind::FallbackTargetOutput;
         if !values.is_empty() {
             let mut region = stores.mirror.range_mut(leaves.clone());
             let output = stores.target_output.slice(values.clone());
-            self.link.run(|d| d.download(output, region.as_mut_slice()));
+            self.link
+                .run(data, |d| d.download(output, region.as_mut_slice()));
         }
-        call(&mut self.host, &mut stores.mirror);
+        call(
+            &mut self.host,
+            &mut stores.mirror,
+            stores.expansions.as_mut(),
+        );
         if !values.is_empty() {
             let region = stores.mirror.range(leaves);
             let output = stores.target_output.slice_mut(values);
-            self.link.run(|d| d.write(output, region.as_slice()));
+            self.link.run(data, |d| d.write(output, region.as_slice()));
         }
+    }
+
+    /// Starts a host-fallback level call of `kind` on `level` (Helmholtz CH7.8; Laplace's "Host
+    /// fallback"): where the call has work (`work`, and the host does not skip it), counts it and
+    /// downloads the regions `fetch` into the expansions' mirror, and returns true; the caller then
+    /// runs the host operator on the mirror and [`finish_on_host`](Self::finish_on_host) uploads
+    /// its output. False where the call has no work: the host operator runs on the batch as given
+    /// and moves nothing.
+    fn start_on_host(
+        &mut self,
+        kind: OperatorKind,
+        level: usize,
+        work: bool,
+        fetch: &[(Expansion, usize)],
+    ) -> bool {
+        if !work || self.host.skips(kind, level, false) {
+            return false;
+        }
+        self.host_calls[kind as usize] += 1;
+        for &(expansion, l) in fetch {
+            self.fetch(expansion, l);
+        }
+        true
+    }
+
+    /// Downloads `level` of `expansion` from the device into the expansions' mirror (one sync);
+    /// nothing for a level without values.
+    fn fetch(&mut self, expansion: Expansion, level: usize) {
+        let stores = self.stores.as_mut().expect(ATTACHED);
+        let mirror = stores
+            .expansions
+            .as_mut()
+            .expect("the expansions' mirror where a level call with work runs on the host");
+        let device = match expansion {
+            Expansion::Multipoles => &stores.multipoles,
+            Expansion::Locals => &stores.locals,
+        };
+        if device.shape.values(level) == 0 {
+            return;
+        }
+        let mut host = mirror.of(expansion).level_mut(level);
+        let values = device.slice(level);
+        self.link.run(expansion.fallback(), |d| {
+            d.download(values, host.as_mut_slice())
+        });
+    }
+
+    /// Ends a host-fallback level call: uploads `level` of `expansion`, which the host operator
+    /// added into, from the mirror.
+    fn finish_on_host(&mut self, expansion: Expansion, level: usize) {
+        let stores = self.stores.as_mut().expect(ATTACHED);
+        let mirror = stores.expansions.as_mut().expect(ATTACHED);
+        let device = match expansion {
+            Expansion::Multipoles => &mut stores.multipoles,
+            Expansion::Locals => &mut stores.locals,
+        };
+        if device.shape.values(level) == 0 {
+            return;
+        }
+        let host = mirror.of(expansion).level(level);
+        let values = device.slice_mut(level);
+        self.link
+            .run(expansion.fallback(), |d| d.write(values, host.as_slice()));
+    }
+
+    /// The host operator and the expansions' mirror, for a host-fallback level call that
+    /// [`start_on_host`](Self::start_on_host) started.
+    fn host_and_mirror(&mut self) -> (&mut HelmholtzOperator<f64>, &mut Mirror) {
+        let stores = self.stores.as_mut().expect(ATTACHED);
+        (&mut self.host, stores.expansions.as_mut().expect(ATTACHED))
     }
 }
 
@@ -562,107 +771,169 @@ impl FmmSizes for HelmholtzDevice {
 }
 
 impl FmmOperator for HelmholtzDevice {
-    // The kinds that write the multipoles or locals: on the device, the host stores' region
-    // through the device (P2M, P2L), else the host operator on the batch as given (the
-    // expansions live in the evaluator's host stores; module documentation).
-    fn p2m(&mut self, mut batch: P2m<'_, f64>) {
-        debug_assert_eq!(batch.multipoles.first(), 0, "P2M's multipoles from box 0");
-        if !self.p2m_on_device(batch.level, batch.multipoles.as_mut_slice()) {
-            self.host.p2m(batch);
+    // Every level call reads and adds into the device's stores (Helmholtz CH7.8). A call the device
+    // does not take runs the host operator: on the expansions' mirror, its inputs and output region
+    // downloaded before and its output uploaded after, where it has work (Laplace's "Host
+    // fallback"); else on the batch as given, which moves nothing.
+    fn p2m(&mut self, batch: P2m<'_, f64>) {
+        let level = batch.level;
+        if self.p2m_on_device(level) {
+            return;
         }
+        let fetch = [(Expansion::Multipoles, level)];
+        if !self.start_on_host(OperatorKind::P2m, level, !batch.leaves.is_empty(), &fetch) {
+            self.host.p2m(batch);
+            return;
+        }
+        let (host, mirror) = self.host_and_mirror();
+        host.p2m(P2m {
+            multipoles: mirror.multipoles.level_mut(level),
+            ..batch
+        });
+        self.finish_on_host(Expansion::Multipoles, level);
     }
 
-    fn m2m(&mut self, mut batch: M2m<'_, f64>) {
-        debug_assert!(
-            batch.multipoles.first() == 0 && batch.child_multipoles.first() == 0,
-            "M2M's multipoles from box 0"
-        );
+    fn m2m(&mut self, batch: M2m<'_, f64>) {
+        let level = batch.level;
         let pass = match batch.pass {
             UpwardPass::Local => 0,
             UpwardPass::Global => 1,
         };
-        let child = batch.child_multipoles.as_slice();
-        if !self.translate_on_device(
-            Translation::M2m,
-            batch.level,
-            pass,
-            child,
-            batch.multipoles.as_mut_slice(),
-        ) {
-            self.host.m2m(batch);
+        if self.translate_on_device(Translation::M2m, level, pass) {
+            return;
         }
+        let fetch = [
+            (Expansion::Multipoles, level),
+            (Expansion::Multipoles, level + 1),
+        ];
+        if !self.start_on_host(OperatorKind::M2m, level, !batch.children.is_empty(), &fetch) {
+            self.host.m2m(batch);
+            return;
+        }
+        let (host, mirror) = self.host_and_mirror();
+        let (multipoles, child_multipoles) = mirror.multipoles.parent_child_mut(level);
+        host.m2m(M2m {
+            multipoles,
+            child_multipoles,
+            ..batch
+        });
+        self.finish_on_host(Expansion::Multipoles, level);
     }
 
-    fn m2l(&mut self, mut batch: M2l<'_, f64>) {
-        debug_assert_eq!(batch.multipoles.first(), 0, "M2L's multipoles from box 0");
-        let multipoles = batch.multipoles.as_slice();
+    fn m2l(&mut self, batch: M2l<'_, f64>) {
+        let level = batch.level;
         // A level the device does not take reaches the host operator (with a device backend the
         // diagonal form's source signatures are per rank: no collective there, Helmholtz CH7.4b).
-        if !self.translate_on_device(
-            Translation::M2l,
-            batch.level,
-            0,
-            multipoles,
-            batch.locals.as_mut_slice(),
-        ) && !self.diagonal_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
-            && !self.matrix_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
-            && !self.plane_wave_on_device(batch.level, multipoles, batch.locals.as_mut_slice())
+        if self.translate_on_device(Translation::M2l, level, 0)
+            || self.diagonal_on_device(level)
+            || self.matrix_on_device(level)
+            || self.plane_wave_on_device(level)
         {
-            self.host.m2l(batch);
+            return;
         }
+        let fetch = [(Expansion::Multipoles, level), (Expansion::Locals, level)];
+        if !self.start_on_host(OperatorKind::M2l, level, !batch.pairs.is_empty(), &fetch) {
+            self.host.m2l(batch);
+            return;
+        }
+        let (host, mirror) = self.host_and_mirror();
+        host.m2l(M2l {
+            multipoles: mirror.multipoles.level(level),
+            locals: mirror.locals.level_mut(level),
+            ..batch
+        });
+        self.finish_on_host(Expansion::Locals, level);
     }
 
-    fn p2l(&mut self, mut batch: P2l<'_, f64>) {
-        let first_box = batch.locals.first();
+    fn p2l(&mut self, batch: P2l<'_, f64>) {
+        let level = batch.level;
         debug_assert_eq!(
-            first_box,
-            self.stores.as_ref().expect(ATTACHED).views.window_starts[batch.level],
+            batch.locals.first(),
+            self.stores.as_ref().expect(ATTACHED).views.window_starts[level],
             "the P2L view re-based to the local window"
         );
-        if !self.p2l_on_device(batch.level, first_box, batch.locals.as_mut_slice()) {
-            self.host.p2l(batch);
+        if self.p2l_on_device(level) {
+            return;
         }
+        let fetch = [(Expansion::Locals, level)];
+        if !self.start_on_host(OperatorKind::P2l, level, !batch.x.is_empty(), &fetch) {
+            self.host.p2l(batch);
+            return;
+        }
+        let (host, mirror) = self.host_and_mirror();
+        host.p2l(P2l {
+            locals: mirror.locals.level_mut(level),
+            ..batch
+        });
+        self.finish_on_host(Expansion::Locals, level);
     }
 
-    fn l2l(&mut self, mut batch: L2l<'_, f64>) {
-        let parents = batch.parent_locals.as_slice();
-        if !self.translate_on_device(
-            Translation::L2l,
-            batch.level,
-            0,
-            parents,
-            batch.locals.as_mut_slice(),
-        ) {
-            self.host.l2l(batch);
+    fn l2l(&mut self, batch: L2l<'_, f64>) {
+        let level = batch.level;
+        if self.translate_on_device(Translation::L2l, level, 0) {
+            return;
         }
+        let fetch = [(Expansion::Locals, level - 1), (Expansion::Locals, level)];
+        if !self.start_on_host(OperatorKind::L2l, level, !batch.parents.is_empty(), &fetch) {
+            self.host.l2l(batch);
+            return;
+        }
+        let (host, mirror) = self.host_and_mirror();
+        let (locals, parent_locals) = mirror.locals.child_parent_mut(level - 1);
+        host.l2l(L2l {
+            parent_locals,
+            locals,
+            ..batch
+        });
+        self.finish_on_host(Expansion::Locals, level);
     }
 
     // The kinds that add into the target output, which lives on the device.
     fn l2p(&mut self, batch: L2p<'_, f64>) {
-        let leaves = batch.leaves.clone();
-        let (level, first_box) = (batch.level, batch.locals.first());
-        if self.l2p_on_device(level, leaves.clone(), first_box, batch.locals.as_slice()) {
+        let (level, leaves) = (batch.level, batch.leaves.clone());
+        if self.l2p_on_device(level, leaves.clone()) {
             return;
         }
-        self.on_output(leaves.clone(), |host, mirror| {
-            host.l2p(L2p {
-                target_output: mirror.range_mut(leaves),
-                ..batch
-            });
+        let fetch = [(Expansion::Locals, level)];
+        let work = !leaves.is_empty() && !batch.boxes.is_empty();
+        let mirrored = self.start_on_host(OperatorKind::L2p, level, work, &fetch);
+        self.on_output(leaves.clone(), |host, output, expansions| {
+            let target_output = output.range_mut(leaves);
+            match expansions.filter(|_| mirrored) {
+                Some(mirror) => host.l2p(L2p {
+                    locals: mirror.locals.level(level),
+                    target_output,
+                    ..batch
+                }),
+                None => host.l2p(L2p {
+                    target_output,
+                    ..batch
+                }),
+            }
         });
     }
 
     fn m2p(&mut self, batch: M2p<'_, f64>) {
-        let leaves = batch.leaves.clone();
-        debug_assert_eq!(batch.multipoles.first(), 0, "M2P's multipoles from box 0");
-        if self.m2p_on_device(batch.level, leaves.clone(), batch.multipoles.as_slice()) {
+        let (level, leaves) = (batch.level, batch.leaves.clone());
+        if self.m2p_on_device(level, leaves.clone()) {
             return;
         }
-        self.on_output(leaves.clone(), |host, mirror| {
-            host.m2p(M2p {
-                target_output: mirror.range_mut(leaves),
-                ..batch
-            });
+        let work = !leaves.is_empty() && !batch.w.is_empty();
+        let fetch = [(Expansion::Multipoles, level + 1)];
+        let mirrored = work && self.start_on_host(OperatorKind::M2p, level, work, &fetch);
+        self.on_output(leaves.clone(), |host, output, expansions| {
+            let target_output = output.range_mut(leaves);
+            match expansions.filter(|_| mirrored) {
+                Some(mirror) => host.m2p(M2p {
+                    multipoles: mirror.multipoles.level(level + 1),
+                    target_output,
+                    ..batch
+                }),
+                None => host.m2p(M2p {
+                    target_output,
+                    ..batch
+                }),
+            }
         });
     }
 
@@ -673,9 +944,12 @@ impl FmmOperator for HelmholtzDevice {
             self.p2p_on_device(batch.level, leaves);
             return;
         }
-        self.on_output(leaves.clone(), |host, mirror| {
+        if !leaves.is_empty() && !batch.near.is_empty() {
+            self.host_calls[OperatorKind::P2p as usize] += 1;
+        }
+        self.on_output(leaves.clone(), |host, output, _| {
             host.p2p(P2p {
-                target_output: mirror.range_mut(leaves),
+                target_output: output.range_mut(leaves),
                 ..batch
             });
         });
@@ -686,7 +960,10 @@ impl FmmOperator for HelmholtzDevice {
             HostData::Reset => {
                 let stores = self.stores.as_mut().expect(ATTACHED);
                 let output = stores.target_output.as_slice_mut();
-                self.link.run(|d| movement::zero(d, output));
+                self.link
+                    .run(DataKind::Output, |d| movement::zero(d, output));
+                stores.multipoles.zero(&mut self.link);
+                stores.locals.zero(&mut self.link);
             }
             HostData::ReceivedSources { leaves, sources } => {
                 let stores = self.stores.as_mut().expect(ATTACHED);
@@ -695,25 +972,88 @@ impl FmmOperator for HelmholtzDevice {
                 if !values.is_empty() {
                     let ghosts = sources.range(leaves);
                     let slice = stores.sources.slice_mut(values);
-                    self.link.run(|d| d.write(slice, ghosts.as_slice()));
+                    self.link.run(DataKind::GhostSources, |d| {
+                        d.write(slice, ghosts.as_slice())
+                    });
                 }
             }
             // The source exchange reads the host's source store, which the FMM keeps current.
             HostData::SendSources { .. } => {}
-            // The expansions live in the evaluator's host stores (CH7.3's decision, kept for the
-            // translations at CH7.1b): every exchange of multipoles or locals runs on them
-            // unchanged, and each device call (leaf operator or translation) uploads the regions
-            // it reads or adds into from them and downloads what it added (module documentation,
-            // "Residency"). Resident expansions (CH7.8) decide each event anew: the assigned
-            // `Global` locals (`SendGlobalLocals`, `ReceivedGlobalLocals`) are the default since
-            // Helmholtz CH8.6b (review 2026-12-14, C18).
-            HostData::SendReduction { .. }
-            | HostData::ReceivedReduction { .. }
-            | HostData::SendMultipoles { .. }
-            | HostData::ReceivedTop { .. }
-            | HostData::ReceivedMultipoles { .. }
-            | HostData::SendGlobalLocals { .. }
-            | HostData::ReceivedGlobalLocals { .. } => {}
+            // The expansions live on the device (Helmholtz CH7.8): each exchange's sent boxes are
+            // gathered there and written into the host store it reads, its received boxes
+            // scattered there from its receive buffer (module documentation, "Several ranks").
+            HostData::SendReduction {
+                level, multipoles, ..
+            } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores.exchanges.reduction_send.send(
+                    &mut self.link,
+                    &stores.multipoles,
+                    level,
+                    multipoles,
+                    DataKind::SentReduction,
+                );
+            }
+            HostData::ReceivedReduction {
+                level, exchange, ..
+            } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores.exchanges.reduction_receive.receive(
+                    &mut self.link,
+                    &mut stores.multipoles,
+                    level,
+                    exchange.receive_buffer(level),
+                    DataKind::ReceivedReduction,
+                );
+            }
+            HostData::SendMultipoles { multipoles, .. } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores
+                    .exchanges
+                    .send_multipoles(&mut self.link, &stores.multipoles, multipoles);
+            }
+            HostData::ReceivedTop { top, .. } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores.exchanges.receive_top(
+                    &mut self.link,
+                    &mut stores.multipoles,
+                    top.gathered(),
+                );
+            }
+            HostData::ReceivedMultipoles {
+                level, exchange, ..
+            } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores.exchanges.received.receive(
+                    &mut self.link,
+                    &mut stores.multipoles,
+                    level,
+                    exchange.receive_buffer(level),
+                    DataKind::ReceivedMultipoles,
+                );
+            }
+            HostData::SendGlobalLocals { level, locals, .. } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores.exchanges.locals_send.send(
+                    &mut self.link,
+                    &stores.locals,
+                    level,
+                    locals,
+                    DataKind::SentLocals,
+                );
+            }
+            HostData::ReceivedGlobalLocals {
+                level, exchange, ..
+            } => {
+                let stores = self.stores.as_mut().expect(ATTACHED);
+                stores.exchanges.locals_receive.receive(
+                    &mut self.link,
+                    &mut stores.locals,
+                    level,
+                    exchange.receive_buffer(level),
+                    DataKind::ReceivedLocals,
+                );
+            }
         }
     }
 }
@@ -782,10 +1122,9 @@ impl HelmholtzDevice {
             )
         });
         let matrix_scratch = if matrix.iter().any(Option::is_some) {
-            Some(
-                self.link
-                    .build(|d| TranslationScratch::split(d, gathered, products))?,
-            )
+            Some(self.link.build(DataKind::Output, |d| {
+                TranslationScratch::split(d, gathered, products)
+            })?)
         } else {
             None
         };
@@ -797,6 +1136,46 @@ impl HelmholtzDevice {
             matrix,
             matrix_scratch,
             plane_wave,
+        })
+    }
+}
+
+impl HelmholtzDevice {
+    /// Whether some level call with work that reads or writes the expansions runs on the host
+    /// operator (Helmholtz CH7.8), so that the expansions' mirror is needed: a kind under
+    /// `host_fallback`, a leaf call above the kernels' degree, a translation or an M2L family the
+    /// device does not take, a diagonal level's other pairs on the host. The conditions of the
+    /// level calls' own choices (`p2m_on_device`, `translate_on_device`, …), at attach.
+    fn host_level_calls(&self, views: &PlanArrays, translations: &Translations) -> bool {
+        let nlevels = views.near.len();
+        let leaf = |kind: OperatorKind, p: usize| self.leaf_on_device(kind, p);
+        (0..nlevels).any(|level| {
+            let work =
+                |kind: OperatorKind, empty: bool| !empty && !self.host.skips(kind, level, false);
+            let p = self.host.leaf_degree(level);
+            let p2m = work(OperatorKind::P2m, views.p2m[level].1.is_empty())
+                && !leaf(OperatorKind::P2m, p);
+            let p2l =
+                work(OperatorKind::P2l, views.x[level].1.is_empty()) && !leaf(OperatorKind::P2l, p);
+            let l2p = work(OperatorKind::L2p, views.l2p[level].1.is_empty())
+                && !leaf(OperatorKind::L2p, p);
+            // A non-empty W list names boxes of level + 1, which then exists.
+            let m2p = work(OperatorKind::M2p, views.w[level].1.is_empty())
+                && !leaf(OperatorKind::M2p, self.host.leaf_degree(level + 1));
+            let [local, global] = &views.m2m[level];
+            let m2m = work(OperatorKind::M2m, local.is_empty() && global.is_empty())
+                && translations.m2m[level].is_none();
+            let l2l = work(OperatorKind::L2l, views.l2l[level].is_empty())
+                && translations.l2l[level].is_none();
+            let m2l = work(OperatorKind::M2l, views.v[level].is_empty())
+                && translations.m2l[level].is_none()
+                && translations.diagonal[level].is_none()
+                && translations.matrix[level].is_none()
+                && translations.plane_wave[level].is_none();
+            let diagonal_host = translations.diagonal[level]
+                .as_ref()
+                .is_some_and(|call| call.host_rcr.is_some());
+            p2m || p2l || l2p || m2p || m2m || l2l || m2l || diagonal_host
         })
     }
 }
@@ -816,6 +1195,8 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         local_sources: usize,
         target_input: &LeafStore<f64>,
         views: &PlanArrays,
+        shapes: [&Shape; 2],
+        exchanges: &ExchangeIndices,
     ) -> Result<(), FmmError> {
         assert!(self.stores.is_none(), "the stores are attached once");
         assert_eq!(
@@ -834,20 +1215,32 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         let nsources = source_size * source_offsets[source_counts.len()];
         let npoints = mirror.point_offsets()[ntargets];
         let input = target_input.range(0..ntargets);
-        let sources = self.link.build(|d| d.alloc(nsources))?;
-        let target_output = self.link.build(|d| d.alloc(output_size * npoints))?;
-        let target_input = self.link.build(|d| d.upload(input.as_slice()))?;
-        // The largest region a leaf call or a translation moves: a level's multipoles (P2M; M2P's
-        // of the next level; M2M's and M2L's) or a local window's locals (P2L, L2P, L2L, M2L).
-        let regions = (0..views.near.len()).map(|level| {
-            let multipoles = views.boxes[level].len() * self.host.multipole_size(level);
-            let locals = views.windows[level].len() * self.host.local_size(level);
-            multipoles.max(locals)
-        });
-        let nexpansions = regions.max().unwrap_or(0);
-        let expansions = self.link.build(|d| d.alloc(nexpansions))?;
-        let inputs = self.link.build(|d| d.alloc(nexpansions))?;
+        let sources = self.link.build(DataKind::Charges, |d| d.alloc(nsources))?;
+        let target_output = self
+            .link
+            .build(DataKind::Output, |d| d.alloc(output_size * npoints))?;
+        let target_input = self
+            .link
+            .build(DataKind::Points, |d| d.upload(input.as_slice()))?;
+        // The expansions on the device, in the evaluator's stores' layout (Helmholtz CH7.8).
+        let [multipole_shape, local_shape] = shapes;
+        let nlevels = views.near.len();
+        assert!(
+            multipole_shape.sizes.len() == nlevels
+                && local_shape.sizes.len() == nlevels
+                && (0..nlevels).all(|l| multipole_shape.windows[l] == (0..views.boxes[l].len())
+                    && local_shape.windows[l] == views.windows[l]),
+            "the evaluator's stores: every box's multipoles, the local windows' locals"
+        );
+        let multipoles = Levels::alloc(&mut self.link, multipole_shape)?;
+        let locals = Levels::alloc(&mut self.link, local_shape)?;
+        let exchanges = Exchanges::new(&mut self.link, exchanges, multipole_shape, local_shape)?;
         let translations = self.upload_translations(views)?;
+        // The expansions' mirror where some level call with work runs on the host operator.
+        let expansions = self.host_level_calls(views, &translations).then(|| Mirror {
+            multipoles: multipole_shape.buffers(),
+            locals: local_shape.buffers(),
+        });
         let views = self.upload_views(views, source_counts, &target_counts)?;
         self.stores = Some(Stores {
             sources,
@@ -856,17 +1249,22 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             target_input,
             target_output,
             mirror,
+            multipoles,
+            locals,
             expansions,
-            inputs,
+            exchanges,
             views,
             translations,
         });
         self.build = counters_between(self.opened, self.link.device.counters());
+        self.build_traffic = std::mem::take(&mut self.link.traffic);
         Ok(())
     }
 
     fn begin_evaluation(&mut self, values: Vec<f64>) {
         self.start = self.link.device.counters();
+        self.link.traffic = TrafficByData::default();
+        self.host_calls = [0; OperatorKind::ALL.len()];
         self.diagonal_launches = 0;
         self.diagonal_host_pairs = 0;
         self.matrix_launches = 0;
@@ -877,7 +1275,8 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         assert_eq!(values.len(), local.len(), "the local source store's values");
         if !local.is_empty() {
             let slice = stores.sources.slice_mut(local);
-            self.link.run(|d| d.write_owned(slice, values));
+            self.link
+                .run(DataKind::Charges, |d| d.write_owned(slice, values));
         }
     }
 
@@ -892,8 +1291,10 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         let n = stores.mirror.nleaves();
         let mut all = stores.mirror.range_mut(0..n);
         let output = stores.target_output.as_slice();
-        self.link.run(|d| d.download(output, all.as_mut_slice()));
+        self.link
+            .run(DataKind::Output, |d| d.download(output, all.as_mut_slice()));
         self.evaluation = counters_between(self.start, self.link.device.counters());
+        self.evaluation_traffic = self.link.traffic;
         match self.link.error.take() {
             Some(error) => Err(error),
             None => Ok(()),
@@ -913,11 +1314,35 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
             diagonal_host_pairs: self.diagonal_host_pairs,
             matrix_launches: self.matrix_launches,
             plane_wave_launches: self.plane_wave_launches,
+            build_traffic: self.build_traffic,
+            evaluation_traffic: self.evaluation_traffic,
+            host_calls: self.host_calls,
         }
     }
 
     fn inject_error(&mut self) {
         self.inject = true;
+    }
+
+    fn expansions(&mut self, level: usize) -> (Vec<f64>, Vec<f64>) {
+        let stores = self.stores.as_ref().expect(ATTACHED);
+        let mut out = [Vec::new(), Vec::new()];
+        for (values, device) in out.iter_mut().zip([&stores.multipoles, &stores.locals]) {
+            *values = vec![0.0; device.shape.values(level)];
+            if !values.is_empty() {
+                let slice = device.slice(level);
+                self.link
+                    .run(DataKind::Output, |d| d.download(slice, values.as_mut_slice()));
+            }
+        }
+        let [multipoles, locals] = out;
+        (multipoles, locals)
+    }
+
+    fn sync(&mut self) {
+        if self.kind_sync {
+            self.link.run(DataKind::Output, |d| d.sync());
+        }
     }
 }
 
@@ -928,8 +1353,8 @@ pub(crate) fn is_f64<T: 'static>() -> bool {
 
 /// The device operator of `host` on `device` for an FMM of `T`, which the build has checked
 /// to be f64, with the kinds of `host_fallback` on the host (and a diagonal level's other pairs
-/// there with `diagonal_rcr_on_host`); its stores come with
-/// [`HelmholtzDriver::attach`].
+/// there with `diagonal_rcr_on_host`), a sync after each level call under `kind_sync` (a
+/// measurement setting, Helmholtz CH7.8); its stores come with [`HelmholtzDriver::attach`].
 ///
 /// # Panics
 ///
@@ -939,6 +1364,7 @@ pub(crate) fn driver<T>(
     device: Device,
     host_fallback: &[OperatorKind],
     diagonal_rcr_on_host: bool,
+    kind_sync: bool,
 ) -> Box<dyn HelmholtzDriver<T>>
 where
     T: SimdScalar + Equivalence + Default + 'static,
@@ -950,6 +1376,7 @@ where
         device,
         host_fallback,
         diagonal_rcr_on_host,
+        kind_sync,
     ));
     same_type(boxed)
 }

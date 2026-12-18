@@ -32,6 +32,7 @@ use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 
 use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores, Translations};
+use crate::device::DataKind;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::helmholtz::operator::MatrixTables;
 use crate::tune::{static_gather, static_layout};
@@ -288,11 +289,14 @@ impl HelmholtzDevice {
             )
         };
         let link = &mut self.link;
-        let device_tables = link.build(|d| Tables::upload(d, &values, n, false))?;
-        let view = link.build(|d| GroupedView::upload(d, &arrays, bound))?;
+        let device_tables =
+            link.build(DataKind::Tables, |d| Tables::upload(d, &values, n, false))?;
+        let view = link.build(DataKind::Indices, |d| {
+            GroupedView::upload(d, &arrays, bound)
+        })?;
         // The hand-written GEMM probes nothing: an empty scratch for the plan's build.
-        let mut probe = link.build(|d| TranslationScratch::new(d, 0))?;
-        let plan = link.build(|d| {
+        let mut probe = link.build(DataKind::Output, |d| TranslationScratch::new(d, 0))?;
+        let plan = link.build(DataKind::Indices, |d| {
             GroupedPlan::new(d, &arrays, bound, &settings, &device_tables, &mut probe)
         })?;
         Ok(Some(MatrixCall {
@@ -304,18 +308,13 @@ impl HelmholtzDevice {
     }
 
     /// The device's M2L on a matrix level (module documentation, "The matrix levels on the
-    /// device") from `multipoles` (the level's, from box 0) into `locals` (the window's): both up,
-    /// Laplace's grouped GEMM (three launches per chunk, two with the fused gather), the locals
-    /// down. False, and nothing done, where the level's M2L runs on the host.
-    pub(super) fn matrix_on_device(
-        &mut self,
-        level: usize,
-        multipoles: &[f64],
-        locals: &mut [f64],
-    ) -> bool {
+    /// device") from the level's multipoles into its window's locals, on the device's stores:
+    /// Laplace's grouped GEMM (three launches per chunk, two with the fused gather). False, and
+    /// nothing done, where the level's M2L runs on the host.
+    pub(super) fn matrix_on_device(&mut self, level: usize) -> bool {
         let Stores {
-            expansions,
-            inputs,
+            multipoles,
+            locals,
             translations,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
@@ -334,12 +333,7 @@ impl HelmholtzDevice {
             .as_mut()
             .expect("a chunk scratch with a matrix level");
         let before = self.link.device.counters().launches;
-        let (nin, nout) = (multipoles.len(), locals.len());
-        self.link
-            .run(|d| d.write(inputs.slice_mut(..nin), multipoles));
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..nout), locals));
-        self.link.run(|d| {
+        self.link.run(DataKind::Output, |d| {
             grouped(
                 d,
                 &call.plan,
@@ -347,14 +341,12 @@ impl HelmholtzDevice {
                 Accumulate::Rows,
                 &call.tables,
                 Operands::Separate {
-                    input: inputs.slice(..nin),
-                    output: expansions.slice_mut(..nout),
+                    input: multipoles.slice(level),
+                    output: locals.slice_mut(level),
                 },
                 scratch,
             )
         });
-        self.link
-            .run(|d| d.download(expansions.slice(..nout), locals));
         self.matrix_launches += self.link.device.counters().launches - before;
         true
     }

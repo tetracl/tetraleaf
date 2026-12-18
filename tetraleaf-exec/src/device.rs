@@ -811,11 +811,17 @@ pub enum DataKind {
     FallbackLocals,
     /// Target output moved by host-fallback calls.
     FallbackTargetOutput,
+    /// The assigned `Global` locals the local exchange sends, packed (Helmholtz CH7.8; the
+    /// Helmholtz device operator alone): one download per level at which the rank sends.
+    SentLocals,
+    /// The assigned `Global` locals the local exchange received, packed (Helmholtz CH7.8; the
+    /// Helmholtz device operator alone): one upload per level at which the rank receives.
+    ReceivedLocals,
 }
 
 impl DataKind {
     /// Every kind, in report order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Points,
         Self::Indices,
         Self::Geometry,
@@ -831,6 +837,8 @@ impl DataKind {
         Self::FallbackMultipoles,
         Self::FallbackLocals,
         Self::FallbackTargetOutput,
+        Self::SentLocals,
+        Self::ReceivedLocals,
     ];
 
     /// A short name for reports.
@@ -851,6 +859,8 @@ impl DataKind {
             Self::FallbackMultipoles => "fallback multipoles",
             Self::FallbackLocals => "fallback locals",
             Self::FallbackTargetOutput => "fallback target output",
+            Self::SentLocals => "sent locals",
+            Self::ReceivedLocals => "received locals",
         }
     }
 }
@@ -886,7 +896,7 @@ impl Traffic {
     }
 
     /// The sum of two.
-    fn plus(self, other: Self) -> Self {
+    pub(crate) fn plus(self, other: Self) -> Self {
         Self {
             uploads: self.uploads + other.uploads,
             upload_bytes: self.upload_bytes + other.upload_bytes,
@@ -6274,7 +6284,7 @@ mod tests {
         by.add(DataKind::Output, t);
         assert_eq!(by.get(DataKind::Output).downloads, 4);
         assert_eq!(by.total().upload_bytes, 24);
-        assert_eq!(DataKind::ALL.len(), 15);
+        assert_eq!(DataKind::ALL.len(), 17);
         assert!(
             DataKind::ALL
                 .iter()

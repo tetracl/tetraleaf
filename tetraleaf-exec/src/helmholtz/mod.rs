@@ -72,7 +72,7 @@ pub use densities::{
     Split,
 };
 pub use fmm::{
-    DipolePrices, DipolePricing, FormChoice, GlobalAssignment, GlobalLocalsReport,
+    DipolePrices, DipolePricing, ExchangeValues, FormChoice, GlobalAssignment, GlobalLocalsReport,
     HelmholtzBuildTimings, HelmholtzCosts, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError,
     HelmholtzReport, HelmholtzTuning, LeafVShape, LevelCosts, LevelM2l, LevelMemory, LevelWork,
     MultipoleBuffers, PointsPerThread, TableBuildCosts, TableStores, TopBytes, TopCap, VAfterPlan,

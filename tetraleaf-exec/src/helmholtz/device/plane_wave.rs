@@ -19,6 +19,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::MergeLevel;
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry};
 
 use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores};
+use crate::device::DataKind;
 use crate::driver::plane::{self, Part, PlaneKernel, PlaneLevel, Slots};
 use crate::fmm::{FmmError, OperatorKind, Placement};
 
@@ -466,10 +467,12 @@ impl HelmholtzDevice {
         };
         let (sources_bound, locals_bound) = (boxes.len() * vectors, window.len() * vectors);
         let link = &mut self.link;
-        let tables = link.build(|d| HelmholtzPlaneWaveTables::upload(d, &arrays))?;
+        let tables = link.build(DataKind::Tables, |d| {
+            HelmholtzPlaneWaveTables::upload(d, &arrays)
+        })?;
         let mut plans = Vec::with_capacity(lists.len());
         for chunk in &lists {
-            plans.push(link.build(|d| {
+            plans.push(link.build(DataKind::Indices, |d| {
                 HelmholtzPlaneWavePlan::new(
                     d,
                     &chunk.view(),
@@ -481,7 +484,9 @@ impl HelmholtzDevice {
             })?);
         }
         let block_len = tables.block_len();
-        let scratch = link.build(|d| HelmholtzPlaneWaveScratch::covering(d, &plans, block_len))?;
+        let scratch = link.build(DataKind::Output, |d| {
+            HelmholtzPlaneWaveScratch::covering(d, &plans, block_len)
+        })?;
         Ok(Some(PlaneWaveCall {
             tables,
             plans,
@@ -490,19 +495,14 @@ impl HelmholtzDevice {
         }))
     }
 
-    /// The device's M2L on a level with waves (module documentation, "The exponential M2L on the
-    /// device") from `multipoles` (the level's, from box 0) into `locals` (the window's): both up,
-    /// the four launches per chunk of parents, the locals down. False, and nothing done, where the
-    /// level's M2L runs on the host.
-    pub(super) fn plane_wave_on_device(
-        &mut self,
-        level: usize,
-        multipoles: &[f64],
-        locals: &mut [f64],
-    ) -> bool {
+    /// The device's exponential M2L on `level` (module documentation, "The exponential M2L on the
+    /// device") from the level's multipoles into its window's locals, on the device's stores: four
+    /// launches per chunk of parents. False, and nothing done, where the level's M2L runs on the
+    /// host.
+    pub(super) fn plane_wave_on_device(&mut self, level: usize) -> bool {
         let Stores {
-            expansions,
-            inputs,
+            multipoles,
+            locals,
             translations,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
@@ -510,26 +510,19 @@ impl HelmholtzDevice {
             return false;
         };
         let before = self.link.device.counters().launches;
-        let (nin, nout) = (multipoles.len(), locals.len());
-        self.link
-            .run(|d| d.write(inputs.slice_mut(..nin), multipoles));
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..nout), locals));
         for plan in &call.plans {
-            self.link.run(|d| {
+            self.link.run(DataKind::Output, |d| {
                 tetraleaf_kernels::helmholtz_plane_wave::m2l(
                     d,
                     call.layout,
                     plan,
                     &call.tables,
-                    inputs.slice(..nin),
-                    expansions.slice_mut(..nout),
+                    multipoles.slice(level),
+                    locals.slice_mut(level),
                     &mut call.scratch,
                 )
             });
         }
-        self.link
-            .run(|d| d.download(expansions.slice(..nout), locals));
         self.plane_wave_launches += self.link.device.counters().launches - before;
         true
     }

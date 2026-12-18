@@ -311,7 +311,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let inputs = Inputs::new(scenario, 1, comm);
     let off = builder(scenario);
     let pruning = off.clone().tune(|t| t.pruning(Pruning::Threshold(1.0)));
-    let (fmm_off, unpruned) = run(&off, &inputs, kind, comm);
+    let (mut fmm_off, unpruned) = run(&off, &inputs, kind, comm);
     assert_eq!(fmm_off.report().pruning(), Pruning::Off);
     assert_eq!(
         fmm_off.report().pruned_levels(),
@@ -319,7 +319,7 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         "{}: off",
         scenario.name
     );
-    let (fmm, output) = run(&pruning, &inputs, kind, comm);
+    let (mut fmm, output) = run(&pruning, &inputs, kind, comm);
     assert_eq!(fmm.report().pruning(), Pruning::Threshold(1.0));
     let n = fmm.report().pruned_levels();
 
@@ -389,14 +389,14 @@ pub fn check_pruning(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     for level in 0..fmm.nlevels() {
         if level < n {
             let (multipoles, locals) = fmm.expansions(level);
-            ok &= multipoles.iter().chain(locals).all(|&x| x == 0.0);
+            ok &= multipoles.iter().chain(&locals).all(|&x| x == 0.0);
             ok &= far
                 .iter()
                 .all(|times| times.get(level).is_none_or(Duration::is_zero));
             let (multipoles, locals) = fmm_off.expansions(level);
             nonzero_off += multipoles
                 .iter()
-                .chain(locals)
+                .chain(&locals)
                 .filter(|&&x| x != 0.0)
                 .count();
         } else {

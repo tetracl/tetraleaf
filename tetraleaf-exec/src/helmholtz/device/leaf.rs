@@ -16,6 +16,7 @@ use tetraleaf_math::Complex;
 use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_ref::helmholtz::Level;
 
+use crate::device::DataKind;
 use crate::fmm::{OperatorKind, Placement};
 use crate::helmholtz::WavenumberKind;
 
@@ -90,8 +91,9 @@ impl HelmholtzDevice {
         };
         let (layout, gradients) = (self.layout, self.host.gradients());
         let output = stores.target_output.as_slice_mut();
-        self.link
-            .run(|d| helmholtz_p2p(d, layout, gradients, &inputs, output));
+        self.link.run(DataKind::Output, |d| {
+            helmholtz_p2p(d, layout, gradients, &inputs, output)
+        });
     }
 }
 
@@ -133,10 +135,10 @@ impl HelmholtzDevice {
         default_layout_for(self.link.device.info(), p, sources)
     }
 
-    /// The device P2M of `level` into `multipoles`, the level's host store (module documentation,
-    /// "The leaf operators on the device"): the level's multipoles up, one launch, the level's
-    /// multipoles down. False, and nothing done, where the degree asks for the host operator.
-    pub(super) fn p2m_on_device(&mut self, level: usize, multipoles: &mut [f64]) -> bool {
+    /// The device P2M of `level` into the device's multipoles of the level (module documentation,
+    /// "The leaf operators on the device"): one launch. False, and nothing done, where the degree
+    /// asks for the host operator.
+    pub(super) fn p2m_on_device(&mut self, level: usize) -> bool {
         let p = self.host.leaf_degree(level);
         if !self.leaf_on_device(OperatorKind::P2m, p) {
             return false;
@@ -151,11 +153,10 @@ impl HelmholtzDevice {
         let q = self.host.degree(level);
         let Stores {
             sources: store,
-            expansions,
+            multipoles,
             views,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
-        let n = multipoles.len();
         let inputs = HelmholtzP2mInputs {
             view: &views.p2m[level],
             source_offsets: &views.source_offsets,
@@ -166,25 +167,16 @@ impl HelmholtzDevice {
             degree: p,
             stride_degree: q,
         };
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..n), multipoles));
-        self.link
-            .run(|d| helmholtz_p2m(d, layout, &inputs, expansions.slice_mut(..n)));
-        self.link
-            .run(|d| d.download(expansions.slice(..n), multipoles));
+        self.link.run(DataKind::Output, |d| {
+            helmholtz_p2m(d, layout, &inputs, multipoles.slice_mut(level))
+        });
         true
     }
 
-    /// The device P2L of `level` into `locals`, the level's local window from box `first_box`
-    /// (module documentation, "The leaf operators on the device"): the window's locals up, one
-    /// launch, the window's locals down. False, and nothing done, where the degree asks for the
-    /// host operator.
-    pub(super) fn p2l_on_device(
-        &mut self,
-        level: usize,
-        first_box: usize,
-        locals: &mut [f64],
-    ) -> bool {
+    /// The device P2L of `level` into the device's locals of the level's local window (module
+    /// documentation, "The leaf operators on the device"): one launch. False, and nothing done,
+    /// where the degree asks for the host operator.
+    pub(super) fn p2l_on_device(&mut self, level: usize) -> bool {
         let p = self.host.leaf_degree(level);
         if !self.leaf_on_device(OperatorKind::P2l, p) {
             return false;
@@ -195,10 +187,11 @@ impl HelmholtzDevice {
             return true;
         }
         assert_eq!(
-            locals.len(),
+            stores.locals.shape.values(level),
             view.nrows() * self.host.local_size(level),
             "the P2L view, a row per box of the local window"
         );
+        let first_box = stores.views.window_starts[level];
         // The X leaves lie one level up: k̂ of their level, their units (r̂(t|s) = 1/2).
         let k = self.host.tables().k_hat(level - 1);
         let (kind, layout) = (self.leaf_kind(k), self.leaf_layout(p));
@@ -206,11 +199,10 @@ impl HelmholtzDevice {
         let q = self.host.degree(level);
         let Stores {
             sources: store,
-            expansions,
+            locals,
             views,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
-        let n = locals.len();
         let inputs = HelmholtzP2lInputs {
             view: &views.x[level],
             box_level: level,
@@ -225,25 +217,16 @@ impl HelmholtzDevice {
             degree: p,
             stride_degree: q,
         };
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..n), locals));
-        self.link
-            .run(|d| helmholtz_p2l(d, layout, &inputs, expansions.slice_mut(..n)));
-        self.link.run(|d| d.download(expansions.slice(..n), locals));
+        self.link.run(DataKind::Output, |d| {
+            helmholtz_p2l(d, layout, &inputs, locals.slice_mut(level))
+        });
         true
     }
 
-    /// The device L2P of `level` on `leaves` from `locals`, the level's local window from box
-    /// `first_box` (module documentation, "The leaf operators on the device"): the window's
-    /// locals up, one launch into the device target output. False, and nothing done, where the
-    /// degree asks for the host operator.
-    pub(super) fn l2p_on_device(
-        &mut self,
-        level: usize,
-        leaves: Range<usize>,
-        first_box: usize,
-        locals: &[f64],
-    ) -> bool {
+    /// The device L2P of `level` on `leaves` from the device's locals of the level's local window
+    /// (module documentation, "The leaf operators on the device"): one launch into the device
+    /// target output. False, and nothing done, where the degree asks for the host operator.
+    pub(super) fn l2p_on_device(&mut self, level: usize, leaves: Range<usize>) -> bool {
         let p = self.host.leaf_degree(level);
         if !self.leaf_on_device(OperatorKind::L2p, p) {
             return false;
@@ -263,11 +246,11 @@ impl HelmholtzDevice {
         let Stores {
             target_input,
             target_output,
-            expansions,
+            locals,
             views,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
-        let n = locals.len();
+        let first_box = views.window_starts[level];
         let inputs = HelmholtzL2pInputs {
             view: &views.l2p[level],
             first_leaf: leaves.start,
@@ -279,24 +262,17 @@ impl HelmholtzDevice {
             degree: p,
             stride_degree: q,
         };
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..n), locals));
         let output = target_output.as_slice_mut();
-        self.link
-            .run(|d| helmholtz_l2p(d, layout, gradients, &inputs, expansions.slice(..n), output));
+        self.link.run(DataKind::Output, |d| {
+            helmholtz_l2p(d, layout, gradients, &inputs, locals.slice(level), output)
+        });
         true
     }
 
-    /// The device M2P of `level` on `leaves` from `multipoles`, level + 1's host store (module
-    /// documentation, "The leaf operators on the device"): those multipoles up, one launch into
-    /// the device target output. False, and nothing done, where the degree asks for the host
-    /// operator.
-    pub(super) fn m2p_on_device(
-        &mut self,
-        level: usize,
-        leaves: Range<usize>,
-        multipoles: &[f64],
-    ) -> bool {
+    /// The device M2P of `level` on `leaves` from the device's multipoles of level + 1 (module
+    /// documentation, "The leaf operators on the device"): one launch into the device target
+    /// output. False, and nothing done, where the degree asks for the host operator.
+    pub(super) fn m2p_on_device(&mut self, level: usize, leaves: Range<usize>) -> bool {
         if self.placement(OperatorKind::M2p) == Placement::Host {
             return false;
         }
@@ -321,11 +297,10 @@ impl HelmholtzDevice {
         let Stores {
             target_input,
             target_output,
-            expansions,
+            multipoles,
             views,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
-        let n = multipoles.len();
         let inputs = HelmholtzM2pInputs {
             view: &views.w[level],
             box_level: level + 1,
@@ -339,11 +314,17 @@ impl HelmholtzDevice {
             degree: p,
             stride_degree: q,
         };
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..n), multipoles));
         let output = target_output.as_slice_mut();
-        self.link
-            .run(|d| helmholtz_m2p(d, layout, gradients, &inputs, expansions.slice(..n), output));
+        self.link.run(DataKind::Output, |d| {
+            helmholtz_m2p(
+                d,
+                layout,
+                gradients,
+                &inputs,
+                multipoles.slice(level + 1),
+                output,
+            )
+        });
         true
     }
 }

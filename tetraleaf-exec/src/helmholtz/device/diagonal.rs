@@ -15,10 +15,12 @@ use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::HelmholtzScratch;
 use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 
+use crate::device::DataKind;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 
 use super::{
-    ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, RcrCall, RcrView, Stores, Translation,
+    ATTACHED, Expansion, GroupedHost, HelmholtzDevice, HelmholtzDriver, RcrCall, RcrView, Stores,
+    Translation,
 };
 
 /// The bytes of each of a diagonal level's working buffers on the device (Helmholtz CH7.4b): the
@@ -172,11 +174,14 @@ impl HelmholtzDevice {
             offsets: &offsets,
         };
         let link = &mut self.link;
-        let device_conversions =
-            link.build(|d| DiagonalConversions::upload(d, &conversion_arrays))?;
-        let transfers = link.build(|d| DiagonalTransfers::upload(d, &transfer_arrays))?;
+        let device_conversions = link.build(DataKind::Tables, |d| {
+            DiagonalConversions::upload(d, &conversion_arrays)
+        })?;
+        let transfers = link.build(DataKind::Tables, |d| {
+            DiagonalTransfers::upload(d, &transfer_arrays)
+        })?;
         let (nslots, ntargets) = (slots.len(), targets.len());
-        let pairs = link.build(|d| {
+        let pairs = link.build(DataKind::Indices, |d| {
             DiagonalPairs::upload(
                 d,
                 &row_offsets,
@@ -193,13 +198,17 @@ impl HelmholtzDevice {
         let chunk = (DIAGONAL_DEVICE_BUDGET / (per_column * vectors))
             .min(DIAGONAL_DEVICE_BUDGET / per_target)
             .clamp(1, ntargets.max(1));
-        let scratch = link
-            .build(|d| DiagonalScratch::new(d, &device_conversions, batch.max(chunk) * vectors))?;
-        let signatures = link.build(|d| d.alloc::<f64>((2 * nslots * vectors * samples).max(1)))?;
-        let accumulators =
-            link.build(|d| d.alloc::<f64>((2 * chunk * vectors * samples).max(1)))?;
-        let slots_buffer = link.build(|d| d.upload_indices(&slots))?;
-        let targets_buffer = link.build(|d| d.upload_indices(&targets))?;
+        let scratch = link.build(DataKind::Output, |d| {
+            DiagonalScratch::new(d, &device_conversions, batch.max(chunk) * vectors)
+        })?;
+        let signatures = link.build(DataKind::Output, |d| {
+            d.alloc::<f64>((2 * nslots * vectors * samples).max(1))
+        })?;
+        let accumulators = link.build(DataKind::Output, |d| {
+            d.alloc::<f64>((2 * chunk * vectors * samples).max(1))
+        })?;
+        let slots_buffer = link.build(DataKind::Indices, |d| d.upload_indices(&slots))?;
+        let targets_buffer = link.build(DataKind::Indices, |d| d.upload_indices(&targets))?;
         let layout = DiagonalLayout::default_for(link.device.info());
         // The level's other pairs: on `helmholtz_rcr` within its degrees, else on the host.
         let rcr = if rest.is_empty() || self.diagonal_rcr_on_host {
@@ -242,15 +251,10 @@ impl HelmholtzDevice {
     /// S → F of the slots in batches, per chunk of targets the pairs and F → R, the RCR pairs on
     /// `helmholtz_rcr`, the locals down, then the RCR pairs the device does not take, on the host.
     /// False, and nothing done, where the level's M2L runs on the host.
-    pub(super) fn diagonal_on_device(
-        &mut self,
-        level: usize,
-        multipoles: &[f64],
-        locals: &mut [f64],
-    ) -> bool {
+    pub(super) fn diagonal_on_device(&mut self, level: usize) -> bool {
         let Stores {
-            expansions,
-            inputs,
+            multipoles,
+            locals,
             translations,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
@@ -258,11 +262,6 @@ impl HelmholtzDevice {
             return false;
         };
         let before = self.link.device.counters().launches;
-        let (nin, nout) = (multipoles.len(), locals.len());
-        self.link
-            .run(|d| d.write(inputs.slice_mut(..nin), multipoles));
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..nout), locals));
         let (m, samples) = (call.vectors, call.samples);
         let stride = SampleColumns { stride: samples };
         let layout = call.layout;
@@ -280,13 +279,13 @@ impl HelmholtzDevice {
                 .signatures
                 .slice_mut(2 * b0 * m * samples..2 * b1 * m * samples);
             let (conversions, scratch) = (&call.conversions, &mut call.scratch);
-            self.link.run(|d| {
+            self.link.run(DataKind::Output, |d| {
                 diagonal_s2f(
                     d,
                     layout,
                     conversions,
                     &columns,
-                    inputs.slice(..nin),
+                    multipoles.slice(level),
                     scratch,
                     out,
                     stride,
@@ -297,11 +296,12 @@ impl HelmholtzDevice {
         for r0 in (0..call.ntargets).step_by(call.chunk) {
             let r1 = (r0 + call.chunk).min(call.ntargets);
             let len = 2 * (r1 - r0) * m * samples;
-            self.link
-                .run(|d| movement::zero(d, call.accumulators.slice_mut(..len)));
+            self.link.run(DataKind::Output, |d| {
+                movement::zero(d, call.accumulators.slice_mut(..len))
+            });
             let (transfers, pairs) = (&call.transfers, &call.pairs);
             let (signatures, accumulators) = (&call.signatures, &mut call.accumulators);
-            self.link.run(|d| {
+            self.link.run(DataKind::Output, |d| {
                 diagonal_pairs(
                     d,
                     transfers,
@@ -323,7 +323,7 @@ impl HelmholtzDevice {
             };
             let (conversions, scratch) = (&call.conversions, &mut call.scratch);
             let accumulators = &call.accumulators;
-            self.link.run(|d| {
+            self.link.run(DataKind::Output, |d| {
                 diagonal_f2r(
                     d,
                     layout,
@@ -332,7 +332,7 @@ impl HelmholtzDevice {
                     stride,
                     scratch,
                     &columns,
-                    expansions.slice_mut(..nout),
+                    locals.slice_mut(level),
                 )
             });
         }
@@ -349,38 +349,65 @@ impl HelmholtzDevice {
                     input_degree: rcr.degrees.0,
                     output_degree: rcr.degrees.1,
                     first_input: rcr.first_input,
-                    input: inputs.slice(..nin),
+                    input: multipoles.slice(level),
                 };
                 let rcr_layout = rcr.layout;
-                self.link
-                    .run(|d| helmholtz_rcr(d, rcr_layout, &inputs, expansions.slice_mut(..nout)));
+                self.link.run(DataKind::Output, |d| {
+                    helmholtz_rcr(d, rcr_layout, &inputs, locals.slice_mut(level))
+                });
             }
         }
-        self.link
-            .run(|d| d.download(expansions.slice(..nout), locals));
         self.diagonal_launches += self.link.device.counters().launches - before;
-        // The RCR pairs the device does not take, on the host, each target's in row order.
-        if let (Some(rest), Some(scratch)) = (&call.host_rcr, call.host_scratch.as_mut()) {
-            let tables = self.host.tables();
-            let multipole_size = self.host.multipole_size(level);
-            let local_size = self.host.local_size(level);
-            self.diagonal_host_pairs += rest.sources.len() as u64;
-            for (r, row) in rest.row_offsets.windows(2).enumerate() {
-                let local = &mut locals[r * local_size..(r + 1) * local_size];
-                for e in row[0] as usize..row[1] as usize {
-                    let s = rest.sources[e] as usize;
-                    tables.m2l(
-                        level,
-                        rest.groups[e] as usize,
-                        &multipoles[s * multipole_size..(s + 1) * multipole_size],
-                        call.planes,
-                        local,
-                        m,
-                        scratch,
-                    );
-                }
-            }
+        // The RCR pairs the device does not take, on the host on the expansions' mirror, each
+        // target's in row order.
+        if call.host_rcr.is_some() {
+            self.diagonal_host_rcr(level);
         }
         true
+    }
+
+    /// The other pairs of diagonal `level` that the device does not take (its degree above the RCR
+    /// kernels'), on the host after the device's: the level's multipoles and window's locals
+    /// downloaded into the expansions' mirror, `HelmholtzTables::m2l` per pair in row order
+    /// (serial), the locals uploaded.
+    fn diagonal_host_rcr(&mut self, level: usize) {
+        self.fetch(Expansion::Multipoles, level);
+        self.fetch(Expansion::Locals, level);
+        let Stores {
+            translations,
+            expansions,
+            ..
+        } = self.stores.as_mut().expect(ATTACHED);
+        let call = translations.diagonal[level]
+            .as_mut()
+            .expect("a diagonal level");
+        let mirror = expansions.as_mut().expect(ATTACHED);
+        let (Some(rest), Some(scratch)) = (&call.host_rcr, call.host_scratch.as_mut()) else {
+            return;
+        };
+        let tables = self.host.tables();
+        let multipole_size = self.host.multipole_size(level);
+        let local_size = self.host.local_size(level);
+        let multipoles = mirror.multipoles.level(level);
+        let multipoles = multipoles.as_slice();
+        let mut locals = mirror.locals.level_mut(level);
+        let locals = locals.as_mut_slice();
+        self.diagonal_host_pairs += rest.sources.len() as u64;
+        for (r, row) in rest.row_offsets.windows(2).enumerate() {
+            let local = &mut locals[r * local_size..(r + 1) * local_size];
+            for e in row[0] as usize..row[1] as usize {
+                let s = rest.sources[e] as usize;
+                tables.m2l(
+                    level,
+                    rest.groups[e] as usize,
+                    &multipoles[s * multipole_size..(s + 1) * multipole_size],
+                    call.planes,
+                    local,
+                    call.vectors,
+                    scratch,
+                );
+            }
+        }
+        self.finish_on_host(Expansion::Locals, level);
     }
 }

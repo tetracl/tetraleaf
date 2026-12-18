@@ -13,6 +13,7 @@ use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT};
 use tetraleaf_tables::helmholtz::HelmholtzTables;
 use tetraleaf_tables::helmholtz::device::{RcrStep, ShiftGeometry};
 
+use crate::device::DataKind;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 
 use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores};
@@ -223,17 +224,19 @@ impl HelmholtzDevice {
             Translation::L2l => (tables.m2l_degree(level - 1), tables.m2l_degree(level)),
             Translation::M2l => (tables.m2l_degree(level), tables.m2l_degree(level)),
         };
-        let device_tables = self
-            .link
-            .build(|d| HelmholtzRcrTables::upload(d, &arrays.arrays()))?;
+        let device_tables = self.link.build(DataKind::Tables, |d| {
+            HelmholtzRcrTables::upload(d, &arrays.arrays())
+        })?;
         let mut device_views = Vec::with_capacity(grouped.len());
         for g in grouped {
             let host = g.arrays();
             device_views.push(RcrView {
-                view: self.link.build(|d| GroupedView::upload(d, &host, bound))?,
-                plan: self
+                view: self
                     .link
-                    .build(|d| HelmholtzRcrPlan::new(d, &host, bound))?,
+                    .build(DataKind::Indices, |d| GroupedView::upload(d, &host, bound))?,
+                plan: self.link.build(DataKind::Indices, |d| {
+                    HelmholtzRcrPlan::new(d, &host, bound)
+                })?,
             });
         }
         Ok(Some(RcrCall {
@@ -247,21 +250,20 @@ impl HelmholtzDevice {
         }))
     }
 
-    /// The device's `translation` into (or on) `level` through view `view` (M2M's pass; 0 else)
-    /// from `input`, the region of the host stores it reads, into `output`, the region it adds
-    /// into (module documentation, "The translations on the device"): both up, one launch, the
-    /// output down. False, and nothing done, where the level's translation runs on the host.
+    /// The device's `translation` into (or on) `level` through view `view` (M2M's pass; 0 else),
+    /// on the device's stores (module documentation, "The translations on the device"): one
+    /// launch, from level + 1's multipoles into the level's (M2M), from level − 1's window's locals
+    /// into the level's (L2L), from the level's multipoles into its window's locals (M2L). False,
+    /// and nothing done, where the level's translation runs on the host.
     pub(super) fn translate_on_device(
         &mut self,
         translation: Translation,
         level: usize,
         view: usize,
-        input: &[f64],
-        output: &mut [f64],
     ) -> bool {
         let Stores {
-            expansions,
-            inputs,
+            multipoles,
+            locals,
             translations,
             ..
         } = self.stores.as_mut().expect(ATTACHED);
@@ -277,10 +279,11 @@ impl HelmholtzDevice {
         if plan.is_empty() {
             return true;
         }
-        let (nin, nout) = (input.len(), output.len());
-        self.link.run(|d| d.write(inputs.slice_mut(..nin), input));
-        self.link
-            .run(|d| d.write(expansions.slice_mut(..nout), output));
+        let (input, output) = match translation {
+            Translation::M2m => multipoles.pair(level + 1, level),
+            Translation::L2l => locals.pair(level - 1, level),
+            Translation::M2l => (multipoles.slice(level), locals.slice_mut(level)),
+        };
         let rcr = HelmholtzRcrInputs {
             plan,
             view,
@@ -290,13 +293,11 @@ impl HelmholtzDevice {
             input_degree: call.degrees.0,
             output_degree: call.degrees.1,
             first_input: call.first_input,
-            input: inputs.slice(..nin),
+            input,
         };
         let layout = call.layout;
         self.link
-            .run(|d| helmholtz_rcr(d, layout, &rcr, expansions.slice_mut(..nout)));
-        self.link
-            .run(|d| d.download(expansions.slice(..nout), output));
+            .run(DataKind::Output, |d| helmholtz_rcr(d, layout, &rcr, output));
         true
     }
 }
