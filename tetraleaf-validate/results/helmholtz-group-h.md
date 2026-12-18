@@ -68,4 +68,48 @@ of 3.95 ms, the ranges overlapping (B's runs 198.58–211.35 ms, A's 196.51–20
 
 ## 2. locust (NEON, host and CUDA)
 
-Pending (after H7; the slot ledger's queue).
+locust (GH200: 72 Grace cores, one H100), 2026-12-18 05:28–05:45 under the slot ledger's hold (group B had released it),
+`GATE=1 BACKENDS=host,cuda PARTS=chr2`, both sides built `--features cuda` by rustc 1.99.0 at the chain's start (A at
+05:28, B at 05:30). A = `main` 3e4cce46 (tree `/data/ucahtbe/fmm/detached-3e4cce46`), B = the branch at 73e7ac0c (every
+member, H7's `device.rs` split included; the later commits change records only). 1 rank, the bench's default threads.
+The gate: load 0.16 and the GPU idle at the start; every run passed it at once, the other processes' peak 4–5 % of a core
+during each run, none repeated. Raw outputs `~/projects/fmm-archive/locust/group-h/d9/`.
+
+**Every row within A's spread; errors equal on every row. Pass.** The closest rows: CUDA f32 p = 6, B +0.93 ms against
+A's spread of 1.00 ms; CUDA f64 p = 3 and 6, B +3.29 and +3.18 ms against 4.39 and 4.24, both sides' runs falling in the
+same two clusters (about 40 and 44–47 ms), as in group A's anchor. The kinds-timed build's evaluation agrees within
+0.6 ms on the CUDA f32 rows and 1.6 ms on every row.
+
+### Untimed (the summary's median of 10 evaluations)
+
+| backend | precision | p | part | strategy main | strategy branch | main (ms) | branch (ms) | spread main (ms) | Δ median | ranges | errors equal |
+| --- | --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |
+| cuda | f32 | 3 | chr2 | Dense | Dense | 22.90, 22.44, 23.19, 22.58, 22.41 | 23.35, 23.69, 21.69, 22.40, 22.74 | 0.78 | +0.16 (+0.7%) | overlap | yes |
+| cuda | f32 | 6 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 23.81, 23.59, 24.03, 23.03, 23.09 | 24.07, 25.03, 23.79, 24.68, 24.52 | 1.00 | +0.93 (+4.0%) | overlap | yes |
+| cuda | f32 | 8 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 24.79, 25.02, 24.70, 25.33, 24.89 | 25.03, 26.06, 23.92, 25.65, 25.08 | 0.64 | +0.18 (+0.7%) | overlap | yes |
+| cuda | f64 | 3 | chr2 | Dense | Dense | 43.67, 40.39, 44.34, 39.95, 40.19 | 43.67, 39.88, 44.34, 43.77, 41.26 | 4.39 | +3.29 (+8.1%) | overlap | yes |
+| cuda | f64 | 6 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 46.62, 43.26, 46.42, 42.38, 43.10 | 47.15, 43.21, 46.71, 43.49, 46.43 | 4.24 | +3.18 (+7.3%) | overlap | yes |
+| cuda | f64 | 8 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 45.87, 44.99, 45.41, 45.77, 47.02 | 48.59, 45.02, 45.49, 45.33, 49.31 | 2.03 | -0.28 (-0.6%) | overlap | yes |
+| host | f32 | 3 | chr2 | Batched | Batched | 45.80, 43.94, 45.50, 44.55, 45.46 | 45.21, 44.68, 44.54, 44.64, 45.67 | 1.86 | -0.78 (-1.7%) | overlap | yes |
+| host | f32 | 6 | chr2 | Batched | Batched | 59.47, 59.81, 59.68, 58.80, 60.15 | 59.16, 60.14, 59.66, 59.53, 60.73 | 1.35 | -0.02 (-0.0%) | overlap | yes |
+| host | f32 | 8 | chr2 | PlaneWave | PlaneWave | 63.67, 64.06, 64.58, 63.62, 64.38 | 64.30, 62.91, 63.89, 64.62, 63.07 | 0.96 | -0.16 (-0.3%) | overlap | yes |
+| host | f64 | 3 | chr2 | Batched | Batched | 79.33, 77.74, 78.08, 77.96, 76.25 | 78.46, 77.00, 79.74, 79.06, 76.44 | 3.08 | +0.51 (+0.6%) | overlap | yes |
+| host | f64 | 6 | chr2 | Batched | Batched | 96.99, 100.53, 98.24, 97.39, 97.34 | 98.65, 98.53, 99.41, 99.62, 99.37 | 3.54 | +1.98 (+2.0%) | overlap | yes |
+| host | f64 | 8 | chr2 | PlaneWave | PlaneWave | 100.76, 103.02, 99.70, 99.87, 100.15 | 102.69, 101.64, 100.92, 104.58, 99.33 | 3.31 | +1.49 (+1.5%) | overlap | yes |
+
+### Kinds timed (`sync`: medians over the runs of the kind table's means)
+
+| backend | precision | p | part | load main | load branch | output main | output branch | other main | other branch | evaluation main | evaluation branch |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| cuda | f32 | 3 | chr2 | 0.26 | 0.25 | 0.93 | 0.94 | 15.45 | 15.98 | 20.68 | 21.19 |
+| cuda | f32 | 6 | chr2 | 0.25 | 0.26 | 0.97 | 0.94 | 15.16 | 15.59 | 22.10 | 22.53 |
+| cuda | f32 | 8 | chr2 | 0.26 | 0.26 | 0.96 | 0.99 | 15.36 | 15.23 | 23.85 | 23.59 |
+| cuda | f64 | 3 | chr2 | 0.48 | 0.47 | 1.31 | 1.37 | 31.77 | 33.31 | 39.64 | 41.16 |
+| cuda | f64 | 6 | chr2 | 0.48 | 0.48 | 1.37 | 1.35 | 31.69 | 30.86 | 42.06 | 41.18 |
+| cuda | f64 | 8 | chr2 | 0.47 | 0.48 | 1.35 | 1.37 | 31.75 | 32.19 | 44.40 | 44.79 |
+| host | f32 | 3 | chr2 | 0.23 | 0.23 | 0.61 | 0.60 | 29.83 | 29.67 | 46.95 | 46.84 |
+| host | f32 | 6 | chr2 | 0.22 | 0.22 | 0.60 | 0.60 | 31.32 | 31.85 | 59.23 | 59.57 |
+| host | f32 | 8 | chr2 | 0.23 | 0.23 | 0.60 | 0.59 | 28.83 | 29.06 | 62.28 | 62.50 |
+| host | f64 | 3 | chr2 | 0.25 | 0.25 | 0.64 | 0.64 | 42.96 | 41.85 | 79.39 | 78.22 |
+| host | f64 | 6 | chr2 | 0.25 | 0.25 | 0.66 | 0.65 | 45.62 | 45.09 | 99.53 | 99.23 |
+| host | f64 | 8 | chr2 | 0.27 | 0.26 | 0.64 | 0.63 | 39.12 | 37.59 | 100.75 | 99.23 |

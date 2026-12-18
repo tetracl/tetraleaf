@@ -9959,7 +9959,7 @@ request, using this template:
   - Dropping `default_builder`'s `PerRank` pin met five checks that read each rank's tables or budgets (the dense budget's
     division, `helmholtz_node`'s base, the diagonal build times, two table-store checks) on several ranks per node; each
     names `PerRank` now. The 2-thread and one-rank guarantees otherwise run under the per-node default.
-  - D9: Kathleen (job 693647) every row within `main`'s spread, errors equal; locust (host, CUDA): LOCUST.
+  - D9: Kathleen (job 693647) every row within `main`'s spread, errors equal; locust (host and CUDA, the branch with every member) every row within `main`'s spread, errors equal.
 - **Checks:** the M6: fmt, Clippy (default, examples, workspace, release, `cpu`, `cpu,metal`, `rustfft`, x86 SIMD), the
   CUDA checks, docs, `cargo test` and `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with
   `rustfft` at 1 and 2, the device tests and every ignored gate on the CPU runtime, Metal's device gates, `device_ranks` at
