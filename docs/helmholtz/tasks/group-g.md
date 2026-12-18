@@ -163,5 +163,10 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   group-g-runs.sh /data/ucahtbe/runs/group-g/l1 build empty-time` (CH4.0k at 1 × 72, CH4.0g on one socket), then
   `GATE=1 cha-7c-d9.sh /data/ucahtbe/fmm/main-g . /data/ucahtbe/runs/group-g/l-d9` (D9 host); branch at 90fffafb.
 
+## Follow-ups (for the roadmap at the record step)
+- CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d, 2026-12-18: the build at p = 8 2.75× p = 12's on Kathleen 4 × 10, the
+  plan 1,449 ms per rank; the leaf size 64 against 128 and the empty boxes' entries): a rerun after group G merges shows the
+  rule and the threaded plan there. An "Also" on CH9.1d (its PR points to group G; the rerun is not in CH9.1d1).
+
 ## Open questions
 None (the standing rule).
