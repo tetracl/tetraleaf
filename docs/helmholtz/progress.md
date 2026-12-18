@@ -10068,6 +10068,7 @@ request, using this template:
   references by the oracle setting (recommended; standing rule, 2026-12-17).
 - **Laplace:** not touched.
 - **Follow-ups:** none; CHA.19 moves `helmholtz_device`'s device runs to CUDA and makes this check `/verify`'s.
+
 ## 2026-12-18: CH4.6b The optional FFTW back end of the φ step
 - **Done** (`/next-task CH4.6b`, a solo session beside the lanes): `HelmholtzPhiStep::Fftw` behind `tetraleaf-exec`'s
   `fftw = ["rlst/fftw_system"]` (CHR.3's wrapper with it): per level and direction one in-place c2c plan of N_φ points over a
