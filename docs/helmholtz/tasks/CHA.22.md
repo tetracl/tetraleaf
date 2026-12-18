@@ -124,8 +124,10 @@ loaded (`check.sbatch`).
   10.5–15.4 ms; 2 ranks on the owners 4.8 → 3.2, 17.5 → 7.7 ms; ranks that exchange unchanged. D9 normal and aligned:
   every host row 10.7–19.7 % faster, ranges apart, errors equal; "other" f64 52–54 → 27–33 ms, f32 35–36 → 19 ms. Report
   `tetraleaf-validate/results/helmholtz-cha-22.md` (§2, §3); follow-up CHA.22a on the roadmap (§5).
-- Mac: `mpi_exec` at 8 ranks passed (at 4ed12855); `multi_rank` (ignored, release) at 1 rank passed, 2, 4, 8 running.
-- Next: locust (queued), the final Mac checks, the roadmap tick and the log.
+- Mac: `mpi_exec` at 8 ranks and the ignored `multi_rank` (release) at 1, 2, 4, 8 ranks passed (built at 4ed12855); at
+  5328e3ee workspace Clippy, `cargo test --workspace` at opt-level 1 (91 executables) and the MPI list at 2 and 4 ranks
+  (36 launches) passed. Draft PR #418, CI green.
+- Next: locust (queued), the roadmap tick and the log.
 
 ## Decisions taken as recommended (standing rule, 2026-12-17), added at the runs
 5. The local forward a gather by origin rather than the planned scatter by slot, and every local chunk of 1–4 values moved
