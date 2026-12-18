@@ -19,7 +19,8 @@ use tetraleaf_ref::helmholtz::Level;
 use crate::fmm::{OperatorKind, Placement};
 use crate::helmholtz::WavenumberKind;
 
-use super::{ATTACHED, HelmholtzDevice, HelmholtzDriver, Stores, source_kind, values_of};
+use super::{ATTACHED, HelmholtzDevice, HelmholtzDriver, Stores, values_of};
+use crate::device_shared::source_kind;
 
 /// Whether the device's leaf kernels take degree `p` (module documentation, "The leaf
 /// operators on the device"): a call above runs the host operator.

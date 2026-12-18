@@ -238,7 +238,7 @@
 //! (Laplace's decision 12 of Phase 4).
 //! `HelmholtzFmm::inject_device_error` (doc-hidden) is the test hook.
 
-use std::any::{Any, TypeId};
+use std::any::TypeId;
 use std::ops::Range;
 
 use mpi::traits::Equivalence;
@@ -252,6 +252,7 @@ use tetraleaf_plan::store::LeafStore;
 
 use super::operator::HelmholtzOperator;
 use crate::device::Counters;
+use crate::device_shared::same_type;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::operator::SimdScalar;
 
@@ -268,7 +269,7 @@ use self::matrix::MatrixCall;
 use self::plane_wave::PlaneWaveCall;
 use self::rcr::{RcrCall, RcrView, Translation};
 pub(crate) use self::views::PlanArrays;
-use self::views::{GroupedHost, Views, source_kind};
+use self::views::{GroupedHost, Views};
 
 /// The transfers, launches and syncs of the Helmholtz device operator: of its build and of
 /// the last evaluation.
@@ -918,14 +919,6 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
     fn inject_error(&mut self) {
         self.inject = true;
     }
-}
-
-/// `value` as the type `U` that it is: f64 is the one type with a device operator, and the
-/// build has checked that `T` is it.
-fn same_type<T: 'static, U: 'static>(value: T) -> U {
-    *(Box::new(value) as Box<dyn Any>)
-        .downcast::<U>()
-        .unwrap_or_else(|_| panic!("the two types are one"))
 }
 
 /// Whether `T` is f64, the one precision of the Helmholtz device path.

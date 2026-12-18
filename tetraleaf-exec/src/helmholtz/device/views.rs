@@ -6,15 +6,15 @@ use std::ops::Range;
 use tetraleaf_kernels::view::{
     BoxCoordinates, GroupedArrays, IndexView, LeafCoordinates, PointOffsets,
 };
-use tetraleaf_kernels::{KernelError, Precision, SourceKind};
+use tetraleaf_kernels::{KernelError, Precision};
 use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::{Csr, GroupedCsr};
 use tetraleaf_plan::plan::Plan;
 
 use crate::fmm::FmmError;
-use crate::operator::SourceType;
 
 use super::HelmholtzDevice;
+use crate::device_shared::{point_offsets, source_kind};
 
 /// A CSR's row offsets and entries, as the device uploads them.
 pub(super) type CsrArrays = (Vec<u32>, Vec<u32>);
@@ -220,30 +220,6 @@ impl PlanArrays {
                 .collect(),
             windows,
         }
-    }
-}
-
-/// CSR point offsets of `counts`, as `u32` (Laplace's `device::point_offsets`).
-pub(super) fn point_offsets(counts: &[usize]) -> Result<Vec<u32>, KernelError> {
-    let mut offsets = Vec::with_capacity(counts.len() + 1);
-    let mut total = 0usize;
-    offsets.push(0);
-    for &n in counts {
-        total += n;
-        offsets.push(u32::try_from(total).map_err(|_| KernelError::TooLarge {
-            what: "leaf store",
-            len: total,
-        })?);
-    }
-    Ok(offsets)
-}
-
-/// The strengths of the device's source store for the densities' source type.
-pub(super) fn source_kind(sources: SourceType) -> SourceKind {
-    match sources {
-        SourceType::Charges => SourceKind::Charges,
-        SourceType::Dipoles => SourceKind::Dipoles,
-        SourceType::ChargesAndDipoles => SourceKind::ChargesAndDipoles,
     }
 }
 
