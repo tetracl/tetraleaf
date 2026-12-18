@@ -75,7 +75,7 @@ kD = 1000 measured before and after; or the reason a bound is not worth it."
 3. **`tetraleaf-validate`**: `Case::multipole_buffers` (`PerLevel` in `Case::new`, the library's in `Case::defaults`),
    `--multipole-buffers per-level|shared`, a new column "exchange held MiB rank max" and "… node max" after the existing
    ones (`RankMemory::held`), the counted `exchange_buffers` unchanged in meaning. `check_defaults` follows the default.
-4. **Scripts**: `tools/helmholtz/ch8-8-runs.sh` (stages `memory`, `timed`; from `ch8-7-runs.sh`), `ch8-8-tables.py` on
+4. **Scripts**: `tools/helmholtz/tasks/ch8-8-runs.sh` (stages `memory`, `timed`; from `ch8-7-runs.sh`), `ch8-8-tables.py` on
    `common.py`. Report `tetraleaf-validate/results/helmholtz-ch8-8.md`.
 
 No convention changes; no dependency changes.

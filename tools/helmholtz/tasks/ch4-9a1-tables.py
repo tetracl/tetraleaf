@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-9a1-tables.py: the tables of Helmholtz CH4.9a1's report (a Helmholtz leaf
+"""tools/helmholtz/tasks/ch4-9a1-tables.py: the tables of Helmholtz CH4.9a1's report (a Helmholtz leaf
 point's P2M and L2P time by part; docs/helmholtz/tasks/CH4.9a1.md), from the launches of
-`tools/helmholtz/ch4-9a1-runs.sh` (`helmholtz_leaf` outputs `parts-<precision>-p<p>.md`).
+`tools/helmholtz/tasks/ch4-9a1-runs.sh` (`helmholtz_leaf` outputs `parts-<precision>-p<p>.md`).
 
-    python3 tools/helmholtz/ch4-9a1-tables.py shares  <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9a1-tables.py summary <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9a1-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-9a1-tables.py shares  <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9a1-tables.py summary <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9a1-tables.py selftest
 
 - `shares`: per machine, precision, p and k̂ the P2M per point and the shares of its parts (the
   radial functions, the harmonics, the sum, the exponential), and the L2P with gradients per
@@ -22,7 +22,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 

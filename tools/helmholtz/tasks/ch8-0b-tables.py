@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-0b-tables.py: the tables of Helmholtz CH8.0b's report
-(docs/helmholtz/tasks/CH8.0b.md) from the outputs of `tools/helmholtz/ch8-0b-runs.sh`.
+"""tools/helmholtz/tasks/ch8-0b-tables.py: the tables of Helmholtz CH8.0b's report
+(docs/helmholtz/tasks/CH8.0b.md) from the outputs of `tools/helmholtz/tasks/ch8-0b-runs.sh`.
 
-    python3 tools/helmholtz/ch8-0b-tables.py <out-dir>
+    python3 tools/helmholtz/tasks/ch8-0b-tables.py <out-dir>
 
 Reads every `<stage>.r<ranks>.md` of <out-dir> and prints one Markdown row per run row (stage, ranks ×
 threads, kD, ε, the column "M2L": the levels with tables and their MB, and under the tables per node the
@@ -19,7 +19,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 SAME = ("levels-node", "bits-rank", "bits-node")  # within a group

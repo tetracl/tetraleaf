@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch4-7b2d1-runs.sh: the runs of Helmholtz CH4.7b2d1 (docs/helmholtz/tasks/CH4.7b2d1.md, "Machine runs"),
+# tools/helmholtz/tasks/ch4-7b2d1-runs.sh: the runs of Helmholtz CH4.7b2d1 (docs/helmholtz/tasks/CH4.7b2d1.md, "Machine runs"),
 # from the repository root after building `helmholtz_accuracy` in release
 # (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`):
 #
-#     tools/helmholtz/ch4-7b2d1-runs.sh <out-dir> <stage> <binary…>
+#     tools/helmholtz/tasks/ch4-7b2d1-runs.sh <out-dir> <stage> <binary…>
 #
 # Every launch is `helmholtz_accuracy --settings defaults --levels` on one case at one ε and one split (ranks × threads),
 # writing <out-dir>/<stage>/<name>.md (stdout) and .err; a line per launch in <out-dir>/runs.log. A case is
@@ -36,7 +36,7 @@
 # Kathleen), W_SECONDS (the work cap's seconds per thread for `cap` and `large`), TIMEOUT per launch (default 600 s),
 # DRY_RUN (print the launches only), GATE=1 (wait for a quiet machine before each launch and repeat a contended one;
 # QUIET, DURING, RETRIES in % of a core, default 50, 100, 2), as tools/helmholtz/ch4-7a-runs.sh.
-# `tools/helmholtz/ch4-7b2d1-tables.py <stage> <out-dir>…` reads the outputs. Times are read on Kathleen's exclusive nodes
+# `tools/helmholtz/tasks/ch4-7b2d1-tables.py <stage> <out-dir>…` reads the outputs. Times are read on Kathleen's exclusive nodes
 # and a quiet locust only, never asserted.
 set -u
 out=$1

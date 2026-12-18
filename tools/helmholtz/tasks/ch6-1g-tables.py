@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch6-1g-tables.py: the tables of Helmholtz CH6.1g's report from the
-outputs of tools/helmholtz/ch6-1g-runs.sh (docs/helmholtz/tasks/CH6.1g.md).
+"""tools/helmholtz/tasks/ch6-1g-tables.py: the tables of Helmholtz CH6.1g's report from the
+outputs of tools/helmholtz/tasks/ch6-1g-runs.sh (docs/helmholtz/tasks/CH6.1g.md).
 
-    python3 tools/helmholtz/ch6-1g-tables.py <out-dir>
+    python3 tools/helmholtz/tasks/ch6-1g-tables.py <out-dir>
 
 Per case (workload, kD, ε): the degrees by level of Rotation and of PlaneWave by the rule,
 the errors of φ and ∇φ and PlaneWave's over Rotation's, and the times of the two launches

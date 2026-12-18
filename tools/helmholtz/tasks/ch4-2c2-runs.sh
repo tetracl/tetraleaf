@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-2c2-runs.sh: the machine runs of Helmholtz CH4.2c2, the diagonal M2L's
+# tools/helmholtz/tasks/ch4-2c2-runs.sh: the machine runs of Helmholtz CH4.2c2, the diagonal M2L's
 # transfer functions built directly and interpolated on W1 (docs/helmholtz/tasks/CH4.2c2.md,
 # "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-2c2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-2c2-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` with `--levels` (the tables "M2L per level",
 # "Diagonal M2L" and "Build"), two evaluations of each build (the rows the second's), the near

@@ -52,7 +52,7 @@ path.
   goes); the module docs and `p2m_kernel`'s docs. `operator.rs`: the module docs' P2M row and
   `leaves_batched`'s doc (Yukawa's L2P stays the reference's).
 - `tetraleaf-tables/CLAUDE.md`, `tetraleaf-exec/CLAUDE.md`: the lines for the change.
-- `tools/helmholtz/ch2-1c-runs.sh`, `ch2-1c-tables.py` (on `common.py`).
+- `tools/helmholtz/tasks/ch2-1c-runs.sh`, `ch2-1c-tables.py` (on `common.py`).
 - Report `tetraleaf-validate/results/helmholtz-ch2-1c.md`.
 - Conventions: none. No dependency. No Laplace path: `tetraleaf-tables`' Helmholtz `leaf` module and
   `tetraleaf-exec`'s Helmholtz densities only.

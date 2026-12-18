@@ -2,8 +2,8 @@
 # Helmholtz CH7.5e's runs on locust's H100: the device `Auto` against `PlaneWave` with `Auto`'s near
 # pairs by precision, p, N and distribution, and D9 (docs/helmholtz/tasks/CH7.5e.md, "Machine runs").
 #
-#     tools/helmholtz/ch7-5e-runs.sh sweep <layout_sweep> <table cache dir> <out dir>
-#     tools/helmholtz/ch7-5e-runs.sh d9 <tetraleaf-bench A (main)> <tetraleaf-bench B (branch)> <out dir>
+#     tools/helmholtz/tasks/ch7-5e-runs.sh sweep <layout_sweep> <table cache dir> <out dir>
+#     tools/helmholtz/tasks/ch7-5e-runs.sh d9 <tetraleaf-bench A (main)> <tetraleaf-bench B (branch)> <out dir>
 #
 # Run on locust inside the environment (`. tools/gh200/env.sh`), with binaries built in release
 # (`cargo build --release -p tetraleaf-validate --features cuda --example layout_sweep`, `cargo build

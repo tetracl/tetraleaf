@@ -5,7 +5,7 @@ of the priority list; the Also of #277's question 2, from `helmholtz-ch2-2a.md` 
 §6.3 ("Table cache"), §7 ("Build cost"). Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-2b1/` (the launches, `runs.log`, the jobs' logs; the
 failed W3 launch at its default N in `failed-w3-5e8/`); the tables come from
-`tools/helmholtz/ch2-2b1-tables.py`, the launches from `tools/helmholtz/ch2-2b1-runs.sh`.
+`tools/helmholtz/tasks/ch2-2b1-tables.py`, the launches from `tools/helmholtz/tasks/ch2-2b1-runs.sh`.
 
 ## 0. Summary
 

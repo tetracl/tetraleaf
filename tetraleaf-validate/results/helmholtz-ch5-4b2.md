@@ -5,9 +5,9 @@ Task plan: `docs/helmholtz/tasks/CH5.4b2.md`. Branch `tbetcke/h-ch5-4b2`. Roadma
 B26. Builds on CH5.4a (`helmholtz-ch5-4a.md`) and CH5.4b1 (`helmholtz-ch5-4b1.md`), whose signed-off candidate this
 task verifies and makes the default.
 
-Runs: `tools/helmholtz/ch5-4-runs.sh`, stages `window` (AVX2), `ends`, `random`, `ch51b`, `weak`, `time`, with the
+Runs: `tools/helmholtz/tasks/ch5-4-runs.sh`, stages `window` (AVX2), `ends`, `random`, `ch51b`, `weak`, `time`, with the
 binary and the script frozen at 61b2bccd in `runs/ch5-4b2/bin/` on each machine. Tables:
-`tools/helmholtz/ch5-4b2-tables.py`, modes `summary`, `misses`, `alltargets`, `form`, `byim`, `pairs`, `time`. Raw
+`tools/helmholtz/tasks/ch5-4b2-tables.py`, modes `summary`, `misses`, `alltargets`, `form`, `byim`, `pairs`, `time`. Raw
 outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4b2/{avx512,avx2}/` and
 `~/projects/fmm-archive/locust/runs/ch5-4b2/neon/`.
 

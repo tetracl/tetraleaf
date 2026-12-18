@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-0d-tables.py: the tables of Helmholtz CH8.0d's report
-(docs/helmholtz/tasks/CH8.0d.md) from the outputs of `tools/helmholtz/ch8-0d-runs.sh`.
+"""tools/helmholtz/tasks/ch8-0d-tables.py: the tables of Helmholtz CH8.0d's report
+(docs/helmholtz/tasks/CH8.0d.md) from the outputs of `tools/helmholtz/tasks/ch8-0d-runs.sh`.
 
-    python3 tools/helmholtz/ch8-0d-tables.py <out-dir>…
+    python3 tools/helmholtz/tasks/ch8-0d-tables.py <out-dir>…
 
 Reads every `<stage>.r<ranks>t<threads>.md` (timed) and `….mem.md` (memory) of each <out-dir> (one directory per
 pass of the A B B A order, the memory launches in any of them) and prints:
@@ -29,7 +29,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _NAME = re.compile(r"^(?P<stage>[a-z0-9]+-[0-9]+)\.r(?P<ranks>[0-9]+)t(?P<threads>[0-9]+)(?P<mem>\.mem)?$")

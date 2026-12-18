@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-9a2b-tables.py: the report tables of Helmholtz CH4.9a2b, P2M by the batched
-kernel (docs/helmholtz/tasks/CH4.9a2b.md), from the outputs of `tools/helmholtz/ch4-9a2b-runs.sh`.
+"""tools/helmholtz/tasks/ch4-9a2b-tables.py: the report tables of Helmholtz CH4.9a2b, P2M by the batched
+kernel (docs/helmholtz/tasks/CH4.9a2b.md), from the outputs of `tools/helmholtz/tasks/ch4-9a2b-runs.sh`.
 
-    python3 tools/helmholtz/ch4-9a2b-tables.py runs <out-dir>     # per case: P2M, evaluation, errors
-    python3 tools/helmholtz/ch4-9a2b-tables.py levels <out-dir>   # per case and level: P2M
-    python3 tools/helmholtz/ch4-9a2b-tables.py worst <out-dir>    # the constant density's errors
-    python3 tools/helmholtz/ch4-9a2b-tables.py parts <out-dir>    # helmholtz_leaf per point
-    python3 tools/helmholtz/ch4-9a2b-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-9a2b-tables.py runs <out-dir>     # per case: P2M, evaluation, errors
+    python3 tools/helmholtz/tasks/ch4-9a2b-tables.py levels <out-dir>   # per case and level: P2M
+    python3 tools/helmholtz/tasks/ch4-9a2b-tables.py worst <out-dir>    # the constant density's errors
+    python3 tools/helmholtz/tasks/ch4-9a2b-tables.py parts <out-dir>    # helmholtz_leaf per point
+    python3 tools/helmholtz/tasks/ch4-9a2b-tables.py selftest
 
 Each case of `levels` has four launches, kernel-1, reference-1, reference-2, kernel-2 (ABBA): a
 setting's time is the mean of its two launches, its spread the two launches' ratio. P2M per run is
@@ -19,7 +19,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 # The levels table leaves out levels whose reference P2M takes less than this (no occupied

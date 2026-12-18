@@ -2,12 +2,12 @@
 # A record since Helmholtz CHA.5b removed `--v-after-plan taken|all`: it runs on commit 6e0b1144 or
 # earlier.
 #
-# tools/helmholtz/ch4-3b2b-runs.sh: the machine runs of Helmholtz CH4.3b2b, the V near rule on
+# tools/helmholtz/tasks/ch4-3b2b-runs.sh: the machine runs of Helmholtz CH4.3b2b, the V near rule on
 # the levels the time rule decides after the plan, and the defaults' errors at 10⁻⁶
 # (docs/helmholtz/tasks/CH4.3b2b.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-3b2b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-3b2b-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` on one rank with every core (Kathleen 1 × 40), with
 # `--levels`, §9.1's complex charges and samples, two evaluations (the rows the second's), the

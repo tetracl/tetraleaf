@@ -1,23 +1,23 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0j-runs.sh: the machine runs of Helmholtz CH4.0j, the exponential M2L's
+# tools/helmholtz/tasks/ch4-0j-runs.sh: the machine runs of Helmholtz CH4.0j, the exponential M2L's
 # tables within a level in parts (docs/helmholtz/tasks/CH4.0j.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-0j-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-0j-runs.sh <out-dir> <stage…>
 #
 # Stages:
 #   parts   `tetraleaf-tables`' ignored `time_a_levels_parts` (release): a level's build by part
 #           on one thread, into <out-dir>/parts.md (on many threads: the matrix's build part
 #           "plane-wave tables", on the FMM's pool)
-#   matrix  CH3.6's matrix as CH4.0h's (tools/helmholtz/ch4-0h-runs.sh: the library's
+#   matrix  CH3.6's matrix as CH4.0h's (tools/helmholtz/tasks/ch4-0h-runs.sh: the library's
 #           defaults, two evaluations, the table "Build") at one rank per node (1x40 under
 #           Slurm, 1x72 elsewhere; SPLIT names another), each case four launches in the
 #           order main, branch, branch, main (matrix-<case>-<split>-<main|branch>-<1|2>):
 #           `main`'s binary from MAIN (a directory holding `main`'s `helmholtz_accuracy`, for
 #           example another tree's target/release/examples); without MAIN the branch twice
 # CASES, ONLY, TIMEOUT and DRY_RUN as in ch4-0h-runs.sh. Every launch's checksum must equal
-# CH4.0h's of the same case (tools/helmholtz/ch4-0j-tables.py). Times are read on Kathleen's
+# CH4.0h's of the same case (tools/helmholtz/tasks/ch4-0j-tables.py). Times are read on Kathleen's
 # exclusive nodes and a quiet locust only, never asserted; no run on the M6 without the
 # user's go-ahead.
 set -u

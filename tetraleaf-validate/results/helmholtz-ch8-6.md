@@ -2,15 +2,15 @@
 
 Record `docs/helmholtz/tasks/CH8.6.md` (CH8.6b's plan and the reading, signed off at CH8.6's plan on 2026-12-13: "As in
 the plan (Recommended)"); CH8.6a's report `helmholtz-ch8-6a.md` (the rule in `tetraleaf-plan`, D9). Runs by
-`tools/helmholtz/ch8-6-campaign.sh` (on `ch8-6-runs.sh`), tables by `tools/helmholtz/ch8-6-tables.py`; raw outputs in
+`tools/helmholtz/tasks/ch8-6-campaign.sh` (on `ch8-6-runs.sh`), tables by `tools/helmholtz/tasks/ch8-6-tables.py`; raw outputs in
 `~/projects/fmm-archive/kathleen/ch8-6b/` (outside the repository). Reproduce (`<B>`
 `target/release/examples/helmholtz_accuracy`, `<R>` an out-root):
 
 ```sh
-tools/helmholtz/ch8-6-campaign.sh <B> <R> 1     # singlenode
-tools/helmholtz/ch8-6-campaign.sh <B> <R> 2     # small, 2 nodes
-tools/helmholtz/ch8-6-campaign.sh <B> <R> 4     # small, 4 nodes
-tools/helmholtz/ch8-6-tables.py <R>
+tools/helmholtz/tasks/ch8-6-campaign.sh <B> <R> 1     # singlenode
+tools/helmholtz/tasks/ch8-6-campaign.sh <B> <R> 2     # small, 2 nodes
+tools/helmholtz/tasks/ch8-6-campaign.sh <B> <R> 4     # small, 4 nodes
+tools/helmholtz/tasks/ch8-6-tables.py <R>
 ```
 
 **Machine.** Kathleen: Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores and 192 GB per node, Open MPI 4.1.6 over Omni-Path

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-1c1-tables.py: the tables of Helmholtz CH5.1c1's report (the damping factor's
+"""tools/helmholtz/tasks/ch5-1c1-tables.py: the tables of Helmholtz CH5.1c1's report (the damping factor's
 fit per pair in the input-relative measure; docs/helmholtz/tasks/CH5.1c1.md) from the output of
-`helmholtz_diagonal_pairs` (tools/helmholtz/ch5-1c1-runs.sh, stage `pairs`):
+`helmholtz_diagonal_pairs` (tools/helmholtz/tasks/ch5-1c1-runs.sh, stage `pairs`):
 
-    python3 tools/helmholtz/ch5-1c1-tables.py check   <pairs.md>
-    python3 tools/helmholtz/ch5-1c1-tables.py fit     <pairs.md>
-    python3 tools/helmholtz/ch5-1c1-tables.py classes <pairs.md> [β_t,β_a …]
-    python3 tools/helmholtz/ch5-1c1-tables.py worst   <pairs.md> [β_t,β_a …]
+    python3 tools/helmholtz/tasks/ch5-1c1-tables.py check   <pairs.md>
+    python3 tools/helmholtz/tasks/ch5-1c1-tables.py fit     <pairs.md>
+    python3 tools/helmholtz/tasks/ch5-1c1-tables.py classes <pairs.md> [β_t,β_a …]
+    python3 tools/helmholtz/tasks/ch5-1c1-tables.py worst   <pairs.md> [β_t,β_a …]
 
 The bound of a row with the factor e^{Im(k)(β_t |t| + β_a 2a)} is E_d = τ e^{β_t x_t + β_a x_a} + C₀u (τ the
 row's `term`, E′ − C₀u). S6's factor is (1, 1), E′ is (0, 0).
@@ -34,7 +34,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 THETA = 0.5

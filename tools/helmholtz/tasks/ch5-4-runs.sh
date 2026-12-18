@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch5-4-runs.sh: the machine runs of Helmholtz CH5.4, complex k's degree term by the
+# tools/helmholtz/tasks/ch5-4-runs.sh: the machine runs of Helmholtz CH5.4, complex k's degree term by the
 # field's norm (docs/helmholtz/tasks/CH5.4a.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes --example helmholtz_calibrate
-#     tools/helmholtz/ch5-4-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch5-4-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch5-4a/<class>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-2b3b-tables.py: the tables of Helmholtz CH2.2b3b's report
+"""tools/helmholtz/tasks/ch2-2b3b-tables.py: the tables of Helmholtz CH2.2b3b's report
 (tetraleaf-validate/results/helmholtz-ch2-2b3b.md), every table family's build per level in a store,
-from the launches of tools/helmholtz/ch2-2b3b-runs.sh.
+from the launches of tools/helmholtz/tasks/ch2-2b3b-runs.sh.
 
-    python3 tools/helmholtz/ch2-2b3b-tables.py sweep <dir> <name>         # per kD, store against cold
-    python3 tools/helmholtz/ch2-2b3b-tables.py levels <dir> <name> <kD>   # per family and level at kD
-    python3 tools/helmholtz/ch2-2b3b-tables.py families <dir>             # the `families` stage
-    python3 tools/helmholtz/ch2-2b3b-tables.py capped <dir> [<launch>]    # `capped` against `real`
-    python3 tools/helmholtz/ch2-2b3b-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-2b3b-tables.py sweep <dir> <name>         # per kD, store against cold
+    python3 tools/helmholtz/tasks/ch2-2b3b-tables.py levels <dir> <name> <kD>   # per family and level at kD
+    python3 tools/helmholtz/tasks/ch2-2b3b-tables.py families <dir>             # the `families` stage
+    python3 tools/helmholtz/tasks/ch2-2b3b-tables.py capped <dir> [<launch>]    # `capped` against `real`
+    python3 tools/helmholtz/tasks/ch2-2b3b-tables.py selftest
 
 <name> is a stage of the runs script (`real`, `repeat`, `smoke`, `families-<m2l>`): its launches
 <dir>/<name>-store.md (the sweep sharing one store) and <dir>/<name>-cold.md (every case without
@@ -29,7 +29,7 @@ launches has one). Python 3.9 standard library only; the parsers are tools/helmh
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 RCR = "RCR tables by level"

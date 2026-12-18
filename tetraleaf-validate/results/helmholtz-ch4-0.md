@@ -316,8 +316,8 @@ Laplace has none either (Phase 5N's spike, node-m2l.md §2.6, and its decision 6
 
 ## 9. How it was run
 
-`tools/helmholtz/ch4-0-runs.sh pairs <out> <isa…>` and `fmm <out> <stage…>`; tables by
-`tools/helmholtz/ch4-0-tables.py pairs|fmm|rule`. Raw outputs in
+`tools/helmholtz/tasks/ch4-0-runs.sh pairs <out> <isa…>` and `fmm <out> <stage…>`; tables by
+`tools/helmholtz/tasks/ch4-0-tables.py pairs|fmm|rule`. Raw outputs in
 `~/projects/fmm-archive/{m6,locust,kathleen}/logs/ch4-0/`.
 
 - **The M6** (the user's go-ahead, 2026-11-12; gated: the other processes below 150 % before,

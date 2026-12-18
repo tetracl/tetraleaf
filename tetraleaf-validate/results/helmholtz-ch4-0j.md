@@ -153,7 +153,7 @@ branch; the largest first):
   10⁻³ also Batched's matrices on the levels without waves (on Kathleen 104 ms of W4's Plummer
   sphere at kD = 100).
 
-`tools/helmholtz/ch4-0j-tables.py` prints each such case's build by part (its last table).
+`tools/helmholtz/tasks/ch4-0j-tables.py` prints each such case's build by part (its last table).
 
 The other 4 (locust: W1 at kD = 100 at 10⁻³ and 10⁻⁶, 0.52 against floors 0.46; W3 at kD = 30
 at 10⁻⁸, 0.55 against 0.49; W4's Plummer sphere at kD = 100 at 10⁻⁸, 0.54 against 0.47) and 3
@@ -168,7 +168,7 @@ builds is again the shared steps.
 ## 5. Runs
 
 - locust (GH200, 72 Neoverse V2 cores, Open MPI 5.0.10), 2026-11-16 15:06–15:12, quiet before
-  (load 0.4, GPU idle): `tools/helmholtz/ch4-0j-runs.sh <out> parts`, then `MAIN=<main's
+  (load 0.4, GPU idle): `tools/helmholtz/tasks/ch4-0j-runs.sh <out> parts`, then `MAIN=<main's
   examples> … matrix` from `4b648aa` (the library as merged here) and `main` 45dcc10, one rank
   bound to 72 cores; the probe of §2's last paragraph after the matrix, from a separate tree
   with temporary timers (removed).
@@ -178,7 +178,7 @@ builds is again the shared steps.
 - The M6: the hashes and tests of §1 (release), no timing reported (the observations of §2 on
   the M6 are the plan's unquiet probes, used only to choose the parts).
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/logs/ch4-0j/`; tables from
-  `tools/helmholtz/ch4-0j-tables.py matrix <these launches> <CH4.0h's launches>`. Both runs'
+  `tools/helmholtz/tasks/ch4-0j-tables.py matrix <these launches> <CH4.0h's launches>`. Both runs'
   `parts.md` come from the test before its last change (it then also printed the map that
   started threads per call); its serial columns are the test's as merged.
 

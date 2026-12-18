@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-1b-tables.py: the tables of Helmholtz CH2.1b's report
-(tetraleaf-validate/results/helmholtz-ch2-1b.md) from the launches of tools/helmholtz/ch2-1b-runs.sh.
+"""tools/helmholtz/tasks/ch2-1b-tables.py: the tables of Helmholtz CH2.1b's report
+(tetraleaf-validate/results/helmholtz-ch2-1b.md) from the launches of tools/helmholtz/tasks/ch2-1b-runs.sh.
 
-    python3 tools/helmholtz/ch2-1b-tables.py accuracy <acc-dir>      # the acceptance's errors
-    python3 tools/helmholtz/ch2-1b-tables.py determinism <acc-dir>   # checksums across splits
-    python3 tools/helmholtz/ch2-1b-tables.py extra <acc-dir>         # Dense and complex charges
-    python3 tools/helmholtz/ch2-1b-tables.py checksums <acc-dir>     # main against the branch
-    python3 tools/helmholtz/ch2-1b-tables.py time <time-dir> [prefix] # D4: main against the branch
-    python3 tools/helmholtz/ch2-1b-tables.py kinds <time-dir> [prefix] # D4: per kind, the same
-    python3 tools/helmholtz/ch2-1b-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py accuracy <acc-dir>      # the acceptance's errors
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py determinism <acc-dir>   # checksums across splits
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py extra <acc-dir>         # Dense and complex charges
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py checksums <acc-dir>     # main against the branch
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py time <time-dir> [prefix] # D4: main against the branch
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py kinds <time-dir> [prefix] # D4: per kind, the same
+    python3 tools/helmholtz/tasks/ch2-1b-tables.py selftest
 
 Python 3.9 standard library only; the parsers are tools/helmholtz/common.py's.
 """
@@ -18,7 +18,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 KAPPAS = ["0.01", "0.1", "1", "10", "100", "1000"]

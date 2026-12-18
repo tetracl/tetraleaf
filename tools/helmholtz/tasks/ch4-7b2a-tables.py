@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-7b2a-tables.py: the tables of Helmholtz CH4.7b2a's report, the form choice on the build opt-in
+"""tools/helmholtz/tasks/ch4-7b2a-tables.py: the tables of Helmholtz CH4.7b2a's report, the form choice on the build opt-in
 (docs/helmholtz/tasks/CH4.7b2a.md), from tools/helmholtz/ch4-7a-runs.sh's stage `form` (`<case>-rules.md`,
 `<case>-build.md`, one launch each):
 
-    python3 tools/helmholtz/ch4-7b2a-tables.py moves <class>=<dir> …     the levels weighed and moved, per case
-    python3 tools/helmholtz/ch4-7b2a-tables.py errors <class>=<dir> …    the errors (samples) under each setting against ε
-    python3 tools/helmholtz/ch4-7b2a-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-7b2a-tables.py moves <class>=<dir> …     the levels weighed and moved, per case
+    python3 tools/helmholtz/tasks/ch4-7b2a-tables.py errors <class>=<dir> …    the errors (samples) under each setting against ε
+    python3 tools/helmholtz/tasks/ch4-7b2a-tables.py selftest
 
 The reading (the plan's): a case whose choice changes holds φ and ∇φ (§9.1's relative ℓ2 at the samples) within ε under
 `build`; the times are printed, not read (CH4.7b2b's campaign reads them).
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import common  # noqa: E402
 
 

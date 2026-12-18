@@ -72,7 +72,7 @@ How it is read:
   raised_v_shapes}`, the example's `--v-raised pair|box,…` (the column "M2L" ending `/vbox` per
   box) and `--v-after-plan raised` (`/vafterraised`), the counts as the last column of "Near
   pairs".
-- `tools/helmholtz/ch4-3b2d-runs.sh`, `ch4-3b2d-tables.py`; the report
+- `tools/helmholtz/tasks/ch4-3b2d-runs.sh`, `ch4-3b2d-tables.py`; the report
   `fmm-validate/results/helmholtz-ch4-3b2d.md`.
 - No convention, no dependency, no `nd-fmm-plan` change.
 
@@ -98,7 +98,7 @@ How it is read:
 workspace tests at opt-level 1; the MPI list at 2 and 4 ranks); `cargo test -p nd-fmm-validate`.
 
 ## Machine runs
-Kathleen, `singlenode`, 1 × 40, `tools/helmholtz/ch4-3b2d-runs.sh` (release, BLAS threads 1):
+Kathleen, `singlenode`, 1 × 40, `tools/helmholtz/tasks/ch4-3b2d-runs.sh` (release, BLAS threads 1):
 W1 at kD = 100, 200, 500 and W3 at N = 10⁶, kD = 200 and 500, at 10⁻⁷ and 10⁻⁸, `--m2l auto-pw
 --near-v cost --diagonal off,auto --v-raised pair,box --v-after-plan off,raised`, and the same
 in the reverse order. Decides: whether `PerBox` matches the trusted measure on the raised levels

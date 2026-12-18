@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-9a2a-tables.py: the tables of Helmholtz CH4.9a2a's report (the leaf harmonics
+"""tools/helmholtz/tasks/ch4-9a2a-tables.py: the tables of Helmholtz CH4.9a2a's report (the leaf harmonics
 and the real radial functions per point against a leaf point's reference parts;
-docs/helmholtz/tasks/CH4.9a2a.md), from the launches of `tools/helmholtz/ch4-9a2a-runs.sh`
+docs/helmholtz/tasks/CH4.9a2a.md), from the launches of `tools/helmholtz/tasks/ch4-9a2a-runs.sh`
 (`helmholtz_leaf` outputs `parts-<precision>-p<p>.md` and `lanes-<precision>-b<B>.md`).
 
-    python3 tools/helmholtz/ch4-9a2a-tables.py summary <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9a2a-tables.py cases   <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9a2a-tables.py lanes   <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9a2a-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-9a2a-tables.py summary <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9a2a-tables.py cases   <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9a2a-tables.py lanes   <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9a2a-tables.py selftest
 
 - `summary`: per machine, precision and p, the medians over k̂ of the reference's P2M, harmonics,
   radial functions and sum per point, the leaf harmonics (column by column) and the real radial
@@ -26,7 +26,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 

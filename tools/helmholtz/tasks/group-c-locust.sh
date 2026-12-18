@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/group-c-locust.sh: Helmholtz group C's locust session (docs/helmholtz/tasks/group-c.md, "Machine runs"),
+# tools/helmholtz/tasks/group-c-locust.sh: Helmholtz group C's locust session (docs/helmholtz/tasks/group-c.md, "Machine runs"),
 # one detached sequence from the branch's tree on locust after both binaries are built:
 #
-#     tools/helmholtz/group-c-locust.sh <main binary> <branch binary> <out-dir> [<stage>…]
+#     tools/helmholtz/tasks/group-c-locust.sh <main binary> <branch binary> <out-dir> [<stage>…]
 #
-# Every stage is tools/helmholtz/group-c-runs.sh's with GATE=1 (the quiet gate), in this order unless stages are named:
+# Every stage is tools/helmholtz/tasks/group-c-runs.sh's with GATE=1 (the quiet gate), in this order unless stages are named:
 #   ab        CH4.7b2c's parts at 4 × 18 and CH4.7b2d2's W2 at kD = 10, 10⁻⁸: main against the branch
 #   ranks     CH4.3f at 1 × 72, 2 × 36, 4 × 18, 72 × 1: main (<out>/ranks-main) and the branch (<out>/ranks-branch,
 #             with `--wave-sources ranks` too)

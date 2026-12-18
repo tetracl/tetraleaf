@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch4-9a2b-runs.sh: the machine runs of Helmholtz CH4.9a2b, P2M by the batched
+# tools/helmholtz/tasks/ch4-9a2b-runs.sh: the machine runs of Helmholtz CH4.9a2b, P2M by the batched
 # kernel (docs/helmholtz/tasks/CH4.9a2b.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_leaf
-#     tools/helmholtz/ch4-9a2b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-9a2b-runs.sh <out-dir> <stage…>
 #
 # Every `helmholtz_accuracy` launch runs at one rank with every core, `--levels`, §9.1's complex
 # charges and samples, gradients, two evaluations (the rows the second's), under the library's
@@ -13,7 +13,7 @@
 # library's default) or `--leaves reference` (the per-point reference calls; P2P stays the
 # vectorised kernel). `helmholtz_leaf` runs on one thread pinned to one core where `taskset`
 # exists (CORE, default 2), one precision and degree per launch, 16 lanes.
-# `tools/helmholtz/ch4-9a2b-tables.py` makes the report's tables. Stages:
+# `tools/helmholtz/tasks/ch4-9a2b-tables.py` makes the report's tables. Stages:
 #   smoke   `helmholtz_leaf` at p = 8 and 17, k̂ = 2, 64 points; W1 at kD = 30, 10⁻⁶, the kernel
 #           then the reference (a check of the script and the tables)
 #   levels  W1 at kD = 250, 500, 1000 at 10⁻⁶, W1 at kD = 500 at 10⁻³ and 10⁻⁸, W3 at N = 10⁶,

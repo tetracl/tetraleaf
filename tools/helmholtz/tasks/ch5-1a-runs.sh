@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch5-1a-runs.sh: the machine runs of Helmholtz CH5.1a, complex k's pruning and the
+# tools/helmholtz/tasks/ch5-1a-runs.sh: the machine runs of Helmholtz CH5.1a, complex k's pruning and the
 # regimes over a grid of (Re kD, Im kD) (docs/helmholtz/tasks/CH5.1a.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch5-1a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch5-1a-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch5-1a/<class>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on

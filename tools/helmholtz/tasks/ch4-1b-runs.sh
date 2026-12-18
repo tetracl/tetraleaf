@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-1b-runs.sh: the machine runs of Helmholtz CH4.1b, the signature buffers
+# tools/helmholtz/tasks/ch4-1b-runs.sh: the machine runs of Helmholtz CH4.1b, the signature buffers
 # and the level's scratch (docs/helmholtz/tasks/CH4.1b.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-1b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-1b-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` with `--levels` (the table "Diagonal-form scratch":
 # per level the targets and V sources of the most loaded rank and the diagonal form's scratch

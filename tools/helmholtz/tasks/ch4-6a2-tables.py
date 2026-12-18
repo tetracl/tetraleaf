@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-6a2-tables.py: the tables of Helmholtz CH4.6a2's report (the φ step's time
+"""tools/helmholtz/tasks/ch4-6a2-tables.py: the tables of Helmholtz CH4.6a2's report (the φ step's time
 per level, the product against rustfft; docs/helmholtz/tasks/CH4.6a2.md), from the launches of
-`tools/helmholtz/ch4-6a2-runs.sh`.
+`tools/helmholtz/tasks/ch4-6a2-runs.sh`.
 
-    python3 tools/helmholtz/ch4-6a2-tables.py runs   <machine>=<dir> …
-    python3 tools/helmholtz/ch4-6a2-tables.py levels <machine>=<dir> …
-    python3 tools/helmholtz/ch4-6a2-tables.py smooth <machine>=<dir> …
-    python3 tools/helmholtz/ch4-6a2-tables.py rule   <machine>=<dir> …
-    python3 tools/helmholtz/ch4-6a2-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-6a2-tables.py runs   <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-6a2-tables.py levels <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-6a2-tables.py smooth <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-6a2-tables.py rule   <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-6a2-tables.py selftest
 
 A case is a launch name without its last part (`w1-500-1e-6` of `w1-500-1e-6-product-1`); each
 case has the launches `-product-1`, `-rustfft-1`, `-rustfft-2`, `-product-2` (ABBA, one setting
@@ -44,7 +44,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 SETTINGS = ["product-1", "rustfft-1", "rustfft-2", "product-2", "form-product", "form-rustfft"]

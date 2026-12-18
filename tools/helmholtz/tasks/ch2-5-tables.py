@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The report tables of Helmholtz CH2.5, Yukawa beside FMM3D (docs/helmholtz/tasks/CH2.5.md), from
-the cases' Markdown that `tools/helmholtz/ch2-5-runs.sh` leaves in its output directories
+the cases' Markdown that `tools/helmholtz/tasks/ch2-5-runs.sh` leaves in its output directories
 (helmholtz-<case>.md, written by `helmholtz_fmm3d compare`):
 
-    tools/helmholtz/ch2-5-tables.py <table> <dir>…
+    tools/helmholtz/tasks/ch2-5-tables.py <table> <dir>…
 
 Tables:
   gate     per case and ε: ours and FMM3D's (each variant) largest relative ℓ2 error of φ and ∇φ at
@@ -24,7 +24,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 WORKLOAD_ORDER = {"w1": 0, "w3": 1}

@@ -1,15 +1,15 @@
 #!/bin/bash
-# tools/helmholtz/ch4-5-runs.sh: the machine runs of Helmholtz CH4.5, host performance against
+# tools/helmholtz/tasks/ch4-5-runs.sh: the machine runs of Helmholtz CH4.5, host performance against
 # FMM3D at matched accuracy (docs/helmholtz/tasks/CH4.5.md, "Machine runs"), from the repository
 # root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d
-#     tools/helmholtz/ch4-5-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-5-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, slow nodes excluded:
 #
 #     tools/kathleen/submit.sh '--time=06:00:00 --exclude=node-c11b-004,node-c11b-013' -- \
-#         run.sbatch 'tools/helmholtz/ch4-5-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-5 grid'
+#         run.sbatch 'tools/helmholtz/tasks/ch4-5-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-5 grid'
 #
 # The cases are CH4.4a's sweep (`<workload>@<kD>[/<density>]`, the examples' workload names);
 # CASES (a list) or ONLY (a regular expression on launch names) narrows them. Stages:

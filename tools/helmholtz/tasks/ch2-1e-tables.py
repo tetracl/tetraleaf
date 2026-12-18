@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-1e-tables.py: the tables of Helmholtz CH2.1e's report
+"""tools/helmholtz/tasks/ch2-1e-tables.py: the tables of Helmholtz CH2.1e's report
 (tetraleaf-validate/results/helmholtz-ch2-1e.md), Yukawa's batched L2P, from the launches of
-tools/helmholtz/ch2-1e-runs.sh.
+tools/helmholtz/tasks/ch2-1e-runs.sh.
 
-    python3 tools/helmholtz/ch2-1e-tables.py accuracy <acc-dir>   # kernel ÷ reference, and ε
-    python3 tools/helmholtz/ch2-1e-tables.py worst <acc-dir>      # the constant density
-    python3 tools/helmholtz/ch2-1e-tables.py runs <time-dir>      # L2P, P2M and the evaluation, ABBA
-    python3 tools/helmholtz/ch2-1e-tables.py levels <time-dir>    # L2P per level
-    python3 tools/helmholtz/ch2-1e-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-1e-tables.py accuracy <acc-dir>   # kernel ÷ reference, and ε
+    python3 tools/helmholtz/tasks/ch2-1e-tables.py worst <acc-dir>      # the constant density
+    python3 tools/helmholtz/tasks/ch2-1e-tables.py runs <time-dir>      # L2P, P2M and the evaluation, ABBA
+    python3 tools/helmholtz/tasks/ch2-1e-tables.py levels <time-dir>    # L2P per level
+    python3 tools/helmholtz/tasks/ch2-1e-tables.py selftest
 
 `accuracy`: per launch pair (kernel, reference) and ε the larger of φ's and ∇φ's error ratio
 kernel ÷ reference, the worst over the cases, and each error over ε. `runs` and `levels`: each
@@ -21,7 +21,7 @@ tools/helmholtz/common.py's.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 KAPPAS = ["0.01", "0.1", "1", "10", "100", "1000"]

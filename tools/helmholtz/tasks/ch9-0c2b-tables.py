@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The report tables of Helmholtz CH9.0c2b, the dipoles' prices (docs/helmholtz/tasks/CH9.0c2b.md), from the outputs of
-`tools/helmholtz/ch9-0c2b-runs.sh`:
+`tools/helmholtz/tasks/ch9-0c2b-runs.sh`:
 
-    tools/helmholtz/ch9-0c2b-tables.py ratios <class-dir>…   the stage ratios, one directory per machine class
-    tools/helmholtz/ch9-0c2b-tables.py ab <class-dir>…       the stage ab
-    tools/helmholtz/ch9-0c2b-tables.py kernel <class-dir>…   the stage kernel (Helmholtz CH9.0c3)
-    tools/helmholtz/ch9-0c2b-tables.py selftest
+    tools/helmholtz/tasks/ch9-0c2b-tables.py ratios <class-dir>…   the stage ratios, one directory per machine class
+    tools/helmholtz/tasks/ch9-0c2b-tables.py ab <class-dir>…       the stage ab
+    tools/helmholtz/tasks/ch9-0c2b-tables.py kernel <class-dir>…   the stage kernel (Helmholtz CH9.0c3)
+    tools/helmholtz/tasks/ch9-0c2b-tables.py selftest
 
 ratios: per case, kind (P2P, P2M, P2L) and level with at least 10⁴ units, the median seconds of the three charge
 launches (A) and the three dipole launches (B) from the table "Work per level and kind" (each the slowest rank's), their
@@ -31,7 +31,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 MIN_UNITS = 10_000

@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0d3-runs.sh: the machine runs of Helmholtz CH4.0d3, the leaf size and
+# tools/helmholtz/tasks/ch4-0d3-runs.sh: the machine runs of Helmholtz CH4.0d3, the leaf size and
 # c_leaf (docs/helmholtz/tasks/CH4.0d3.md, "Machine runs"), from the repository root after
 # the example was built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-0d3-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-0d3-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` under the library's default M2L (`--m2l auto-pw`,
 # Auto with the exponential M2L), the V rule off and by its cost model (`--near-v

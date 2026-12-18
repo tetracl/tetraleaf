@@ -10,9 +10,9 @@ Reproduce D9 (A `main` 2e03dc1d, in a detached worktree with its own target dire
 merged):
 
 ```sh
-TARGET_A=<A>/target/d9 TARGET_B=$PWD/target/d9 tools/helmholtz/cha-7c-d9.sh <A> . <R>/d9-<machine>    # Kathleen
-TARGET_A=<A>/target/d9 TARGET_B=$PWD/target/d9 GATE=1 QUIET=250 tools/helmholtz/cha-7c-d9.sh <A> . <R>/d9-locust
-tools/helmholtz/cha-7c-d9.py <R>/d9-<machine>
+TARGET_A=<A>/target/d9 TARGET_B=$PWD/target/d9 tools/helmholtz/tasks/cha-7c-d9.sh <A> . <R>/d9-<machine>    # Kathleen
+TARGET_A=<A>/target/d9 TARGET_B=$PWD/target/d9 GATE=1 QUIET=250 tools/helmholtz/tasks/cha-7c-d9.sh <A> . <R>/d9-locust
+tools/helmholtz/tasks/cha-7c-d9.py <R>/d9-<machine>
 ```
 
 Raw outputs are in `~/projects/fmm-archive/kathleen/ch8-6a/` and `~/projects/fmm-archive/locust/ch8-6a/`, outside the
@@ -48,7 +48,7 @@ repository.
 
 ## 2. D9 (constraint 1.4)
 
-As at CHA.7c and CH8.1d: `tools/helmholtz/cha-7c-d9.sh` (tetraleaf-bench at N = 10⁶ on the cube, host only, every core,
+As at CHA.7c and CH8.1d: `tools/helmholtz/tasks/cha-7c-d9.sh` (tetraleaf-bench at N = 10⁶ on the cube, host only, every core,
 10 timed evaluations after 2 warm-ups), its thirteen rows untimed and twelve with the kinds timed, five runs per side in
 the order A B B A A B B A A B.
 

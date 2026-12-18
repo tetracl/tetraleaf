@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch2-1d3b-runs.sh: the machine runs of Helmholtz CH2.1d3b, Auto's waves on Yukawa by
+# tools/helmholtz/tasks/ch2-1d3b-runs.sh: the machine runs of Helmholtz CH2.1d3b, Auto's waves on Yukawa by
 # a cost model (docs/helmholtz/tasks/CH2.1d3b.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_boxes
-#     tools/helmholtz/ch2-1d3b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-1d3b-runs.sh <out-dir> <stage…>
 #
 # CH2.1d3a's script (`ch2-1d3a-runs.sh`) with this task's stages; its `levels` stage ran this task's
 # levels (METHODS="rotation batched-fused planewave", κD 3 30 300 at 10⁻³, 10⁻⁶, 10⁻⁸ and κD 1 10 100 at
@@ -17,7 +17,7 @@
 # setting 1.09–1.20× slower the second time in a launch: CH4.3b2c §6), in the order A B B A over the
 # settings (`-a` forward, `-b` reversed). On Yukawa the harness's `auto` is CH2.1d3a's rule (Auto's
 # waves named off) and `auto-pw` this task's (the cost model; the library's default).
-# `tools/helmholtz/ch2-1d3b-tables.py` makes the report's tables. Stages:
+# `tools/helmholtz/tasks/ch2-1d3b-tables.py` makes the report's tables. Stages:
 #   levels    LEVEL_TREES (default W1, W3 and W4's cube and clusters at 10⁵) at κD = LEVEL_KAPPAS
 #             (default 3 30 300) and ε = LEVEL_EPS (default 1e-3 1e-6 1e-8), each M2L of METHODS
 #             (default rotation batched-fused planewave) in a launch of its own, `--levels

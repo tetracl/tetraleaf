@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/ch4-9b2-runs.sh: the machine runs of Helmholtz CH4.9b2, L2P with gradients by the
+# tools/helmholtz/tasks/ch4-9b2-runs.sh: the machine runs of Helmholtz CH4.9b2, L2P with gradients by the
 # batched kernel (docs/helmholtz/tasks/CH4.9b2.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_leaf
 #     RUSTFLAGS='-C target-cpu=native' CARGO_TARGET_DIR=target/native \
 #         cargo build --release -p tetraleaf-validate --example helmholtz_leaf   # the stage `native`
-#     tools/helmholtz/ch4-9b2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-9b2-runs.sh <out-dir> <stage…>
 #
 # Every `helmholtz_accuracy` launch runs at one rank with every core, `--levels`, §9.1's complex
 # charges and samples, gradients, two evaluations (the rows the second's), under the library's
@@ -15,7 +15,7 @@
 # L2P, the library's default: after CH4.9a–b) or `--leaves reference` (both by the per-point
 # reference calls, before CH4.9a–b; P2P stays the vectorised kernel). `helmholtz_leaf` runs on one
 # thread pinned to one core where `taskset` exists (CORE, default 2), one precision and degree per
-# launch, 16 lanes. `tools/helmholtz/ch4-9b2-tables.py` makes the report's tables. Stages:
+# launch, 16 lanes. `tools/helmholtz/tasks/ch4-9b2-tables.py` makes the report's tables. Stages:
 #   smoke   `helmholtz_leaf` at p = 8 and 17, k̂ = 2, 64 points; W1 at kD = 30, 10⁻⁶, the kernels
 #           then the reference (a check of the script and the tables)
 #   levels  W1 at kD = 250, 500, 1000 at 10⁻⁶, W1 at kD = 500 at 10⁻³ and 10⁻⁸, W3 at N = 10⁶,

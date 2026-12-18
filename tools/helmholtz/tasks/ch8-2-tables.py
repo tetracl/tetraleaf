@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-2-tables.py: the tables of Helmholtz CH8.2's report
-(tetraleaf-validate/results/helmholtz-ch8-2.md) from `tools/helmholtz/ch8-2-campaign.sh`'s outputs.
+"""tools/helmholtz/tasks/ch8-2-tables.py: the tables of Helmholtz CH8.2's report
+(tetraleaf-validate/results/helmholtz-ch8-2.md) from `tools/helmholtz/tasks/ch8-2-campaign.sh`'s outputs.
 
-    python3 tools/helmholtz/ch8-2-tables.py <root> [<neon-dir>]
-    python3 tools/helmholtz/ch8-2-tables.py gates <new-dir> <archived-dir> [<new-dir> <archived-dir>…]
-    python3 tools/helmholtz/ch8-2-tables.py selftest
+    python3 tools/helmholtz/tasks/ch8-2-tables.py <root> [<neon-dir>]
+    python3 tools/helmholtz/tasks/ch8-2-tables.py gates <new-dir> <archived-dir> [<new-dir> <archived-dir>…]
+    python3 tools/helmholtz/tasks/ch8-2-tables.py selftest
 
 <root> holds `kathleen-<n>n/<part>/` (n = 1, 2, 4; parts strong, weak, cut, cap, memory, routing, counted), each file
 one launch of `helmholtz_accuracy` named `<setting>-<case>.r<ranks>x<threads>.<launch>.md` (ch8-2-runs.sh); <neon-dir>,
@@ -43,7 +43,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import common  # noqa: E402
 
 _NAME = re.compile(

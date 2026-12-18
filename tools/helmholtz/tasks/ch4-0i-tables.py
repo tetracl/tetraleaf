@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0i-tables.py: the report's tables of Helmholtz CH4.0i from the launches
-of tools/helmholtz/ch4-0i-runs.sh, beside CH4.0h's launches of the same machine
+"""tools/helmholtz/tasks/ch4-0i-tables.py: the report's tables of Helmholtz CH4.0i from the launches
+of tools/helmholtz/tasks/ch4-0i-runs.sh, beside CH4.0h's launches of the same machine
 (docs/helmholtz/tasks/CH4.0i.md).
 
     ch4-0i-tables.py levels <ch4-0i-dir> <ch4-0h-dir>   W1 at kD = 500: levels 2 and 3 by split

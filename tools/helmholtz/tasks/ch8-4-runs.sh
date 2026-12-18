@@ -1,8 +1,8 @@
 #!/bin/bash
-# tools/helmholtz/ch8-4-runs.sh: the runs of Helmholtz CH8.4 (docs/helmholtz/tasks/CH8.4.md, "Machine runs"), from the
+# tools/helmholtz/tasks/ch8-4-runs.sh: the runs of Helmholtz CH8.4 (docs/helmholtz/tasks/CH8.4.md, "Machine runs"), from the
 # repository root after building `helmholtz_accuracy` in release at two commits of the branch:
 #
-#     BIN_A=<before the assignment> BIN_B=<with it> tools/helmholtz/ch8-4-runs.sh <out-dir> <stage…>
+#     BIN_A=<before the assignment> BIN_B=<with it> tools/helmholtz/tasks/ch8-4-runs.sh <out-dir> <stage…>
 #
 # Every launch runs one sweep of kD in octaves on W1's sphere at a fixed N (`w1:<N>`: the same points and domain at
 # every kD, so level l + 1 at 2k is level l at k) at RANKS ranks of one thread, ε = 10⁻⁶, `--levels` (the tables "RCR
@@ -22,7 +22,7 @@
 # RANKS (default 40; 4 on macOS), N (default 7957747, W1's at kD = 1000), KDS (default 250,500,1000), STORE_MB
 # (default 65536: no eviction), TIMEOUT per launch (default 3600 s), DRY_RUN (print the launches only). Each launch
 # writes <out-dir>/<launch>.md and .err and a line in <out-dir>/runs.log. Times are read on Kathleen's exclusive nodes
-# only, never on the M6. `tools/helmholtz/ch8-4-tables.py <out-dir>` makes the report's tables.
+# only, never on the M6. `tools/helmholtz/tasks/ch8-4-tables.py <out-dir>` makes the report's tables.
 set -u
 out=$1
 shift

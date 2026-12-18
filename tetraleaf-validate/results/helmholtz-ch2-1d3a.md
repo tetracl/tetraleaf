@@ -5,7 +5,7 @@ the priority list, Yukawa on the host; proposal §10 CH2.1, §3.12, §5.5). The 
 `tetraleaf_exec::helmholtz::{auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns}` and the
 operator's and builder's level choice (module docs, "Yukawa"). Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-1d3a/` and `~/projects/fmm-archive/locust/runs/ch2-1d3a/`; the
-launches are `tools/helmholtz/ch2-1d3a-runs.sh`'s, the tables `tools/helmholtz/ch2-1d3a-tables.py`
+launches are `tools/helmholtz/tasks/ch2-1d3a-runs.sh`'s, the tables `tools/helmholtz/tasks/ch2-1d3a-tables.py`
 (`pairs`, `levels`, `rule`).
 
 ## 0. Summary

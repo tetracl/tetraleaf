@@ -1,15 +1,15 @@
 #!/bin/bash
-# tools/helmholtz/ch2-1b-runs.sh: the machine runs of Helmholtz CH2.1b, the Yukawa operator and
+# tools/helmholtz/tasks/ch2-1b-runs.sh: the machine runs of Helmholtz CH2.1b, the Yukawa operator and
 # FMM (docs/helmholtz/tasks/CH2.1b.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch2-1b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-1b-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` at one rank with every core (1 x 40 on a Kathleen node)
 # unless the stage says otherwise, with gradients and §9.1's samples, under the library's
 # defaults named (`--m2l auto-pw --diagonal auto --diagonal-build interpolated`, the V and W/X
 # rules of the cost model; on Yukawa Auto runs Rotation and no level takes the waves or the
-# diagonal form). Yukawa is `--kd 0 --kim κ` (D = 1, so κD is κ). `tools/helmholtz/ch2-1b-tables.py`
+# diagonal form). Yukawa is `--kd 0 --kim κ` (D = 1, so κD is κ). `tools/helmholtz/tasks/ch2-1b-tables.py`
 # makes the report's tables. Stages:
 #   smoke        Yukawa on W1's sphere at 20,000 points, κD = 1, 10⁻⁶ (a check of the script)
 #   accuracy     the acceptance: W1 at 10⁵ points (`w1:100000`), W3 at 10⁵ and W4's four

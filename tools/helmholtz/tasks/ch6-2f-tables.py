@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch6-2f-tables.py: the tables of Helmholtz CH6.2f's report
-(tetraleaf-validate/results/helmholtz-ch6-2f.md) from the outputs of tools/helmholtz/ch6-2f-runs.sh.
+"""tools/helmholtz/tasks/ch6-2f-tables.py: the tables of Helmholtz CH6.2f's report
+(tetraleaf-validate/results/helmholtz-ch6-2f.md) from the outputs of tools/helmholtz/tasks/ch6-2f-runs.sh.
 
-    tools/helmholtz/ch6-2f-tables.py <machine>=<out-dir> …
+    tools/helmholtz/tasks/ch6-2f-tables.py <machine>=<out-dir> …
 
 Reads every `coarse-*.md` of each directory (the `--levels` table of `helmholtz_accuracy`),
 and prints per machine and split (ranks x threads):

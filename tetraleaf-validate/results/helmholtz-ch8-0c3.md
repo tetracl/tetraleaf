@@ -1,11 +1,11 @@
 # Helmholtz CH8.0c3: the RCR tables per node
 
 Task record `docs/helmholtz/tasks/CH8.0c3.md`; design `docs/design/node-tables.md` §1, §4, §5, §7. Runs by
-`tools/helmholtz/ch8-0c3-runs.sh`, tables by `tools/helmholtz/ch8-0c3-tables.py` (on `tools/helmholtz/common.py`); raw
+`tools/helmholtz/tasks/ch8-0c3-runs.sh`, tables by `tools/helmholtz/tasks/ch8-0c3-tables.py` (on `tools/helmholtz/common.py`); raw
 outputs in `~/projects/fmm-archive/kathleen/runs/ch8-0c3/` (passes `a` and `b`, and `c` for the per-rank run at the
-per-node levels). Reproduce: `tools/helmholtz/ch8-0c3-runs.sh <helmholtz_accuracy> <out>/a 40 1 rank-500 node-500
+per-node levels). Reproduce: `tools/helmholtz/tasks/ch8-0c3-runs.sh <helmholtz_accuracy> <out>/a 40 1 rank-500 node-500
 rank-1000 node-1000 rotrank-100 rotnode-100`, `<out>/b 40 1 node-500 rank-500 node-1000 rank-1000`, `<out>/a 1 40 ref-500
-ref-1000 rotref-100`, `<out>/c 40 1 rankmax-1000`; then `tools/helmholtz/ch8-0c3-tables.py <out>/a <out>/b <out>/c`.
+ref-1000 rotref-100`, `<out>/c 40 1 rankmax-1000`; then `tools/helmholtz/tasks/ch8-0c3-tables.py <out>/a <out>/b <out>/c`.
 
 ## 1. What changed
 

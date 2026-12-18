@@ -95,7 +95,7 @@ pair itself (layout, vector kernels) becomes a follow-up line, not this task.
 - `fmm-validate`: `Case::rcr_split`, `Row::rcr_split` (and per level whether it ran by
   pairs), `--rcr-split auto|boxes|pairs,…`, a column in `--levels`; `helmholtz_m2l --steps`
   (the pair by step) if the per-step timing needs the example.
-- `tools/helmholtz/ch4-0i-runs.sh`, `ch4-0i-tables.py`; the report
+- `tools/helmholtz/tasks/ch4-0i-runs.sh`, `ch4-0i-tables.py`; the report
   `fmm-validate/results/helmholtz-ch4-0i.md`; `fmm-exec/CLAUDE.md`, `fmm-tables/CLAUDE.md`,
   `fmm-validate/CLAUDE.md`.
 - Public API: additions only. Conventions: none. Dependencies: none.

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-1d2-tables.py: the report tables of Helmholtz CH2.1d2, Yukawa's exponential
-M2L (docs/helmholtz/tasks/CH2.1d2.md), from the outputs of `tools/helmholtz/ch2-1d2-runs.sh`.
+"""tools/helmholtz/tasks/ch2-1d2-tables.py: the report tables of Helmholtz CH2.1d2, Yukawa's exponential
+M2L (docs/helmholtz/tasks/CH2.1d2.md), from the outputs of `tools/helmholtz/tasks/ch2-1d2-runs.sh`.
 
-    python3 tools/helmholtz/ch2-1d2-tables.py accuracy <dir>   # the 114 cases, PlaneWave ÷ Rotation
-    python3 tools/helmholtz/ch2-1d2-tables.py summary <dir>    # the ratios' counts and the misses
-    python3 tools/helmholtz/ch2-1d2-tables.py worst <dir>      # the worst cases' errors and box bound
-    python3 tools/helmholtz/ch2-1d2-tables.py compare <before> <after>   # CH2.1d2b: the ratios before and after
-    python3 tools/helmholtz/ch2-1d2-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-1d2-tables.py accuracy <dir>   # the 114 cases, PlaneWave ÷ Rotation
+    python3 tools/helmholtz/tasks/ch2-1d2-tables.py summary <dir>    # the ratios' counts and the misses
+    python3 tools/helmholtz/tasks/ch2-1d2-tables.py worst <dir>      # the worst cases' errors and box bound
+    python3 tools/helmholtz/tasks/ch2-1d2-tables.py compare <before> <after>   # CH2.1d2b: the ratios before and after
+    python3 tools/helmholtz/tasks/ch2-1d2-tables.py selftest
 
 `accuracy` and `summary` read the `acc-*.md` launches (`helmholtz_accuracy --m2l rotation,planewave`:
 each ε a Rotation row, then a PlaneWave row); `worst` the `worst-*.md` launches (`helmholtz_boxes
@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 # The PlaneWave ratio of CH6.1's acceptance.

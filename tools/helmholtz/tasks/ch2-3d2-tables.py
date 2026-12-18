@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-3d2-tables.py: the tables of Helmholtz CH2.3d2's report
+"""tools/helmholtz/tasks/ch2-3d2-tables.py: the tables of Helmholtz CH2.3d2's report
 (tetraleaf-validate/results/helmholtz-ch2-3d2.md), Yukawa's degrees on the worst cases and the
-default, from the outputs of tools/helmholtz/ch2-3d2-runs.sh:
+default, from the outputs of tools/helmholtz/tasks/ch2-3d2-runs.sh:
 
-    python3 tools/helmholtz/ch2-3d2-tables.py verify <verify-dir>
-    python3 tools/helmholtz/ch2-3d2-tables.py boxes <boxes-dir> [boxes|domain]
-    python3 tools/helmholtz/ch2-3d2-tables.py scans <scans-dir>
-    python3 tools/helmholtz/ch2-3d2-tables.py measured <scans-dir>…
-    python3 tools/helmholtz/ch2-3d2-tables.py wide <verify-dir> [lo,hi]
-    python3 tools/helmholtz/ch2-3d2-tables.py cost <dir>…
-    python3 tools/helmholtz/ch2-3d2-tables.py time <time-dir>
-    python3 tools/helmholtz/ch2-3d2-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py verify <verify-dir>
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py boxes <boxes-dir> [boxes|domain]
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py scans <scans-dir>
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py measured <scans-dir>…
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py wide <verify-dir> [lo,hi]
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py cost <dir>…
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py time <time-dir>
+    python3 tools/helmholtz/tasks/ch2-3d2-tables.py selftest
 
 - `verify`: `helmholtz_accuracy` under each rule (`calibrated`, the default since CH2.3d2;
   `ch4-8b`, the plateau): per tree, κD, density and rule the largest error over ε (φ or ∇φ) over
@@ -43,7 +43,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 DECADES = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8]

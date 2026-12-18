@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch8-5-runs.sh: the runs of Helmholtz CH8.5 (docs/helmholtz/tasks/CH8.5.md, "Machine runs"), from the
+# tools/helmholtz/tasks/ch8-5-runs.sh: the runs of Helmholtz CH8.5 (docs/helmholtz/tasks/CH8.5.md, "Machine runs"), from the
 # repository root, on two builds of `helmholtz_accuracy` in release (`cargo build --release -p tetraleaf-validate
 # --example helmholtz_accuracy`): <before> from the branch's base (the waves' tables on every level with waves), <after>
-# from the branch (only on the levels with V pairs). tools/helmholtz/ch8-9-runs.sh with this task's settings:
+# from the branch (only on the levels with V pairs). tools/helmholtz/tasks/ch8-9-runs.sh with this task's settings:
 #
-#     tools/helmholtz/ch8-5-runs.sh <before> <after> <out-dir> <ranks> <stage…>
+#     tools/helmholtz/tasks/ch8-5-runs.sh <before> <after> <out-dir> <ranks> <stage…>
 #
 # Every stage is one launch at <ranks> ranks of one thread each, one rank per core, under the library's every default
 # (DEFAULTS: every setting the harness would otherwise name its own), `--work --levels --top --evaluations 1
@@ -17,7 +17,7 @@
 #   w3k500      W3 at kD = 500 with 10⁶ points, ε = 10⁻⁶ (D12)
 #   w1k100e8    W1 at kD = 100, ε = 10⁻⁸ (the smoke of the script and the tables; the M6's too, never timed)
 # Each invocation appends the machine, the job, its nodes and the load to <out-dir>/env.txt. TIMEOUT per launch
-# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/ch8-5-tables.py <out-dir>` reads the outputs.
+# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/tasks/ch8-5-tables.py <out-dir>` reads the outputs.
 set -u
 before=$1
 after=$2

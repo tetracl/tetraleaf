@@ -88,7 +88,7 @@ What the items mean here:
 - `tetraleaf-tables`' two test restatements of the rule: used only by ignored studies that
   reproduce CH6.1f's, CH4.3a's and CH4.3c1's recorded tables, so they stay CH3.3's rule, their
   docs saying so (as built; the plan first had them follow `CALIBRATED`).
-- `tools/helmholtz/ch4-3c2-runs.sh` (the stages below), `tools/helmholtz/ch4-3c2-pairs.py` (the
+- `tools/helmholtz/tasks/ch4-3c2-runs.sh` (the stages below), `tools/helmholtz/tasks/ch4-3c2-pairs.py` (the
   pair evidence from S7's CSVs), report `tetraleaf-validate/results/helmholtz-ch4-3c2.md`.
 - Conventions: none. Dependencies: none. `tetraleaf-plan`: untouched.
 

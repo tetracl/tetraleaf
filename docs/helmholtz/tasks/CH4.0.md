@@ -52,7 +52,7 @@ loses at 72 threads on locust below about 3.5·10⁵ pairs (CH6.2h §5), within 
   7, the agreements, `ranks_per_node`).
 - `fmm-tables/src/helmholtz/batched.rs`: `select_within`, `level_bytes`.
 - `fmm-validate/src/helmholtz_accuracy.rs` (`Row::v_pairs`, `--levels`),
-  `fmm-validate/examples/helmholtz_m2l.rs` (`--columns`), `tools/helmholtz/ch3-2d-runs.sh`,
+  `fmm-validate/examples/helmholtz_m2l.rs` (`--columns`), `tools/helmholtz/tasks/ch3-2d-runs.sh`,
   `ch6-2h-runs.sh`, `ch6-2h-tables.py`.
 - Laplace's node rule: `M2lStrategy::resolve_on_node` (Phase 5N T4) for the per-node budget.
 
@@ -89,7 +89,7 @@ loses at 72 threads on locust below about 3.5·10⁵ pairs (CH6.2h §5), within 
    (the shape, m̂, and the exact visits of each level at width 64 on the rank's own targets,
    summed: on one rank the level call's own count), columns in `--levels`; `--no-term` for the
    rule without it (`Case::batched_term`); `helmholtz_m2l --columns-list`.
-5. **Tools**: `tools/helmholtz/ch4-0-runs.sh` and `ch4-0-tables.py`.
+5. **Tools**: `tools/helmholtz/tasks/ch4-0-runs.sh` and `ch4-0-tables.py`.
 
 No convention, table format, dependency or `nd-fmm-plan` interface changes. No Laplace path.
 

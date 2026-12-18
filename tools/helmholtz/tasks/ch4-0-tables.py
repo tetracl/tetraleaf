@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0-tables.py: the tables of Helmholtz CH4.0's report
-(docs/helmholtz/tasks/CH4.0.md) from the outputs of tools/helmholtz/ch4-0-runs.sh.
+"""tools/helmholtz/tasks/ch4-0-tables.py: the tables of Helmholtz CH4.0's report
+(docs/helmholtz/tasks/CH4.0.md) from the outputs of tools/helmholtz/tasks/ch4-0-runs.sh.
 
-    tools/helmholtz/ch4-0-tables.py pairs <machine>=<out-dir> [...]
-    tools/helmholtz/ch4-0-tables.py fmm <machine>=<out-dir> [...]
-    tools/helmholtz/ch4-0-tables.py rule <machine>:<isa>=<out-dir> [...]
+    tools/helmholtz/tasks/ch4-0-tables.py pairs <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch4-0-tables.py fmm <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch4-0-tables.py rule <machine>:<isa>=<out-dir> [...]
 
 `pairs` reads every `pairs-<isa>-c<c>-<a|b>.md` (helmholtz_m2l at c pairs per offset) and
 prints, per machine, ISA and planes, Rotation's time per pair over fused Batched's at each

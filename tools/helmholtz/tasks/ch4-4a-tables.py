@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The report tables of Helmholtz CH4.4a (docs/helmholtz/tasks/CH4.4a.md) from the cases'
-Markdown that `tools/helmholtz/ch4-4a-runs.sh` leaves in its output directories
+Markdown that `tools/helmholtz/tasks/ch4-4a-runs.sh` leaves in its output directories
 (helmholtz-<case>.md, written by `helmholtz_fmm3d compare`):
 
-    tools/helmholtz/ch4-4a-tables.py <table> <dir>…
+    tools/helmholtz/tasks/ch4-4a-tables.py <table> <dir>…
 
 Tables:
   accuracy  per case and ε: ours and FMM3D's (each variant) relative ℓ2 errors of φ and ∇φ at the

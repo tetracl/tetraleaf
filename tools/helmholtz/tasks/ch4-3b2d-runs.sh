@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-3b2d-runs.sh: the machine runs of Helmholtz CH4.3b2d, the V near rule's
+# tools/helmholtz/tasks/ch4-3b2d-runs.sh: the machine runs of Helmholtz CH4.3b2d, the V near rule's
 # price per box before the plan on the levels whose waves are raised (docs/helmholtz/tasks/
 # CH4.3b2d.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-3b2d-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-3b2d-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` on one rank with every core (Kathleen 1 × 40), with
 # `--levels`, §9.1's complex charges and samples, two evaluations (the rows the second's), the

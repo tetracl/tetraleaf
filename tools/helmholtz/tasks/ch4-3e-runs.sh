@@ -1,17 +1,17 @@
 #!/bin/bash
-# tools/helmholtz/ch4-3e-runs.sh: the machine runs of Helmholtz CH4.3e, c_leaf re-decided with the
+# tools/helmholtz/tasks/ch4-3e-runs.sh: the machine runs of Helmholtz CH4.3e, c_leaf re-decided with the
 # diagonal form's time rule the default (docs/helmholtz/tasks/CH4.3e.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-3e-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-3e-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` at one rank with every core, `--levels`, §9.1's complex
 # charges and samples, two evaluations (the rows the second's), under the library's defaults named
 # (`--m2l auto-pw`, the time rule `--diagonal auto` with the interpolated build, the V, W and X
 # rules of the cost model, CH4.3b2d's `PerBox`, CH4.3c2's degrees, the leaf-size rule), at c_leaf
 # 1, 2, 4 and 8 in one order (`fwd-*`) and in the other (`rev-*`): Kathleen's second run in a
-# launch is slower whatever its setting (CH4.3b2c's report §6). `tools/helmholtz/ch4-3e-tables.py`
+# launch is slower whatever its setting (CH4.3b2c's report §6). `tools/helmholtz/tasks/ch4-3e-tables.py`
 # makes the report's tables. Stages:
 #   w1      W1 at kD = 100, 200, 500 at ε 10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸
 #   w2      W2 at kD = 100, 200, 500 at the same ε

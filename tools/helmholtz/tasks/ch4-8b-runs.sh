@@ -1,16 +1,16 @@
 #!/bin/bash
-# tools/helmholtz/ch4-8b-runs.sh: the machine runs of Helmholtz CH4.8b, CH4.8a's remedy (one degree
+# tools/helmholtz/tasks/ch4-8b-runs.sh: the machine runs of Helmholtz CH4.8b, CH4.8a's remedy (one degree
 # after the cap of the high-frequency branch) as the default, verified (docs/helmholtz/tasks/CH4.8b.md,
 # "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes --example helmholtz_fmm3d
-#     tools/helmholtz/ch4-8b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-8b-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, the slow nodes excluded, e.g.
 #
 #     tools/kathleen/submit.sh '--time=06:00:00 --exclude=node-c11b-004,node-c11b-013' -- \
 #         run.sbatch 'cargo build --release -p tetraleaf-validate --example helmholtz_boxes \
-#         --example helmholtz_fmm3d' 'tools/helmholtz/ch4-8b-runs.sh <logs>/ch4-8b const'
+#         --example helmholtz_fmm3d' 'tools/helmholtz/tasks/ch4-8b-runs.sh <logs>/ch4-8b const'
 #
 # One rank with every core (1 × 40 on Kathleen, 1 × 72 on locust), BLAS threads 1. Stages:
 #   smoke   W2 at kD = 30 with the constant density at 10⁻⁶ (`const`'s launch) and W1 at kD = 30 at

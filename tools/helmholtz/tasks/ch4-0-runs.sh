@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0-runs.sh: the machine runs of Helmholtz CH4.0
+# tools/helmholtz/tasks/ch4-0-runs.sh: the machine runs of Helmholtz CH4.0
 # (docs/helmholtz/tasks/CH4.0.md, "Machine runs"), from the repository root after the
 # examples were built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_m2l --example helmholtz_accuracy
-#     tools/helmholtz/ch4-0-runs.sh pairs <out-dir> <isa…>
-#     tools/helmholtz/ch4-0-runs.sh fmm <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-0-runs.sh pairs <out-dir> <isa…>
+#     tools/helmholtz/tasks/ch4-0-runs.sh fmm <out-dir> <stage…>
 #
 # `pairs`: for each ISA, `helmholtz_m2l` per pair at every degree of PS (default 3–15) and
 # every column count of COLUMNS (default 1 2 4 8 16 32 64), real k (one and two planes);

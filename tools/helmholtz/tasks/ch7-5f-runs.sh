@@ -3,7 +3,7 @@
 # shift times, CubeCL 0.11.0 (`main`, tree A) against 0.11.4 (the branch, tree B), each launch one
 # setting, the trees alternating A B B A … (docs/helmholtz/tasks/CH7.5f.md, "Machine runs").
 #
-#     tools/helmholtz/ch7-5f-runs.sh <tree A> <tree B> <out dir>
+#     tools/helmholtz/tasks/ch7-5f-runs.sh <tree A> <tree B> <out dir>
 #
 # Run on locust inside the environment (`. tools/gh200/env.sh`), each tree built in release first:
 # `cargo build --release -p tetraleaf-bench --features cuda` and `cargo build --release -p

@@ -60,7 +60,7 @@ task's sign-off says otherwise.
   so the report names where c_leaf binds (leaves on the leaf rule's level that the points alone
   would not have split), and the largest phase bound Re(k) × the farthest near pair's point
   distance (U and converted V, from the leaf widths), for the contract range.
-- `tools/helmholtz/ch4-0d3-runs.sh` and `ch4-0d3-tables.py`.
+- `tools/helmholtz/tasks/ch4-0d3-runs.sh` and `ch4-0d3-tables.py`.
 
 ### `nd-fmm-exec` (the Helmholtz builder only; after the measurements)
 

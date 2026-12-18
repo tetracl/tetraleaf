@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3d1-tables.py: the tables of Helmholtz CH4.3d1's report (the transfer
+"""tools/helmholtz/tasks/ch4-3d1-tables.py: the tables of Helmholtz CH4.3d1's report (the transfer
 function's length, per pair; docs/helmholtz/tasks/CH4.3d1.md), from the CSV of S6's spike's
 `lengths` example (`spikes/diagonal/examples/lengths.rs`).
 
-    python3 tools/helmholtz/ch4-3d1-tables.py <lengths.csv> [section …]
+    python3 tools/helmholtz/tasks/ch4-3d1-tables.py <lengths.csv> [section …]
 
 Sections (all by default): `lmin` (the shortest admissible length per (kind, k a, ε) for the
 nearest class and over the classes, against 2p, ⌈3p/2⌉ and the excess-bandwidth length),

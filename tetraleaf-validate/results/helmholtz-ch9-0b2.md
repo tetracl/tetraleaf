@@ -14,13 +14,13 @@ branch):
 | Kathleen, job 690904, node-c11b-032 | AVX-512 | 4 × 10 | `w3`, `fmm3d` | 34 × 3, FMM3D 6 × 3 |
 | Kathleen, job 690907, node-c11b-032 | AVX2 (`--p2p avx2`) | 4 × 10 | `again`: the eight worst cases of the two other classes (§3) | 8 × 3 |
 
-Every launch is `tools/helmholtz/ch9-0b2-runs.sh <out> <stage>`: `helmholtz_fmm3d compare --settings defaults`
+Every launch is `tools/helmholtz/tasks/ch9-0b2-runs.sh <out> <stage>`: `helmholtz_fmm3d compare --settings defaults`
 (`Case::defaults`: every builder setting the library's, `DegreeRule::CALIBRATED` with its complex and Yukawa terms,
 Auto's M2L, the diagonal form's time rule, the V, W and X rules of the cost model, pruning on Yukawa and complex k)
 `--sources dipoles` at ε = 10⁻³, 10⁻⁶ and 10⁻⁸, one oracle per case; a release build, rustc 1.99.0, BLAS threads 1;
 gradients on, 1,000 sampled targets. FMM3D v2.1.0 (`default` build) through `tools/fmm3d/run.sh helmholtz`
 (`H_SOURCES=dipoles`) with this branch's driver (gcc 12.3.0 on Kathleen, Homebrew's gcc on the M6), on 40 and 4 OpenMP
-threads. Tables: `tools/helmholtz/ch9-0b2-tables.py gate|fmm3d|worst|check`. Raw outputs: `fmm-archive/m6/ch9-0b2/`
+threads. Tables: `tools/helmholtz/tasks/ch9-0b2-tables.py gate|fmm3d|worst|check`. Raw outputs: `fmm-archive/m6/ch9-0b2/`
 and `fmm-archive/kathleen/ch9-0b2/` beside the repository (never in it). `check` finds every file complete (73, 85
 and 8 files, each with its three ε).
 
@@ -196,10 +196,10 @@ FMM3D's direct routine") holds as written.
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d
 FMM3D_ROOT=… tools/fmm3d/build.sh driver                        # the driver's dipole mode
-SPLIT=1x4 MAX_W1_KD=300 tools/helmholtz/ch9-0b2-runs.sh <out> w1 w1-normal w3 fmm3d    # the M6
-tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch 'tools/helmholtz/ch9-0b2-runs.sh <out> w1 w1-normal'
-tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch 'tools/helmholtz/ch9-0b2-runs.sh <out> w3 fmm3d'
+SPLIT=1x4 MAX_W1_KD=300 tools/helmholtz/tasks/ch9-0b2-runs.sh <out> w1 w1-normal w3 fmm3d    # the M6
+tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch 'tools/helmholtz/tasks/ch9-0b2-runs.sh <out> w1 w1-normal'
+tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch 'tools/helmholtz/tasks/ch9-0b2-runs.sh <out> w3 fmm3d'
 tools/kathleen/submit.sh --time=02:00:00 -- run.sbatch 'CASES="…" SUFFIX=-avx2 AGAIN="--p2p avx2" \
-    tools/helmholtz/ch9-0b2-runs.sh <out> again'                  # §3's eight cases
-tools/helmholtz/ch9-0b2-tables.py gate <out>…                     # §2; fmm3d for §4
+    tools/helmholtz/tasks/ch9-0b2-runs.sh <out> again'                  # §3's eight cases
+tools/helmholtz/tasks/ch9-0b2-tables.py gate <out>…                     # §2; fmm3d for §4
 ```

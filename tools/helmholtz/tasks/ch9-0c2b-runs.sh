@@ -1,12 +1,12 @@
 #!/bin/bash
-# tools/helmholtz/ch9-0c2b-runs.sh: the machine runs of Helmholtz CH9.0c2b (docs/helmholtz/tasks/CH9.0c2b.md), the
+# tools/helmholtz/tasks/ch9-0c2b-runs.sh: the machine runs of Helmholtz CH9.0c2b (docs/helmholtz/tasks/CH9.0c2b.md), the
 # dipoles' prices, from the repository root after `cargo build --release -p tetraleaf-validate --example
 # helmholtz_accuracy`:
 #
-#     tools/helmholtz/ch9-0c2b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch9-0c2b-runs.sh <out-dir> <stage…>
 #
 # Every launch is `helmholtz_accuracy` at ε 10⁻⁶ under the library's defaults (DEFAULTS: every setting the harness
-# would otherwise name its own, as tools/helmholtz/ch8-6-runs.sh), `--work --levels --evaluations 3`, one rank per core
+# would otherwise name its own, as tools/helmholtz/tasks/ch8-6-runs.sh), `--work --levels --evaluations 3`, one rank per core
 # (RANKS, default 40 under Slurm, 72 elsewhere), EXTRA appended (for example `--p2p avx2`, AVX2's class), into
 # <out-dir>/<stage>/<case>-<A|B>.<n>.md and .err. Each case runs A B B A A B, one setting per launch. Timed: never on the
 # development Mac.
@@ -21,7 +21,7 @@
 #   w3k100 w3k500  W3 (w3:1000000) at kD 100, 500, complex charges and moments
 #   y10 y100       Yukawa on w1:1000000 at κD 10, 100, real charges and moments
 # GATE=1 (the quiet gate of ch8-6-runs.sh, for a shared machine such as locust), TIMEOUT (per launch, default 3600 s) and
-# DRY_RUN (print the launches) pass through. `tools/helmholtz/ch9-0c2b-tables.py` reads the outputs.
+# DRY_RUN (print the launches) pass through. `tools/helmholtz/tasks/ch9-0c2b-tables.py` reads the outputs.
 set -u
 out=$1
 shift

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/cha-7e2-tables.py: the tables of Helmholtz CHA.7e2's report
-(tetraleaf-validate/results/helmholtz-cha-7e2.md) from `tools/helmholtz/cha-7e2-runs.sh`'s outputs.
+"""tools/helmholtz/tasks/cha-7e2-tables.py: the tables of Helmholtz CHA.7e2's report
+(tetraleaf-validate/results/helmholtz-cha-7e2.md) from `tools/helmholtz/tasks/cha-7e2-runs.sh`'s outputs.
 
-    python3 tools/helmholtz/cha-7e2-tables.py <out-dir>…
+    python3 tools/helmholtz/tasks/cha-7e2-tables.py <out-dir>…
 
 1. "Launches": one row per output (<stage>.r<ranks>.<n>.md) of every directory: the cost class
    (`common.cost_class`), ranks × threads, the cut (off, on, recut; "Work model"'s last cell), the busiest
@@ -24,7 +24,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _NAME = re.compile(r"^(?P<stage>[a-z0-9]+-\d+)\.r(?P<ranks>\d+)\.(?P<n>\d+)\.md$")

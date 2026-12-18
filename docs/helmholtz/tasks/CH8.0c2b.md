@@ -84,7 +84,7 @@ store holds every unit, as now. The store's output is the storeless one's (its r
 - `tetraleaf-validate/examples/helmholtz_accuracy.rs`: `--diagonal-fill leader|node`; the diagonal tables' wall time
   as the largest over the ranks (`TableTimings::diagonal`, an all-reduce of the max) and the node's sum of thread-seconds,
   in the build table.
-- `tools/helmholtz/ch8-0c2b-runs.sh` (from `ch8-0c1-runs.sh`), `tools/helmholtz/ch8-0c2b-tables.py` (imports
+- `tools/helmholtz/tasks/ch8-0c2b-runs.sh` (from `ch8-0c1-runs.sh`), `tools/helmholtz/tasks/ch8-0c2b-tables.py` (imports
   `tools/helmholtz/common.py`).
 - Docs: `docs/design/node-tables.md` §4 (the parallel fill as built), tetraleaf-exec `CLAUDE.md` (the rule's line on
   tables per node), the module docs of `helmholtz::fmm` ("Tables per node").

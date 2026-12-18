@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/cha-7c-d9.py: D9's tables of Helmholtz CHA.7c from tools/helmholtz/cha-7c-d9.sh's
+"""tools/helmholtz/tasks/cha-7c-d9.py: D9's tables of Helmholtz CHA.7c from tools/helmholtz/tasks/cha-7c-d9.sh's
 reports (docs/helmholtz/tasks/CHA.7c.md, "Machine runs").
 
-    python3 tools/helmholtz/cha-7c-d9.py <out-dir>
+    python3 tools/helmholtz/tasks/cha-7c-d9.py <out-dir>
 
 tetraleaf-bench times its summary on a build with the kinds untimed (`KindTiming::Off`) and, unless
 `--kinds off`, its kind table on a second build with the kinds timed (`sync`; tetraleaf-bench
@@ -24,7 +24,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 HEADER = (

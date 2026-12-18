@@ -64,10 +64,10 @@ The roadmap's *Done when* of CH4.8, split:
 
 ## Changes
 - No library change in CH4.8a (the remedy is CH4.8b's). No convention change.
-- `tools/helmholtz/ch4-8a-runs.sh`: the machine runs' stages (below), after
-  `tools/helmholtz/ch4-4b-runs.sh`; the report's tables from `tools/helmholtz/ch4-4b-tables.py`
+- `tools/helmholtz/tasks/ch4-8a-runs.sh`: the machine runs' stages (below), after
+  `tools/helmholtz/tasks/ch4-4b-runs.sh`; the report's tables from `tools/helmholtz/tasks/ch4-4b-tables.py`
   (`summary`, `levels`, `m2l`, `worst`, `pairs`) on the outputs, with a script of this task's own
-  only for what those lack (`tools/helmholtz/ch4-8a-tables.py`, if needed).
+  only for what those lack (`tools/helmholtz/tasks/ch4-8a-tables.py`, if needed).
 - If a candidate remedy cannot be stated as `--rule γ,α,β,C,a,b,d[,cap]` or by `--raise-levels`
   (for example a degree raised by the tree's depth), a measurement setting in the harness to run
   it (`tetraleaf-validate` only), with a test; stated here before it is written.

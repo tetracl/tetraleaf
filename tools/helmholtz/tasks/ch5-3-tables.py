@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The report tables of Helmholtz CH5.3, complex k beside FMM3D (docs/helmholtz/tasks/CH5.3.md), from
-the cases' Markdown that `tools/helmholtz/ch5-3-runs.sh` leaves in its output directories
+the cases' Markdown that `tools/helmholtz/tasks/ch5-3-runs.sh` leaves in its output directories
 (helmholtz-<case>.md, written by `helmholtz_fmm3d compare`):
 
-    tools/helmholtz/ch5-3-tables.py <table> <dir>…
+    tools/helmholtz/tasks/ch5-3-tables.py <table> <dir>…
 
 Tables:
   check    every case file: each ε and code (ours, each FMM3D variant) its launch asked for (the command line
@@ -30,7 +30,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 

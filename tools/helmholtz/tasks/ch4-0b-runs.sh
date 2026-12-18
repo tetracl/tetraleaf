@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0b-runs.sh: the machine runs of Helmholtz CH4.0b
+# tools/helmholtz/tasks/ch4-0b-runs.sh: the machine runs of Helmholtz CH4.0b
 # (docs/helmholtz/tasks/CH4.0b.md, "Machine runs"), from the repository root after the
 # example was built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch4-0b-runs.sh <stage> <out-dir>
+#     tools/helmholtz/tasks/ch4-0b-runs.sh <stage> <out-dir>
 #
 # Stages, each launch one `helmholtz_boxes` on one rank × THREADS threads (default: the
 # machine's cores, 6 on the M6, 40 on a Kathleen node), against the direct sum:

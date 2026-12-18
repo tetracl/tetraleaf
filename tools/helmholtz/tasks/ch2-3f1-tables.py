@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-3f1-tables.py: the tables of Helmholtz CH2.3f1's report
+"""tools/helmholtz/tasks/ch2-3f1-tables.py: the tables of Helmholtz CH2.3f1's report
 (tetraleaf-validate/results/helmholtz-ch2-3f1.md), what Yukawa's degree term compensates and the
-levels under Auto per machine class, from the outputs of tools/helmholtz/ch2-3f1-runs.sh (one
+levels under Auto per machine class, from the outputs of tools/helmholtz/tasks/ch2-3f1-runs.sh (one
 directory per class, its launch names ending with the class):
 
-    python3 tools/helmholtz/ch2-3f1-tables.py m24 <dir>
-    python3 tools/helmholtz/ch2-3f1-tables.py study <dir> [m24|rescan|rescan2]
-    python3 tools/helmholtz/ch2-3f1-tables.py classes <dir>…
-    python3 tools/helmholtz/ch2-3f1-tables.py rescans <dir>…
-    python3 tools/helmholtz/ch2-3f1-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-3f1-tables.py m24 <dir>
+    python3 tools/helmholtz/tasks/ch2-3f1-tables.py study <dir> [m24|rescan|rescan2]
+    python3 tools/helmholtz/tasks/ch2-3f1-tables.py classes <dir>…
+    python3 tools/helmholtz/tasks/ch2-3f1-tables.py rescans <dir>…
+    python3 tools/helmholtz/tasks/ch2-3f1-tables.py selftest
 
 - `m24`: per κD and ε, the worst box of ∇φ over ε and the relative ℓ2 of ∇φ over every target over
   ε, for each M24 setting (Rotation, PlaneWave and Auto under the plateau and the default; the
@@ -32,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 BOUND = 100.0

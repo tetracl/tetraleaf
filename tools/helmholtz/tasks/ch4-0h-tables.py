@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0h-tables.py: the report's tables of Helmholtz CH4.0h from the launches
-of tools/helmholtz/ch4-0h-runs.sh, beside CH4.0e's launches of the same machine
+"""tools/helmholtz/tasks/ch4-0h-tables.py: the report's tables of Helmholtz CH4.0h from the launches
+of tools/helmholtz/tasks/ch4-0h-runs.sh, beside CH4.0e's launches of the same machine
 (docs/helmholtz/tasks/CH4.0h.md).
 
     ch4-0h-tables.py build  <ch4-0h-dir> <ch4-0e-dir>   W1 at kD = 500: the build by split

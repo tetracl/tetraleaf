@@ -1,14 +1,14 @@
 #!/bin/bash
-# tools/helmholtz/ch8-0c2a-runs.sh: the runs of Helmholtz CH8.0c2a (docs/helmholtz/tasks/CH8.0c2a.md, "Machine
+# tools/helmholtz/tasks/ch8-0c2a-runs.sh: the runs of Helmholtz CH8.0c2a (docs/helmholtz/tasks/CH8.0c2a.md, "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/ch8-0c2a-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/ch8-0c2a-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks with `--threads
 # <threads>`, writing <out-dir>/<stage>.r<ranks>.md and .err, on W1 at one kD, ε 10⁻⁶, under the library's
 # defaults (DEFAULTS, with the pruning) and `--node-tables node`, with `--levels` (the M2L per level, the
 # table "Diagonal M2L" with its barriers). One setting per launch: the evaluation's time decides at kD 1000
-# (run the stages in A B B A order). `tools/helmholtz/ch8-0c2a-tables.py <out-dir>` reads them.
+# (run the stages in A B B A order). `tools/helmholtz/tasks/ch8-0c2a-tables.py <out-dir>` reads them.
 # Stages (<kd> 500 or 1000):
 #   node-<kd>   the source signatures once per node (the library's under `--node-tables node`), the
 #               signature budget per node: the conversions and the node's union of the sources

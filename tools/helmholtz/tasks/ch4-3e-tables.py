@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The tables of Helmholtz CH4.3e's report (tetraleaf-validate/results/helmholtz-ch4-3e.md).
 
-Reads the launches of tools/helmholtz/ch4-3e-runs.sh: each case `<case>` in two files,
+Reads the launches of tools/helmholtz/tasks/ch4-3e-runs.sh: each case `<case>` in two files,
 `fwd-<case>.md` (c_leaf 1, 2, 4, 8) and `rev-<case>.md` (8, 4, 2, 1), every run under the
 library's defaults with the time rule named.
 

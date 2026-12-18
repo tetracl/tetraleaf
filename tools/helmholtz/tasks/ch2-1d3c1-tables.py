@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-1d3c1-tables.py: the tables of Helmholtz CH2.1d3c1's report (Yukawa's near-rule
+"""tools/helmholtz/tasks/ch2-1d3c1-tables.py: the tables of Helmholtz CH2.1d3c1's report (Yukawa's near-rule
 constants; docs/helmholtz/tasks/CH2.1d3c1.md), from the outputs of `ch2-1d3c1-runs.sh` (one
 `helmholtz_accuracy` launch per file, its `--levels` tables).
 
-    python3 tools/helmholtz/ch2-1d3c1-tables.py fit <dir>
-    python3 tools/helmholtz/ch2-1d3c1-tables.py potential <dir>
-    python3 tools/helmholtz/ch2-1d3c1-tables.py time <dir>
-    python3 tools/helmholtz/ch2-1d3c1-tables.py accuracy <dir>
-    python3 tools/helmholtz/ch2-1d3c1-tables.py worst <before-dir> <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3c1-tables.py fit <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3c1-tables.py potential <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3c1-tables.py time <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3c1-tables.py accuracy <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3c1-tables.py worst <before-dir> <dir>
 
 - `fit` (the `calibrate` stage): CH4.0d2's and CH4.0d3's methods on Yukawa (the W and X constants from
   the Rotation and Batched launches alone: a raised wave level runs its leaf operators below its p_w). Per (tree, κD, ε, M2L,
@@ -44,7 +44,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 LAUNCH = re.compile(

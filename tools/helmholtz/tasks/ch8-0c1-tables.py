@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-0c1-tables.py: the tables of Helmholtz CH8.0c1's report
-(docs/helmholtz/tasks/CH8.0c1.md) from the outputs of `tools/helmholtz/ch8-0c1-runs.sh`.
+"""tools/helmholtz/tasks/ch8-0c1-tables.py: the tables of Helmholtz CH8.0c1's report
+(docs/helmholtz/tasks/CH8.0c1.md) from the outputs of `tools/helmholtz/tasks/ch8-0c1-runs.sh`.
 
-    python3 tools/helmholtz/ch8-0c1-tables.py <out-dir>…
+    python3 tools/helmholtz/tasks/ch8-0c1-tables.py <out-dir>…
 
 Reads every `<stage>.r<ranks>.md` of each <out-dir> and prints one Markdown row per run row (directory,
 stage, ranks × threads, kD, ε, the levels that take the diagonal form with their classes of 34 from the
@@ -21,7 +21,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 DIAGONAL = re.compile(r"diagonal (\d+)/34")

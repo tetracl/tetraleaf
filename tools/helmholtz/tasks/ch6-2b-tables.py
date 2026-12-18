@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch6-2b-tables.py: the tables of Helmholtz CH6.2b's report
-(docs/helmholtz/tasks/CH6.2b.md) from the outputs of tools/helmholtz/ch6-2b-runs.sh.
+"""tools/helmholtz/tasks/ch6-2b-tables.py: the tables of Helmholtz CH6.2b's report
+(docs/helmholtz/tasks/CH6.2b.md) from the outputs of tools/helmholtz/tasks/ch6-2b-runs.sh.
 
-    tools/helmholtz/ch6-2b-tables.py <machine>=<out-dir> [<machine>=<out-dir> ...]
+    tools/helmholtz/tasks/ch6-2b-tables.py <machine>=<out-dir> [<machine>=<out-dir> ...]
 
 Reads every `<stage>-<case>-<split>-<order>.md` of each directory: the "M2L per level"
 table (`helmholtz_accuracy --levels`) and the main table (the errors and checksums). Per

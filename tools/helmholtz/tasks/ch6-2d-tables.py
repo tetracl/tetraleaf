@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch6-2d-tables.py: the tables of Helmholtz CH6.2d's report
+"""tools/helmholtz/tasks/ch6-2d-tables.py: the tables of Helmholtz CH6.2d's report
 (docs/helmholtz/tasks/CH6.2d.md): FMM3D's exponential M2L per level beside ours.
 
-    tools/helmholtz/ch6-2d-tables.py times <machine>=<ch6-2d-dir>,<ch6-2b-dir> [...]
-    tools/helmholtz/ch6-2d-tables.py scan <ch6-2d-dir> <ch6-1e-dir>
+    tools/helmholtz/tasks/ch6-2d-tables.py times <machine>=<ch6-2d-dir>,<ch6-2b-dir> [...]
+    tools/helmholtz/tasks/ch6-2d-tables.py scan <ch6-2d-dir> <ch6-1e-dir>
 
-`times` reads, per machine, tools/helmholtz/ch6-2d-runs.sh's `times-<case>-<variant>-<a|b>.log`
+`times` reads, per machine, tools/helmholtz/tasks/ch6-2d-runs.sh's `times-<case>-<variant>-<a|b>.log`
 (the patched driver's `hfmm3d-level:` lines; per launch and eps the last of its REPEAT
 calls, the two launches' mean, the spread the larger over the smaller) and its
 `errors-<case>.md`, and CH6.2b's outputs of the same machine at one rank × all threads

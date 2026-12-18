@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0d2-tables.py: the tables of Helmholtz CH4.0d2's report from the
-launches of tools/helmholtz/ch4-0d2-runs.sh (docs/helmholtz/tasks/CH4.0d2.md).
+"""tools/helmholtz/tasks/ch4-0d2-tables.py: the tables of Helmholtz CH4.0d2's report from the
+launches of tools/helmholtz/tasks/ch4-0d2-runs.sh (docs/helmholtz/tasks/CH4.0d2.md).
 
-    python3 tools/helmholtz/ch4-0d2-tables.py cases <launch.md>...
-    python3 tools/helmholtz/ch4-0d2-tables.py levels <launch.md>...
+    python3 tools/helmholtz/tasks/ch4-0d2-tables.py cases <launch.md>...
+    python3 tools/helmholtz/tasks/ch4-0d2-tables.py levels <launch.md>...
 
 `cases`: per case (workload, N, kD, ε), M2L setting (Rotation, the default) and V crossover
 (`off`, n, `inf`): the V pairs converted, the build and the evaluation (the mean over the

@@ -1,13 +1,13 @@
 #!/bin/bash
-# tools/helmholtz/ch8-0c1-runs.sh: the runs of Helmholtz CH8.0c1 (docs/helmholtz/tasks/CH8.0c1.md, "Machine
+# tools/helmholtz/tasks/ch8-0c1-runs.sh: the runs of Helmholtz CH8.0c1 (docs/helmholtz/tasks/CH8.0c1.md, "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/ch8-0c1-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/ch8-0c1-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks with `--threads
 # <threads>`, writing <out-dir>/<stage>.r<ranks>.md and .err, on W1 at kD 500 and 1000, ε 10⁻⁶, under the
 # library's defaults (DEFAULTS, with the pruning), with `--levels` (the M2L per level). Accuracy, bytes
-# and checksums only, not timed (CH8.0d times). `tools/helmholtz/ch8-0c1-tables.py <out-dir>` reads them.
+# and checksums only, not timed (CH8.0d times). `tools/helmholtz/tasks/ch8-0c1-tables.py <out-dir>` reads them.
 # Stages:
 #   levels-rank   the diagonal form's tables per rank (`--node-tables rank`, the library's default): the
 #                 levels its scratch check admits, the signature budget over the ranks per node, the

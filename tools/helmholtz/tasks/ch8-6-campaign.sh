@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch8-6-campaign.sh: Helmholtz CH8.6b's launches at one node count, in the order the plan fixes
-# (docs/helmholtz/tasks/CH8.6.md, "CH8.6b: plan", "Machine runs"), each through tools/helmholtz/ch8-6-runs.sh, from the
+# tools/helmholtz/tasks/ch8-6-campaign.sh: Helmholtz CH8.6b's launches at one node count, in the order the plan fixes
+# (docs/helmholtz/tasks/CH8.6.md, "CH8.6b: plan", "Machine runs"), each through tools/helmholtz/tasks/ch8-6-runs.sh, from the
 # repository root inside a Kathleen job of <nodes> nodes:
 #
-#     tools/helmholtz/ch8-6-campaign.sh <binary> <root> <nodes> [part…]
+#     tools/helmholtz/tasks/ch8-6-campaign.sh <binary> <root> <nodes> [part…]
 #
 # Outputs under <root>/kathleen-<nodes>n/<part>/. Parts (all, in this order, when none is named):
 #   strong   W1 kD 500, W1 kD 1000, W3 kD 500 at 40 × 1 per node: per case shared, assigned, assigned, shared

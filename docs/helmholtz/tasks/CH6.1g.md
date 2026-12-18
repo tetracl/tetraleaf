@@ -85,7 +85,7 @@ No convention, dependency, `nd-fmm-plan` or Laplace change.
    checks the rule's iprec 3 at raised degrees within 1.1× Rotation's (it asserted
    Rotation's output below the old rule's tolerance). The harness itself unchanged (its
    rows print `fmm.degrees()`).
-5. **tools**: `tools/helmholtz/ch6-1g-runs.sh` (the 26 cases, `--m2l rotation,planewave`
+5. **tools**: `tools/helmholtz/tasks/ch6-1g-runs.sh` (the 26 cases, `--m2l rotation,planewave`
    ABBA, `--evaluations 2 --levels`), `ch6-1g-tables.py` (the report's tables).
 6. Docs: fmm-tables/CLAUDE.md, fmm-exec/CLAUDE.md, the operator's and builder's module
    docs; the report `fmm-validate/results/helmholtz-ch6-1g.md`.
@@ -121,7 +121,7 @@ it reads the rule (it does not: it checks shifts).
 
 ## Machine runs
 
-Kathleen, one node 1 × 40 (exclusive, no quiet gate needed), `tools/helmholtz/ch6-1g-runs.sh`
+Kathleen, one node 1 × 40 (exclusive, no quiet gate needed), `tools/helmholtz/tasks/ch6-1g-runs.sh`
 through `run.sbatch`: errors and times of Rotation and PlaneWave (the rule) on the 26 cases,
 each case forward and reversed (A B B A), the M2L per level and the evaluation. Decides the
 acceptance (errors) and the times beside Rotation, and so the D8 question. No M6 timing

@@ -6,7 +6,7 @@ Machines: Kathleen (Xeon Gold 6248, AVX-512; 2 × 40 in `test`, 1 × 40 in `sing
 72 × 1). Every run `helmholtz_accuracy` in release, W1 at kD = 500 (N = 1,989,437), ε = 10⁻⁶, one thread per rank, bound
 one per core, `--work --levels`, the library's defaults (`--m2l auto-pw --diagonal auto --near-v cost --near-wx cost
 --diagonal-build interpolated --pruning default --node-tables auto`), `--work-cut off` or `on`, one setting per launch in
-A B B A order (`tools/helmholtz/cha-7e2-runs.sh`; tables by `tools/helmholtz/cha-7e2-tables.py`). Raw outputs:
+A B B A order (`tools/helmholtz/tasks/cha-7e2-runs.sh`; tables by `tools/helmholtz/tasks/cha-7e2-tables.py`). Raw outputs:
 `~/projects/fmm-archive/{kathleen,locust}/cha-7e2/` (outside the repository).
 
 ## Summary

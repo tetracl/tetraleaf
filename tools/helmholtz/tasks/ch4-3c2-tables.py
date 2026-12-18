@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3c2-tables.py: the tables of Helmholtz CH4.3c2's report
+"""tools/helmholtz/tasks/ch4-3c2-tables.py: the tables of Helmholtz CH4.3c2's report
 (`tetraleaf-validate/results/helmholtz-ch4-3c2.md`) from the outputs of
-`tools/helmholtz/ch4-3c2-runs.sh`.
+`tools/helmholtz/tasks/ch4-3c2-runs.sh`.
 
-    tools/helmholtz/ch4-3c2-tables.py matrix <dir>        # §5: verify-matrix's outputs
-    tools/helmholtz/ch4-3c2-tables.py w1 <file.md> …      # §6: helmholtz_boxes outputs
+    tools/helmholtz/tasks/ch4-3c2-tables.py matrix <dir>        # §5: verify-matrix's outputs
+    tools/helmholtz/tasks/ch4-3c2-tables.py w1 <file.md> …      # §6: helmholtz_boxes outputs
 
 `matrix` reads `<rule>-<m2l>-<case>.md` (`helmholtz_accuracy`, rule `calibrated` or `ch3-3`,
 m2l `rotation` or `defaults`), pairs each run under the default rule with the same run under

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-1d3b-tables.py: the tables of Helmholtz CH2.1d3b's report (Auto's waves on Yukawa
+"""tools/helmholtz/tasks/ch2-1d3b-tables.py: the tables of Helmholtz CH2.1d3b's report (Auto's waves on Yukawa
 by a cost model; docs/helmholtz/tasks/CH2.1d3b.md), from the outputs of `ch2-1d3a-runs.sh levels` and
 `ch2-1d3b-runs.sh` (one `helmholtz_accuracy` launch per file, its `--levels` tables).
 
-    python3 tools/helmholtz/ch2-1d3b-tables.py fit <class>=<dir>[,<dir>…] … [--hold <dir>,…]
-    python3 tools/helmholtz/ch2-1d3b-tables.py choice <class>=<dir>[,<dir>…] …
-    python3 tools/helmholtz/ch2-1d3b-tables.py sweep <class>=<dir> …
-    python3 tools/helmholtz/ch2-1d3b-tables.py time <class>=<dir> …
-    python3 tools/helmholtz/ch2-1d3b-tables.py accuracy <dir>
-    python3 tools/helmholtz/ch2-1d3b-tables.py worst <before-dir> <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3b-tables.py fit <class>=<dir>[,<dir>…] … [--hold <dir>,…]
+    python3 tools/helmholtz/tasks/ch2-1d3b-tables.py choice <class>=<dir>[,<dir>…] …
+    python3 tools/helmholtz/tasks/ch2-1d3b-tables.py sweep <class>=<dir> …
+    python3 tools/helmholtz/tasks/ch2-1d3b-tables.py time <class>=<dir> …
+    python3 tools/helmholtz/tasks/ch2-1d3b-tables.py accuracy <dir>
+    python3 tools/helmholtz/tasks/ch2-1d3b-tables.py worst <before-dir> <dir>
 
 A class is `avx512`, `avx2` or `neon` (the column kernel's ISA, for the Batched rule's mirror).
 
@@ -45,7 +45,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 LAUNCH = re.compile(

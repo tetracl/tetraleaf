@@ -1,14 +1,14 @@
 #!/bin/bash
-# tools/helmholtz/ch8-0c2b-runs.sh: the runs of Helmholtz CH8.0c2b (docs/helmholtz/tasks/CH8.0c2b.md, "Machine
+# tools/helmholtz/tasks/ch8-0c2b-runs.sh: the runs of Helmholtz CH8.0c2b (docs/helmholtz/tasks/CH8.0c2b.md, "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/ch8-0c2b-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/ch8-0c2b-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks with `--threads
 # <threads>`, writing <out-dir>/<stage>.r<ranks>.md and .err, on W1 at one kD, ε 10⁻⁶, under the library's
 # defaults (DEFAULTS, with the pruning) and `--node-tables node`, with `--levels`. One setting per launch: the
 # build's "diagonal tables" seconds (the table "Build", the slowest rank's) decide, so run the stages in
-# A B B A order. `tools/helmholtz/ch8-0c2b-tables.py <out-dir>` reads them.
+# A B B A order. `tools/helmholtz/tasks/ch8-0c2b-tables.py <out-dir>` reads them.
 # Stages (<kd> 500 or 1000):
 #   node-<kd>     the diagonal tables filled by the node's ranks, each a share (the library's under
 #                 `--node-tables node` since CH8.0c2b)

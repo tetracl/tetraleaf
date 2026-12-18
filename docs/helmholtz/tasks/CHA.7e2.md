@@ -54,7 +54,7 @@ Helmholtz's paths only: `helmholtz/operator.rs`, `helmholtz/fmm.rs`, `helmholtz/
    `plan`). The default: off until the runs; the PR proposes one for sign-off (below). The builder's settings table and
    the module docs ("Build"); `tetraleaf-exec/CLAUDE.md` ("The Helmholtz FMM has no work cut" corrected, a Features line).
 5. **The harness.** `helmholtz_accuracy --work-cut off|on` (`Case::work_cut`), the cut (off, on, recut) in the "Work
-   model" table and the build timings' `cut`; `tools/helmholtz/cha-7e2-runs.sh` and `cha-7e2-tables.py` (on
+   model" table and the build timings' `cut`; `tools/helmholtz/tasks/cha-7e2-runs.sh` and `cha-7e2-tables.py` (on
    `tools/helmholtz/common.py`).
 
 ## Tests that prove it

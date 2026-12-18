@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch8-6-runs.sh: the runs of Helmholtz CH8.6b (docs/helmholtz/tasks/CH8.6.md, "CH8.6b: plan", "Machine
+# tools/helmholtz/tasks/ch8-6-runs.sh: the runs of Helmholtz CH8.6b (docs/helmholtz/tasks/CH8.6.md, "CH8.6b: plan", "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release
-# (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`); tools/helmholtz/ch8-2-runs.sh with the
+# (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`); tools/helmholtz/tasks/ch8-2-runs.sh with the
 # assigned `Global` locals as its settings:
 #
-#     tools/helmholtz/ch8-6-runs.sh <binary> <out-dir> <ranks> <stage…>
+#     tools/helmholtz/tasks/ch8-6-runs.sh <binary> <out-dir> <ranks> <stage…>
 #
 # Every stage is one launch at <ranks> ranks of THREADS threads each (default 1), at ε 10⁻⁶ under the library's
 # defaults (DEFAULTS: every setting the harness would otherwise name its own, the byte cap included: the library's 4 GiB
@@ -24,7 +24,7 @@
 # The binding: one rank per core (`--map-by ppr:<per socket>:socket:PE=<threads> --bind-to core`), as ch8-2-runs.sh.
 # Each invocation appends the machine, the job, its nodes and the load to <out-dir>/env.txt. TIMEOUT per launch
 # (default 3600 s), DRY_RUN (print the launches only), GATE=1 (the quiet gate of ch8-2-runs.sh, for a shared machine;
-# Kathleen's nodes are exclusive and run without it). `tools/helmholtz/ch8-6-tables.py <out-dir>…` reads the outputs.
+# Kathleen's nodes are exclusive and run without it). `tools/helmholtz/tasks/ch8-6-tables.py <out-dir>…` reads the outputs.
 set -u
 bin=$1
 out=$2

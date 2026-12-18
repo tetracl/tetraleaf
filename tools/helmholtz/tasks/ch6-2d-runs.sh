@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/ch6-2d-runs.sh: the machine runs of Helmholtz CH6.2d
+# tools/helmholtz/tasks/ch6-2d-runs.sh: the machine runs of Helmholtz CH6.2d
 # (docs/helmholtz/tasks/CH6.2d.md, "Machine runs"): FMM3D's exponential M2L per level, timed
 # and level by level in accuracy, on CH6.2b's problems. From the repository root, after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d
 #     VARIANTS="default fastker timed fastker-timed" tools/fmm3d/build.sh build
-#     tools/helmholtz/ch6-2d-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch6-2d-runs.sh <out-dir> <stage…>
 #
 # Stages:
 #   check   the patch changes no value: on W1 at kD = 30 and the W4 cube at kD = 100, both

@@ -1,12 +1,12 @@
 #!/bin/bash
-# tools/helmholtz/ch2-2b3b-runs.sh: the machine runs of Helmholtz CH2.2b3b, every table family's
+# tools/helmholtz/tasks/ch2-2b3b-runs.sh: the machine runs of Helmholtz CH2.2b3b, every table family's
 # build per level in a store, cold and warm (docs/helmholtz/tasks/CH2.2b3b.md, "Machine runs"), from
 # the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch2-2b3b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-2b3b-runs.sh <out-dir> <stage…>
 #
-# CH2.2a's runs script (tools/helmholtz/ch2-2a-runs.sh) with the families of CH2.2b2 and CH2.2b3a in
+# CH2.2a's runs script (tools/helmholtz/tasks/ch2-2a-runs.sh) with the families of CH2.2b2 and CH2.2b3a in
 # the store: every launch runs `helmholtz_accuracy` at one rank with every core (1 x 40 on a Kathleen
 # node) on W1's sphere at a fixed N (`w1:<n>`: the same points and domain at every kD, so k̂₀ doubles
 # exactly with kD), a sweep of kD in octaves in one launch, ε = 10⁻⁶, gradients, §9.1's samples,
@@ -32,7 +32,7 @@
 # ONLY (a regular expression on the launch names), DRY_RUN (print the launches only). Each launch
 # writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log. Times are read on Kathleen's
 # exclusive nodes only, never asserted; no run on the M6 without the user's go-ahead.
-# `tools/helmholtz/ch2-2b3b-tables.py` makes the report's tables.
+# `tools/helmholtz/tasks/ch2-2b3b-tables.py` makes the report's tables.
 set -u
 out=$1
 shift

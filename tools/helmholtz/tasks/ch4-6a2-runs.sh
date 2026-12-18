@@ -1,16 +1,16 @@
 #!/bin/bash
-# tools/helmholtz/ch4-6a2-runs.sh: the machine runs of Helmholtz CH4.6a2, the φ step's time per
+# tools/helmholtz/tasks/ch4-6a2-runs.sh: the machine runs of Helmholtz CH4.6a2, the φ step's time per
 # level, the product against rustfft (docs/helmholtz/tasks/CH4.6a2.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --features rustfft --example helmholtz_accuracy
-#     tools/helmholtz/ch4-6a2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-6a2-runs.sh <out-dir> <stage…>
 #
 # Every `helmholtz_accuracy` launch runs at one rank with every core, `--levels`, §9.1's complex
 # charges and samples, gradients, two evaluations (the rows the second's), under the library's
 # defaults named (`--m2l auto-pw --diagonal auto --diagonal-build interpolated`, the V and W/X
 # rules of the cost model), and one φ step per launch (review 2026-11-24, B12: on Kathleen a
-# second setting in one launch runs 1.09–1.20× slower). `tools/helmholtz/ch4-6a2-tables.py`
+# second setting in one launch runs 1.09–1.20× slower). `tools/helmholtz/tasks/ch4-6a2-tables.py`
 # makes the report's tables. Stages:
 #   smoke   W1 at kD = 30, 10⁻⁶, product then rustfft (a check of the script and the tables)
 #   levels  W1 at kD = 250, 500, 1000 at 10⁻⁶, W1 at kD = 500 at 10⁻³ and 10⁻⁸, W3 at N = 10⁶,

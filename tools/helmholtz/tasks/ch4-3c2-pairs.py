@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3c2-pairs.py: the pair evidence of Helmholtz CH4.3c2
+"""tools/helmholtz/tasks/ch4-3c2-pairs.py: the pair evidence of Helmholtz CH4.3c2
 (docs/helmholtz/tasks/CH4.3c2.md, "Acceptance", pair evidence), from spike S7's per-pair
 curves (`spikes/truncation/results/c1_curves.csv`: the one-level chain in extended
 precision, per real k a on the half-octave grid and degree p, the worst error over the 316
 offsets and three placements, φ and ∇φ, relative ℓ2 per pair).
 
-    tools/helmholtz/ch4-3c2-pairs.py <points> [--rule name=gamma,alpha,beta,c,a,b,d[,cap] …]
+    tools/helmholtz/tasks/ch4-3c2-pairs.py <points> [--rule name=gamma,alpha,beta,c,a,b,d[,cap] …]
 
 <points> is a file of lines `x eps p` (the FMM's measured degree at ε/2 at x =
 Re(k) a_l; other lines are skipped) or `point:` lines of `helmholtz_calibrate`'s scans
@@ -25,7 +25,7 @@ import math
 import sys
 from pathlib import Path
 
-CURVES = Path(__file__).resolve().parents[2] / "spikes/truncation/results/c1_curves.csv"
+CURVES = Path(__file__).resolve().parents[3] / "spikes/truncation/results/c1_curves.csv"
 EPSILONS = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8]
 MIN_X = 43.0
 

@@ -1,16 +1,16 @@
 #!/bin/bash
-# tools/helmholtz/ch9-0b2-runs.sh: the machine runs of Helmholtz CH9.0b2 (docs/helmholtz/tasks/CH9.0b2.md),
+# tools/helmholtz/tasks/ch9-0b2-runs.sh: the machine runs of Helmholtz CH9.0b2 (docs/helmholtz/tasks/CH9.0b2.md),
 # the host FMM's dipoles on W1 and W3 under the library's defaults, accuracy only (nothing here is
 # timed), from the repository root:
 #
-#     tools/helmholtz/ch9-0b2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch9-0b2-runs.sh <out-dir> <stage…>
 #
 # after `cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d`. On the M6
-# `MAX_W1_KD=300 tools/helmholtz/ch9-0b2-runs.sh <out-dir> w1 w1-normal w3 fmm3d`; on Kathleen inside a
+# `MAX_W1_KD=300 tools/helmholtz/tasks/ch9-0b2-runs.sh <out-dir> w1 w1-normal w3 fmm3d`; on Kathleen inside a
 # job, <out-dir> outside the synced tree, for example
 #
 #     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-#         'tools/helmholtz/ch9-0b2-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch9-0b2/avx512 w1 w1-normal w3'
+#         'tools/helmholtz/tasks/ch9-0b2-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch9-0b2/avx512 w1 w1-normal w3'
 #
 # Every launch is `helmholtz_fmm3d compare --settings defaults` (`Case::defaults`, every builder setting
 # the library's) at ε 10⁻³, 10⁻⁶ and 10⁻⁸ (one oracle), gradients on, 1,000 samples, `--sources dipoles`

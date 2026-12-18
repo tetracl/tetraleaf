@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-7b2d1-tables.py: the tables of Helmholtz CH4.7b2d1's report from the outputs of
-tools/helmholtz/ch4-7b2d1-runs.sh (docs/helmholtz/tasks/CH4.7b2d1.md, "Machine runs").
+"""tools/helmholtz/tasks/ch4-7b2d1-tables.py: the tables of Helmholtz CH4.7b2d1's report from the outputs of
+tools/helmholtz/tasks/ch4-7b2d1-runs.sh (docs/helmholtz/tasks/CH4.7b2d1.md, "Machine runs").
 
-    python3 tools/helmholtz/ch4-7b2d1-tables.py threads <threads-dir>… the times per thread count, W, w's reading
-    python3 tools/helmholtz/ch4-7b2d1-tables.py cap <cap-dir>…         the work cap against the points cap, adoption
-    python3 tools/helmholtz/ch4-7b2d1-tables.py ab <ab-dir>…           main (base) against the branch (after)
-    python3 tools/helmholtz/ch4-7b2d1-tables.py large <large-dir>…     the two caps on CH4.5's large cases
-    python3 tools/helmholtz/ch4-7b2d1-tables.py parts <stage-dir>…     the build by part, per case and setting
-    python3 tools/helmholtz/ch4-7b2d1-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py threads <threads-dir>… the times per thread count, W, w's reading
+    python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py cap <cap-dir>…         the work cap against the points cap, adoption
+    python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py ab <ab-dir>…           main (base) against the branch (after)
+    python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py large <large-dir>…     the two caps on CH4.5's large cases
+    python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py parts <stage-dir>…     the build by part, per case and setting
+    python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py selftest
 
 Every launch is one `helmholtz_accuracy` output (`<case>-<ε>-<split>[-<density>]-<tag>.md`); its "Build" table's one
 row gives the build, its parts, the evaluation, the checksum, the pool's threads and the planned work W ("pool work s",
@@ -32,7 +32,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 GRID = [0.25e-3, 0.5e-3, 1e-3, 2e-3, 4e-3, 8e-3]

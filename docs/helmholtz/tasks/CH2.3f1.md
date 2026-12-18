@@ -36,7 +36,7 @@ range for Yukawa); reported beyond.
 - `tetraleaf-exec/src/helmholtz/operator.rs`: `M2lOverride`, `OverrideM2l`, `level_degrees`, the level
   calls' pruning checks; `pruning.rs` (`pruned_levels`: levels below the coarsest occupied leaf level only).
 - `tetraleaf-validate/examples/helmholtz_boxes.rs` (`--m2l`, `--rule`, `--raise-by`, `--raise-levels`,
-  `--study levels`, `--pruning`); `tools/helmholtz/ch2-3d2-runs.sh` (`boxes`), `ch2-1d3c2-runs.sh` (the
+  `--study levels`, `--pruning`); `tools/helmholtz/tasks/ch2-3d2-runs.sh` (`boxes`), `ch2-1d3c2-runs.sh` (the
   quiet gate to copy).
 
 ## Probe (the M6, 2026-12-04, before the plan)
@@ -57,7 +57,7 @@ occupied leaves, so the rule never prunes it (A15). Hence the override.
   library's rules read, refused before MPI if the machine lacks the ISA, as `helmholtz_accuracy` does), and
   `--m2l-off l,…` (one `OverrideM2l::Off` per level, beside the run's other overrides), named in the column
   "run". The example's header documents both.
-- **tools/helmholtz/ch2-3f1-runs.sh** (stages `smoke`, `m24`, `classes`, `rescan`) and
+- **tools/helmholtz/tasks/ch2-3f1-runs.sh** (stages `smoke`, `m24`, `classes`, `rescan`) and
   **ch2-3f1-tables.py** on `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch2-3f1.md`.
 - Conventions: none.

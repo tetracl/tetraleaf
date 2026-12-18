@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/group-c-runs.sh: the machine runs of Helmholtz group C (docs/helmholtz/tasks/group-c.md, "Machine
+# tools/helmholtz/tasks/group-c-runs.sh: the machine runs of Helmholtz group C (docs/helmholtz/tasks/group-c.md, "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release
 # (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`):
 #
-#     tools/helmholtz/group-c-runs.sh <out-dir> <stage> <binary…>
+#     tools/helmholtz/tasks/group-c-runs.sh <out-dir> <stage> <binary…>
 #
 # Each launch runs `helmholtz_accuracy --levels` on one case at one ε and one split (ranks × threads), writing
 # <out-dir>/<stage>/<name>.md (stdout) and .err, and a line per launch in <out-dir>/runs.log. Stages:
@@ -44,7 +44,7 @@
 # P2P (an extra `--p2p` value of every `--settings defaults` launch, e.g. avx2: the AVX2 class on Kathleen),
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), TIMEOUT per launch (default 1800 s), DRY_RUN (print the
 # launches only), GATE=1 (wait for a quiet machine before each launch; QUIET in % of a core, default 50), as
-# tools/helmholtz/ch4-7b2d1-runs.sh. `tools/helmholtz/group-c-tables.py <stage> <out-dir>…` reads the outputs. Times are
+# tools/helmholtz/tasks/ch4-7b2d1-runs.sh. `tools/helmholtz/tasks/group-c-tables.py <stage> <out-dir>…` reads the outputs. Times are
 # read on Kathleen's exclusive nodes and a quiet locust only, never asserted.
 set -u
 out=$1
@@ -85,7 +85,7 @@ others() {
          END { printf "%d", s }'
 }
 
-# `mpi <ranks> <threads>`: the launcher of a split on one node (tools/helmholtz/ch4-7b2d1-runs.sh's).
+# `mpi <ranks> <threads>`: the launcher of a split on one node (tools/helmholtz/tasks/ch4-7b2d1-runs.sh's).
 mpi() {
     local r=$1 t=$2
     if [ "$(uname)" = Darwin ]; then

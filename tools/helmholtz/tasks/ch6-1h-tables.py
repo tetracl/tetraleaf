@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch6-1h-tables.py: the tables of Helmholtz CH6.1h's report from the
-outputs of tools/helmholtz/ch6-1h-runs.sh (docs/helmholtz/tasks/CH6.1h.md).
+"""tools/helmholtz/tasks/ch6-1h-tables.py: the tables of Helmholtz CH6.1h's report from the
+outputs of tools/helmholtz/tasks/ch6-1h-runs.sh (docs/helmholtz/tasks/CH6.1h.md).
 
-    python3 tools/helmholtz/ch6-1h-tables.py <out-dir>
+    python3 tools/helmholtz/tasks/ch6-1h-tables.py <out-dir>
 
 Per case (workload, kD, ε), Rotation and PlaneWave by the rule in each `PlaneWaveRaise` form
 (`level`, `leaves`, `m2l`): the errors of φ and ∇φ, each form's over Rotation's; and the

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0e-tables.py: the tables of Helmholtz CH4.0e's report
-(docs/helmholtz/tasks/CH4.0e.md) from the output directories of tools/helmholtz/ch4-0e-runs.sh.
+"""tools/helmholtz/tasks/ch4-0e-tables.py: the tables of Helmholtz CH4.0e's report
+(docs/helmholtz/tasks/CH4.0e.md) from the output directories of tools/helmholtz/tasks/ch4-0e-runs.sh.
 
-    python3 tools/helmholtz/ch4-0e-tables.py compare <dir> [<dir> ...]
-    python3 tools/helmholtz/ch4-0e-tables.py splits <dir> [<dir> ...]
-    python3 tools/helmholtz/ch4-0e-tables.py levels <dir> <case> [<split>]
-    python3 tools/helmholtz/ch4-0e-tables.py estimate <dir> [<dir> ...]
-    python3 tools/helmholtz/ch4-0e-tables.py t1 <dir> [<dir> ...]
-    python3 tools/helmholtz/ch4-0e-tables.py machines <dir A> <dir B> <case> <eps>
-    python3 tools/helmholtz/ch4-0e-tables.py blocks <dir> [<dir> ...]
-    python3 tools/helmholtz/ch4-0e-tables.py summary <dir> [<dir> ...]
-    python3 tools/helmholtz/ch4-0e-tables.py spread <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py compare <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py splits <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py levels <dir> <case> [<split>]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py estimate <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py t1 <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py machines <dir A> <dir B> <case> <eps>
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py blocks <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py summary <dir> [<dir> ...]
+    python3 tools/helmholtz/tasks/ch4-0e-tables.py spread <dir> [<dir> ...]
 
 Several directories of one machine are read as one (the jobs of one machine). `compare`: per
 case and ε ours at its best split (build plus one evaluation, the smaller of launches a and

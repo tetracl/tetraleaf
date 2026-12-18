@@ -47,7 +47,7 @@ Read as:
   regime test at 1058, 1566, 1723, 1758, 1793), `spikes/pw-quadrature/SPIKE_REPORT.md` §2.
 - `tools/fmm3d/{build.sh, driver.f90, run.sh, README.md}`;
   `fmm-validate/src/helmholtz_fmm3d.rs`, `examples/helmholtz_fmm3d.rs`.
-- `fmm-validate/results/helmholtz-ch6-2b.md` (its tables, `tools/helmholtz/ch6-2b-tables.py`,
+- `fmm-validate/results/helmholtz-ch6-2b.md` (its tables, `tools/helmholtz/tasks/ch6-2b-tables.py`,
   the raw outputs in `bench-results/ch6-2b/` and the archive), `helmholtz-ch6-1e.md` (§2,
   the appendix), `helmholtz-ch3-6.md` (FMM3D's errors and times on these cases).
 
@@ -82,13 +82,13 @@ since item 7 the Helmholtz operator of `nd-fmm-exec` (timers only).
    oracle, without running our FMM; one Markdown row per label and token, with the
    driver's seconds. The problem file checked against the case byte for byte as `compare`
    does. Single rank, no MPI collective beyond `compare`'s pattern.
-4. **The run script** `tools/helmholtz/ch6-2d-runs.sh`: stages `times` (per case and
+4. **The run script** `tools/helmholtz/tasks/ch6-2d-runs.sh`: stages `times` (per case and
    variant, the driver at 10⁻³ and 10⁻⁶ with REPEAT 2 on all cores, twice; the
    `hfmm3d-level` lines kept in the logs) and `scan` (per case of the matrix and ε, the
    variant `timed`: `FMM3D_PW_LEVEL=-1`, unset, then each level the unset run put on
    plane waves alone; then `helmholtz_fmm3d errors` over all of them); each launch under a
    timeout, the problem files written first (`helmholtz_fmm3d problem`).
-5. **The tables** `tools/helmholtz/ch6-2d-tables.py` (Python 3.9 standard library): per
+5. **The tables** `tools/helmholtz/tasks/ch6-2d-tables.py` (Python 3.9 standard library): per
    machine and case, FMM3D's levels (width, κ, nterms, mode, waves, boxes, its M2L =
    multipoles to waves + the parents' loop's plane-wave share, setup, list 3, list 4) beside
    CH6.2b's levels (p, pairs, the exponential M2L, Rotation, the per-level best, from its
@@ -184,8 +184,8 @@ Decides: nothing by itself; the per-level comparison is CH6.2f's input for D8.
   launches, ours 16, every one exit 0, no gridcl process at either end): the report's §2a,
   §6 and the locust appendix. The chain as it was queued:
   `/data/ucahtbe/logs/ch6-2d-chain2.sh` (pid 1933945) waits until no gridcl test has run
-  for 10 minutes and the load is below 2, then runs `THREADS=72 tools/helmholtz/ch6-2d-runs.sh
-  /data/ucahtbe/logs/ch6-2d-r3 times` and `THREADS=72 SPLITS=1x72 tools/helmholtz/ch6-2b-runs.sh
+  for 10 minutes and the load is below 2, then runs `THREADS=72 tools/helmholtz/tasks/ch6-2d-runs.sh
+  /data/ucahtbe/logs/ch6-2d-r3 times` and `THREADS=72 SPLITS=1x72 tools/helmholtz/tasks/ch6-2b-runs.sh
   /data/ucahtbe/logs/ch6-2d-ours-r3 matrix large`; log `/data/ucahtbe/logs/ch6-2d-chain2.log`.
   Decides locust's rows (the roadmap's *Done when* names Kathleen and locust); then the
   tables with `locust=bench-results/ch6-2d/locust-r3,bench-results/ch6-2d/locust-ours-r3`,

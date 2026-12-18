@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-3c-tables.py: the tables of Helmholtz CH2.3c's report
-(tetraleaf-validate/results/helmholtz-ch2-3c.md) from the outputs of tools/helmholtz/ch2-3c-runs.sh.
+"""tools/helmholtz/tasks/ch2-3c-tables.py: the tables of Helmholtz CH2.3c's report
+(tetraleaf-validate/results/helmholtz-ch2-3c.md) from the outputs of tools/helmholtz/tasks/ch2-3c-runs.sh.
 
-    python3 tools/helmholtz/ch2-3c-tables.py theta <dir…>      # the calibration (theta, large, deep)
-    python3 tools/helmholtz/ch2-3c-tables.py cases <dir…>      # per workload, density and κD
-    python3 tools/helmholtz/ch2-3c-tables.py boxes <dir>       # the box measure
-    python3 tools/helmholtz/ch2-3c-tables.py time <dir>        # time, memory, tables
-    python3 tools/helmholtz/ch2-3c-tables.py ranks <dir> <time dir>  # the exchanges' zeros
+    python3 tools/helmholtz/tasks/ch2-3c-tables.py theta <dir…>      # the calibration (theta, large, deep)
+    python3 tools/helmholtz/tasks/ch2-3c-tables.py cases <dir…>      # per workload, density and κD
+    python3 tools/helmholtz/tasks/ch2-3c-tables.py boxes <dir>       # the box measure
+    python3 tools/helmholtz/tasks/ch2-3c-tables.py time <dir>        # time, memory, tables
+    python3 tools/helmholtz/tasks/ch2-3c-tables.py ranks <dir> <time dir>  # the exchanges' zeros
 
 A case is (tree, κD, density, ε), the tree a launch's workload and leaf size; its runs differ only
 in θ_D. A run passes where both errors (φ, ∇φ) are within ε and each at most the larger of RATIO
@@ -28,7 +28,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 RATIO = 1.1

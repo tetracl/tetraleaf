@@ -1,10 +1,10 @@
-//! tools/helmholtz/cha-6a-bits.rs: Helmholtz CHA.6a's A/B of Laplace's plane-wave M2L, `main` against
+//! tools/helmholtz/tasks/cha-6a-bits.rs: Helmholtz CHA.6a's A/B of Laplace's plane-wave M2L, `main` against
 //! the branch (docs/helmholtz/tasks/CHA.6a.md, "Tests that prove it"). Copy it into
 //! `tetraleaf-validate/examples/` of both checkouts (uncommitted there), then in each:
 //!
 //!     cargo run --release -p tetraleaf-validate --example cha-6a-bits -- <out-dir>
 //!
-//! and compare the two out-dirs with `cmp` file by file (`tools/helmholtz/cha-6a-bits.sh`, which also
+//! and compare the two out-dirs with `cmp` file by file (`tools/helmholtz/tasks/cha-6a-bits.sh`, which also
 //! runs it on 2 ranks under `mpirun`). For f32 and f64, p = 6 and 8, the cube and the sphere's
 //! surface (2·10⁴ points in all, rank r passing every point i with i mod P = r), one charge vector
 //! and three (`evaluate_many`), the strategy `PlaneWave` with gradients, every split (auto,

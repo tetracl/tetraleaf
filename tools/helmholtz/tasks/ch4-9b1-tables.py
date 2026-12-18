@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-9b1-tables.py: the tables of Helmholtz CH4.9b1's report (the leaf harmonics'
+"""tools/helmholtz/tasks/ch4-9b1-tables.py: the tables of Helmholtz CH4.9b1's report (the leaf harmonics'
 and the real radial functions' derivatives per point against a leaf point's reference L2P parts;
-docs/helmholtz/tasks/CH4.9b1.md), from the launches of `tools/helmholtz/ch4-9b1-runs.sh`
+docs/helmholtz/tasks/CH4.9b1.md), from the launches of `tools/helmholtz/tasks/ch4-9b1-runs.sh`
 (`helmholtz_leaf` outputs `parts-<precision>-p<p>.md`).
 
-    python3 tools/helmholtz/ch4-9b1-tables.py summary <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9b1-tables.py cases   <machine>=<dir> …
-    python3 tools/helmholtz/ch4-9b1-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-9b1-tables.py summary <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9b1-tables.py cases   <machine>=<dir> …
+    python3 tools/helmholtz/tasks/ch4-9b1-tables.py selftest
 
 - `summary`: per machine, precision and p, the medians over k̂ of the reference's L2P with gradients,
   its harmonics with derivatives and its radial functions with derivatives per point, the leaf
@@ -24,7 +24,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 

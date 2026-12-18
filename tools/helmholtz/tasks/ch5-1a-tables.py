@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-1a-tables.py: the tables of Helmholtz CH5.1a's report
-(tetraleaf-validate/results/helmholtz-ch5-1a.md) from the outputs of tools/helmholtz/ch5-1a-runs.sh.
+"""tools/helmholtz/tasks/ch5-1a-tables.py: the tables of Helmholtz CH5.1a's report
+(tetraleaf-validate/results/helmholtz-ch5-1a.md) from the outputs of tools/helmholtz/tasks/ch5-1a-runs.sh.
 
-    python3 tools/helmholtz/ch5-1a-tables.py grid <dir>     # the grid and W2, per case
-    python3 tools/helmholtz/ch5-1a-tables.py misses <dir>   # every run outside ε or the 100 ε box
-    python3 tools/helmholtz/ch5-1a-tables.py pruning <dir>  # pruning on against off
+    python3 tools/helmholtz/tasks/ch5-1a-tables.py grid <dir>     # the grid and W2, per case
+    python3 tools/helmholtz/tasks/ch5-1a-tables.py misses <dir>   # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/tasks/ch5-1a-tables.py pruning <dir>  # pruning on against off
 
 Each launch ran every ε with the library's pruning (label `… pruning default (n pruned)`) and then
 with pruning off (`… defaults`); the regimes come from the `- regimes, …` lines. ℓ2 is §9.1's
@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _NAME = re.compile(r"^(grid-w1|w2)-([0-9.]+)-([0-9.]+)-(random|constant)-(.+)$")

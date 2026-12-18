@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch5-2-runs.sh: the machine runs of Helmholtz CH5.2, the damping-dependent truncation
+# tools/helmholtz/tasks/ch5-2-runs.sh: the machine runs of Helmholtz CH5.2, the damping-dependent truncation
 # and bound on weakly damped complex k (docs/helmholtz/tasks/CH5.2.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch5-2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch5-2-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch5-2/<class>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on

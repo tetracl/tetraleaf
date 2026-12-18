@@ -1,20 +1,20 @@
 #!/bin/bash
-# tools/helmholtz/ch4-4a-runs.sh: the machine runs of Helmholtz CH4.4a, the kD sweep beside FMM3D
+# tools/helmholtz/tasks/ch4-4a-runs.sh: the machine runs of Helmholtz CH4.4a, the kD sweep beside FMM3D
 # (docs/helmholtz/tasks/CH4.4a.md, "Machine runs"), from the repository root:
 #
-#     tools/helmholtz/ch4-4a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-4a-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, for example
 #
 #     tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
-#         'tools/helmholtz/ch4-4a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-4a low'
+#         'tools/helmholtz/tasks/ch4-4a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-4a low'
 #
 # Each stage is one call of `tools/fmm3d/run.sh helmholtz` (README.md there) on its cases, with
 # our side under the library's defaults (`H_SETTINGS=defaults`) at ε = 10⁻³, 10⁻⁶, 10⁻⁸, FMM3D at
 # the same eps (the variants of VARIANTS, by default `default fastker`; one alone on the density
 # cases) and the first variant at 10⁻¹² for the full-target crosscheck (`fastker` at
 # kD = 1000, where `default` runs out of memory), no one-thread cases, and
-# FMM3D's peak memory per eps (tools/fmm3d/maxrss.py). `tools/helmholtz/ch4-4a-tables.py` makes the
+# FMM3D's peak memory per eps (tools/fmm3d/maxrss.py). `tools/helmholtz/tasks/ch4-4a-tables.py` makes the
 # report's tables from <out-dir>'s helmholtz-<case>.md. Stages:
 #   smoke    W1 at kD = 10, and W2 at kD = 10 with the constant density (a check of the script)
 #   low      W1 and W2 at kD = 10, 30, 100, 250; W3 resolved at kD = 10, 30

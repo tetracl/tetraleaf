@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/cha-7e2-runs.sh: the runs of Helmholtz CHA.7e2 (docs/helmholtz/tasks/CHA.7e2.md, "Machine runs"),
+# tools/helmholtz/tasks/cha-7e2-runs.sh: the runs of Helmholtz CHA.7e2 (docs/helmholtz/tasks/CHA.7e2.md, "Machine runs"),
 # from the repository root after building `helmholtz_accuracy` in release
 # (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`):
 #
-#     tools/helmholtz/cha-7e2-runs.sh <binary> <out-dir> <ranks> <stage…>
+#     tools/helmholtz/tasks/cha-7e2-runs.sh <binary> <out-dir> <ranks> <stage…>
 #
 # Every stage is one launch at <ranks> ranks, one thread each (bound one per core, as cha-7d3-runs.sh), of W1 at ε 10⁻⁶
 # under the library's defaults (DEFAULTS) with `--work --levels`, writing <out-dir>/<stage>.r<ranks>.<n>.md and .err,
@@ -15,7 +15,7 @@
 #   avx2on-<kd>   on-<kd> with `--p2p avx2`
 #   inv-<kd>      the cut on, `--evaluations 1`: the checksum for the invariance across rank counts
 # Each invocation appends the machine, the job and the load to <out-dir>/env.txt. TIMEOUT per launch (default 3600 s),
-# DRY_RUN (print the launches only). `tools/helmholtz/cha-7e2-tables.py <out-dir>…` reads the outputs.
+# DRY_RUN (print the launches only). `tools/helmholtz/tasks/cha-7e2-tables.py <out-dir>…` reads the outputs.
 set -u
 bin=$1
 out=$2

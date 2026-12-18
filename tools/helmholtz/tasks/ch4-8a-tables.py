@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-8a-tables.py: the report's tables of Helmholtz CH4.8a
-(docs/helmholtz/tasks/CH4.8a.md) from the outputs of tools/helmholtz/ch4-8a-runs.sh, beside
-tools/helmholtz/ch4-4b-tables.py (summary, levels, m2l, worst, pairs), which reads the same files.
+"""tools/helmholtz/tasks/ch4-8a-tables.py: the report's tables of Helmholtz CH4.8a
+(docs/helmholtz/tasks/CH4.8a.md) from the outputs of tools/helmholtz/tasks/ch4-8a-runs.sh, beside
+tools/helmholtz/tasks/ch4-4b-tables.py (summary, levels, m2l, worst, pairs), which reads the same files.
 
-    tools/helmholtz/ch4-8a-tables.py <out-dir> rules [<gate-dir>]
-    tools/helmholtz/ch4-8a-tables.py <out-dir> cost
-    tools/helmholtz/ch4-8a-tables.py <out-dir> raised
-    tools/helmholtz/ch4-8a-tables.py <out-dir> repeat
+    tools/helmholtz/tasks/ch4-8a-tables.py <out-dir> rules [<gate-dir>]
+    tools/helmholtz/tasks/ch4-8a-tables.py <out-dir> cost
+    tools/helmholtz/tasks/ch4-8a-tables.py <out-dir> raised
+    tools/helmholtz/tasks/ch4-8a-tables.py <out-dir> repeat
 
   rules   per case and ε the first run of each `remedy-<rule>-…` and `mid-<rule>-…` launch (and
           the default's, from the `mid-default-`, `map-`, `survey-` or `all-` launch of the case,

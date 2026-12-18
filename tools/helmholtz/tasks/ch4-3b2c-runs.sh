@@ -1,16 +1,16 @@
 #!/bin/bash
-# tools/helmholtz/ch4-3b2c-runs.sh: the machine runs of Helmholtz CH4.3b2c, the diagonal form's
+# tools/helmholtz/tasks/ch4-3b2c-runs.sh: the machine runs of Helmholtz CH4.3b2c, the diagonal form's
 # time rule by default (docs/helmholtz/tasks/CH4.3b2c.md, "Machine runs"), from the repository
 # root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-3b2c-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-3b2c-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` with `--levels`, the near rules of the defaults, §9.1's
 # complex charges and samples, two evaluations (the rows the second's), the interpolated build
 # (the library's default), under the library's defaults (`--m2l auto-pw`, CH4.3c2's degrees,
 # CH4.3b2d's `PerBox`), with the diagonal form off (the defaults until here) and under the time
-# rule (`--diagonal auto`, the proposed default). `tools/helmholtz/ch4-3b2c-tables.py` makes the
+# rule (`--diagonal auto`, the proposed default). `tools/helmholtz/tasks/ch4-3b2c-tables.py` makes the
 # report's tables. Stages:
 #   w1        1 × cores: W1 at kD = 100, 200, 500 at ε 10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸ and kD = 1000 at
 #             10⁻⁶, `--diagonal off,auto --diagonal-costs machine,form,rcr` (the defaults, the

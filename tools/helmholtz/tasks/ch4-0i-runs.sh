@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0i-runs.sh: the machine runs of Helmholtz CH4.0i, the coarse RCR levels
+# tools/helmholtz/tasks/ch4-0i-runs.sh: the machine runs of Helmholtz CH4.0i, the coarse RCR levels
 # (docs/helmholtz/tasks/CH4.0i.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy \
 #         --example helmholtz_rcr_pair
-#     tools/helmholtz/ch4-0i-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-0i-runs.sh <out-dir> <stage…>
 #
 # Every FMM launch runs `helmholtz_accuracy` at the library's defaults as CH4.0e's and
 # CH4.0h's did (`--m2l auto-pw --near-v cost --near-wx cost`, the leaf size and c_leaf the

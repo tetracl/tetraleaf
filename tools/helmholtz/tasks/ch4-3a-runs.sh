@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-3a-runs.sh: the machine runs of Helmholtz CH4.3a, the diagonal form's
+# tools/helmholtz/tasks/ch4-3a-runs.sh: the machine runs of Helmholtz CH4.3a, the diagonal form's
 # bound constants in the full FMM (docs/helmholtz/tasks/CH4.3a.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-3a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-3a-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` on one rank with every core (Kathleen 1 × 40), with
 # `--levels` (the tables "M2L per level" and "Diagonal M2L"), the near rules of the defaults,

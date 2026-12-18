@@ -1,13 +1,13 @@
 #!/bin/bash
-# tools/helmholtz/ch8-0b-runs.sh: the runs of Helmholtz CH8.0b (docs/helmholtz/tasks/CH8.0b.md, "Machine
+# tools/helmholtz/tasks/ch8-0b-runs.sh: the runs of Helmholtz CH8.0b (docs/helmholtz/tasks/CH8.0b.md, "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/ch8-0b-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/ch8-0b-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks with `--threads
 # <threads>`, writing <out-dir>/<stage>.r<ranks>.md and .err, on W1 at kD 100 and 500, ε 10⁻⁶, under the
 # library's defaults (DEFAULTS, with the pruning). Accuracy and checksums only, not timed (CH8.0d times).
-# `tools/helmholtz/ch8-0b-tables.py <out-dir>` reads them. Stages:
+# `tools/helmholtz/tasks/ch8-0b-tables.py <out-dir>` reads them. Stages:
 #   levels-rank   the matrix families' tables per rank (`--node-tables rank`, the library's default): the
 #                 levels the dense budget admits, the node budget over the ranks per node
 #   levels-node   the tables per node (`--node-tables node`): the node budget once per node

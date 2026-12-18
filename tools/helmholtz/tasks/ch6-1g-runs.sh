@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch6-1g-runs.sh: the machine runs of Helmholtz CH6.1g
+# tools/helmholtz/tasks/ch6-1g-runs.sh: the machine runs of Helmholtz CH6.1g
 # (docs/helmholtz/tasks/CH6.1g.md, "Machine runs"), from the repository root after the
 # example was built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch6-1g-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch6-1g-runs.sh <out-dir> <stage…>
 #
 # Stages: `e7` (CH6.1e's cases at ε = 1e-7, its `between` list: W1 at kD = 10, 30, 100, W3
 # at kD = 10, 30, the cube and the clusters at N = 10⁵ and kD = 1, 100) and `e8` (its

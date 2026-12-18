@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-2a-tables.py: the tables of Helmholtz CH2.2a's report
+"""tools/helmholtz/tasks/ch2-2a-tables.py: the tables of Helmholtz CH2.2a's report
 (tetraleaf-validate/results/helmholtz-ch2-2a.md), the RCR tables per level in a store, from the
-launches of tools/helmholtz/ch2-2a-runs.sh.
+launches of tools/helmholtz/tasks/ch2-2a-runs.sh.
 
-    python3 tools/helmholtz/ch2-2a-tables.py sweep <dir> <name>    # per kD, store against cold
-    python3 tools/helmholtz/ch2-2a-tables.py levels <dir> <name>   # per kD and level
-    python3 tools/helmholtz/ch2-2a-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-2a-tables.py sweep <dir> <name>    # per kD, store against cold
+    python3 tools/helmholtz/tasks/ch2-2a-tables.py levels <dir> <name>   # per kD and level
+    python3 tools/helmholtz/tasks/ch2-2a-tables.py selftest
 
 <name> is a stage of the runs script (`real`, `rotation`, `yukawa`, `smoke`): its launches
 <dir>/<name>-store.md (the sweep sharing one store) and <dir>/<name>-cold.md (every case without
@@ -20,7 +20,7 @@ tools/helmholtz/common.py's.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 LEVELS = "RCR tables by level"

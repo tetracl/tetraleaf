@@ -41,7 +41,7 @@ problem at all. The thread-seconds below test this before anything else.
   read only), the operator module docs ("M2L").
 - `fmm-exec/tests/helmholtz_fmm.rs` (`check_plane_wave`, `check_plane_wave_times`).
 - `fmm-validate/src/helmholtz_accuracy.rs` (`Row::plane_wave_seconds`, the levels table),
-  `examples/helmholtz_accuracy.rs`, `tools/helmholtz/ch6-2b-runs.sh`, `ch6-2d-runs.sh`,
+  `examples/helmholtz_accuracy.rs`, `tools/helmholtz/tasks/ch6-2b-runs.sh`, `ch6-2d-runs.sh`,
   `ch6-2d-tables.py`; CH6.2d's report §3 and appendix.
 
 ## Changes
@@ -84,7 +84,7 @@ changed (`Execution::chunks` exists).
    parents at 4 × 10 on 3 busy threads; now the pieces holding a computed box are counted.
 3. **The harness.** `helmholtz_accuracy --plane-wave-split <auto|parents|children>`, the row's
    setting and its parts per level (`Row::plane_wave_parts`), a column per part and the busy
-   threads in `--levels`; `tools/helmholtz/ch6-2f-runs.sh` and `ch6-2f-tables.py`.
+   threads in `--levels`; `tools/helmholtz/tasks/ch6-2f-runs.sh` and `ch6-2f-tables.py`.
 4. Docs: the operator module docs ("M2L"), `fmm-exec/CLAUDE.md` and `fmm-validate/CLAUDE.md`.
 
 ## Tests that prove it
@@ -110,7 +110,7 @@ changed (`Execution::chunks` exists).
 
 ## Machine runs
 
-`tools/helmholtz/ch6-2f-runs.sh` (from `ch6-2b-runs.sh`'s `large` and `matrix` stages): W1
+`tools/helmholtz/tasks/ch6-2f-runs.sh` (from `ch6-2b-runs.sh`'s `large` and `matrix` stages): W1
 and W3 at kD = 100 and W1 at kD = 500, ε = 10⁻³ and 10⁻⁶, `--levels --evaluations`, under
 `PlaneWave` with the split by parents and by child (and `Auto`), and Rotation; each launch twice
 in reversed order.

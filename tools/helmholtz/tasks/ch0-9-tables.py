@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch0-9-tables.py: the time tables of Helmholtz CH0.9 (spike S9,
+"""tools/helmholtz/tasks/ch0-9-tables.py: the time tables of Helmholtz CH0.9 (spike S9,
 docs/helmholtz/tasks/CH0.9.md) from one machine's `times-<variant>-<grid>.md` files
 (spikes/fft-plans/run.sh writes them into spikes/fft-plans/results/<machine>/).
 
-    tools/helmholtz/ch0-9-tables.py <results-dir>
-    tools/helmholtz/ch0-9-tables.py selftest
+    tools/helmholtz/tasks/ch0-9-tables.py <results-dir>
+    tools/helmholtz/tasks/ch0-9-tables.py selftest
 
 Prints two tables, per degree p:
   times   the φ step per box, S → F plus F → R, in µs: the product's (its whole conversions
@@ -22,7 +22,7 @@ Python 3.9 standard library only; the tables are read with tools/helmholtz/commo
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 FFT_COLUMNS = [

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3c3-tables.py: the tables of Helmholtz CH4.3c3's report
+"""tools/helmholtz/tasks/ch4-3c3-tables.py: the tables of Helmholtz CH4.3c3's report
 (`tetraleaf-validate/results/helmholtz-ch4-3c3.md`) from the outputs of
-`tools/helmholtz/ch4-3c3-runs.sh scans` (`helmholtz_calibrate`'s `point:` lines).
+`tools/helmholtz/tasks/ch4-3c3-runs.sh scans` (`helmholtz_calibrate`'s `point:` lines).
 
-    tools/helmholtz/ch4-3c3-tables.py scans <file.md> …    # one row per scan: p at ε/2 per ε
-    tools/helmholtz/ch4-3c3-tables.py margin <file.md> …   # per x: the margin against the rules
-    tools/helmholtz/ch4-3c3-tables.py matrix <dir>         # `verify-matrix`'s outputs
+    tools/helmholtz/tasks/ch4-3c3-tables.py scans <file.md> …    # one row per scan: p at ε/2 per ε
+    tools/helmholtz/tasks/ch4-3c3-tables.py margin <file.md> …   # per x: the margin against the rules
+    tools/helmholtz/tasks/ch4-3c3-tables.py matrix <dir>         # `verify-matrix`'s outputs
 
 `scans` prints one row per (workload, density, kD, level) with the smallest degree meeting ε/2
 at each ε of 10⁻³ … 10⁻⁸ (a launch split by ε, kD = 1000's levels 2 and 3, gives one row from

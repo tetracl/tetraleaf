@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch2-3c-runs.sh: the machine runs of Helmholtz CH2.3c, θ_D calibrated and pruning
+# tools/helmholtz/tasks/ch2-3c-runs.sh: the machine runs of Helmholtz CH2.3c, θ_D calibrated and pruning
 # by default (docs/helmholtz/tasks/CH2.3c.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_boxes
-#     tools/helmholtz/ch2-3c-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-3c-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-3c/<stage>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on
@@ -14,7 +14,7 @@
 # samples, under the library's defaults named as CH2.1b named them (`--m2l auto-pw --diagonal auto
 # --diagonal-build interpolated`, the V and W/X rules of the cost model; on Yukawa Auto runs
 # Rotation). `--pruning` names the pruning of each run (`off`, `default` the library's, or θ_D).
-# `tools/helmholtz/ch2-3c-tables.py` makes the report's tables. Stages:
+# `tools/helmholtz/tasks/ch2-3c-tables.py` makes the report's tables. Stages:
 #   smoke    W3 at 20,000 points, κD = 300, 10⁻⁶, both densities, PRUNINGS (a check of the script)
 #   theta    the calibration (accuracy; one launch per workload, κD and density, every ε and θ_D in
 #            it): W1's sphere, W3 (W4's cube) and W4's sphere, Plummer sphere and clusters at

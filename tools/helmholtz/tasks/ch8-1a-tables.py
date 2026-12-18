@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-1a-tables.py: the tables of Helmholtz CH8.1a's report
-(tetraleaf-validate/results/helmholtz-ch8-1a.md) from `tools/helmholtz/ch8-1a-runs.sh`'s outputs.
+"""tools/helmholtz/tasks/ch8-1a-tables.py: the tables of Helmholtz CH8.1a's report
+(tetraleaf-validate/results/helmholtz-ch8-1a.md) from `tools/helmholtz/tasks/ch8-1a-runs.sh`'s outputs.
 
-    python3 tools/helmholtz/ch8-1a-tables.py <out-dir>…
+    python3 tools/helmholtz/tasks/ch8-1a-tables.py <out-dir>…
 
 Each <out-dir> is one machine and job (its name labels the rows). From `helmholtz_accuracy --top`'s tables
 "Top and stores per rank and node" and "Top and stores per level" (MiB of f64 values):
@@ -34,7 +34,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _NAME = re.compile(r"^(?P<stage>[a-z0-9]+-\d+)\.r(?P<ranks>\d+)\.md$")

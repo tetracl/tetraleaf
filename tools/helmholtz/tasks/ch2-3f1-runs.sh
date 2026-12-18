@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch2-3f1-runs.sh: the machine runs of Helmholtz CH2.3f1, what Yukawa's degree term
+# tools/helmholtz/tasks/ch2-3f1-runs.sh: the machine runs of Helmholtz CH2.3f1, what Yukawa's degree term
 # compensates and the levels under Auto per machine class (docs/helmholtz/tasks/CH2.3f1.md,
 # "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch2-3f1-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-3f1-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-3f1/<stage>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on

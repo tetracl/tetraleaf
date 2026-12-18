@@ -1,14 +1,14 @@
 #!/bin/bash
-# tools/helmholtz/ch8-0c3-runs.sh: the runs of Helmholtz CH8.0c3 (docs/helmholtz/tasks/CH8.0c3.md, "Machine
+# tools/helmholtz/tasks/ch8-0c3-runs.sh: the runs of Helmholtz CH8.0c3 (docs/helmholtz/tasks/CH8.0c3.md, "Machine
 # runs"), from the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/ch8-0c3-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/ch8-0c3-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks with `--threads
 # <threads>`, writing <out-dir>/<stage>.r<ranks>.md and .err, with `--levels` (the table "RCR tables by level":
 # per level the largest rank's MB, the node's one copy under `--node-tables node`) at ε 10⁻⁶. One setting per
 # launch: the build's "RCR tables s" and "evaluate s" (table "Build", the slowest rank's) are reported, so run
-# the timed stages in A B B A order. `tools/helmholtz/ch8-0c3-tables.py <out-dir>…` reads them.
+# the timed stages in A B B A order. `tools/helmholtz/tasks/ch8-0c3-tables.py <out-dir>…` reads them.
 # Stages:
 #   rank-<kd>       W1 at kD = <kd> (500 or 1000), the library's defaults (DEFAULTS, with the pruning),
 #                   `--node-tables rank`: every rank its own RCR tables

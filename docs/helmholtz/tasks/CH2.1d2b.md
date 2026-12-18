@@ -115,7 +115,7 @@ list at 2 and 4 ranks; docs); `print_the_hashes` in `tetraleaf-tables` (release;
 code changes); `cargo test -p tetraleaf-exec --release --test helmholtz -- --ignored yukawa_pairs`.
 
 ## Machine runs
-Kathleen, accuracy only (one `singlenode` job per stage, 1 × 40), `tools/helmholtz/ch2-1d2-runs.sh`
+Kathleen, accuracy only (one `singlenode` job per stage, 1 × 40), `tools/helmholtz/tasks/ch2-1d2-runs.sh`
 (CH2.1d2's stages on the branch, plus `real`):
 - `accuracy`: CH2.1b's 114 cases, Rotation and PlaneWave (as CH2.1d2's), each case's ratio;
 - `worst`: the constant density on W1@16 and W2 (cap 10× and 100×), κD 3–1000, at D1's six ε (CH2.1d2

@@ -5,12 +5,13 @@ examples' outputs and the geometric mean.
 
     python3 tools/helmholtz/common.py selftest
 
-A new report script imports it rather than defining its own `cells`, `tables` or parsers:
+A new report script (in tools/helmholtz/tasks/, README.md) imports it rather than defining its own
+`cells`, `tables` or parsers:
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import common  # noqa: E402
 
-(the explicit path keeps the import working under `python3 -I`, which leaves the script's directory
+(a living tool beside this file takes `.parent`; the explicit path keeps the import working under `python3 -I`, which leaves the script's directory
 off `sys.path`). The scripts written before CHA.10a keep their own copies, so their reports'
 reproduction lines stay valid.
 

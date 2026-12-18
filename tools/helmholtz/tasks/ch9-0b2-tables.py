@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The report tables of Helmholtz CH9.0b2, the host FMM's dipoles on W1 and W3 under the library's defaults
-(docs/helmholtz/tasks/CH9.0b2.md), from the cases' Markdown that `tools/helmholtz/ch9-0b2-runs.sh` leaves in
+(docs/helmholtz/tasks/CH9.0b2.md), from the cases' Markdown that `tools/helmholtz/tasks/ch9-0b2-runs.sh` leaves in
 its output directories (helmholtz-<case>.md, written by `helmholtz_fmm3d compare`; the stage `fmm3d`'s in
 <dir>/fmm3d):
 
-    tools/helmholtz/ch9-0b2-tables.py <table> <dir>…
+    tools/helmholtz/tasks/ch9-0b2-tables.py <table> <dir>…
 
 Tables:
   check   every case file: our three ε rows with both errors, the FMM3D rows its launch asked for, no
@@ -26,7 +26,7 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 

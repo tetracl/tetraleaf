@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-1b-tables.py: the tables of Helmholtz CH5.1b's report
-(tetraleaf-validate/results/helmholtz-ch5-1b.md) from the outputs of tools/helmholtz/ch5-1b-runs.sh.
+"""tools/helmholtz/tasks/ch5-1b-tables.py: the tables of Helmholtz CH5.1b's report
+(tetraleaf-validate/results/helmholtz-ch5-1b.md) from the outputs of tools/helmholtz/tasks/ch5-1b-runs.sh.
 
-    python3 tools/helmholtz/ch5-1b-tables.py summary <dir…>  # per class and rule: misses, worst ℓ2, box
-    python3 tools/helmholtz/ch5-1b-tables.py grid <dir…>     # per case: each rule's worst, per class
-    python3 tools/helmholtz/ch5-1b-tables.py misses <dir…>   # every run outside ε or the 100 ε box
-    python3 tools/helmholtz/ch5-1b-tables.py degrees <dir>   # the degrees of each rule per case, at 10⁻⁶
-    python3 tools/helmholtz/ch5-1b-tables.py factor <dir>    # per case and ε: the tightening it needs
-    python3 tools/helmholtz/ch5-1b-tables.py cost <base> <rule> <dir…>  # build + evaluate, rule / base
-    python3 tools/helmholtz/ch5-1b-tables.py scans <rule> <dir…>  # the scans' needed degrees per level
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py summary <dir…>  # per class and rule: misses, worst ℓ2, box
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py grid <dir…>     # per case: each rule's worst, per class
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py misses <dir…>   # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py degrees <dir>   # the degrees of each rule per case, at 10⁻⁶
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py factor <dir>    # per case and ε: the tightening it needs
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py cost <base> <rule> <dir…>  # build + evaluate, rule / base
+    python3 tools/helmholtz/tasks/ch5-1b-tables.py scans <rule> <dir…>  # the scans' needed degrees per level
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the
 root's `runs/ch5-1b/<class>` and its archive copy). Launches `grid-<tree>-<re>-<im>-<rule>-<class>` (the stage `grid`) and
@@ -21,7 +21,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _GRID = re.compile(r"^grid-(w1-100000-n16|w2-100000x100|w2-100000)-([0-9.]+)-([0-9.]+)-(real|larger|tightened|scaled_[0-9._]+)-(.+)$")

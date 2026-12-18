@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0j-tables.py: the report's tables of Helmholtz CH4.0j from the launches
-of tools/helmholtz/ch4-0j-runs.sh, beside CH4.0h's launches of the same machine
+"""tools/helmholtz/tasks/ch4-0j-tables.py: the report's tables of Helmholtz CH4.0j from the launches
+of tools/helmholtz/tasks/ch4-0j-runs.sh, beside CH4.0h's launches of the same machine
 (docs/helmholtz/tasks/CH4.0j.md).
 
     ch4-0j-tables.py matrix <ch4-0j-dir> <ch4-0h-dir>   CH3.6's matrix at one rank per node

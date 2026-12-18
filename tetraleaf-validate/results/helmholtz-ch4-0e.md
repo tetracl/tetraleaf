@@ -809,7 +809,7 @@ in `fmm3d-<case>.md` of each machine's archive.
   user's process at the checks. Its first FMM3D stage had the same one-thread defect (and the
   grid from 10⁻²); its outputs are kept apart as `invalid-fmm3d-1thread/`, unused.
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/logs/ch4-0e/`; the scripts
-  `tools/helmholtz/ch4-0e-runs.sh` and `ch4-0e-tables.py` (the tables of §2–§4 are its
+  `tools/helmholtz/tasks/ch4-0e-runs.sh` and `ch4-0e-tables.py` (the tables of §2–§4 are its
   `compare`, `summary`, `splits`, `levels`, `estimate`, `blocks`, `machines` and `t1` steps).
 
 ## 7. Questions for sign-off

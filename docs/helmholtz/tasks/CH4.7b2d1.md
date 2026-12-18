@@ -90,7 +90,7 @@ runs in `tools/helmholtz/`. Laplace's paths, `tetraleaf-plan` and `tetraleaf-tab
 4. **The harness.** `Case::work_per_thread` (`Off` in `Case::new`, the library's in `Case::defaults`),
    `--work-per-thread machine|off|<seconds>` in `helmholtz_flags` (its table, tests, `apply`), `Row::pool_work` and a
    build-table column "pool work s" after the existing ones; `check_defaults` holds `Case::defaults` to the builder.
-5. **Runs and tables.** `tools/helmholtz/ch4-7b2d1-runs.sh` (from `ch4-7a-runs.sh`, the gate copied from
+5. **Runs and tables.** `tools/helmholtz/tasks/ch4-7b2d1-runs.sh` (from `ch4-7a-runs.sh`, the gate copied from
    `ch2-1d3c2-runs.sh`'s line as that script's) and `ch4-7b2d1-tables.py` on `tools/helmholtz/common.py`.
 
 Bytes moved: none changes (the pool's size changes no exchange, residency or copy; one all-reduce of one f64 per build).

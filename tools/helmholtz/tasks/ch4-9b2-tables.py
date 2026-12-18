@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-9b2-tables.py: the report tables of Helmholtz CH4.9b2, L2P with gradients by
+"""tools/helmholtz/tasks/ch4-9b2-tables.py: the report tables of Helmholtz CH4.9b2, L2P with gradients by
 the batched kernel (docs/helmholtz/tasks/CH4.9b2.md), from the outputs of
-`tools/helmholtz/ch4-9b2-runs.sh`.
+`tools/helmholtz/tasks/ch4-9b2-runs.sh`.
 
-    python3 tools/helmholtz/ch4-9b2-tables.py runs <out-dir>     # per case: L2P, P2M, evaluation, errors
-    python3 tools/helmholtz/ch4-9b2-tables.py levels <out-dir>   # per case and level: L2P and P2M
-    python3 tools/helmholtz/ch4-9b2-tables.py worst <out-dir>    # the constant density's errors
-    python3 tools/helmholtz/ch4-9b2-tables.py parts <out-dir>    # helmholtz_leaf: the L2P kernel per point
-    python3 tools/helmholtz/ch4-9b2-tables.py native <out-dir>   # the baseline build against target-cpu=native
-    python3 tools/helmholtz/ch4-9b2-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-9b2-tables.py runs <out-dir>     # per case: L2P, P2M, evaluation, errors
+    python3 tools/helmholtz/tasks/ch4-9b2-tables.py levels <out-dir>   # per case and level: L2P and P2M
+    python3 tools/helmholtz/tasks/ch4-9b2-tables.py worst <out-dir>    # the constant density's errors
+    python3 tools/helmholtz/tasks/ch4-9b2-tables.py parts <out-dir>    # helmholtz_leaf: the L2P kernel per point
+    python3 tools/helmholtz/tasks/ch4-9b2-tables.py native <out-dir>   # the baseline build against target-cpu=native
+    python3 tools/helmholtz/tasks/ch4-9b2-tables.py selftest
 
 Each case of `levels` has four launches, kernel-1, reference-1, reference-2, kernel-2 (ABBA): a
 setting's time is the mean of its two launches, its spread the two launches' ratio. `kernel` is the
@@ -23,7 +23,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 # The levels table leaves out levels whose reference L2P and P2M both take less than this (no

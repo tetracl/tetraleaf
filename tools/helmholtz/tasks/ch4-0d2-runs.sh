@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0d2-runs.sh: the machine runs of Helmholtz CH4.0d2, the V pairs
+# tools/helmholtz/tasks/ch4-0d2-runs.sh: the machine runs of Helmholtz CH4.0d2, the V pairs
 # between leaves as near pairs (docs/helmholtz/tasks/CH4.0d2.md, "Machine runs"), from the
 # repository root after the example was built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-0d2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-0d2-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` with `--m2l rotation,auto-pw` (Rotation, all-RCR,
 # and the library's default, Auto with the exponential M2L), a list of `--near-v`

@@ -5,8 +5,8 @@ CH5.4b1 and CH5.4b2 on 2026-12-07, the user: "Split: b1 form, b2 verify (Recomme
 ("Complex k"), §3.6 (the diagonal form's bound and rule), §5.6, §9.1; §10 CH5.1. Review
 `docs/reviews/2026-12-06-H5.md` M28, A19. Builds on CH5.4a (`helmholtz-ch5-4a.md`).
 
-Runs: `tools/helmholtz/ch5-4-runs.sh`, stages `f1000` and `form` (CH5.4b's, the form at ε), `need` and `window`
-with `FORM=level` and `FORM=off,level` (this task's). Tables: `tools/helmholtz/ch5-4-tables.py`, modes `need`,
+Runs: `tools/helmholtz/tasks/ch5-4-runs.sh`, stages `f1000` and `form` (CH5.4b's, the form at ε), `need` and `window`
+with `FORM=level` and `FORM=off,level` (this task's). Tables: `tools/helmholtz/tasks/ch5-4-tables.py`, modes `need`,
 `summary`, `misses`, `form`, `formcost`, `classes`, `alltargets` (`--form off|eps|level` picks the rows). Raw
 outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4b1/avx512/`, `~/projects/fmm-archive/locust/runs/ch5-4b1/neon/`
 and, for the stages run before the split, `~/projects/fmm-archive/locust/runs/ch5-4b/{neon,neon-proto}/`.

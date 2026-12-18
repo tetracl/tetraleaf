@@ -3,8 +3,8 @@
 Task plan: `docs/helmholtz/tasks/CH5.1b.md`. Branch `tbetcke/h-ch5-1b`. Proposal §3.5 (the degree rule,
 "Complex k", Yukawa's term), §3.6, §5.5, §9.1; §10 CH5.1 (split into CH5.1a–c on 2026-12-04).
 
-Runs: `tools/helmholtz/ch5-1b-runs.sh`, stages `smoke`, `study`, `scans`, `grid`, `factor`, `w1`. Tables:
-`tools/helmholtz/ch5-1b-tables.py`, modes `summary`, `grid`, `misses`, `degrees`, `factor`, `cost`. Raw
+Runs: `tools/helmholtz/tasks/ch5-1b-runs.sh`, stages `smoke`, `study`, `scans`, `grid`, `factor`, `w1`. Tables:
+`tools/helmholtz/tasks/ch5-1b-tables.py`, modes `summary`, `grid`, `misses`, `degrees`, `factor`, `cost`. Raw
 outputs: `~/projects/fmm-archive/kathleen/runs/ch5-1b/` (`avx512`, `avx2`: the first grid, the study and
 the factor stage; `v2/avx512`, `v2/avx2`: the candidate) and `~/projects/fmm-archive/locust/runs/ch5-1b/`
 (`neon`: the study, the scans, the first grid; `v2/neon`: the candidate).

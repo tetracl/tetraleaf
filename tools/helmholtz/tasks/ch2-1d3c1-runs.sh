@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch2-1d3c1-runs.sh: the machine runs of Helmholtz CH2.1d3c1, Yukawa's near-rule
+# tools/helmholtz/tasks/ch2-1d3c1-runs.sh: the machine runs of Helmholtz CH2.1d3c1, Yukawa's near-rule
 # constants (docs/helmholtz/tasks/CH2.1d3c1.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_boxes
-#     tools/helmholtz/ch2-1d3c1-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-1d3c1-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-1d3c1/<stage>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on Kathleen
@@ -13,7 +13,7 @@
 # samples, the library's degrees and pruning (`--pruning default`); every time a decision reads comes
 # from a launch of one setting (Kathleen runs a setting 1.09–1.20× slower the second time in a launch:
 # CH4.3b2c §6), in the order A B B A over the settings (`-a` forward, `-b` reversed).
-# `tools/helmholtz/ch2-1d3c1-tables.py` fits the constants and makes the report's tables. Stages:
+# `tools/helmholtz/tasks/ch2-1d3c1-tables.py` fits the constants and makes the report's tables. Stages:
 #   calibrate   CAL_TREES (default W1, W3 and W4's four distributions at 10⁵, each at the library's leaf
 #               size and at 64 points) at κD = CAL_KAPPAS (default 1 10 100) and ε = CAL_EPS (default
 #               1e-3 1e-6 1e-8), the W and X rule off, each setting of CAL_SETTINGS (`<m2l>:<near-v>`,

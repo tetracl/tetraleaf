@@ -78,7 +78,7 @@ Homebrew FFTW 3.3.11 without SIMD (`tools/m6/machine.md`).
   launch.
 - `SPIKE_REPORT.md`; `spikes/README.md` (the spike's row and its build line, the exception to
   "one spikes workspace").
-- `tools/helmholtz/ch0-9-tables.py`: the report's time tables from one machine's times files,
+- `tools/helmholtz/tasks/ch0-9-tables.py`: the report's time tables from one machine's times files,
   reading them with `common.tables` and `common.find_table`.
 - Conventions: none.
 

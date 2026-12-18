@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-1b-tables.py: the tables of Helmholtz CH8.1b's report
-(tetraleaf-validate/results/helmholtz-ch8-1b.md) from `tools/helmholtz/ch8-1b-runs.sh`'s outputs.
+"""tools/helmholtz/tasks/ch8-1b-tables.py: the tables of Helmholtz CH8.1b's report
+(tetraleaf-validate/results/helmholtz-ch8-1b.md) from `tools/helmholtz/tasks/ch8-1b-runs.sh`'s outputs.
 
-    python3 tools/helmholtz/ch8-1b-tables.py <out-dir>…
+    python3 tools/helmholtz/tasks/ch8-1b-tables.py <out-dir>…
 
 Each <out-dir> is one machine and job (its name labels the rows). Every output is read as CH8.1a's
 (`ch8-1a-tables.py`'s `launch`: `helmholtz_accuracy --top`'s tables "Top and stores per rank and node" and "Top and
@@ -30,7 +30,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import common  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location("ch8_1a_tables", HERE / "ch8-1a-tables.py")

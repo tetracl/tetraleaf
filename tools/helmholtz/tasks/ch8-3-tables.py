@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-3-tables.py: the tables of Helmholtz CH8.3's report
-(tetraleaf-validate/results/helmholtz-ch8-3.md) from `tools/helmholtz/ch8-3-runs.sh`'s outputs.
+"""tools/helmholtz/tasks/ch8-3-tables.py: the tables of Helmholtz CH8.3's report
+(tetraleaf-validate/results/helmholtz-ch8-3.md) from `tools/helmholtz/tasks/ch8-3-runs.sh`'s outputs.
 
-    python3 tools/helmholtz/ch8-3-tables.py <out-dir>
-    python3 tools/helmholtz/ch8-3-tables.py selftest
+    python3 tools/helmholtz/tasks/ch8-3-tables.py <out-dir>
+    python3 tools/helmholtz/tasks/ch8-3-tables.py selftest
 
 <out-dir> holds one launch of `helmholtz_accuracy --levels` per file, `<binary>-<case>.r<ranks>x<threads>.<launch>.md`
 (ch8-3-runs.sh; binary `before`, the translations of every level pair, or `after`, only from the first far level). The
@@ -30,7 +30,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import common  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location("ch8_2_tables", HERE / "ch8-2-tables.py")

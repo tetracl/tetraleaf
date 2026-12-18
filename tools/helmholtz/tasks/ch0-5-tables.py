@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch0-5-tables.py: the tables of Helmholtz CH0.5 (spike S5,
+"""tools/helmholtz/tasks/ch0-5-tables.py: the tables of Helmholtz CH0.5 (spike S5,
 docs/helmholtz/tasks/CH0.5.md) from one machine's outputs of `spikes/fft-device/run.sh`
 (`accuracy-<backend>.md`, `times-<backend>.md`).
 
-    tools/helmholtz/ch0-5-tables.py <results-dir> <backend>
-    tools/helmholtz/ch0-5-tables.py selftest
+    tools/helmholtz/tasks/ch0-5-tables.py <results-dir> <backend>
+    tools/helmholtz/tasks/ch0-5-tables.py selftest
 
 Prints, for the backend (cuda or cpu):
   accuracy  per path and direction, the largest relative ℓ2 per ring against the double-double
@@ -24,7 +24,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 GEMMS = ["gemm:simple_unit", "gemm:double_unit", "gemm:tiled"]

@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch2-1e-runs.sh: the machine runs of Helmholtz CH2.1e, Yukawa's batched L2P
+# tools/helmholtz/tasks/ch2-1e-runs.sh: the machine runs of Helmholtz CH2.1e, Yukawa's batched L2P
 # (docs/helmholtz/tasks/CH2.1e.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch2-1e-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-1e-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` at one rank with every core (1 x 40 on a Kathleen node),
 # Yukawa (`--kd 0 --kim κ`, D = 1, so κD is κ), with gradients and §9.1's samples, under the
@@ -11,10 +11,10 @@
 # W/X rules of the cost model; on Yukawa Auto runs Rotation), and one leaf setting per launch:
 # `--leaves kernel` (the batched P2M and, since CH2.1e, L2P: the library's default) or
 # `--leaves reference` (the per-point reference calls of both; P2P stays the vectorised kernel). Accuracy may share a launch, times
-# may not (review 2026-11-24, B12). `tools/helmholtz/ch2-1e-tables.py` makes the report's tables.
+# may not (review 2026-11-24, B12). `tools/helmholtz/tasks/ch2-1e-tables.py` makes the report's tables.
 # Stages:
 #   smoke     W1's sphere at 20,000 points, κD = 1, 10⁻⁶, the kernel then the reference
-#   accuracy  CH2.1b's cases (`tools/helmholtz/ch2-1b-runs.sh accuracy`): W1 at 10⁵ points, W3 at
+#   accuracy  CH2.1b's cases (`tools/helmholtz/tasks/ch2-1b-runs.sh accuracy`): W1 at 10⁵ points, W3 at
 #             10⁵ and W4's four distributions at 10⁵ at κD = KAPPAS (default 0.01 0.1 1 10 100
 #             1000) and ε = 10⁻³, 10⁻⁶, 10⁻⁸ in one launch per (workload, κD, leaves); W3 at 10⁶ at
 #             10⁻⁶; real charges; and W1 at 10⁵ at κD = 1 and 100, 10⁻⁶, complex charges

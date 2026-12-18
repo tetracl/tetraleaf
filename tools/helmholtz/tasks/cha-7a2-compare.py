@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/cha-7a2-compare.py: Helmholtz CHA.7a2's checksum comparison
-(docs/helmholtz/tasks/CHA.7a2.md): the outputs of `tools/helmholtz/cha-7a2-runs.sh` on `main`'s binary
+"""tools/helmholtz/tasks/cha-7a2-compare.py: Helmholtz CHA.7a2's checksum comparison
+(docs/helmholtz/tasks/CHA.7a2.md): the outputs of `tools/helmholtz/tasks/cha-7a2-runs.sh` on `main`'s binary
 and on the branch's, table by table and row by row, every cell but the times and memory equal.
 
-    python3 tools/helmholtz/cha-7a2-compare.py <main-dir> <branch-dir>
+    python3 tools/helmholtz/tasks/cha-7a2-compare.py <main-dir> <branch-dir>
 
 Compares every `*.md` of <main-dir> with the file of the same name in <branch-dir>: the same tables
 under the same headings, the same rows in the same order, every cell equal but those of a column
@@ -20,7 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _TIMED = re.compile(r"(^| )s$|ns per|MB|GB|seconds|thread-s")

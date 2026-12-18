@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-4b2-tables.py: the tables of Helmholtz CH5.4b2's report
-(tetraleaf-validate/results/helmholtz-ch5-4b2.md) from the outputs of tools/helmholtz/ch5-4-runs.sh's
+"""tools/helmholtz/tasks/ch5-4b2-tables.py: the tables of Helmholtz CH5.4b2's report
+(tetraleaf-validate/results/helmholtz-ch5-4b2.md) from the outputs of tools/helmholtz/tasks/ch5-4-runs.sh's
 stages `window`, `ends`, `random`, `ch51b`, `weak` and `time` (docs/helmholtz/tasks/CH5.4b2.md).
 
-    python3 tools/helmholtz/ch5-4b2-tables.py summary <dir…>   # per class, stage, tree, density, rule, form
-    python3 tools/helmholtz/ch5-4b2-tables.py misses <dir…>    # every run outside target at the samples
-    python3 tools/helmholtz/ch5-4b2-tables.py alltargets <dir…>  # runs whose all-target ℓ2 exceeds ε
-    python3 tools/helmholtz/ch5-4b2-tables.py form <dir…>      # the form's added error (off, then at ε_l)
-    python3 tools/helmholtz/ch5-4b2-tables.py byim <dir…>      # per Im kD: the candidate's worst (the range)
-    python3 tools/helmholtz/ch5-4b2-tables.py pairs <dir…>     # per case: OLD against CAND, worst and degrees
-    python3 tools/helmholtz/ch5-4b2-tables.py time <dir…>      # A B B A: CAND over OLD, build and evaluate
-    python3 tools/helmholtz/ch5-4b2-tables.py selftest
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py summary <dir…>   # per class, stage, tree, density, rule, form
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py misses <dir…>    # every run outside target at the samples
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py alltargets <dir…>  # runs whose all-target ℓ2 exceeds ε
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py form <dir…>      # the form's added error (off, then at ε_l)
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py byim <dir…>      # per Im kD: the candidate's worst (the range)
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py pairs <dir…>     # per case: OLD against CAND, worst and degrees
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py time <dir…>      # A B B A: CAND over OLD, build and evaluate
+    python3 tools/helmholtz/tasks/ch5-4b2-tables.py selftest
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`). A launch
 is `<stage>-<tree>-<re>-<im>[-<density>]-<rule>[-<form>][-<ε>-<a|b>]-<class>`: the tree a tag of
@@ -29,7 +29,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _LAUNCH = re.compile(

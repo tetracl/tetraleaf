@@ -1,15 +1,15 @@
 #!/bin/bash
-# tools/helmholtz/ch8-0d-runs.sh: the runs of Helmholtz CH8.0d (docs/helmholtz/tasks/CH8.0d.md, "Machine runs"), from
+# tools/helmholtz/tasks/ch8-0d-runs.sh: the runs of Helmholtz CH8.0d (docs/helmholtz/tasks/CH8.0d.md, "Machine runs"), from
 # the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/ch8-0d-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/ch8-0d-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks with `--threads <threads>`,
 # writing <out-dir>/<stage>.r<ranks>t<threads>.md and .err (`.mem.md` and `.mem.err` with MEMORY=1), at ε 10⁻⁶ with
 # `--levels --evaluations 3`, the library's defaults with the pruning (DEFAULTS) unless the stage names otherwise.
 # MEMORY=1 adds `--node-memory 20`, the resident memory per node sampled every 20 ms (the table "Node memory"); the
 # sampler slows the ranks, so the timed passes run without it. One setting per launch: run the timed stages in
-# A B B A order. `tools/helmholtz/ch8-0d-tables.py <out-dir>…` reads them.
+# A B B A order. `tools/helmholtz/tasks/ch8-0d-tables.py <out-dir>…` reads them.
 # Stages (<kind>-<kd>):
 #   rank-<kd>     W1 at kD = <kd> (100, 500 or 1000), `--node-tables rank`: every rank its own tables
 #   node-<kd>     as rank-<kd> with `--node-tables node`: the tables, the signatures, one copy per node

@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-0h-runs.sh: the machine runs of Helmholtz CH4.0h, the build by part and
+# tools/helmholtz/tasks/ch4-0h-runs.sh: the machine runs of Helmholtz CH4.0h, the build by part and
 # in parallel (docs/helmholtz/tasks/CH4.0h.md, "Machine runs"), from the repository root
 # after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-0h-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-0h-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` at the library's defaults as CH4.0e's did
 # (`--m2l auto-pw --near-v cost --near-wx cost`, the leaf size and c_leaf the library's), with

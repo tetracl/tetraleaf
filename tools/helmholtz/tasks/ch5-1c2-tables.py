@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-1c2-tables.py: the tables of Helmholtz CH5.1c2's report
-(tetraleaf-validate/results/helmholtz-ch5-1c2.md) from the outputs of tools/helmholtz/ch5-1c2-runs.sh.
+"""tools/helmholtz/tasks/ch5-1c2-tables.py: the tables of Helmholtz CH5.1c2's report
+(tetraleaf-validate/results/helmholtz-ch5-1c2.md) from the outputs of tools/helmholtz/tasks/ch5-1c2-runs.sh.
 
-    python3 tools/helmholtz/ch5-1c2-tables.py summary <dir…>  # per class, tree and form: misses, ratios
-    python3 tools/helmholtz/ch5-1c2-tables.py classes <dir…>  # the classes each form takes, per tree
-    python3 tools/helmholtz/ch5-1c2-tables.py cases <dir…>    # per case: classes and worst ratio per form
-    python3 tools/helmholtz/ch5-1c2-tables.py ratios <dir…>   # every run above the 1.1 ratio
-    python3 tools/helmholtz/ch5-1c2-tables.py misses <dir…>   # every run outside ε or the 100 ε box
-    python3 tools/helmholtz/ch5-1c2-tables.py real <dir…>     # the real-k cases: the form on and off
-    python3 tools/helmholtz/ch5-1c2-tables.py also <dir…>     # CH5.1c's second Also: ε/100 and ε/1000
-    python3 tools/helmholtz/ch5-1c2-tables.py times <dir…>    # the times stage: radii over S6
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py summary <dir…>  # per class, tree and form: misses, ratios
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py classes <dir…>  # the classes each form takes, per tree
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py cases <dir…>    # per case: classes and worst ratio per form
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py ratios <dir…>   # every run above the 1.1 ratio
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py misses <dir…>   # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py real <dir…>     # the real-k cases: the form on and off
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py also <dir…>     # CH5.1c's second Also: ε/100 and ε/1000
+    python3 tools/helmholtz/tasks/ch5-1c2-tables.py times <dir…>    # the times stage: radii over S6
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the root's
 `runs/ch5-1c2/<class>` and its archive copy). Launches `<stage>-<tree>-<re>-<im>-<density>-<class>`
@@ -27,7 +27,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _CASE = re.compile(r"^(w1|grid|real)-(w1|w1-100000-n16|w2-100000)-([0-9.]+)-([0-9.]+)-(random|constant)-(.+)$")

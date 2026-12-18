@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch2-2a-runs.sh: the machine runs of Helmholtz CH2.2a, the RCR tables per level in
+# tools/helmholtz/tasks/ch2-2a-runs.sh: the machine runs of Helmholtz CH2.2a, the RCR tables per level in
 # a store (docs/helmholtz/tasks/CH2.2a.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch2-2a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-2a-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` at one rank with every core (1 x 40 on a Kathleen node) on
 # W1's sphere at a fixed N (`w1:<n>`: the points, and so the FMM's domain, the same at every kD, so
@@ -27,7 +27,7 @@
 # ONLY (a regular expression on the launch names), DRY_RUN (print the launches only). Each launch
 # writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log. Times are read on Kathleen's
 # exclusive nodes only, never asserted; no run on the M6 without the user's go-ahead.
-# `tools/helmholtz/ch2-2a-tables.py` makes the report's tables.
+# `tools/helmholtz/tasks/ch2-2a-tables.py` makes the report's tables.
 set -u
 out=$1
 shift

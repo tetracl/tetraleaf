@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/group-a-anchor.sh: the anchor of Helmholtz group A's CHA.6d (docs/helmholtz/tasks/group-a.md, "Machine
+# tools/helmholtz/tasks/group-a-anchor.sh: the anchor of Helmholtz group A's CHA.6d (docs/helmholtz/tasks/group-a.md, "Machine
 # runs"; review 2026-12-16, B42; review 2026-12-14, B33): Laplace's benchmark at a fixed anchor commit (A, CHR.2's
 # baseline f4a2c71) against the branch (B), five runs a side in the order A B B A A B B A A B, each side in its own
 # checkout and target directory, both built by the toolchain of the branch's rust-toolchain.toml (the anchor predates
 # the pin; CHR.2 ran the same 1.99.0):
 #
-#     tools/helmholtz/group-a-anchor.sh <checkout A> <checkout B> <out-dir>
+#     tools/helmholtz/tasks/group-a-anchor.sh <checkout A> <checkout B> <out-dir>
 #
 # Parts (PARTS, default "chr2 dense" where BACKENDS names cuda, else "chr2"):
 #   chr2   CHR.2's D9 command as it was: tools/bench/run.sh --backend $BACKENDS --precision f32,f64 --degree 3,6,8,
@@ -32,7 +32,7 @@ set -u
 A=$(cd "$1" && pwd) B=$(cd "$2" && pwd) OUT=$3
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
-here=$(cd "$(dirname "$0")/../.." && pwd)
+here=$(cd "$(dirname "$0")/../../.." && pwd)
 BACKENDS=${BACKENDS:-host,cuda}
 case $BACKENDS in
     *cuda*) PARTS=${PARTS:-chr2 dense} ;;

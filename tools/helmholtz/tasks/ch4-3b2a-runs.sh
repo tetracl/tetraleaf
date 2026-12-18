@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch4-3b2a-runs.sh: the machine runs of Helmholtz CH4.3b2a, the diagonal form's
+# tools/helmholtz/tasks/ch4-3b2a-runs.sh: the machine runs of Helmholtz CH4.3b2a, the diagonal form's
 # time rule at matched accuracy (docs/helmholtz/tasks/CH4.3b2a.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch4-3b2a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-3b2a-runs.sh <out-dir> <stage…>
 #
 # Every launch runs `helmholtz_accuracy` on one rank with every core (Kathleen 1 × 40, locust
 # 1 × 72), with `--levels`, the near rules of the defaults, §9.1's complex charges and samples,
@@ -12,7 +12,7 @@
 # case (kD, ε) under the library's defaults (`--m2l auto-pw`) with `--diagonal off,auto` and
 # `--diagonal-costs machine,form,rcr`: the defaults (the waves), the time rule at the machine's
 # costs, and the time rule forcing the form (where a class passes, else RCR) and RCR on every
-# level it reaches, all at the levels' resolving degrees. `tools/helmholtz/ch4-3b2a-tables.py`
+# level it reaches, all at the levels' resolving degrees. `tools/helmholtz/tasks/ch4-3b2a-tables.py`
 # makes the report's tables. Stages:
 #   w1        W1 at kD = 100, 200, 500 at ε 10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸, and kD = 1000 at 10⁻⁶
 #   w3        W3 at N = 10⁶, kD = 200 and 500, at ε 10⁻³, 10⁻⁶, 10⁻⁷, 10⁻⁸

@@ -78,7 +78,7 @@ convention; no dependency.
   the chain's geometry pruning level 2 at the default θ_D wherever that loss would exceed θ_D ε.
 - Docs: the `pruning` module, the builder, the crate `CLAUDE.md` paragraph, `tetraleaf-validate`'s
   `CLAUDE.md` paragraph.
-- `tools/helmholtz/ch2-3c-runs.sh` (stages below) and `ch2-3c-tables.py` (on
+- `tools/helmholtz/tasks/ch2-3c-runs.sh` (stages below) and `ch2-3c-tables.py` (on
   `tools/helmholtz/common.py`: `cells`, `number`, `tables`, the parsers of `helmholtz_accuracy` and
   `helmholtz_boxes`). Report `tetraleaf-validate/results/helmholtz-ch2-3c.md`.
 
@@ -105,7 +105,7 @@ MPI list at 2 and 4 ranks; the debug run of `helmholtz_fmm` timed against CH2.3b
 ## Machine runs
 
 Kathleen, one node per job (`singlenode`, slow nodes excluded), release builds, BLAS threads 1,
-1 × 40 unless named; `tools/helmholtz/ch2-3c-runs.sh`, sync and a dry run before every submit.
+1 × 40 unless named; `tools/helmholtz/tasks/ch2-3c-runs.sh`, sync and a dry run before every submit.
 Yukawa is `--kd 0 --kim κ`, real charges, gradients, §9.1's 1,000 samples, the library's defaults
 named as in CH2.1b (`--m2l auto-pw --diagonal auto --diagonal-build interpolated`, the V and W/X
 rules of the cost model).

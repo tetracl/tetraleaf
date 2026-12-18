@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch6-2a-runs.sh: the machine runs of Helmholtz CH6.2a
+# tools/helmholtz/tasks/ch6-2a-runs.sh: the machine runs of Helmholtz CH6.2a
 # (docs/helmholtz/tasks/CH6.2a.md, "Machine runs"), from the repository root after the
 # example was built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch6-2a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch6-2a-runs.sh <out-dir> <stage…>
 #
 # Stages: `budgets` (W1 at kD = 500 and W3 at kD = 100 at ε = 1e-6 under `--m2l planewave`
 # at one rank × THREADS threads: Rotation once, then the waves budget whole, the default,

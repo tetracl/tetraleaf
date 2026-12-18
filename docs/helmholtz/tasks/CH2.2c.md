@@ -12,7 +12,7 @@ form one build of the store's least-recently-used order, with eviction at its en
 ## Acceptance (roadmap, CH2.2c's *Done when*; the parent row of proposal §10, CH2.2: "build cost and memory reported; reuse of levels across an octave sweep shown")
 A store build spans several `build_in` calls with eviction at its end (`tetraleaf-tables`' store
 API), and `select_tables` makes one across its families and levels (`tetraleaf-exec`); the capped
-sweep (`tools/helmholtz/ch2-2b3b-runs.sh capped`, 256 MiB) reuses at every kD what the uncapped
+sweep (`tools/helmholtz/tasks/ch2-2b3b-runs.sh capped`, 256 MiB) reuses at every kD what the uncapped
 store reuses, outputs bit for bit (tests: a cap below one operator's tables, warm and at k
 doubled).
 
@@ -95,7 +95,7 @@ operator changes; `tetraleaf-tables`' and `tetraleaf-exec`'s crate checks; the d
 
 ## Machine runs
 Kathleen, `run.sbatch`, `singlenode`, one node, 1 × 40, `--exclude=node-c11b-004,node-c11b-013`:
-the release build of `helmholtz_accuracy`, then `tools/helmholtz/ch2-2b3b-runs.sh <out> real capped`
+the release build of `helmholtz_accuracy`, then `tools/helmholtz/tasks/ch2-2b3b-runs.sh <out> real capped`
 (CAP_MB 256, the default): the uncapped sweep (store and cold launches) and the capped one, W1 at
 10⁶ points, kD 62.5–1000, ε = 10⁻⁶, the defaults named. Decides the acceptance: `ch2-2b3b-tables.py
 capped` shows the capped store's built and reused equal to the uncapped store's at every kD
@@ -119,7 +119,7 @@ setting its own launch (review 2026-11-24, B12). Report: `tetraleaf-validate/res
 ## Pending runs
 None. Kathleen job 677498 on node-c11a-023, 2026-11-29 13:07–13:11 (`run.sbatch`, `singlenode`,
 `--exclude=node-c11b-004,node-c11b-013`): the release build of `helmholtz_accuracy` at cec8199, then
-`tools/helmholtz/ch2-2b3b-runs.sh <out> real capped`; every launch exit 0 (the later commits: docs,
+`tools/helmholtz/tasks/ch2-2b3b-runs.sh <out> real capped`; every launch exit 0 (the later commits: docs,
 records and the Classes build, which these runs do not reach). Outputs in
 `~/projects/fmm-archive/kathleen/runs/ch2-2c/` with the job's log.
 

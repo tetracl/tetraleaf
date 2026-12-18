@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/group-a-tables.py: the tables of Helmholtz group A's anchor (CHA.6d; docs/helmholtz/tasks/group-a.md)
-from tools/helmholtz/group-a-anchor.sh's reports.
+"""tools/helmholtz/tasks/group-a-tables.py: the tables of Helmholtz group A's anchor (CHA.6d; docs/helmholtz/tasks/group-a.md)
+from tools/helmholtz/tasks/group-a-anchor.sh's reports.
 
-    python3 tools/helmholtz/group-a-tables.py <out-dir> [A-name B-name]
-    python3 tools/helmholtz/group-a-tables.py selftest
+    python3 tools/helmholtz/tasks/group-a-tables.py <out-dir> [A-name B-name]
+    python3 tools/helmholtz/tasks/group-a-tables.py selftest
 
 Each report `<run>-<side>-<part>[-r].md` is one run of tetraleaf-bench (nd-fmm-bench at the anchor; the same tables).
 A repeated run (`-r`, the gate's repeat of a contended one) replaces its first, which is listed. Two tables:
@@ -20,7 +20,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 

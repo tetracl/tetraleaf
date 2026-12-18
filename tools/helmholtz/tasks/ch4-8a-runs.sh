@@ -1,16 +1,16 @@
 #!/bin/bash
-# tools/helmholtz/ch4-8a-runs.sh: the machine runs of Helmholtz CH4.8a, the constant density on W2
+# tools/helmholtz/tasks/ch4-8a-runs.sh: the machine runs of Helmholtz CH4.8a, the constant density on W2
 # mapped and a remedy chosen (docs/helmholtz/tasks/CH4.8a.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch4-8a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-8a-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, the slow nodes excluded, e.g.
 #
 #     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- \
 #         run.sbatch 'cargo build --release -p tetraleaf-validate --example helmholtz_boxes' \
-#         'tools/helmholtz/ch4-8a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-8a map all survey'
+#         'tools/helmholtz/tasks/ch4-8a-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-8a map all survey'
 #
 # Every launch runs `helmholtz_boxes` at one rank with every core under the library's defaults
 # (`--m2l defaults`), one ε, the reference at every point to N = 2·10⁵ and above at §9.1's samples,

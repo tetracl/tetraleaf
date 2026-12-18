@@ -29,7 +29,7 @@ and checked on another, so that CHA.7e can weigh blocks by it.
 - `HelmholtzFmm::level_counts`, `kind_timings` (CHA.7d1, CHA.7c), `HelmholtzOperator::{m2l_on, degree,
   translation_degree, diagonal_classes, diagonal_shapes, plane_wave_waves, skips}`.
 - `tetraleaf-validate/src/helmholtz_accuracy.rs` `RankWork`, `WorkFit`, `Row::work_fit`; the example's `--work`.
-- CH8.0d's report §3 (the matrix families per node), its runs script `tools/helmholtz/ch8-0d-runs.sh`.
+- CH8.0d's report §3 (the matrix families per node), its runs script `tools/helmholtz/tasks/ch8-0d-runs.sh`.
 
 ## Changes
 tetraleaf-exec (`cost/helmholtz.rs` and `helmholtz/fmm.rs`, both Helmholtz's paths; not `cost.rs`), tetraleaf-validate
@@ -56,7 +56,7 @@ tetraleaf-exec (`cost/helmholtz.rs` and `helmholtz/fmm.rs`, both Helmholtz's pat
    measured compute net of the barriers, `WorkModel` with `error_max`, both max over mean); `Row::rank_work` gains per
    level the model's constants (`RankWork::model`, filled from `level_costs`); `--work`'s table "Work model" gains the
    columns "deviation, model", "modelled max / mean, model" and "compute net of barriers max s" after the existing ones.
-4. **Scripts**: `tools/helmholtz/cha-7d2-runs.sh` (stages below, as `ch8-0d-runs.sh`), `cha-7d2-fit.py` (reads the fit
+4. **Scripts**: `tools/helmholtz/tasks/cha-7d2-runs.sh` (stages below, as `ch8-0d-runs.sh`), `cha-7d2-fit.py` (reads the fit
    stages' tables "Work per level and kind", "M2L per level" and "Diagonal M2L", fits each class's constants by
    weighted least squares on the per-level times, prints them as Rust and the residuals per level and kind),
    `cha-7d2-tables.py` (the report's tables); all on `tools/helmholtz/common.py`.
@@ -82,7 +82,7 @@ and `--workspace` at opt-level 1; the MPI list at 2 and 4); `cpu` check of valid
 Every run `helmholtz_accuracy` in release at ε = 10⁻⁶, one thread per rank (`--threads 1`), `--work --levels
 --evaluations 3` (the last evaluation's times), the library's defaults (`--m2l auto-pw`, `--near-v cost --near-wx
 cost --diagonal auto --diagonal-build interpolated --pruning default`, `--node-tables auto`), one setting per launch,
-the BLAS threads at 1, ranks bound to cores (`tools/helmholtz/cha-7d2-runs.sh`). Kathleen jobs exclude the slow
+the BLAS threads at 1, ranks bound to cores (`tools/helmholtz/tasks/cha-7d2-runs.sh`). Kathleen jobs exclude the slow
 nodes c11b-004 and c11b-013.
 
 **Fit set** (main's binary suffices: the tables exist since CHA.7d1), Kathleen 40 × 1 (one node, `singlenode`) and

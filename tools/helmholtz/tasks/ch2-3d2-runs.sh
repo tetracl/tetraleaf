@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/ch2-3d2-runs.sh: the machine runs of Helmholtz CH2.3d2, Yukawa's degrees on the
+# tools/helmholtz/tasks/ch2-3d2-runs.sh: the machine runs of Helmholtz CH2.3d2, Yukawa's degrees on the
 # worst cases and the default (docs/helmholtz/tasks/CH2.3d2.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_calibrate \
 #         --example helmholtz_accuracy --example helmholtz_boxes
-#     tools/helmholtz/ch2-3d2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-3d2-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-3d2/<stage>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on
@@ -14,7 +14,7 @@
 # Every launch runs one rank with every core (1 x 40 on a Kathleen node), Yukawa as `--kd 0 --kim κ`
 # (D = 1, so κD is κ), real charges, gradients, §9.1's samples and pruning at the library's default.
 # The rules: `calibrated` the library's default (CH2.3d1's Yukawa term since CH2.3d2), `ch4-8b` the
-# default before (Yukawa on the plateau). `tools/helmholtz/ch2-3d2-tables.py` makes the report's
+# default before (Yukawa on the plateau). `tools/helmholtz/tasks/ch2-3d2-tables.py` makes the report's
 # tables. Stages:
 #   smoke    W2 at n = 20,000 with the cap refined 100x, κD = 100, 10⁻³ and 10⁻⁶, the constant
 #            density, both rules; and its box measure (a check of the script)

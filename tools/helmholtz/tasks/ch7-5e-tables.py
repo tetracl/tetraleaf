@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch7-5e-tables.py: the tables of Helmholtz CH7.5e (docs/helmholtz/tasks/CH7.5e.md)
-from the outputs of `tools/helmholtz/ch7-5e-runs.sh sweep` (`layout_sweep --part auto`, one
+"""tools/helmholtz/tasks/ch7-5e-tables.py: the tables of Helmholtz CH7.5e (docs/helmholtz/tasks/CH7.5e.md)
+from the outputs of `tools/helmholtz/tasks/ch7-5e-runs.sh sweep` (`layout_sweep --part auto`, one
 `auto:` line per p in each `sweep-<prec>-<dist>-<n>-<i>.md`).
 
-    tools/helmholtz/ch7-5e-tables.py <sweep dir>
-    tools/helmholtz/ch7-5e-tables.py d9 <d9 dir>
-    tools/helmholtz/ch7-5e-tables.py selftest
+    tools/helmholtz/tasks/ch7-5e-tables.py <sweep dir>
+    tools/helmholtz/tasks/ch7-5e-tables.py d9 <d9 dir>
+    tools/helmholtz/tasks/ch7-5e-tables.py selftest
 
 Prints, per precision:
   times    per p and (distribution, N): the evaluation's ratio PlaneWave / Auto (today), the median
@@ -20,7 +20,7 @@ Prints, per precision:
            run), the contiguous range ending at the largest p; 3. an N term only if a smaller N gives
            > 1.03 at an entered p; 4. 0.97 < ratio <= 1.03 at 10^6 stays Dense.
 
-`d9` reads `tools/helmholtz/ch7-5e-runs.sh d9`'s `tetraleaf-bench` reports (`d9-p<p>-<i>-<A|B>.report.md`):
+`d9` reads `tools/helmholtz/tasks/ch7-5e-runs.sh d9`'s `tetraleaf-bench` reports (`d9-p<p>-<i>-<A|B>.report.md`):
 per precision and p the strategies, the evaluation's median of the runs' medians per side with their
 range, B / A, and D9's reading (roadmap D9: one-sided, B slower than A by more than A's spread, max -
 min of its runs' medians, is outside; a row whose strategy the rule
@@ -36,7 +36,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 ERROR_BOUND = 1.1

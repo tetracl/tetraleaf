@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch8-7-campaign.sh: Helmholtz CH8.7's launches at one node count, in the order the plan fixes
-# (docs/helmholtz/tasks/CH8.7.md, "Machine runs"), each through tools/helmholtz/ch8-7-runs.sh, from the repository root
+# tools/helmholtz/tasks/ch8-7-campaign.sh: Helmholtz CH8.7's launches at one node count, in the order the plan fixes
+# (docs/helmholtz/tasks/CH8.7.md, "Machine runs"), each through tools/helmholtz/tasks/ch8-7-runs.sh, from the repository root
 # inside a Kathleen job of <nodes> nodes:
 #
-#     tools/helmholtz/ch8-7-campaign.sh <binary> <root> <nodes> [part…]
+#     tools/helmholtz/tasks/ch8-7-campaign.sh <binary> <root> <nodes> [part…]
 #
 # Outputs under <root>/kathleen-<nodes>n/<part>/. Parts (all, in this order, when none is named; 4 nodes all of them,
 # 2 nodes cut and cap):

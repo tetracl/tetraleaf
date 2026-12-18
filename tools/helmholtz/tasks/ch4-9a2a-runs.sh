@@ -1,15 +1,15 @@
 #!/bin/bash
-# tools/helmholtz/ch4-9a2a-runs.sh: the machine runs of Helmholtz CH4.9a2a, the leaf harmonics and
+# tools/helmholtz/tasks/ch4-9a2a-runs.sh: the machine runs of Helmholtz CH4.9a2a, the leaf harmonics and
 # the real radial functions per point against a leaf point's reference parts
 # (docs/helmholtz/tasks/CH4.9a2a.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_leaf
-#     tools/helmholtz/ch4-9a2a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-9a2a-runs.sh <out-dir> <stage…>
 #
 # Each launch runs `helmholtz_leaf` on one thread for one precision and one degree, at every k̂ of
 # KHAT (one setting of what a time decides per launch: the degree; review 2026-11-24, B12), pinned
 # to one core where `taskset` exists (CORE, default 2), with LANES lanes (default 16).
-# `tools/helmholtz/ch4-9a2a-tables.py` makes the report's tables. Stages:
+# `tools/helmholtz/tasks/ch4-9a2a-tables.py` makes the report's tables. Stages:
 #   smoke   p = 8 and 17 at k̂ = 2, f64, 64 points (a check of the script)
 #   parts   PS (default the leaf levels' degrees of CH4.6a2's cases, 8 12 15 17 19 26 32 41 45)
 #           × KHAT (default 0.5,2,4,8,16), f64 then f32, real k

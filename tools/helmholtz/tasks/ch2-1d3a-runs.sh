@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch2-1d3a-runs.sh: the machine runs of Helmholtz CH2.1d3a, Auto's M2L rule on Yukawa
+# tools/helmholtz/tasks/ch2-1d3a-runs.sh: the machine runs of Helmholtz CH2.1d3a, Auto's M2L rule on Yukawa
 # (docs/helmholtz/tasks/CH2.1d3a.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_m2l \
 #         --example helmholtz_accuracy --example helmholtz_boxes
-#     tools/helmholtz/ch2-1d3a-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-1d3a-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-1d3a/<stage>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on
@@ -14,7 +14,7 @@
 # gradients, §9.1's samples, the library's degrees and pruning (`--pruning default`) and the near rules
 # of the cost model; every time a decision reads comes from a launch of one setting (Kathleen runs a
 # setting 1.09–1.20× slower the second time in a launch: CH4.3b2c §6), in the order A B B A over the
-# settings (`-a` forward, `-b` reversed). `tools/helmholtz/ch2-1d3a-tables.py` makes the report's
+# settings (`-a` forward, `-b` reversed). `tools/helmholtz/tasks/ch2-1d3a-tables.py` makes the report's
 # tables. Stages:
 #   pairs     `helmholtz_m2l --k 0+1` (Yukawa, k̂ = i on level 2) at degrees PS and COLUMNS columns per
 #             offset, ascending then descending, for each ISA of PAIR_ISAS (default the machine's:

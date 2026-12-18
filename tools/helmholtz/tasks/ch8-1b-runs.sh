@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/ch8-1b-runs.sh: the runs of Helmholtz CH8.1b (docs/helmholtz/tasks/CH8.1b.md, "Machine runs"), from
+# tools/helmholtz/tasks/ch8-1b-runs.sh: the runs of Helmholtz CH8.1b (docs/helmholtz/tasks/CH8.1b.md, "Machine runs"), from
 # the repository root after building `helmholtz_accuracy` in release
 # (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`):
 #
-#     tools/helmholtz/ch8-1b-runs.sh <binary> <out-dir> <ranks> <stage…>
+#     tools/helmholtz/tasks/ch8-1b-runs.sh <binary> <out-dir> <ranks> <stage…>
 #
-# As tools/helmholtz/ch8-1a-runs.sh (its launch, binding and outputs): every stage is one launch at <ranks> ranks, one
+# As tools/helmholtz/tasks/ch8-1a-runs.sh (its launch, binding and outputs): every stage is one launch at <ranks> ranks, one
 # thread each, at ε 10⁻⁶ under the library's defaults (DEFAULTS) with `--levels --top --evaluations 1 --node-memory
 # 20`, the work-weighted cut off, writing <out-dir>/<stage>.r<ranks>.md and .err. Bits, memory and traffic only: no
 # time here decides anything (the times go to CH8.2), so the sampler runs in every launch. Stages, each <kind>-<kd>:
@@ -16,7 +16,7 @@
 #   w3off-<kd>   as w3cap-<kd> without the byte cap
 #   smoke-<kd>   W1 at kD = <kd> (100; the M6's check of the script and tables), the default cap, no sampler
 # Each invocation appends the machine, the job, its nodes and the memory to <out-dir>/env.txt. TIMEOUT per launch
-# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/ch8-1b-tables.py <out-dir>…` reads the outputs.
+# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/tasks/ch8-1b-tables.py <out-dir>…` reads the outputs.
 set -u
 bin=$1
 out=$2

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-9-tables.py: the tables of Helmholtz CH8.9's report
-(tetraleaf-validate/results/helmholtz-ch8-9.md) from `tools/helmholtz/ch8-9-campaign.sh`'s outputs.
+"""tools/helmholtz/tasks/ch8-9-tables.py: the tables of Helmholtz CH8.9's report
+(tetraleaf-validate/results/helmholtz-ch8-9.md) from `tools/helmholtz/tasks/ch8-9-campaign.sh`'s outputs.
 
-    python3 tools/helmholtz/ch8-9-tables.py <root>
-    python3 tools/helmholtz/ch8-9-tables.py selftest
+    python3 tools/helmholtz/tasks/ch8-9-tables.py <root>
+    python3 tools/helmholtz/tasks/ch8-9-tables.py selftest
 
 <root> holds `kathleen-<n>n/<part>/` (n = 1, 2, 4; parts timed, memory, counted), each file one launch of
 `helmholtz_accuracy` named `<setting>-<case>.r<ranks>x<threads>.<launch>.md` (ch8-9-runs.sh; settings c1, c4, c1mem,
@@ -33,7 +33,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import common  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location("ch8_2_tables", HERE / "ch8-2-tables.py")

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-1d3a-tables.py: the tables of Helmholtz CH2.1d3a's report, Auto's M2L rule on
-Yukawa (docs/helmholtz/tasks/CH2.1d3a.md), from the outputs of tools/helmholtz/ch2-1d3a-runs.sh.
+"""tools/helmholtz/tasks/ch2-1d3a-tables.py: the tables of Helmholtz CH2.1d3a's report, Auto's M2L rule on
+Yukawa (docs/helmholtz/tasks/CH2.1d3a.md), from the outputs of tools/helmholtz/tasks/ch2-1d3a-runs.sh.
 
-    tools/helmholtz/ch2-1d3a-tables.py pairs <machine>=<out-dir> [...]
-    tools/helmholtz/ch2-1d3a-tables.py levels <machine>=<out-dir> [...]
-    tools/helmholtz/ch2-1d3a-tables.py rule <machine>:<isa>=<out-dir> [...]
-    tools/helmholtz/ch2-1d3a-tables.py sweep <machine>:<isa>=<sweep-dir>+<levels-dir>[,…] [...]
-    tools/helmholtz/ch2-1d3a-tables.py time <machine>=<out-dir> [...]
-    tools/helmholtz/ch2-1d3a-tables.py accuracy <machine>=<out-dir> [...]
-    tools/helmholtz/ch2-1d3a-tables.py worst <after-dir> <before-dir>
+    tools/helmholtz/tasks/ch2-1d3a-tables.py pairs <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch2-1d3a-tables.py levels <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch2-1d3a-tables.py rule <machine>:<isa>=<out-dir> [...]
+    tools/helmholtz/tasks/ch2-1d3a-tables.py sweep <machine>:<isa>=<sweep-dir>+<levels-dir>[,…] [...]
+    tools/helmholtz/tasks/ch2-1d3a-tables.py time <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch2-1d3a-tables.py accuracy <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch2-1d3a-tables.py worst <after-dir> <before-dir>
 
 `pairs` reads every `pairs-<isa>-c<c>-<a|b>.md` (`helmholtz_m2l --k 0+1` at c pairs per offset) and
 prints, per machine and ISA, Rotation's time per pair over fused Batched's at each column count (the
@@ -62,7 +62,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 MARGINS = (1.0, 1.15, 1.2, 1.45)

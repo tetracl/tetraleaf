@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch6-2b-runs.sh: the machine runs of Helmholtz CH6.2b
+# tools/helmholtz/tasks/ch6-2b-runs.sh: the machine runs of Helmholtz CH6.2b
 # (docs/helmholtz/tasks/CH6.2b.md, "Machine runs"), from the repository root after the
 # example was built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/ch6-2b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch6-2b-runs.sh <out-dir> <stage…>
 #
 # Stages: `matrix` (CH6.1e's matrix at ε = 1e-3 and 1e-6: W1 at kD = 10, 30, 100, W3 at
 # kD = 10, 30, the four W4 distributions at N = 10⁵ and kD = 1, 100; one rank × THREADS

@@ -1,16 +1,16 @@
 #!/bin/bash
-# tools/helmholtz/ch4-4b-runs.sh: the machine runs of Helmholtz CH4.4b, the crosscheck mapped to
+# tools/helmholtz/tasks/ch4-4b-runs.sh: the machine runs of Helmholtz CH4.4b, the crosscheck mapped to
 # levels and classes (docs/helmholtz/tasks/CH4.4b.md, "Machine runs"), from the repository root
 # after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch4-4b-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch4-4b-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, the slow nodes excluded, e.g.
 #
 #     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- \
 #         run.sbatch 'cargo build --release -p tetraleaf-validate --example helmholtz_boxes' \
-#         'tools/helmholtz/ch4-4b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-4b low'
+#         'tools/helmholtz/tasks/ch4-4b-runs.sh /scratch/scratch/ucahtbe/fmm/logs/ch4-4b low'
 #
 # Every launch runs `helmholtz_boxes` at one rank with every core under the library's defaults
 # (`--m2l defaults`), one ε, `--study levels,m2l` (each level raised and on RCR by an override;

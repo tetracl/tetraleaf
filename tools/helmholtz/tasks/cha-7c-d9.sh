@@ -1,5 +1,5 @@
 #!/bin/bash
-# tools/helmholtz/cha-7c-d9.sh: D9 of Helmholtz CHA.7c (docs/helmholtz/tasks/CHA.7c.md, "Machine runs"):
+# tools/helmholtz/tasks/cha-7c-d9.sh: D9 of Helmholtz CHA.7c (docs/helmholtz/tasks/CHA.7c.md, "Machine runs"):
 # five runs per side in the order A B B A A B B A A B, A `main` and B the branch, each in its own
 # checkout and target directory; every run is tetraleaf-bench (tools/bench/run.sh, host only, every
 # core) at N = 10^6 on the cube, 10 timed evaluations after 2 warm-ups:
@@ -9,14 +9,14 @@
 #   rotation  `--strategy rotation`, f32 and f64, p = 6
 #   off       `--strategy auto`, f64, p = 6, `--kinds off` (the library's untimed default path)
 #
-#     tools/helmholtz/cha-7c-d9.sh <checkout A> <checkout B> <out-dir>
+#     tools/helmholtz/tasks/cha-7c-d9.sh <checkout A> <checkout B> <out-dir>
 #
 # PARTS (default "auto dense classes rotation off") selects parts, and PRECISION (default f32,f64)
 # the precisions of the parts but `off`: D9's repeat of a failing row runs that row alone (CHA.7c,
 # `PARTS=rotation PRECISION=f32`).
 # Each side builds tetraleaf-bench in release first (CARGO_TARGET_DIR per side: <checkout>/target,
 # unless TARGET_A / TARGET_B name one). Writes <out-dir>/<run>-<side>-<part>.md and <run>-<side>.log;
-# `tools/helmholtz/cha-7c-d9.py <out-dir>` gives D9's table. A timing run: on locust check `uptime`
+# `tools/helmholtz/tasks/cha-7c-d9.py <out-dir>` gives D9's table. A timing run: on locust check `uptime`
 # and `nvidia-smi` first; on Kathleen inside an exclusive `singlenode` job (`run.sbatch`).
 # GATE=1 (Helmholtz CH8.6a, for a shared machine such as locust): before each run, wait until every
 # process outside this script's process group takes at most QUIET % of a core together (default 150;

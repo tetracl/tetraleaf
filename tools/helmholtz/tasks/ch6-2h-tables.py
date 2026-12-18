@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch6-2h-tables.py: the tables of Helmholtz CH6.2h's report
-(docs/helmholtz/tasks/CH6.2h.md) from the outputs of tools/helmholtz/ch6-2h-runs.sh.
+"""tools/helmholtz/tasks/ch6-2h-tables.py: the tables of Helmholtz CH6.2h's report
+(docs/helmholtz/tasks/CH6.2h.md) from the outputs of tools/helmholtz/tasks/ch6-2h-runs.sh.
 
-    tools/helmholtz/ch6-2h-tables.py [--extra auto-pw:16] <machine>=<out-dir> [...]
+    tools/helmholtz/tasks/ch6-2h-tables.py [--extra auto-pw:16] <machine>=<out-dir> [...]
 
 Reads every `<stage>-<case>-<split>-<order>.md` of each directory. The strategies are the
 launch's `--m2l` entries in order, `rotation,auto,auto-pw,planewave` and the `--extra`

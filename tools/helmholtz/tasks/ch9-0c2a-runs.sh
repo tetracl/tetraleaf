@@ -1,18 +1,18 @@
 #!/bin/bash
-# tools/helmholtz/ch9-0c2a-runs.sh: the machine runs of Helmholtz CH9.0c2a (docs/helmholtz/tasks/CH9.0c2a.md), the
+# tools/helmholtz/tasks/ch9-0c2a-runs.sh: the machine runs of Helmholtz CH9.0c2a (docs/helmholtz/tasks/CH9.0c2a.md), the
 # FMM's dipole P2P on the SIMD kernels, from the repository root after
 # `cargo build --release -p tetraleaf-validate --example helmholtz_fmm3d --example helmholtz_dipole_p2p`, and the same
 # `helmholtz_fmm3d` built from `main` at this branch's merge base in a tree and target directory of its own (REFERENCE,
 # its path): CH9.0b2's path, the defaults with the reference dipole P2P, on the same machine class, tree and leaves.
 #
-#     REFERENCE=<main's helmholtz_fmm3d> tools/helmholtz/ch9-0c2a-runs.sh <out-dir> <stage…>
+#     REFERENCE=<main's helmholtz_fmm3d> tools/helmholtz/tasks/ch9-0c2a-runs.sh <out-dir> <stage…>
 #
 # (`--p2p reference` is not the comparison: it takes the scalar kernel's class, x86's, so on NEON and AVX2 it builds
 # another tree.)
 #
 # Stages:
 #   accuracy  CH9.0b2's stages (STAGES, default "w1 w1-normal w3"; MAX_W1_KD passes through) twice through
-#             tools/helmholtz/ch9-0b2-runs.sh under the defaults: this branch's binary (the kernels) into
+#             tools/helmholtz/tasks/ch9-0b2-runs.sh under the defaults: this branch's binary (the kernels) into
 #             <out-dir>/auto, REFERENCE (the reference dipole P2P) into <out-dir>/reference. Accuracy only:
 #             ch9-0b2-runs.sh's launches, nothing read as a time.
 #   avx2      CASES (default: CH9.0b2's eight AVX2 cases, its report §3) once more with `--p2p avx2` (AVX2's class on an
@@ -28,9 +28,9 @@
 # On Kathleen inside a job, <out-dir> outside the synced tree, for example
 #
 #     tools/kathleen/submit.sh --time=08:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-#         'tools/helmholtz/ch9-0c2a-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch9-0c2a/kathleen accuracy avx2 pairs fmm'
+#         'tools/helmholtz/tasks/ch9-0c2a-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch9-0c2a/kathleen accuracy avx2 pairs fmm'
 #
-# `tools/helmholtz/ch9-0c2a-tables.py` reads the outputs.
+# `tools/helmholtz/tasks/ch9-0c2a-tables.py` reads the outputs.
 set -u
 out=$1
 shift

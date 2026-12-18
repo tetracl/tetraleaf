@@ -40,7 +40,7 @@ Record `docs/helmholtz/tasks/CH4.7b1c.md`. Branch `tbetcke/h-ch4-7b1c`, 2026-12-
 
 ## 1. Method
 
-- **The runs.** `tools/helmholtz/ch4-7b1c-runs.sh cases`: `helmholtz_accuracy --settings defaults --levels --evaluations 2`,
+- **The runs.** `tools/helmholtz/tasks/ch4-7b1c-runs.sh cases`: `helmholtz_accuracy --settings defaults --levels --evaluations 2`,
   release, BLAS threads at 1, one rank with every core. Rounds A B C D, D C B A, A B C D over the four settings:
   - `off` (`--diagonal off`: the waves where Auto puts them, RCR elsewhere);
   - `machine` (the library's defaults);
@@ -49,7 +49,7 @@ Record `docs/helmholtz/tasks/CH4.7b1c.md`. Branch `tbetcke/h-ch4-7b1c`, 2026-12-
 
   Every level ran at its resolving degree in every setting.
 - **The measure:** a level's M2L seconds ("M2L per level", the second evaluation), the median of three launches.
-- **The scoring:** `tools/helmholtz/ch4-7b1c-tables.py`, CH4.3b2a's choice logic by import.
+- **The scoring:** `tools/helmholtz/tasks/ch4-7b1c-tables.py`, CH4.3b2a's choice logic by import.
   - The options: the waves or RCR from `off`, the form from `form` where it ran the form, RCR from `rcr`.
   - The rule's choice is `machine`'s, scored by that option's median over the fastest's.
   - Levels whose fastest option is below 5 ms are listed, not scored: none on AVX-512, 1 on AVX2, 7 on NEON.
@@ -118,10 +118,10 @@ accurate than the waves (NEON's W1 at kD = 200, 10⁻⁷: the form's ∇φ 0.62�
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-tools/helmholtz/ch4-7b1c-runs.sh <out>/avx512 cases target/release/examples/helmholtz_accuracy        # Kathleen
-P2P=avx2 tools/helmholtz/ch4-7b1c-runs.sh <out>/avx2 cases target/release/examples/helmholtz_accuracy  # Kathleen
-GATE=1 tools/helmholtz/ch4-7b1c-runs.sh <out>/neon cases target/release/examples/helmholtz_accuracy    # locust
-python3 tools/helmholtz/ch4-7b1c-tables.py summary|choices|named|errors|misses avx512=<out>/avx512/cases avx2=… neon=…
+tools/helmholtz/tasks/ch4-7b1c-runs.sh <out>/avx512 cases target/release/examples/helmholtz_accuracy        # Kathleen
+P2P=avx2 tools/helmholtz/tasks/ch4-7b1c-runs.sh <out>/avx2 cases target/release/examples/helmholtz_accuracy  # Kathleen
+GATE=1 tools/helmholtz/tasks/ch4-7b1c-runs.sh <out>/neon cases target/release/examples/helmholtz_accuracy    # locust
+python3 tools/helmholtz/tasks/ch4-7b1c-tables.py summary|choices|named|errors|misses avx512=<out>/avx512/cases avx2=… neon=…
 ```
 
 Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-7b1c/`.

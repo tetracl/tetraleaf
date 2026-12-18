@@ -24,7 +24,7 @@ or off, the budgets with it).
 - The reports of CH8.0b, CH8.0c1, CH8.0c2a, CH8.0c2b, CH8.0c3 (`tetraleaf-validate/results/helmholtz-ch8-0*.md`).
 - `tetraleaf-validate/src/helmholtz_accuracy.rs`: `run_output` (the peak reset before the build, `Memory::reduce`
   after the evaluations), `Memory`, `reset_peak_resident`, `peak_resident`.
-- `tools/helmholtz/ch8-0c3-runs.sh` (the launches), `tools/kathleen/jobs/run.sbatch`, `tools/gh200/remote.sh`.
+- `tools/helmholtz/tasks/ch8-0c3-runs.sh` (the launches), `tools/kathleen/jobs/run.sbatch`, `tools/gh200/remote.sh`.
 
 ## Design: the resident memory per node
 The harness's `Memory` sums `VmRSS`/`VmHWM` over the ranks. A shared window's pages count in the resident size of every
@@ -59,7 +59,7 @@ and the diagonal fill's 0.5–1.9 s, both above 20 ms. The report states the sam
 - `tetraleaf-validate/examples/helmholtz_accuracy.rs`: `--node-memory ms`; a table "Node memory" after "Build" when any
   run sampled.
 - `tetraleaf-validate/tests/helmholtz_accuracy.rs`: `check_node_memory`.
-- `tools/helmholtz/ch8-0d-runs.sh`, `tools/helmholtz/ch8-0d-tables.py` (on `tools/helmholtz/common.py`: `cells`,
+- `tools/helmholtz/tasks/ch8-0d-runs.sh`, `tools/helmholtz/tasks/ch8-0d-tables.py` (on `tools/helmholtz/common.py`: `cells`,
   `number`, `tables`, `gmean`).
 - The report `tetraleaf-validate/results/helmholtz-ch8-0d.md`; `docs/design/node-tables.md` (§9 the backing store as
   measured; §7 the memory as measured); tetraleaf-validate `CLAUDE.md` (a line under "The Helmholtz harness").
@@ -88,7 +88,7 @@ opt-level 1; `run-mpi-tests.sh` at 2 and 4 ranks). `cargo clippy -p tetraleaf-va
 job (Linux: the sampler's branch).
 
 ## Machine runs
-All through `tools/helmholtz/ch8-0d-runs.sh <bin> <out> <ranks> <threads> <stage…>`, W1 (and W2, W3 where named) at
+All through `tools/helmholtz/tasks/ch8-0d-runs.sh <bin> <out> <ranks> <threads> <stage…>`, W1 (and W2, W3 where named) at
 ε = 10⁻⁶, the library's defaults with the pruning (`--near-v cost --near-wx cost --m2l auto-pw --diagonal auto
 --diagonal-build interpolated --pruning default`) unless a stage names otherwise, `--levels`, `--evaluations 3`, release,
 BLAS threads 1, `--map-by slot:PE=<cores/ranks> --bind-to core`. Stages (`<setting>-<kd>`): `rank`, `node` (the

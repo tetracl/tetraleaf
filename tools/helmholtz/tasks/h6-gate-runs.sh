@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/h6-gate-runs.sh: the machine runs of the H6 gate's large-case verification
+# tools/helmholtz/tasks/h6-gate-runs.sh: the machine runs of the H6 gate's large-case verification
 # (docs/helmholtz/gates/H6.md, §2 and §8), from the repository root after the example was
 # built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     tools/helmholtz/h6-gate-runs.sh <out-dir>
+#     tools/helmholtz/tasks/h6-gate-runs.sh <out-dir>
 #
 # D1's two large cases, W1 at kD = 500 and W3 at kD = 100, at ε = 1e-7 and 1e-8, which
 # CH6.1e's sign-off 1 left to Rotation and CH6.1g and CH6.1h did not run. Each case is one

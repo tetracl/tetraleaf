@@ -1,17 +1,17 @@
 #!/bin/bash
-# tools/helmholtz/h5-gate2-runs.sh: the machine runs of the H5 gate's second run
+# tools/helmholtz/tasks/h5-gate2-runs.sh: the machine runs of the H5 gate's second run
 # (docs/helmholtz/gates/H5.md §0), accuracy only, under the default H5 closes with (CH5.4b2's term and
 # the form at ε_l, CH5.5's range), from the repository root:
 #
-#     tools/helmholtz/h5-gate2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/h5-gate2-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job, <out-dir> outside the synced tree, for example
 #
 #     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-#         'tools/helmholtz/h5-gate2-runs.sh /scratch/scratch/ucahtbe/fmm/runs/h5-gate2/avx512 fmm3d-x86'
+#         'tools/helmholtz/tasks/h5-gate2-runs.sh /scratch/scratch/ucahtbe/fmm/runs/h5-gate2/avx512 fmm3d-x86'
 #
-# on locust `tools/gh200/remote.sh 'tools/helmholtz/h5-gate2-runs.sh /data/ucahtbe/runs/h5-gate2/neon
-# fmm3d-neon'`, and on the M6 `tools/helmholtz/h5-gate2-runs.sh <out-dir> boxes` after
+# on locust `tools/gh200/remote.sh 'tools/helmholtz/tasks/h5-gate2-runs.sh /data/ucahtbe/runs/h5-gate2/neon
+# fmm3d-neon'`, and on the M6 `tools/helmholtz/tasks/h5-gate2-runs.sh <out-dir> boxes` after
 # `cargo build --release -p tetraleaf-validate --example helmholtz_boxes`.
 # Stages:
 #   fmm3d-neon  `tools/fmm3d/run.sh helmholtz` (README.md there) under the library's defaults

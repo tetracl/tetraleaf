@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch3-2d-runs.sh: the machine runs of Helmholtz CH3.2d
+# tools/helmholtz/tasks/ch3-2d-runs.sh: the machine runs of Helmholtz CH3.2d
 # (docs/helmholtz/tasks/CH3.2d.md, "Machine runs"), from the repository root after both
 # examples were built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_m2l --example helmholtz_accuracy
-#     tools/helmholtz/ch3-2d-runs.sh <out-dir> [p2p,…] [m2l-isa …]
+#     tools/helmholtz/tasks/ch3-2d-runs.sh <out-dir> [p2p,…] [m2l-isa …]
 #
 # For each P2P choice of the second argument (default `auto`; `avx2` on Kathleen runs the
 # AVX2 column kernel too) the end-to-end cases with `--m2l rotation,auto,sweep` and then in

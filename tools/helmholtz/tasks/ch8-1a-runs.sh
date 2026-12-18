@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch8-1a-runs.sh: the runs of Helmholtz CH8.1a (docs/helmholtz/tasks/CH8.1a.md, "Machine runs"), from
+# tools/helmholtz/tasks/ch8-1a-runs.sh: the runs of Helmholtz CH8.1a (docs/helmholtz/tasks/CH8.1a.md, "Machine runs"), from
 # the repository root after building `helmholtz_accuracy` in release
 # (`cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`):
 #
-#     tools/helmholtz/ch8-1a-runs.sh <binary> <out-dir> <ranks> <stage…>
+#     tools/helmholtz/tasks/ch8-1a-runs.sh <binary> <out-dir> <ranks> <stage…>
 #
 # Every stage is one launch at <ranks> ranks, one thread each (bound one per core, as cha-7e2-runs.sh; under Slurm over
 # the job's nodes), at ε 10⁻⁶ under the library's defaults (DEFAULTS) with `--levels --top --evaluations 1
@@ -16,7 +16,7 @@
 #   w3on-<kd>    as w3off-<kd> with `--work-cut on`
 #   smoke-<kd>   W1 at kD = <kd> (100; the M6's check of the script and tables), the cut off, no sampler
 # Each invocation appends the machine, the job, its nodes and the memory to <out-dir>/env.txt. TIMEOUT per launch
-# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/ch8-1a-tables.py <out-dir>…` reads the outputs.
+# (default 3600 s), DRY_RUN (print the launches only). `tools/helmholtz/tasks/ch8-1a-tables.py <out-dir>…` reads the outputs.
 set -u
 bin=$1
 out=$2

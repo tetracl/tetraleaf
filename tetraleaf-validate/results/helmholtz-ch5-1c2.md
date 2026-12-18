@@ -3,8 +3,8 @@
 Task plan: `docs/helmholtz/tasks/CH5.1c2.md`. Branch `tbetcke/h-ch5-1c2`. Proposal §10 CH5.1; §3.6 ("The
 bound", "Complex k", amended at CH5.1c1), §5.6, §3.5, §9.1.
 
-Runs: `tools/helmholtz/ch5-1c2-runs.sh`, stages `smoke`, `w1`, `grid`, `real`, `also`, `times`. Tables:
-`tools/helmholtz/ch5-1c2-tables.py`, modes `summary`, `classes`, `cases`, `ratios`, `misses`, `real`,
+Runs: `tools/helmholtz/tasks/ch5-1c2-runs.sh`, stages `smoke`, `w1`, `grid`, `real`, `also`, `times`. Tables:
+`tools/helmholtz/tasks/ch5-1c2-tables.py`, modes `summary`, `classes`, `cases`, `ratios`, `misses`, `real`,
 `also`, `times`. Raw outputs: `~/projects/fmm-archive/kathleen/runs/ch5-1c2/` (`avx512`, `avx2`) and
 `~/projects/fmm-archive/locust/runs/ch5-1c2/neon/` (with `diag/`, the two M2L studies of §4, and
 `first-times/`, the discarded first times stage of §6).

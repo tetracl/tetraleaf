@@ -55,7 +55,7 @@ CH4.6a3 (the smooth grid) is built.
 - **Code**: branch `tbetcke/h-ch4-6a2` at 68827ef (the harness; the later commits change only
   scripts and documents), `helmholtz_accuracy` built in release with `--features rustfft`, BLAS
   threads 1.
-- **Runs** (`tools/helmholtz/ch4-6a2-runs.sh`; tables `tools/helmholtz/ch4-6a2-tables.py`): one
+- **Runs** (`tools/helmholtz/tasks/ch4-6a2-runs.sh`; tables `tools/helmholtz/tasks/ch4-6a2-tables.py`): one
   rank with every core, §9.1's complex charges and 1,000 samples, gradients, two evaluations (the
   rows the second's), the library's defaults named (`--m2l auto-pw --diagonal auto
   --diagonal-build interpolated --near-v cost --near-wx cost`), `--levels`, **one φ step per

@@ -74,7 +74,7 @@ on W1 at kD = 500 and 1000, and left out where no output reads them, the outputs
   - Docs: the module docs' "Pruning" and "The tables' build" sections, the setters, `tetraleaf-exec/CLAUDE.md` (one
     feature line), `tetraleaf-tables/CLAUDE.md` (the RCR line).
 - No convention, dependency, `tetraleaf-plan` interface or Laplace path changes.
-- `tools/helmholtz/ch8-3-runs.sh` and `ch8-3-tables.py` (on `common.py`; the "RCR tables by level" and "Translations
+- `tools/helmholtz/tasks/ch8-3-runs.sh` and `ch8-3-tables.py` (on `common.py`; the "RCR tables by level" and "Translations
   and leaf expansions" tables of `helmholtz_accuracy --levels`).
 
 ## Tests that prove it

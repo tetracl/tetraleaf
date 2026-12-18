@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-5-tables.py: the tables of Helmholtz CH5.5's report
-(tetraleaf-validate/results/helmholtz-ch5-5.md) from the outputs of tools/helmholtz/ch5-5-runs.sh
+"""tools/helmholtz/tasks/ch5-5-tables.py: the tables of Helmholtz CH5.5's report
+(tetraleaf-validate/results/helmholtz-ch5-5.md) from the outputs of tools/helmholtz/tasks/ch5-5-runs.sh
 (docs/helmholtz/tasks/CH5.5.md).
 
-    python3 tools/helmholtz/ch5-5-tables.py runs <dir>          # every run: errors over ε, worst box, classes
-    python3 tools/helmholtz/ch5-5-tables.py same <dir-a> <dir-b>  # launch by launch: identical but for times?
-    python3 tools/helmholtz/ch5-5-tables.py selftest
+    python3 tools/helmholtz/tasks/ch5-5-tables.py runs <dir>          # every run: errors over ε, worst box, classes
+    python3 tools/helmholtz/tasks/ch5-5-tables.py same <dir-a> <dir-b>  # launch by launch: identical but for times?
+    python3 tools/helmholtz/tasks/ch5-5-tables.py selftest
 
 A launch is `g1-<tree>-<re>-<im>-<form>` (the form `default`, `radii` or `off`, pruning off) or
 `ends-<tree>-<re>-<im>` (today's defaults), the tree `w1` (§9.1's N) or `w1-100000-n16` (W1@16). ℓ2 is
@@ -20,7 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _LAUNCH = re.compile(r"^(g1|ends)-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)(?:-(default|radii|off))?$")

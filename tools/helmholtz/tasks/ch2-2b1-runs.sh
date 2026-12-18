@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch2-2b1-runs.sh: the machine runs of Helmholtz CH2.2b1, RCR's M2L tables only on
+# tools/helmholtz/tasks/ch2-2b1-runs.sh: the machine runs of Helmholtz CH2.2b1, RCR's M2L tables only on
 # the levels with an RCR pair (docs/helmholtz/tasks/CH2.2b1.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-#     MAIN=<dir> tools/helmholtz/ch2-2b1-runs.sh <out-dir> <stage…>
+#     MAIN=<dir> tools/helmholtz/tasks/ch2-2b1-runs.sh <out-dir> <stage…>
 #
 # MAIN is a directory holding `main`'s `helmholtz_accuracy` (another tree's
 # target/release/examples); without it the branch's binary runs in both places. Every case runs in
@@ -19,7 +19,7 @@
 # TIMEOUT per launch (default 3600 s), ONLY (a regular expression on the launch names), DRY_RUN
 # (print the launches only). Each launch writes <out-dir>/<name>.md and .err and a line in
 # <out-dir>/runs.log. Times are read on Kathleen's exclusive nodes only, never asserted; no run on
-# the M6 without the user's go-ahead. `tools/helmholtz/ch2-2b1-tables.py` makes the report's
+# the M6 without the user's go-ahead. `tools/helmholtz/tasks/ch2-2b1-tables.py` makes the report's
 # tables.
 set -u
 out=$1

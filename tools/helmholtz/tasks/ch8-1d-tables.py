@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-1d-tables.py: the tables of Helmholtz CH8.1d's report
-(tetraleaf-validate/results/helmholtz-ch8-1d.md) from `tools/helmholtz/ch8-1b-runs.sh`'s outputs of the branch, against
+"""tools/helmholtz/tasks/ch8-1d-tables.py: the tables of Helmholtz CH8.1d's report
+(tetraleaf-validate/results/helmholtz-ch8-1d.md) from `tools/helmholtz/tasks/ch8-1b-runs.sh`'s outputs of the branch, against
 CH8.1b's outputs of the same stages (the default byte cap: cap-500, cap-1000, w3cap-500).
 
-    python3 tools/helmholtz/ch8-1d-tables.py <out-dir>… --before <ch8-1b out-dir>…
+    python3 tools/helmholtz/tasks/ch8-1d-tables.py <out-dir>… --before <ch8-1b out-dir>…
 
 Each <out-dir> is one machine and job (its name labels the rows). Every output is read as CH8.1b's
 (`ch8-1b-tables.py`'s `launch`), plus CH8.1d's columns of "Top and stores per level": the locals the local store no
@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 import common  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location("ch8_1b_tables", HERE / "ch8-1b-tables.py")

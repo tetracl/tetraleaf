@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-2b1-tables.py: the tables of Helmholtz CH2.2b1's report
+"""tools/helmholtz/tasks/ch2-2b1-tables.py: the tables of Helmholtz CH2.2b1's report
 (tetraleaf-validate/results/helmholtz-ch2-2b1.md), RCR's M2L tables only on the levels with an RCR
-pair, from the launches of tools/helmholtz/ch2-2b1-runs.sh.
+pair, from the launches of tools/helmholtz/tasks/ch2-2b1-runs.sh.
 
-    python3 tools/helmholtz/ch2-2b1-tables.py runs <dir> <case…>     # per case, main against branch
-    python3 tools/helmholtz/ch2-2b1-tables.py levels <dir> <case…>   # per case and level
-    python3 tools/helmholtz/ch2-2b1-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-2b1-tables.py runs <dir> <case…>     # per case, main against branch
+    python3 tools/helmholtz/tasks/ch2-2b1-tables.py levels <dir> <case…>   # per case and level
+    python3 tools/helmholtz/tasks/ch2-2b1-tables.py selftest
 
 <case> is a case of the runs script (`smoke`, `w1-250`, `w1-500`, `w1-1000`, `w3-500`): its four
 launches <dir>/<case>-main1.md, -branch1.md, -branch2.md, -main2.md (one run each). `runs`: per case
@@ -20,7 +20,7 @@ standard library only; the parsers are tools/helmholtz/common.py's.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 LEVELS = "RCR tables by level"

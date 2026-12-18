@@ -1,24 +1,24 @@
 #!/bin/bash
-# tools/helmholtz/ch5-3-runs.sh: the machine runs of Helmholtz CH5.3, complex k beside FMM3D
+# tools/helmholtz/tasks/ch5-3-runs.sh: the machine runs of Helmholtz CH5.3, complex k beside FMM3D
 # (docs/helmholtz/tasks/CH5.3.md, "Machine runs"), from the repository root:
 #
-#     tools/helmholtz/ch5-3-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch5-3-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, <out-dir> outside the synced tree
 # (tools/kathleen/sync.sh deletes what exists only on Kathleen in it), for example
 #
 #     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-#         'tools/helmholtz/ch5-3-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch5-3/grid-500 grid-500'
+#         'tools/helmholtz/tasks/ch5-3-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch5-3/grid-500 grid-500'
 #
-# on locust `tools/gh200/remote.sh 'tools/helmholtz/ch5-3-runs.sh /data/ucahtbe/runs/ch5-3/neon worst'`,
-# and on the M6 `FMM3D_ROOT=/Volumes/data/agentt/projects/fmm3d tools/helmholtz/ch5-3-runs.sh <out-dir>
+# on locust `tools/gh200/remote.sh 'tools/helmholtz/tasks/ch5-3-runs.sh /data/ucahtbe/runs/ch5-3/neon worst'`,
+# and on the M6 `FMM3D_ROOT=/Volumes/data/agentt/projects/fmm3d tools/helmholtz/tasks/ch5-3-runs.sh <out-dir>
 # smoke` (run.sh waits for a quiet machine there). Each stage calls `tools/fmm3d/run.sh helmholtz`
 # (README.md there) on its cases at complex k (`@<Re kD>+<Im kD>i`), our side under the library's
 # defaults (`H_SETTINGS=defaults`), §9.1's complex charges, FMM3D at the same eps (the variants of
 # VARIANTS) and its first variant also at 10⁻¹² for the full-target crosscheck, no one-thread cases,
 # FMM3D's peak memory per eps. H_P2P (run.sh's; default auto) names our P2P kernel and with it the
 # machine class (`avx2` on Kathleen for AVX2's rules): give each class its own <out-dir>.
-# `tools/helmholtz/ch5-3-tables.py` makes the report's tables from <out-dir>'s helmholtz-<case>.md.
+# `tools/helmholtz/tasks/ch5-3-tables.py` makes the report's tables from <out-dir>'s helmholtz-<case>.md.
 # Stages:
 #   smoke     W1 (§9.1's N) at 30 + 10i, both densities, ε 10⁻³ and 10⁻⁶, FMM3D default (a check of the
 #             script and the driver's complex k)

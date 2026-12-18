@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch5-1c1-runs.sh: the machine run of Helmholtz CH5.1c1, the damping factor's fit per
+# tools/helmholtz/tasks/ch5-1c1-runs.sh: the machine run of Helmholtz CH5.1c1, the damping factor's fit per
 # pair in the input-relative measure (docs/helmholtz/tasks/CH5.1c1.md, "Machine runs"), from the
 # repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_diagonal_pairs
-#     tools/helmholtz/ch5-1c1-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch5-1c1-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch5-1c1 (/scratch/scratch/ucahtbe/
 # fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on Kathleen in the tree.
@@ -16,7 +16,7 @@
 # TIMEOUT per launch (default 21000 s), DRY_RUN (print the launches only). Each launch writes
 # <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log. Then
 #
-#     python3 tools/helmholtz/ch5-1c1-tables.py check|fit|classes|worst <out-dir>/pairs.md
+#     python3 tools/helmholtz/tasks/ch5-1c1-tables.py check|fit|classes|worst <out-dir>/pairs.md
 set -u
 out=$1
 shift

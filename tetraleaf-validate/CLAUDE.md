@@ -110,11 +110,13 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `~/projects/fmm-archive/<machine>/`.
 - An example that times or runs for minutes is not registered for `run-examples`; its `Cargo.toml`
   entry says why.
-- Each measuring task's runs are a script: `tools/helmholtz/<id>-runs.sh` (stages; the quiet gate on
-  macOS, `GATE=1` elsewhere) and `<id>-tables.py` on `tools/helmholtz/common.py`; Laplace's sweeps are
-  cases of `tools/scaling/run.sh` (`ONLY`, the per-machine constants such as `BUDGET`, the quiet gate
-  `QUIET_*`), under Slurm through `tools/kathleen/jobs/sweep.sbatch`; FMM3D's side is `tools/fmm3d/`.
-  A report's reproduction line names the script and stage.
+- Each measuring task's runs are a script: `tools/helmholtz/tasks/<id>-runs.sh` (stages; the quiet gate
+  on macOS, `GATE=1` elsewhere) and `<id>-tables.py` on `tools/helmholtz/common.py` (`parents[1]` on
+  `sys.path`); the living tools a rule reruns stay in `tools/helmholtz/` (its `README.md`). Laplace's
+  sweeps are cases of `tools/scaling/run.sh` (`ONLY`, the per-machine constants such as `BUDGET`, the
+  quiet gate `QUIET_*`; a task's own sweep in `tools/scaling/records.sh`), under Slurm through
+  `tools/kathleen/jobs/sweep.sbatch`; FMM3D's side is `tools/fmm3d/`. A report's reproduction line names
+  the script and stage, and `.github/scripts/repo-checks.py` holds every named path to an existing file.
 - Timed launches: release builds, the BLAS thread variables at 1, ranks × threads named, one setting per
   launch where a decision rests on a time, in A B B A order. A quiet gate leaves out this user's own
   launches (`prterun`, `prted`, the example's processes: Open MPI 5 starts the ranks outside the
@@ -144,7 +146,7 @@ Laplace (records in `docs/phaseN/`, reports in `results/`):
 - Device kernels and the device FMM (Phase 4 T5–T13, Phase 4S T7, Phase 6 T7; `results/phase4-m3max.md`,
   docs/design/device-path.md §18): `device_fmm`, `peaks`; the device examples; `tests/device_fmm.rs`
   (feature `cpu`). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`; CH7.5e: its part `auto` (the device
-  `Auto` against `PlaneWave` with `Auto`'s near pairs; `tools/helmholtz/ch7-5e-runs.sh`, `ch7-5e-tables.py`).
+  `Auto` against `PlaneWave` with `Auto`'s near pairs; `tools/helmholtz/tasks/ch7-5e-runs.sh`, `ch7-5e-tables.py`).
 - Scaling and the distributed FMM (Phase 5 T10; 5N T2–T4; 5S T0–T9; Phase 6 T2, T5, T6, T7, T11–T13;
   Helmholtz CH6.2i): `scaling` (the workload, inputs, errors, the one-rank reference, invariance);
   examples `scaling`, `node_tables`, `collectives`, `plane_wave_parts`; `tools/scaling/run.sh`,
@@ -164,17 +166,17 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   level and kind of every rank and its per-run fit (CHA.7d1; `Row::rank_work`, `Row::work_fit`, `--work`), the
   cost model with fixed constants (CHA.7d2; `Row::work_costs`, `Row::work_model`, net of the diagonal form's
   barriers; "Work model per rank"): `check_work`. The work-weighted cut (CHA.7e2; `Case::work_cut`,
-  `--work-cut`, `Row::cut`, the build part "cut"): `tools/helmholtz/cha-7e2-runs.sh`. The replicated top and the
+  `--work-cut`, `Row::cut`, the build part "cut"): `tools/helmholtz/tasks/cha-7e2-runs.sh`. The replicated top and the
   stores per level (CH8.1a; `Row::rank_memory`, `--top`) and the top's byte cap (CH8.1b; `Case::top_bytes`,
   `--top-bytes`, `Row::top`, `RankMemory::messages`) and the local windows (CH8.1d; the per-level columns "locals saved
   MiB max", "window ghosts max"): `check_top`. The routing (CH8.2; `Case::routing`, `--routing`, `Row::routing`), the
   exchange's buffers (`RankMemory::sent`, `exchange_buffers`) and the rows no block holds (`RankWork::rest`,
-  `modelled_rest`, `per_call`; "Work model"'s Global columns): `check_top`, `check_work`; `tools/helmholtz/ch8-2-runs.sh`,
+  `modelled_rest`, `per_call`; "Work model"'s Global columns): `check_top`, `check_work`; `tools/helmholtz/tasks/ch8-2-runs.sh`,
   `ch8-2-campaign.sh`. The assigned `Global` locals (CH8.6b; `Case::global_assignment`, `Shared` in `Case::new`,
-  `--global-assignment`, `Row::global`, "Work model"'s last three columns): `check_top`; `tools/helmholtz/ch8-6-runs.sh`,
+  `--global-assignment`, `Row::global`, "Work model"'s last three columns): `check_top`; `tools/helmholtz/tasks/ch8-6-runs.sh`,
   `ch8-6-campaign.sh`, `ch8-6-tables.py`. The multipole exchange's buffers (CH8.8; `Case::multipole_buffers`, `PerLevel` in
   `Case::new`, `--multipole-buffers`, `RankMemory::held`, `Row::multipole_buffers`, "Top and stores per rank and node"'s last
-  three columns): `check_top`; `tools/helmholtz/ch8-8-runs.sh`, `ch8-8-campaign.sh`, `ch8-8-tables.py`.
+  three columns): `check_top`; `tools/helmholtz/tasks/ch8-8-runs.sh`, `ch8-8-campaign.sh`, `ch8-8-tables.py`.
 - Degree calibration (CH3.3, CH4.3c2, CH4.3c3, CH2.3d1, CH2.3d2): `helmholtz_calibration`;
   `helmholtz_calibrate` (`fit`, `refit`); `check_calibration_scan`, `check_yukawa_rule`.
 - FMM3D comparison (CH3.6, CH6.2d, CH4.4a, CH4.5, CH2.5, CH5.3): `helmholtz_fmm3d`; `helmholtz_fmm3d`
@@ -186,7 +188,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `helmholtz_boxes`; `check_box_study` (against `helmholtz_fmm3d`'s crosscheck, bit for bit).
 - Yukawa pairs (CH2.3d1): `helmholtz_yukawa_pairs`; its example.
 - The diagonal form's damping factor per pair (CH5.1c1): `helmholtz_diagonal_pairs`; its example
-  (`tools/helmholtz/ch5-1c1-runs.sh`); `tests/helmholtz_diagonal_pairs.rs` (no MPI).
+  (`tools/helmholtz/tasks/ch5-1c1-runs.sh`); `tests/helmholtz_diagonal_pairs.rs` (no MPI).
 - Per-pair and per-point timings, MPI-free: `helmholtz_m2l` (CH3.2a–c, CH2.1d3a), `helmholtz_rcr_pair`
   (CH4.0i), `helmholtz_conversions` (CH4.1a), `helmholtz_leaf` (CH4.9a1, a2a, a2b, b1, b2, CH2.1e),
   `helmholtz_dipole_p2p` (CH9.0c2a: the dipole kernels against the reference and the charges' kernels); all
@@ -197,7 +199,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `direct_sum_dipoles`; `--sources`, `--moments` in `helmholtz_accuracy` and `helmholtz_fmm3d` (the driver's
   `NDFMMHD1`, `tools/fmm3d/run.sh`'s `H_SOURCES`); `check_dipoles`. The dipoles' prices (CH9.0c2b;
   `results/helmholtz-ch9-0c2b.md`): `Case::dipole_prices` (`Charges` in `Case::new`, the library's in `Case::defaults`),
-  `--dipole-prices`; `check_defaults_dipoles`; `tools/helmholtz/ch9-0c2b-runs.sh`, `ch9-0c2b-tables.py`.
+  `--dipole-prices`; `check_defaults_dipoles`; `tools/helmholtz/tasks/ch9-0c2b-runs.sh`, `ch9-0c2b-tables.py`.
 - The final comparison's harness (CH9.1a1; `results/helmholtz-ch9-1a.md`): the oracle's cache
   (`Oracle::cached`, `Problem::fingerprint`, `oracle_path`; `helmholtz_fmm3d --oracle-cache`), `compare
   --phi-step` and the φ step in its header; `tools/helmholtz/ch9-1-runs.sh`, `ch9-1-matrix.txt`,
@@ -216,7 +218,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `helmholtz_accuracy`'s table "Build" to the microsecond below 0.1 s; `tools/helmholtz/ch4-7a-runs.sh`, `ch4-7a-tables.py`.
 - The pool capped by the planned work (CH4.7b2d1; `docs/helmholtz/tasks/CH4.7b2d1.md`): `Case::work_per_thread` (`Off` in
   `Case::new`, the library's in `Case::defaults`), `--work-per-thread`, `Row::pool_work` and the "Build" table's last
-  column "pool work s"; `tools/helmholtz/ch4-7b2d1-runs.sh`, `ch4-7b2d1-tables.py`.
+  column "pool work s"; `tools/helmholtz/tasks/ch4-7b2d1-runs.sh`, `ch4-7b2d1-tables.py`.
 - The tables' build per family and level (CH4.7b1b; `docs/helmholtz/tasks/CH4.7b1b.md`): the MPI-free example
   `helmholtz_table_build` (one level's tables at one thread, one point per launch), `TableLevel::modelled` and "M2L tables
   by level"'s last column "modelled s"; `tools/helmholtz/ch4-7b1b-runs.sh`, `ch4-7b1b-fit.py`.
@@ -229,7 +231,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The form choice on the build (CH4.7b2a; `docs/helmholtz/tasks/CH4.7b2a.md`): `Case::form_choice` (`Rules` in `Case::new`
   since CH4.7b2b's default `Machine`, `None` in `Case::defaults`), `--form-choice` (`machine`, `rules`, `build`, `decided`,
   `matrices`), `Row::form_choices` and the table "Form choice"; `tools/helmholtz/ch4-7a-runs.sh`'s stage `form`,
-  `ch4-7b2a-tables.py`; group C's campaign (`tools/helmholtz/group-c-runs.sh campaign`, `group-c-tables.py campaign`,
+  `ch4-7b2a-tables.py`; group C's campaign (`tools/helmholtz/tasks/group-c-runs.sh campaign`, `group-c-tables.py campaign`,
   `results/helmholtz-group-c.md`).
 - Laplace's rows of the final comparison (CH9.1a2b2; `results/helmholtz-ch9-1a2b2.md`; the H4 gate's B14, B15): `scaling::ChargeDensity`
   and `Workload::density` (`Random` in `Workload::new`), `scaling --density`, `density=` at the summary's end; `tests/scaling.rs`'

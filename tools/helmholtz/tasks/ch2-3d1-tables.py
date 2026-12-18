@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch2-3d1-tables.py: the tables of Helmholtz CH2.3d1's report
+"""tools/helmholtz/tasks/ch2-3d1-tables.py: the tables of Helmholtz CH2.3d1's report
 (tetraleaf-validate/results/helmholtz-ch2-3d1.md), Yukawa's degrees measured and a rule in κ a and κ a₀,
 from
-the outputs of tools/helmholtz/ch2-3d1-runs.sh and of the `helmholtz_yukawa_pairs` example:
+the outputs of tools/helmholtz/tasks/ch2-3d1-runs.sh and of the `helmholtz_yukawa_pairs` example:
 
-    python3 tools/helmholtz/ch2-3d1-tables.py scans <scans-dir> [--bands b,…]
-    python3 tools/helmholtz/ch2-3d1-tables.py fit <scans-dir> [--bands b,…]
-    python3 tools/helmholtz/ch2-3d1-tables.py levels <scans-dir> <workload> <density>
-    python3 tools/helmholtz/ch2-3d1-tables.py pairs <pairs.md>
-    python3 tools/helmholtz/ch2-3d1-tables.py verify <verify-dir>
-    python3 tools/helmholtz/ch2-3d1-tables.py cost <verify-dir>…
-    python3 tools/helmholtz/ch2-3d1-tables.py selftest
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py scans <scans-dir> [--bands b,…]
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py fit <scans-dir> [--bands b,…]
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py levels <scans-dir> <workload> <density>
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py pairs <pairs.md>
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py verify <verify-dir>
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py cost <verify-dir>…
+    python3 tools/helmholtz/tasks/ch2-3d1-tables.py selftest
 
 - `scans`: the FMM's level scans (`point: yukawa` lines): per density, κ a band and decade of ε the
   largest excess of a measured degree (at ε/2) over the default rule's plateau, the points behind
@@ -39,7 +39,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 DECADES = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8]

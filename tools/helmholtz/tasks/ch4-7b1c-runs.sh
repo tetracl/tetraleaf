@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch4-7b1c-runs.sh: the runs of Helmholtz CH4.7b1c, the time rule's choices scored per level
+# tools/helmholtz/tasks/ch4-7b1c-runs.sh: the runs of Helmholtz CH4.7b1c, the time rule's choices scored per level
 # (docs/helmholtz/tasks/CH4.7b1c.md, "Machine runs"), from the repository root after
 # `cargo build --release -p tetraleaf-validate --example helmholtz_accuracy`:
 #
-#     tools/helmholtz/ch4-7b1c-runs.sh <out-dir> <stage> <helmholtz_accuracy>
+#     tools/helmholtz/tasks/ch4-7b1c-runs.sh <out-dir> <stage> <helmholtz_accuracy>
 #
 # Every launch is `helmholtz_accuracy --settings defaults --levels --evaluations 2` at one rank with every core, one case,
 # one setting (CH4.3b2a's four, one per launch):
@@ -19,7 +19,7 @@
 # MACHINE (K or L; from Slurm or /data/ucahtbe), P2P (an extra `--p2p`: avx2 for Kathleen's AVX2 class), TIMEOUT per launch
 # (default 3600 s), ONLY (a regular expression on the case names), DRY_RUN, GATE=1 (before each launch, the machine's busy
 # cores over 2 s at most BUSY_MAX, default 2). Times are read on
-# Kathleen's exclusive nodes and a quiet locust only, never asserted; `tools/helmholtz/ch4-7b1c-tables.py` reads them.
+# Kathleen's exclusive nodes and a quiet locust only, never asserted; `tools/helmholtz/tasks/ch4-7b1c-tables.py` reads them.
 set -u
 out=$1
 stage=$2
@@ -65,7 +65,7 @@ busy() {
 }
 crowded() { awk -v b="$(busy)" -v m="$BUSY_MAX" 'BEGIN { exit !(b > m) }'; }
 
-# The launcher of one rank of every core (tools/helmholtz/ch4-6a2-runs.sh's).
+# The launcher of one rank of every core (tools/helmholtz/tasks/ch4-6a2-runs.sh's).
 mpi() {
     if [ "$(uname)" = Darwin ]; then
         echo "mpirun --mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 --bind-to none --host localhost:6 --map-by slot -n 1"

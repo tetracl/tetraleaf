@@ -1,11 +1,11 @@
 #!/bin/bash
-# tools/helmholtz/ch4-3c2-runs.sh: the machine runs of Helmholtz CH4.3c2
+# tools/helmholtz/tasks/ch4-3c2-runs.sh: the machine runs of Helmholtz CH4.3c2
 # (docs/helmholtz/tasks/CH4.3c2.md, "Machine runs"), from the repository root after the
 # examples were built in release:
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_calibrate \
 #         --example helmholtz_accuracy --example helmholtz_boxes
-#     tools/helmholtz/ch4-3c2-runs.sh <stage> <out-dir>
+#     tools/helmholtz/tasks/ch4-3c2-runs.sh <stage> <out-dir>
 #
 # Stages, each launch one example on one rank × THREADS threads (default: the machine's
 # cores, 6 on the M6, 40 on a Kathleen node):

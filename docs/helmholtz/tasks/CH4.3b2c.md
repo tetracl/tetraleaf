@@ -83,7 +83,7 @@ How it is read:
   the one-rank FMM.
 - `tetraleaf-validate`: `Case::new` keeps `Off` named (the earlier reports' runs repeat; the
   example's `--diagonal` default `off`); its docs and `CLAUDE.md` say the library's default.
-- `tools/helmholtz/ch4-3b2c-runs.sh` (stages `w1`, `w3`, `reverse`, `repeat`, `ranks`, `smoke`)
+- `tools/helmholtz/tasks/ch4-3b2c-runs.sh` (stages `w1`, `w3`, `reverse`, `repeat`, `ranks`, `smoke`)
   and `ch4-3b2c-tables.py` (CH4.3b2a's `errors`, `choices`, `summary` imported, plus `build`,
   `repeat` and `order`); the report `tetraleaf-validate/results/helmholtz-ch4-3b2c.md`.
 - On sign-off: D8 amended in the roadmap's decision table and the proposal's §5.3 and §6.4, with

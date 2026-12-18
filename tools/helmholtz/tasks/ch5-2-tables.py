@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-2-tables.py: the tables of Helmholtz CH5.2's report
-(tetraleaf-validate/results/helmholtz-ch5-2.md) from the outputs of tools/helmholtz/ch5-2-runs.sh.
+"""tools/helmholtz/tasks/ch5-2-tables.py: the tables of Helmholtz CH5.2's report
+(tetraleaf-validate/results/helmholtz-ch5-2.md) from the outputs of tools/helmholtz/tasks/ch5-2-runs.sh.
 
-    python3 tools/helmholtz/ch5-2-tables.py check <dir…>    # every launch read back: runs, reference
-    python3 tools/helmholtz/ch5-2-tables.py summary <dir…>  # per class and tree: misses, worst, ratio
-    python3 tools/helmholtz/ch5-2-tables.py ramp <dir…>     # the worst per Im kD (the term's ramp)
-    python3 tools/helmholtz/ch5-2-tables.py density <dir…>  # the worst per tree and density, φ and ∇φ
-    python3 tools/helmholtz/ch5-2-tables.py misses <dir…>   # every run outside ε or the 100 ε box
-    python3 tools/helmholtz/ch5-2-tables.py worst <dir…>    # per class the three worst by ℓ2 and by box
-    python3 tools/helmholtz/ch5-2-tables.py ratios <dir…>   # every run above the 1.1 ratio
-    python3 tools/helmholtz/ch5-2-tables.py regimes <dir…>  # per case: the H levels and the classes
-    python3 tools/helmholtz/ch5-2-tables.py all <dir…>      # the all-target ℓ2 beside the samples
+    python3 tools/helmholtz/tasks/ch5-2-tables.py check <dir…>    # every launch read back: runs, reference
+    python3 tools/helmholtz/tasks/ch5-2-tables.py summary <dir…>  # per class and tree: misses, worst, ratio
+    python3 tools/helmholtz/tasks/ch5-2-tables.py ramp <dir…>     # the worst per Im kD (the term's ramp)
+    python3 tools/helmholtz/tasks/ch5-2-tables.py density <dir…>  # the worst per tree and density, φ and ∇φ
+    python3 tools/helmholtz/tasks/ch5-2-tables.py misses <dir…>   # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/tasks/ch5-2-tables.py worst <dir…>    # per class the three worst by ℓ2 and by box
+    python3 tools/helmholtz/tasks/ch5-2-tables.py ratios <dir…>   # every run above the 1.1 ratio
+    python3 tools/helmholtz/tasks/ch5-2-tables.py regimes <dir…>  # per case: the H levels and the classes
+    python3 tools/helmholtz/tasks/ch5-2-tables.py all <dir…>      # the all-target ℓ2 beside the samples
 
 Each <dir> holds one machine class's outputs and is named after it (`avx512`, `avx2`, `neon`: the root's
 `runs/ch5-2/<class>` and its archive copy). Launches `weak-<tree>-<re>-<im>-<density>-<class>` and
@@ -29,7 +29,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _CASE = re.compile(r"^(weak|all)-(w1|w2|w1-100000-n16|w2-100000|w3-1000000)-([0-9.]+)-([0-9.]+)-"

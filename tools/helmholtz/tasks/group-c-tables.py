@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/group-c-tables.py: the report tables of Helmholtz group C's runs
-(docs/helmholtz/tasks/group-c.md; tools/helmholtz/group-c-runs.sh), from the outputs' directories:
+"""tools/helmholtz/tasks/group-c-tables.py: the report tables of Helmholtz group C's runs
+(docs/helmholtz/tasks/group-c.md; tools/helmholtz/tasks/group-c-runs.sh), from the outputs' directories:
 
-    python3 tools/helmholtz/group-c-tables.py drift <out-dir>…
-    python3 tools/helmholtz/group-c-tables.py ab <out-dir>…
-    python3 tools/helmholtz/group-c-tables.py cache <fit files…> -- <held-out files…>
-    python3 tools/helmholtz/group-c-tables.py campaign <out-dir>…
-    python3 tools/helmholtz/group-c-tables.py selftest
+    python3 tools/helmholtz/tasks/group-c-tables.py drift <out-dir>…
+    python3 tools/helmholtz/tasks/group-c-tables.py ab <out-dir>…
+    python3 tools/helmholtz/tasks/group-c-tables.py cache <fit files…> -- <held-out files…>
+    python3 tools/helmholtz/tasks/group-c-tables.py campaign <out-dir>…
+    python3 tools/helmholtz/tasks/group-c-tables.py selftest
 
 drift: per case (ε, layout) and round, the evaluation seconds of each run in its launch (the harness's
 "evaluate s", the slowest rank's mean over the evaluations after the first, CH4.3b2c's reading), the
@@ -38,7 +38,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _AB = re.compile(r"^(?P<case>.+)-(?P<side>[ab])-r(?P<round>\d+)$")
@@ -146,7 +146,7 @@ def _fit_module(cases):
     import os
 
     os.environ["CASES"] = "1" if cases else "0"
-    path = Path(__file__).resolve().parent / "cha-7d3-fit.py"
+    path = Path(__file__).resolve().parents[1] / "cha-7d3-fit.py"
     spec = importlib.util.spec_from_file_location(f"cha_7d3_fit_{int(cases)}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

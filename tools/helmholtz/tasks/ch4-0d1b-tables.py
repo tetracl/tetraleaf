@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-0d1b-tables.py: the build table of Helmholtz CH4.0d1b's report from
-the launches of tools/helmholtz/ch4-0d1b-runs.sh and those of CH4.0d1 on the same cases
+"""tools/helmholtz/tasks/ch4-0d1b-tables.py: the build table of Helmholtz CH4.0d1b's report from
+the launches of tools/helmholtz/tasks/ch4-0d1b-runs.sh and those of CH4.0d1 on the same cases
 (docs/helmholtz/tasks/CH4.0d1b.md).
 
-    python3 tools/helmholtz/ch4-0d1b-tables.py <dir of CH4.0d1b> <dir of CH4.0d1>...
+    python3 tools/helmholtz/tasks/ch4-0d1b-tables.py <dir of CH4.0d1b> <dir of CH4.0d1>...
 
 Per case (workload, N, kD, ε) and M2L setting (Rotation, the default): the build with the
 empty-box rule on and off, the mean over the launches (both orders), on this branch and in

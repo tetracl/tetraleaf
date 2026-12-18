@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-7a-tables.py: the tables of Helmholtz CH4.7a's report from the outputs of
+"""tools/helmholtz/tasks/ch4-7a-tables.py: the tables of Helmholtz CH4.7a's report from the outputs of
 tools/helmholtz/ch4-7a-runs.sh (docs/helmholtz/tasks/CH4.7a.md, "Machine runs").
 
-    python3 tools/helmholtz/ch4-7a-tables.py parts <stage-dir>…     the build by part, per case
-    python3 tools/helmholtz/ch4-7a-tables.py ab <ab-dir>…           main (base) against the branch (after)
-    python3 tools/helmholtz/ch4-7a-tables.py threads <threads-dir>… the times per thread count, G's reading
-    python3 tools/helmholtz/ch4-7a-tables.py cap <cap-dir>…         the cap against no cap, one binary ("base" off)
-    python3 tools/helmholtz/ch4-7a-tables.py large <large-dir>…     the cap on CH4.5's large cases
-    python3 tools/helmholtz/ch4-7a-tables.py selftest
+    python3 tools/helmholtz/tasks/ch4-7a-tables.py parts <stage-dir>…     the build by part, per case
+    python3 tools/helmholtz/tasks/ch4-7a-tables.py ab <ab-dir>…           main (base) against the branch (after)
+    python3 tools/helmholtz/tasks/ch4-7a-tables.py threads <threads-dir>… the times per thread count, G's reading
+    python3 tools/helmholtz/tasks/ch4-7a-tables.py cap <cap-dir>…         the cap against no cap, one binary ("base" off)
+    python3 tools/helmholtz/tasks/ch4-7a-tables.py large <large-dir>…     the cap on CH4.5's large cases
+    python3 tools/helmholtz/tasks/ch4-7a-tables.py selftest
 
 Every launch is one `helmholtz_accuracy` output (`<case>-<ε>-<split>-<tag>.md`); its "Build" table's
 one row gives the build, its parts, the evaluation, the checksum and (on the branch) the pool's
@@ -30,7 +30,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 GRID = [256, 512, 1024, 2048]

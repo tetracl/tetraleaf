@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3b2d-tables.py: the tables of Helmholtz CH4.3b2d's report (the V near rule's
+"""tools/helmholtz/tasks/ch4-3b2d-tables.py: the tables of Helmholtz CH4.3b2d's report (the V near rule's
 price per box before the plan on the levels whose waves are raised; docs/helmholtz/tasks/CH4.3b2d.md),
-from the launches of `tools/helmholtz/ch4-3b2d-runs.sh`.
+from the launches of `tools/helmholtz/tasks/ch4-3b2d-runs.sh`.
 
-    python3 tools/helmholtz/ch4-3b2d-tables.py runs <dir>
-    python3 tools/helmholtz/ch4-3b2d-tables.py levels <dir>
-    python3 tools/helmholtz/ch4-3b2d-tables.py summary <dir> [<dir> …]
+    python3 tools/helmholtz/tasks/ch4-3b2d-tables.py runs <dir>
+    python3 tools/helmholtz/tasks/ch4-3b2d-tables.py levels <dir>
+    python3 tools/helmholtz/tasks/ch4-3b2d-tables.py summary <dir> [<dir> …]
 
 Each launch holds, under the defaults and under the time rule, four runs: `pair` (the per-pair
 price, the library's default before CH4.3b2d), `pair+raised` (the trusted measure: the second

@@ -76,7 +76,7 @@ report's third alternative (§7). The plan as written follows.
 - `tetraleaf-validate/examples/helmholtz_leaf.rs`: the kernel per point ("P2M kernel", µs per
   point over the batch as one leaf of `--points`), its check against the reference (the contract),
   and its ratio to the reference call and to the sum's part.
-- `tools/helmholtz/ch4-9a2b-runs.sh` (`smoke`, `parts`, `levels`), `ch4-9a2b-tables.py` on
+- `tools/helmholtz/tasks/ch4-9a2b-runs.sh` (`smoke`, `parts`, `levels`), `ch4-9a2b-tables.py` on
   `common.py`.
 - Report `tetraleaf-validate/results/helmholtz-ch4-9a2b.md`.
 - Conventions: none. No dependency (`tetraleaf-tables` already depends on `tetraleaf-math` and

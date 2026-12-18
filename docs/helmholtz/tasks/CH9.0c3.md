@@ -30,7 +30,7 @@ place of one reference call per source point, with the reference kept as the tru
 - `tetraleaf-ref/src/helmholtz/leaf.rs`: `p2m_dipoles`, `p2l_dipoles`, the `_yukawa` forms, `form_gradient`, `Polar::of`.
 - `tetraleaf-exec/src/helmholtz/densities.rs` (`p2m_dipoles`, `p2m_kernel`), `operator.rs` (`p2m`, `p2l`,
   `p2l_yukawa`, `leaves_batched`).
-- CH9.0c2b's report §2 and `tools/helmholtz/ch9-0c2b-runs.sh`, `ch9-0c2b-tables.py`.
+- CH9.0c2b's report §2 and `tools/helmholtz/tasks/ch9-0c2b-runs.sh`, `ch9-0c2b-tables.py`.
 
 ## Changes
 
@@ -152,7 +152,7 @@ Report `tetraleaf-validate/results/helmholtz-ch9-0c3.md`.
 | `cargo test -p tetraleaf-tables` (debug; `leaf_dipoles` 4.6 s, also in release) | M6 | passed |
 | `cargo test -p tetraleaf-exec --lib dipole`; `--test helmholtz dipole_prices` | M6 | passed |
 | `run-mpi-tests.sh` (opt-level 1): `helmholtz_fmm`, `helmholtz_near`, `helmholtz_yukawa`, `helmholtz_m2l`, `helmholtz_node` at 2 and 4 ranks; `helmholtz_fmm` at 1, 2 and 4 after the review's fixes | M6 | passed |
-| `shellcheck tools/helmholtz/ch9-0c2b-runs.sh`; `ch9-0c2b-tables.py selftest` | M6 | passed |
+| `shellcheck tools/helmholtz/tasks/ch9-0c2b-runs.sh`; `ch9-0c2b-tables.py selftest` | M6 | passed |
 | workspace Clippy and tests, the kernels and device jobs | CI | on the PR |
 
 ### Deviations

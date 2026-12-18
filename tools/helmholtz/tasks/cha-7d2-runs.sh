@@ -1,8 +1,8 @@
 #!/bin/bash
-# tools/helmholtz/cha-7d2-runs.sh: the runs of Helmholtz CHA.7d2 (docs/helmholtz/tasks/CHA.7d2.md, "Machine runs"),
+# tools/helmholtz/tasks/cha-7d2-runs.sh: the runs of Helmholtz CHA.7d2 (docs/helmholtz/tasks/CHA.7d2.md, "Machine runs"),
 # from the repository root after building `helmholtz_accuracy` in release:
 #
-#     tools/helmholtz/cha-7d2-runs.sh <binary> <out-dir> <ranks> <stage…>
+#     tools/helmholtz/tasks/cha-7d2-runs.sh <binary> <out-dir> <ranks> <stage…>
 #
 # Every stage is one launch of `helmholtz_accuracy` (the binary named) at <ranks> ranks, one thread each, writing
 # <out-dir>/<stage>.r<ranks>.md and .err, at ε 10⁻⁶ with `--work --levels --evaluations 3` (the last evaluation's

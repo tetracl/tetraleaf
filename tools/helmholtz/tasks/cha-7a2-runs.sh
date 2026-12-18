@@ -2,18 +2,18 @@
 # Stage `after` is a record since Helmholtz CHA.5b removed `--v-after-plan taken|all`: it runs on commit
 # 6e0b1144 or earlier; the other stages run on any later commit.
 #
-# tools/helmholtz/cha-7a2-runs.sh: the checksum runs of Helmholtz CHA.7a2 (docs/helmholtz/tasks/CHA.7a2.md,
+# tools/helmholtz/tasks/cha-7a2-runs.sh: the checksum runs of Helmholtz CHA.7a2 (docs/helmholtz/tasks/CHA.7a2.md,
 # "Tests that prove it"), from the repository root after building `helmholtz_accuracy` in release on
 # `main` and on the branch (each into its own target directory):
 #
-#     tools/helmholtz/cha-7a2-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
+#     tools/helmholtz/tasks/cha-7a2-runs.sh <binary> <out-dir> <ranks> <threads> <stage…>
 #
 # Every stage runs `helmholtz_accuracy` (the binary named) in one launch at <ranks> ranks with
 # `--threads <threads>` (a list: `1,2`), writing <out-dir>/<stage>.r<ranks>.md and .err. The same
 # launches on `main`'s binary and the branch's give the same tables but for the times and memory,
-# which `tools/helmholtz/cha-7a2-compare.py` checks. Not a timing run. Stages:
+# which `tools/helmholtz/tasks/cha-7a2-compare.py` checks. Not a timing run. Stages:
 #   real      W1 at kD 30, 100 (and 300 in `real300`), ε 10⁻³, 10⁻⁶, 10⁻⁸, under the library's
-#             defaults named (DEFAULTS, as tools/helmholtz/ch2-2b3b-runs.sh names them, with the
+#             defaults named (DEFAULTS, as tools/helmholtz/tasks/ch2-2b3b-runs.sh names them, with the
 #             pruning; `PerBox` raises levels at 10⁻⁸)
 #   real300   the same at kD 300
 #   rules     W1 at kD 30, 100, ε 10⁻³, 10⁻⁶, 10⁻⁸, `--m2l rotation,auto` with the V, W/X and

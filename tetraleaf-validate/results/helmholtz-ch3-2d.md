@@ -213,10 +213,10 @@ separate and the fused mode, the mean of the two launches.
 
 ## 4. How it was run
 
-`tools/helmholtz/ch3-2d-runs.sh <out> <p2p,…> <isa…>` (one launch per case and order, then
+`tools/helmholtz/tasks/ch3-2d-runs.sh <out> <p2p,…> <isa…>` (one launch per case and order, then
 `helmholtz_m2l` twice per ISA), after building both examples in release on each machine:
 
-- **M6**: `tools/helmholtz/ch3-2d-runs.sh <out> auto scalar`, outside the sandbox, after
+- **M6**: `tools/helmholtz/tasks/ch3-2d-runs.sh <out> auto scalar`, outside the sandbox, after
   the user confirmed the machine free; every launch gated (the other processes at most 150 %
   CPU before, sampled every 5 s during, void and repeated above 200 %): none void, 9–115 %
   during.
@@ -224,7 +224,7 @@ separate and the fused mode, the mean of the two launches.
   `auto`; a root `find` used one core at the start (load average about 1 of 72), the GPU
   idle.
 - **Kathleen**: job 618430 in `singlenode` on node-c11a-089 (`tools/kathleen/submit.sh
-  --time=06:00:00 -- run.sbatch '<build>' 'tools/helmholtz/ch3-2d-runs.sh <out> auto,avx2
+  --time=06:00:00 -- run.sbatch '<build>' 'tools/helmholtz/tasks/ch3-2d-runs.sh <out> auto,avx2
   avx2 scalar'`), the build and the runs in the batch steps.
 - The tables above come from the runs' Markdown with a script (not committed) that groups
   the rows of a case by the choice (the levels that ran Batched), checks that every row of

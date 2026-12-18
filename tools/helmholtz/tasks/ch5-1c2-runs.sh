@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch5-1c2-runs.sh: the machine runs of Helmholtz CH5.1c2, the diagonal form's damping
+# tools/helmholtz/tasks/ch5-1c2-runs.sh: the machine runs of Helmholtz CH5.1c2, the diagonal form's damping
 # factor in the FMM (docs/helmholtz/tasks/CH5.1c2.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch5-1c2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch5-1c2-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch5-1c2/<class>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on

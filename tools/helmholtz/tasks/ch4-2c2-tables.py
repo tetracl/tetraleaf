@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-2c2-tables.py: the report's tables of Helmholtz CH4.2c2 from the
+"""tools/helmholtz/tasks/ch4-2c2-tables.py: the report's tables of Helmholtz CH4.2c2 from the
 launches of `ch4-2c2-runs.sh` (docs/helmholtz/tasks/CH4.2c2.md).
 
-    python3 tools/helmholtz/ch4-2c2-tables.py <machine>=<out-dir> …
+    python3 tools/helmholtz/tasks/ch4-2c2-tables.py <machine>=<out-dir> …
 
 Prints Markdown: (1) per launch the runs (Rotation, the diagonal form built directly and
 interpolated): the diagonal levels and classes, errors, "÷ Rotation", evaluate, build, the

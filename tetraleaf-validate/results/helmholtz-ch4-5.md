@@ -86,7 +86,7 @@ REPEAT 2 (the best of two calls) below N = 10⁶ and 1 from there, launches a an
 FMM3D's time the smaller of the two launches. On locust also `default` at kD = 1000 (472 GB node,
 455 GB available at every launch).
 
-**The matches** (`tools/helmholtz/ch4-5-tables.py`), per case, ε and variant over the grid:
+**The matches** (`tools/helmholtz/tasks/ch4-5-tables.py`), per case, ε and variant over the grid:
 - **closest** (the acceptance's): the eps minimising d = max over φ and ∇φ of |log₁₀(FMM3D's error /
   ours)|, the faster eps on a tie. C6.8 took φ alone; with two fields the worse of the two. Of the
   variants, the faster call among those whose d is within one decade of the closer one's: on the
@@ -956,7 +956,7 @@ runs being the trimmed stage's runs; the rest reran as 664298 and 664306. locust
 locust's errors of ours (the plan's "On locust the matches are made with locust's own errors");
 Kathleen's adds two eps, run on locust after the stage.
 
-Commands (`tools/helmholtz/ch4-5-runs.sh <out> <stage…>`, `CASES` to restrict; Kathleen through
+Commands (`tools/helmholtz/tasks/ch4-5-runs.sh <out> <stage…>`, `CASES` to restrict; Kathleen through
 `tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch …`;
 locust detached under `setsid nohup`), the eps lists by `ch4-5-tables.py eps <grid> <ours…>`
 (`--default-1000` on locust) and `bind`, the tables by `ch4-5-tables.py <table> <grid> <dir>`.

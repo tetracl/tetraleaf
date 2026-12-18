@@ -10,8 +10,8 @@ excluded. Jobs 672424 (`smoke`, `map`, `all`, `survey`; node-c11a-079), 672432 (
 node-c11a-021), 672477 (`repeat`; node-c11a-021), 672488 (`mid-eps`, added at the self-review;
 node-c11b-012). Every launch exit 0 (208).
 Raw outputs: `~/projects/fmm-archive/kathleen/runs/ch4-8a/` (one Markdown file per launch, its log
-beside it). Script `tools/helmholtz/ch4-8a-runs.sh`; tables `tools/helmholtz/ch4-8a-tables.py` and
-CH4.4b's `tools/helmholtz/ch4-4b-tables.py`.
+beside it). Script `tools/helmholtz/tasks/ch4-8a-runs.sh`; tables `tools/helmholtz/tasks/ch4-8a-tables.py` and
+CH4.4b's `tools/helmholtz/tasks/ch4-4b-tables.py`.
 
 ## Summary
 
@@ -268,7 +268,7 @@ the H4 gate's (W1).
 ## 6. Pair evidence
 
 Spike S7's worst pair over the 316 offsets (`spikes/truncation/results/c1_curves.csv`, read as
-CH4.3c2's pair evidence reads it, `tools/helmholtz/ch4-4b-tables.py pairs`) at the default's and
+CH4.3c2's pair evidence reads it, `tools/helmholtz/tasks/ch4-4b-tables.py pairs`) at the default's and
 `h1`'s degrees, over ε, at the levels of D1's trees (x = Re(k) a_l):
 
 | ε | x = 216.5 | 108.25 | 54.13 | 27.06 | 13.53 | 6.77 | 3.38 | 1.69 |

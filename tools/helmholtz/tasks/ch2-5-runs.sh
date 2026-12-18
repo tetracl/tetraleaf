@@ -1,22 +1,22 @@
 #!/bin/bash
-# tools/helmholtz/ch2-5-runs.sh: the machine runs of Helmholtz CH2.5, Yukawa beside FMM3D
+# tools/helmholtz/tasks/ch2-5-runs.sh: the machine runs of Helmholtz CH2.5, Yukawa beside FMM3D
 # (docs/helmholtz/tasks/CH2.5.md, "Machine runs"), from the repository root:
 #
-#     tools/helmholtz/ch2-5-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-5-runs.sh <out-dir> <stage…>
 #
 # On Kathleen inside a job (tools/kathleen/README.md), one node, for example
 #
 #     tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch \
-#         'tools/helmholtz/ch2-5-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch2-5/gate-w1 gate-w1'
+#         'tools/helmholtz/tasks/ch2-5-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch2-5/gate-w1 gate-w1'
 #
-# and on the M6 `FMM3D_ROOT=/Volumes/data/agentt/projects/fmm3d tools/helmholtz/ch2-5-runs.sh
+# and on the M6 `FMM3D_ROOT=/Volumes/data/agentt/projects/fmm3d tools/helmholtz/tasks/ch2-5-runs.sh
 # <out-dir> smoke` (run.sh waits for a quiet machine there). Each stage is one call of
 # `tools/fmm3d/run.sh helmholtz` (README.md there) on its cases at purely imaginary k (`@i<κD>`,
 # k = iκ), with our side under the library's defaults (`H_SETTINGS=defaults`) at ε = 10⁻³, 10⁻⁶,
 # 10⁻⁸, FMM3D at the same eps (the variants of VARIANTS, by default `default fastker`) and the first
 # variant at 10⁻¹² for the full-target crosscheck, no one-thread cases, and FMM3D's peak memory per
 # eps. Real charges (`H_CHARGES=real`, Yukawa's real path) but in `controls`.
-# `tools/helmholtz/ch2-5-tables.py` makes the report's tables from <out-dir>'s helmholtz-<case>.md.
+# `tools/helmholtz/tasks/ch2-5-tables.py` makes the report's tables from <out-dir>'s helmholtz-<case>.md.
 # Stages:
 #   smoke     W1's sphere at 10⁴ points at κD = 1, 30, 100 (a check of the script and the driver's
 #             imaginary k)

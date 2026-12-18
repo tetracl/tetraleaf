@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/cha-6a-bits.sh: Helmholtz CHA.6a's A/B of Laplace's plane-wave M2L outputs
+# tools/helmholtz/tasks/cha-6a-bits.sh: Helmholtz CHA.6a's A/B of Laplace's plane-wave M2L outputs
 # (docs/helmholtz/tasks/CHA.6a.md, "Tests that prove it"), from the repository root:
 #
-#     tools/helmholtz/cha-6a-bits.sh <checkout A> <checkout B> <out-dir>
+#     tools/helmholtz/tasks/cha-6a-bits.sh <checkout A> <checkout B> <out-dir>
 #
-# Copies tools/helmholtz/cha-6a-bits.rs into tetraleaf-validate/examples/ of both checkouts (and
+# Copies tools/helmholtz/tasks/cha-6a-bits.rs into tetraleaf-validate/examples/ of both checkouts (and
 # removes it again), runs it in release on each (CARGO_TARGET_DIR <checkout>/target unless TARGET_A
 # or TARGET_B name one) on one rank and on 2 under `mpirun` (MPIRUN_FLAGS added; on macOS the
 # loopback flags by default), and compares every output file byte for byte, A's against B's and, on each

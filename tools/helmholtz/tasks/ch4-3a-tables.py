@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3a-tables.py: the tables of Helmholtz CH4.3a's report from the launches
-of tools/helmholtz/ch4-3a-runs.sh (docs/helmholtz/tasks/CH4.3a.md).
+"""tools/helmholtz/tasks/ch4-3a-tables.py: the tables of Helmholtz CH4.3a's report from the launches
+of tools/helmholtz/tasks/ch4-3a-runs.sh (docs/helmholtz/tasks/CH4.3a.md).
 
-    python3 tools/helmholtz/ch4-3a-tables.py <out-dir>
+    python3 tools/helmholtz/tasks/ch4-3a-tables.py <out-dir>
 
 Reads every <out-dir>/*.md, the main table of `helmholtz_accuracy` (a row per run), and prints
 Markdown:

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch5-4-tables.py: the tables of Helmholtz CH5.4's reports
-(tetraleaf-validate/results/helmholtz-ch5-4a.md) from the outputs of tools/helmholtz/ch5-4-runs.sh.
+"""tools/helmholtz/tasks/ch5-4-tables.py: the tables of Helmholtz CH5.4's reports
+(tetraleaf-validate/results/helmholtz-ch5-4a.md) from the outputs of tools/helmholtz/tasks/ch5-4-runs.sh.
 
-    python3 tools/helmholtz/ch5-4-tables.py need [--candidate <rule>] <dir…>  # least f per case
-    python3 tools/helmholtz/ch5-4-tables.py summary <dir…>   # per class, tree and rule: misses, worst
-    python3 tools/helmholtz/ch5-4-tables.py window <rule> <dir…>  # per case: the default and <rule>
-    python3 tools/helmholtz/ch5-4-tables.py misses <dir…>    # every run outside ε or the 100 ε box
-    python3 tools/helmholtz/ch5-4-tables.py degrees <rule> <dir…>  # degrees at 10⁻⁵, default and <rule>
-    python3 tools/helmholtz/ch5-4-tables.py scans <rule> <dir…>    # the scans' needed − p per level
-    python3 tools/helmholtz/ch5-4-tables.py cost <base> <rule> <dir…>  # build + evaluate, indicative
-    python3 tools/helmholtz/ch5-4-tables.py form <dir…>      # the diagonal form's added error (CH5.4b1)
-    python3 tools/helmholtz/ch5-4-tables.py classes <dir…>   # the form's classes by level, at ε and ε_l
-    python3 tools/helmholtz/ch5-4-tables.py alltargets <dir…>  # ℓ2 over all the reference's targets
-    python3 tools/helmholtz/ch5-4-tables.py formcost <dir…>  # build + evaluate, the form on over off
+    python3 tools/helmholtz/tasks/ch5-4-tables.py need [--candidate <rule>] <dir…>  # least f per case
+    python3 tools/helmholtz/tasks/ch5-4-tables.py summary <dir…>   # per class, tree and rule: misses, worst
+    python3 tools/helmholtz/tasks/ch5-4-tables.py window <rule> <dir…>  # per case: the default and <rule>
+    python3 tools/helmholtz/tasks/ch5-4-tables.py misses <dir…>    # every run outside ε or the 100 ε box
+    python3 tools/helmholtz/tasks/ch5-4-tables.py degrees <rule> <dir…>  # degrees at 10⁻⁵, default and <rule>
+    python3 tools/helmholtz/tasks/ch5-4-tables.py scans <rule> <dir…>    # the scans' needed − p per level
+    python3 tools/helmholtz/tasks/ch5-4-tables.py cost <base> <rule> <dir…>  # build + evaluate, indicative
+    python3 tools/helmholtz/tasks/ch5-4-tables.py form <dir…>      # the diagonal form's added error (CH5.4b1)
+    python3 tools/helmholtz/tasks/ch5-4-tables.py classes <dir…>   # the form's classes by level, at ε and ε_l
+    python3 tools/helmholtz/tasks/ch5-4-tables.py alltargets <dir…>  # ℓ2 over all the reference's targets
+    python3 tools/helmholtz/tasks/ch5-4-tables.py formcost <dir…>  # build + evaluate, the form on over off
 
 Helmholtz CH5.4b1: a launch name may end its rule part with the form's runs (`-level`: the form's classes
 at ε_l; `-off_level`: the form off, then at ε_l; `-offon`: the form off, then the setting's own, at ε), and
@@ -34,7 +34,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 _LAUNCH = re.compile(r"^(need|window|smoke|form|f1000)-(w1-100000-n16|w1)-([0-9.]+)-([0-9.]+)-([^-]+)"

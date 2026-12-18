@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The report tables of Helmholtz CH9.0c2a, the FMM's dipole P2P on the SIMD kernels (docs/helmholtz/tasks/CH9.0c2a.md),
-from the outputs of `tools/helmholtz/ch9-0c2a-runs.sh`:
+from the outputs of `tools/helmholtz/tasks/ch9-0c2a-runs.sh`:
 
-    tools/helmholtz/ch9-0c2a-tables.py ratios <out-dir>…    the stages accuracy and avx2
-    tools/helmholtz/ch9-0c2a-tables.py fmm <out-dir>…       the stage fmm
-    tools/helmholtz/ch9-0c2a-tables.py selftest
+    tools/helmholtz/tasks/ch9-0c2a-tables.py ratios <out-dir>…    the stages accuracy and avx2
+    tools/helmholtz/tasks/ch9-0c2a-tables.py fmm <out-dir>…       the stage fmm
+    tools/helmholtz/tasks/ch9-0c2a-tables.py selftest
 
 ratios: per case of <out-dir>/auto (`helmholtz-<case>.md`, and the `-avx2` files of the stage avx2) and ε, our relative ℓ2
 errors of φ and ∇φ at the samples (§9.1, against `direct_sum_dipoles`) with the kernels and with the reference
@@ -24,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 RATIO = 1.01

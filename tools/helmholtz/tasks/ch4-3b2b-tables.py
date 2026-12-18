@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-3b2b-tables.py: the tables of Helmholtz CH4.3b2b's report (the V near rule
+"""tools/helmholtz/tasks/ch4-3b2b-tables.py: the tables of Helmholtz CH4.3b2b's report (the V near rule
 on the levels the time rule decides after the plan, and the defaults' errors at 10⁻⁶;
-docs/helmholtz/tasks/CH4.3b2b.md), from the launches of `tools/helmholtz/ch4-3b2b-runs.sh`.
+docs/helmholtz/tasks/CH4.3b2b.md), from the launches of `tools/helmholtz/tasks/ch4-3b2b-runs.sh`.
 
-    python3 tools/helmholtz/ch4-3b2b-tables.py errors <dir>
-    python3 tools/helmholtz/ch4-3b2b-tables.py runs <dir>
-    python3 tools/helmholtz/ch4-3b2b-tables.py levels <dir>
-    python3 tools/helmholtz/ch4-3b2b-tables.py summary <dir> [<dir> …]
+    python3 tools/helmholtz/tasks/ch4-3b2b-tables.py errors <dir>
+    python3 tools/helmholtz/tasks/ch4-3b2b-tables.py runs <dir>
+    python3 tools/helmholtz/tasks/ch4-3b2b-tables.py levels <dir>
+    python3 tools/helmholtz/tasks/ch4-3b2b-tables.py summary <dir> [<dir> …]
 
 `errors` reads the `errors-*` launches (Rotation and the defaults, each with the V rule off and of
 the cost model): per case the errors (φ, ∇φ) of each, the defaults' over Rotation's with the rule

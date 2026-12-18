@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Helmholtz group H's check that a file split moved code only (docs/helmholtz/tasks/group-h.md;
-CHA.8's splits, generalising tools/helmholtz/cha-8a-check.py). Python 3.9, standard library only; it
+CHA.8's splits, generalising tools/helmholtz/tasks/cha-8a-check.py). Python 3.9, standard library only; it
 reads Rust, not the harness's rows, so it needs nothing of tools/helmholtz/common.py.
 
     group-h-check.py moves <old file> <new file>...

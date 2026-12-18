@@ -68,7 +68,7 @@ within CH4.3b's 1.1×, or within a tenth of ε more where RCR's own error is far
 The k a values are S6's grid 2^{j/2} (j = 3..15, 2.83–181) plus W1's levels at kD = 500 and 1000
 (108.3, 54.1, 27.1, 13.5 and 216.5). That makes 194 units and 387,804 rows, 26 minutes on locust
 at 70 threads. The rows are archived in `~/projects/fmm-archive/locust/runs/ch4-3d1/` (62 MB, not
-committed); `tools/helmholtz/ch4-3d1-tables.py` makes every table here from them.
+committed); `tools/helmholtz/tasks/ch4-3d1-tables.py` makes every table here from them.
 
 Tests (`spikes/diagonal/tests/lengths.rs`, release, all pass):
 
@@ -276,7 +276,7 @@ cargo run -p tetraleaf-spike-diagonal --release --example lengths -- --list
 cargo run -p tetraleaf-spike-diagonal --release --example lengths -- --threads 70 --out <dir>/lengths.csv
 ```
 
-Then, from the root, `python3 tools/helmholtz/ch4-3d1-tables.py <dir>/lengths.csv` (sections
+Then, from the root, `python3 tools/helmholtz/tasks/ch4-3d1-tables.py <dir>/lengths.csv` (sections
 `lmin`, `named`, `model`, `round`, `gain`, `rules`, `trunc`); their output is committed as
 `spikes/diagonal/results/lengths-summary.md`. On locust the sweep ran from the tree
 `tools/gh200/sync.sh` copied, writing outside it (`/data/ucahtbe/runs/ch4-3d1/`); its log is

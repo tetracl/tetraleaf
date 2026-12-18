@@ -1,10 +1,10 @@
 #!/bin/bash
-# tools/helmholtz/ch2-1d2-runs.sh: the machine runs of Helmholtz CH2.1d2, Yukawa's exponential M2L
+# tools/helmholtz/tasks/ch2-1d2-runs.sh: the machine runs of Helmholtz CH2.1d2, Yukawa's exponential M2L
 # (docs/helmholtz/tasks/CH2.1d2.md, "Machine runs"), from the repository root after
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_accuracy \
 #         --example helmholtz_boxes
-#     tools/helmholtz/ch2-1d2-runs.sh <out-dir> <stage…>
+#     tools/helmholtz/tasks/ch2-1d2-runs.sh <out-dir> <stage…>
 #
 # On Kathleen <out-dir> lies outside the tree, at the root's runs/ch2-1d2/<stage>
 # (/scratch/scratch/ucahtbe/fmm/runs/…): tools/kathleen/sync.sh deletes whatever exists only on
@@ -13,7 +13,7 @@
 # Every launch runs one rank with every core (1 x 40 on a Kathleen node), Yukawa as `--kd 0 --kim κ`
 # (D = 1, so κD is κ), real charges, gradients, §9.1's samples, the library's degrees and pruning
 # (`--pruning default`), the near rules of the cost model, Rotation and PlaneWave in one launch
-# (accuracy only: no time is read). `tools/helmholtz/ch2-1d2-tables.py` makes the report's tables.
+# (accuracy only: no time is read). `tools/helmholtz/tasks/ch2-1d2-tables.py` makes the report's tables.
 # Stages:
 #   smoke     W1 at 20,000 points, κD = 30, 10⁻⁶ (a check of the script)
 #   accuracy  CH2.1b's 114 cases: W1 at 10⁵ points (`w1:100000`), W3 at 10⁵ and W4's four

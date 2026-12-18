@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-4b-tables.py: the report's tables of Helmholtz CH4.4b
-(docs/helmholtz/tasks/CH4.4b.md) from the outputs of tools/helmholtz/ch4-4b-runs.sh.
+"""tools/helmholtz/tasks/ch4-4b-tables.py: the report's tables of Helmholtz CH4.4b
+(docs/helmholtz/tasks/CH4.4b.md) from the outputs of tools/helmholtz/tasks/ch4-4b-runs.sh.
 
-    tools/helmholtz/ch4-4b-tables.py <out-dir> summary|levels|m2l|worst [<name regex>]
+    tools/helmholtz/tasks/ch4-4b-tables.py <out-dir> summary|levels|m2l|worst [<name regex>]
 
 Each <out-dir>/<name>.md is one `helmholtz_boxes` launch (one case, one ε, the library's
 defaults). Tables (Markdown on stdout):
@@ -15,11 +15,11 @@ defaults). Tables (Markdown on stdout):
            ∇φ target
   worst    per launch: the worst ∇φ boxes with the levels' and the M2L runs' parts
 
-    tools/helmholtz/ch4-4b-tables.py pairs <ε> <x>:<p> … [--raise d,…]
+    tools/helmholtz/tasks/ch4-4b-tables.py pairs <ε> <x>:<p> … [--raise d,…]
 
   pairs    the remedy's pair evidence: per level (x = Re(k) a_l, its degree p as run) the worst
            pair's error over ε at p and at p + d for each d (default 1, 2, 4), from spike S7's
-           curves as CH4.3c2's pair evidence reads them (tools/helmholtz/ch4-3c2-pairs.py's
+           curves as CH4.3c2's pair evidence reads them (tools/helmholtz/tasks/ch4-3c2-pairs.py's
            `pair_error`: the excess interpolated between the grid's k a)
 Python 3 standard library only.
 """

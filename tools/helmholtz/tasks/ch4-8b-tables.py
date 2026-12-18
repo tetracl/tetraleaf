@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch4-8b-tables.py: the report's tables of Helmholtz CH4.8b
-(docs/helmholtz/tasks/CH4.8b.md) from the outputs of tools/helmholtz/ch4-8b-runs.sh.
+"""tools/helmholtz/tasks/ch4-8b-tables.py: the report's tables of Helmholtz CH4.8b
+(docs/helmholtz/tasks/CH4.8b.md) from the outputs of tools/helmholtz/tasks/ch4-8b-runs.sh.
 
-    tools/helmholtz/ch4-8b-tables.py <out-dir> const
-    tools/helmholtz/ch4-8b-tables.py <out-dir> random [<ch4-4a-dir>]
-    tools/helmholtz/ch4-8b-tables.py <out-dir> cost
-    tools/helmholtz/ch4-8b-tables.py selftest
+    tools/helmholtz/tasks/ch4-8b-tables.py <out-dir> const
+    tools/helmholtz/tasks/ch4-8b-tables.py <out-dir> random [<ch4-4a-dir>]
+    tools/helmholtz/tasks/ch4-8b-tables.py <out-dir> cost
+    tools/helmholtz/tasks/ch4-8b-tables.py selftest
 
   const   per case and ε the `const-` launch (the default) beside the `before-` launch (CH4.3c3's
           rule): the degrees by level, §9.1's ℓ2 of φ and ∇φ over ε, the worst box of φ and ∇φ over
@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 # The parsers and the geometric mean are tools/helmholtz/common.py's (Helmholtz CHA.10a).
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 from common import bold, boxes_run, compare_rows, gmean  # noqa: E402
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""tools/helmholtz/ch8-4-tables.py: the tables of Helmholtz CH8.4's report (docs/helmholtz/tasks/CH8.4.md) from
-the outputs of `tools/helmholtz/ch8-4-runs.sh`.
+"""tools/helmholtz/tasks/ch8-4-tables.py: the tables of Helmholtz CH8.4's report (docs/helmholtz/tasks/CH8.4.md) from
+the outputs of `tools/helmholtz/tasks/ch8-4-runs.sh`.
 
-    python3 tools/helmholtz/ch8-4-tables.py <out-dir> [smoke]
+    python3 tools/helmholtz/tasks/ch8-4-tables.py <out-dir> [smoke]
 
 Reads every `<setting>.<pass>.md` of <out-dir> (`smoke-<setting>.md` with `smoke`) and prints:
 - "Parts": per setting and kD (the first pass: the counts are deterministic) the diagonal form's and the RCR
@@ -23,7 +23,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common  # noqa: E402
 
 SETTINGS = ["rank-store", "rank-cold", "node-store-a", "node-store-b", "node-cold"]

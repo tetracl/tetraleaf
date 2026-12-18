@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# tools/helmholtz/ch5-5-runs.sh: Helmholtz CH5.5's runs (docs/helmholtz/tasks/CH5.5.md), complex k's f64
+# tools/helmholtz/tasks/ch5-5-runs.sh: Helmholtz CH5.5's runs (docs/helmholtz/tasks/CH5.5.md), complex k's f64
 # range on the diagonal form's levels. Accuracy only, nothing timed: every launch runs `helmholtz_boxes`
 # on one rank with every core's threads, D1's six ε, the constant density, complex charges.
 #
 #     cargo build --release -p tetraleaf-validate --example helmholtz_boxes
-#     tools/helmholtz/ch5-5-runs.sh <out-dir> <stage>…
+#     tools/helmholtz/tasks/ch5-5-runs.sh <out-dir> <stage>…
 #
 # Stages:
 #   g1    the H5 gate's G1: W1@16 (10⁵ points, 16 per leaf) at Re kD 30 × Im kD 700, 800, 1,000 with
@@ -12,7 +12,7 @@
 #   ends  CH5.4b2's `ends` at Im kD ≥ 500 under today's defaults (no `--complex`, no `--diagonal`): W1 at
 #         §9.1's N and W1@16 at Re kD 30, 100, 300, 500 × Im kD 500, 1,000, pruning by default
 # BIN names the `helmholtz_boxes` binary (default target/release/examples/helmholtz_boxes), so that one
-# out-dir per binary compares `main`'s with this branch's (`tools/helmholtz/ch5-5-tables.py same`). Each
+# out-dir per binary compares `main`'s with this branch's (`tools/helmholtz/tasks/ch5-5-tables.py same`). Each
 # launch writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log. TIMEOUT per launch
 # (default 3600 s), CORES (the threads; default the M6's first core level, or nproc), ONLY (a regular expression on the launch names), DRY_RUN (print the launches only).
 set -u
