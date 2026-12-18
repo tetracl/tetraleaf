@@ -143,7 +143,8 @@ In `helmholtz_m2l.rs` (the M2L family; 1, 2 and 4 ranks in CI) unless named:
 
 None. Checkpoint 2026-12-18 00:10: locust's NEON `form` stage finished (00:01–00:04, 18 launches, every exit 0; outputs in
 `~/projects/fmm-archive/locust/runs/ch4-7b2a/neon/`); the hold removed from the slot ledger, fmm-lane-kathleen-7a told.
-Next: merge `origin/main`, the PR, merge on green, the handoff, the message to fmm-8a, stop.
+Merged `origin/main` (#404, #405, #407); PR #409 opened 2026-12-18. Next: merge on green, the handoff, the message to
+fmm-8a, stop.
 
 ## Outcome
 
