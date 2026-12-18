@@ -18,6 +18,7 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
     python3 tools/helmholtz/ch9-1c-tables.py memory <mem out-dir> --machine K|L [--node-dirs D,…] [--grid-dir D]
     python3 tools/helmholtz/ch9-1c-tables.py laplace <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py fft <out-dir>
+    python3 tools/helmholtz/ch9-1c-tables.py boxes <boxes out-dir> [--cross-dir D]
     python3 tools/helmholtz/ch9-1c-tables.py selftest
 
 Helmholtz CH9.1c2 (docs/helmholtz/tasks/CH9.1c2.md, review 2026-12-16 B34, B38–B40; fixed before its reruns): seconds
@@ -88,7 +89,8 @@ the node's ranks, and the ranks' Σ VmHWM) beside FMM3D's launch peak at the clo
 (`--node-dirs`, the directories holding it), two measures. `laplace` (B14, B15; CH9.1a2b2's rows): per row, p and build,
 `tools/fmm3d/run.sh`'s match (`laplace-<id>-fmm3d/matched.txt`), ours' build and evaluation (`scaling`'s summary) beside
 FMM3D's fastest call and tree, with 8 vectors and on one thread. `fft` (A20): the φ step's rustfft beside the product per row,
-ε and split. `notrun` knows the `memory` and `laplace` outputs.
+ε and split. `boxes` (the M6's NEON rows): `helmholtz_boxes --study single` per row and ε beside another machine's crosscheck,
+two box measures named. `notrun` knows the `memory` and `laplace` outputs.
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -1501,6 +1503,23 @@ def selftest_ch9_1d():
         with contextlib.redirect_stdout(out):
             cmd_fft([str(d)])
         assert "| fft-x | 1e-6 | 4x10 | 3.000, 2.000 | 2.000, 1.000 | 0.67, 0.50 | yes |" in out.getvalue(), out.getvalue()
+        # boxes: the defaults' run of a box study beside the crosscheck of the same row and ε.
+        bx = d / "bx"
+        bx.mkdir()
+        (bx / "boxes-w1-10-1e-7.md").write_text(
+            "Reference: the direct sum at 100 of 100 targets (every point), 0.1 s.\n\n"
+            "| run | p by level | leaves | §9.1 φ, ∇φ | all φ, ∇φ | worst box / ε | worst / ℓ2 | boxes > ε φ, ∇φ "
+            "| build, evaluate s |\n| --- | --- | ---: | --- | --- | --- | --- | --- | --- |\n"
+            "| ε = 1e-7, defaults | 0×2, 9 | 8 | 1.0e-8, 2.0e-8 | 1.5e-8, 2.5e-8 | 3.00, 4.00 | 2, 2 | 0, 1 of 8 "
+            "| 0.10, 0.20 |\n")
+        (d / "cross-w1-10.md").write_text(_ours("1e-7", "0.5", "0.7", "1.1e-8", "2.1e-8").replace(
+            "| – | – | – | – | 0 |", "| 1.2e-8 | 2.2e-8 | 3.10 / 4.10 | – | 0 |"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_boxes([str(bx), "--cross-dir", str(d)])
+        assert ("| w1-10 | 1e-7 | 1.00e-08, 2.00e-08 | 1.50e-08, 2.50e-08 | 3.00, 4.00 | 1.10e-08, 2.10e-08 "
+                "| 1.2e-8, 2.2e-8 | 3.10, 4.10 |") in out.getvalue(), out.getvalue()
+        assert "every point" in out.getvalue()
         # mem-w1-10's output is `mem-<id>-…` (`ch9-1-runs.sh`'s `memory`): mem-mem-w1-10-1e-7-4x10.md.
         assert row_status(rows[2], d, True) == ("run", "")
         assert row_status(rows[4], d, True) == ("run", ""), row_status(rows[4], d, True)
@@ -1659,6 +1678,42 @@ def selftest_device():
 
 
 # --- CH9.1d: the M2L per level (G9), the memory per node, Laplace's rows --------------------------------------------
+
+
+BOXES_FILE = re.compile(r"boxes-(.+)-(1e-\d+)\.md$")
+
+
+def cmd_boxes(args):
+    """CH9.1d's M6 rows (the user, 2026-12-18): ours' `helmholtz_boxes --study single` per row and ε (the defaults' run:
+    §9.1's samples, its reference's targets and its worst box) beside another machine's crosscheck of the same row and ε
+    (`--cross-dir`: ours at the samples, at every target against FMM3D at 10⁻¹², the worst box against it). Two box
+    measures, named."""
+    box_dir, opts = Path(args[0]), dict(zip(args[1::2], args[2::2]))
+    cross_dir = Path(opts["--cross-dir"]) if "--cross-dir" in opts else None
+    print("| row | ε | here: §9.1 φ, ∇φ | here: the reference's targets φ, ∇φ | here: worst box / ε φ, ∇φ | there: samples φ, ∇φ "
+          "| there: every target φ, ∇φ | there: worst box / ε φ, ∇φ |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    found = []
+    for path in box_dir.glob("boxes-*.md"):
+        m = BOXES_FILE.match(path.name)
+        runs = common.boxes_runs(path) if m else []
+        if runs:
+            found.append((m.group(1), m.group(2), runs[0], common.boxes_reference(path)))
+    references = set()
+    for rid, e, run, ref in sorted(found, key=lambda x: (x[0], -float(x[1]))):
+        references.add(ref)
+        there = ["–", "–", "–"]
+        if cross_dir is not None and (cross_dir / f"cross-{rid}.md").is_file():
+            for r in common.compare_rows(cross_dir / f"cross-{rid}.md"):
+                if r.code.startswith("ours") and r.eps == e:
+                    there = [f"{r.phi:.2e}, {r.grad:.2e}" if r.phi is not None and r.grad is not None else "–",
+                             f"{r.row.get('all φ', '–')}, {r.row.get('all ∇φ', '–')}",
+                             r.row.get("worst box φ / ε, ∇φ / ε", "–").replace(" / ", ", ")]
+        ref_all = ", ".join("–" if x is None else f"{x:.2e}" for x in run.all)
+        print(f"| {rid} | {e} | {run.s91[0]:.2e}, {run.s91[1]:.2e} | {ref_all} | {run.worst[0]:.2f}, {run.worst[1]:.2f} "
+              f"| {there[0]} | {there[1]} | {there[2]} |")
+    print()
+    print("Here's reference (`helmholtz_boxes`' \"all\"): " + "; ".join(sorted(str(r) for r in references)) + ".")
 
 
 FFT_FILE = re.compile(r"fft-(.+)-(1e-\d+)-(\d+x\d+)-(product|rustfft)-([ab])\.md$")
@@ -1945,7 +2000,7 @@ def main():
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
                 "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes, "device": cmd_device,
                 "kinds": cmd_kinds, "versus": cmd_versus, "levels": cmd_levels, "memory": cmd_memory,
-                "laplace": cmd_laplace, "fft": cmd_fft}
+                "laplace": cmd_laplace, "fft": cmd_fft, "boxes": cmd_boxes}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):
