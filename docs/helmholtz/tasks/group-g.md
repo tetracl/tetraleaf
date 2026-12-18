@@ -139,6 +139,14 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   0.16 s, the routes 0.49 → 0.19 s, the octree 0.34 → 0.29 s (CHA.14); left serial: counts 0.39–0.48 s (5.0 % of the one-core
   build at 10⁻³: threaded by decision 4, ed7d70fb), the octree 0.29 s (3.7 %: not). Every checksum equal between `main` and
   the branch, at every ε and split.
+- Kathleen job 693838 (node-c11b-042/048, 22:04–22:33; branch ed7d70fb): CH4.0k at 1 × 40 0.19/0.18/0.18 of one core
+  (`main` 0.33/0.29/0.28), counts 0.39 → 0.21 s; checksums equal. CH4.0g, Laplace f64 at 1 × 40, N = 10⁶, medians of three
+  (`group-g-tables.py empty`): the sphere's surface evaluation 0.83/0.69/0.75× the rule off's at p = 3/6/8 (beyond the
+  spread), build 0.51–0.55×; the clusters 0.997–1.006× (within the spread), build 0.75–0.78×; the cube 0.973/1.083/1.002×,
+  build 0.81–0.85× (one plan instead of two). The cube's p = 6 row fails decision 2's reading: repeated (job 693839, 22:34):
+  144.9 against 126.8 ms (on's spread 29.8). The rule's plan is the rule off's on the cube (asserted since b5bef315 in
+  `check_empty_boxes` where nothing is left out), so the same work runs: a placement effect of the rank over two sockets is
+  the suspicion (CH4.3f); job 4 runs the cube and the sphere at 2 × 20.
 
 ## Pending runs
 - Kathleen job 693838 (`small`, 2 nodes, 3 h, c11b-004/013 excluded; running from 22:04) from the branch at ed7d70fb:
