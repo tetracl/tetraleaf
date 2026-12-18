@@ -10,9 +10,9 @@ Laplace's paths), §10 CH4 (CH4.0g and CH4.0k are H4 follow-ups, issue #145); CH
 
 | Item | Member | State | Commits |
 | --- | --- | --- | --- |
-| G1 | CHA.14: the octree's neighbour map built on first use | next | |
-| G2 | CH4.0g: empty boxes in Laplace's trees, counted; the rule for Laplace if it pays | next | |
-| G3 | CH4.0k: the shared build steps (octree, plan, routes) on the node's threads | next (measure first) | |
+| G1 | CHA.14: the octree's neighbour map built on first use | code done (`OnceLock`, example `neighbour_map_cost`); its measurement pending (Kathleen 693833) | 211d9bb0 |
+| G2 | CH4.0g: empty boxes in Laplace's trees, counted; the rule for Laplace if it pays | counts done (the M6, N = 10⁶: the sphere's surface 79–83 % of V and 52–55 % of M2M left out, the clusters 4–8 % of V, 15–18 % of W, the cube 0, Plummer ≤ 0.4 %); `FmmBuilder::empty_boxes` (off until timed) with `check_empty_boxes` in `mpi_exec` (one rank: 21 checks, 9 with entries left out, the rule off's values); `scaling --empty-boxes`; the timing pending | e97cebc3, 643b890d |
+| G3 | CH4.0k: the shared build steps (octree, plan, routes) on the node's threads | the plan on the FMM's pool (`PlanRules::pool`), bit for bit (unit tests on 2 and 5 threads, `mpi_regressions` on 3); the routes and the octree after the measurement | efaed336, 2b82b802 |
 | G4 | The campaign: the members' timings and one D9 on locust and Kathleen; `/verify` | next | |
 
 ## Goal
@@ -72,12 +72,15 @@ boxes of Laplace's trees counted to decide whether Laplace takes Helmholtz's emp
    timed against the rule off (host, locust and Kathleen, three launches per setting); proposed as Laplace's default only if
    the evaluation is faster than off by more than D9's spread on a tree where it drops and within the spread on the cube, and
    the build within D9. Else the report shows it does not pay and CH4.0g closes there.
-3. CH4.0k's means of threading: rayon in tetraleaf-plan and tetraleaf-octree, run only inside the caller's pool
-   (`rayon::current_thread_index().is_some()`, otherwise serial, so no global pool is ever started and a caller without a
-   pool keeps the serial build), the builders calling the steps inside the FMM's pool (recommended) / `std::thread::scope`
-   with a thread count in the rules / none. This adds rayon to two crates' dependencies (root `CLAUDE.md`'s list for
-   tetraleaf-exec says "no other crate gets it": amended with it). Each threaded step gathers its pieces in the serial order,
-   so every output is the serial one bit for bit.
+3. CH4.0k's means of threading: rayon in tetraleaf-plan (and tetraleaf-octree if its step pays), the FMM's pool passed
+   explicitly (`PlanRules::pool`) and used only around local loops, so that every collective stays on the calling thread
+   (recommended) / the steps run inside `pool.install` (refused: the plan's collectives would run on a pool thread, against
+   MPI's `Funneled` and tetraleaf-exec's rule) / `std::thread::scope` with a thread count in the rules / none. Amended at the
+   code (2026-12-18): the plan first read "inside the caller's pool (`current_thread_index`)", which the collectives rule
+   out. This adds rayon to tetraleaf-plan's dependencies (root `CLAUDE.md`'s list for tetraleaf-exec says "no other crate
+   gets it": amended with it), makes `NearRule`'s predicates `Sync` (an interface change of tetraleaf-plan) and adds
+   `PlanRules::pool`. Each threaded step joins its pieces in the serial order, so every output is the serial one bit for
+   bit.
 4. What "pays" in CH4.0k: a step is threaded if it takes ≥ 5 % of W1 at kD = 500's one-core build on either machine; the
    acceptance reads the slowest rank's `build` of `helmholtz_accuracy` (the harness's "Build" table) at 1 × 40 (Kathleen) and
    1 × 72 (locust) against the same build at 1 × 1, three launches each, at ε = 10⁻³, 10⁻⁶, 10⁻⁸; medians.
@@ -120,7 +123,12 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   outside a pool start no thread pool is not possible to observe portably; the guard is the check.
 
 ## Pending runs
-None yet.
+- Kathleen job 693833 (`small`, 2 nodes, 2 h 30, c11b-004/013 excluded; submitted 21:15, pending on resources):
+  `TREES="/scratch/scratch/ucahtbe/fmm/src/main ." tools/helmholtz/tasks/group-g-runs.sh
+  /scratch/scratch/ucahtbe/fmm/runs/group-g/k1 map build` from the branch at f41e2477 (CHA.14 only; the plan's threading
+  came after): CHA.14's map cost (decision 1), the build by part on `main` and with CHA.14 (decision 4's baseline).
+- locust (queued in the ledger behind fmm-solo-ch9-1d, ~23:00): the build by part, the map at 10⁶, the empty-box timing,
+  D9 (host).
 
 ## Open questions
 None (the standing rule).
