@@ -95,6 +95,8 @@
 # (default target/cuda/release/examples/helmholtz_fmm3d, the build with the feature `cuda`; the host launches keep F,
 # the build without it) at each split of DEVICE_SPLITS in order (a) and reversed (b): dev-<id>-<ε>-<split>-<a|b>.md;
 # `dry` adds them at the row's first and last ε. `ch9-1c-tables.py device` and `kinds` read them; `compare` does not.
+# DEVICE_ARGS (default empty; Helmholtz group B) adds flags to every device launch (`--device-kind-sync on`), and
+# DEVICE_MEMORY_MS samples the GPU's used memory during each (`nvidia-smi -lms`, into <out-dir>/<name>.gpumem).
 #
 # NODES (default 1; Helmholtz CH9.1b's multi-node rows, ours only, stage `ours`): the nodes a launch of ours spans
 # under Slurm, the split's ranks their total (`NODES=4 SPLITS="160x1 16x10"`: 40 × 1 and 4 × 10 per node).
@@ -122,6 +124,8 @@ F_RUSTFFT=${F_RUSTFFT:-target/rustfft/release/examples/helmholtz_fmm3d}
 F_DEVICE=${F_DEVICE:-target/cuda/release/examples/helmholtz_fmm3d}
 DEVICE_SPLITS=${DEVICE_SPLITS:-}
 DEVICE_BACKEND=${DEVICE_BACKEND:-cuda}
+DEVICE_ARGS=${DEVICE_ARGS:-}
+DEVICE_MEMORY_MS=${DEVICE_MEMORY_MS:-}
 if [ -z "${FMM3D_ROOT:-}" ]; then
     if [ -n "${TETRALEAF_KATHLEEN_ROOT:-}" ]; then
         FMM3D_ROOT=$TETRALEAF_KATHLEEN_ROOT/fmm3d
@@ -264,6 +268,20 @@ ours_launch() {
     # shellcheck disable=SC2046
     STDOUT=$out/$n.md launch "$n" "$out/$n.err" $(mpi "$r" "$t") "$binary" compare "${case_args[@]}" \
         --settings defaults --problem "$prob" --threads "$t" --oracle-cache "$FMM3D_STORE/oracle" "$@"
+}
+
+# `device_launch <name> <split> <ε>`: ours on the device (Helmholtz CH7.6), DEVICE_ARGS added (Helmholtz group B: e.g.
+# `--device-kind-sync on`); with DEVICE_MEMORY_MS, `nvidia-smi`'s used memory sampled every so many ms during the
+# launch into <out-dir>/<name>.gpumem (MiB per line; the peak less the first sample is the launch's).
+device_launch() {
+    local n=$1 s=$2 e=$3 sampler=
+    if [ -n "$DEVICE_MEMORY_MS" ]; then
+        nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -lms "$DEVICE_MEMORY_MS" > "$out/$n.gpumem" &
+        sampler=$!
+    fi
+    # shellcheck disable=SC2086
+    ours_launch "$n" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND" $DEVICE_ARGS
+    [ -z "$sampler" ] || kill "$sampler" 2> /dev/null
 }
 
 # `mpi <ranks> <threads>`: the launcher of a split. Under Slurm the ranks are the total over NODES nodes (Helmholtz
@@ -528,13 +546,9 @@ do_ours() {
             for s in $(reversed $SPLITS); do ours_launch "ours-$id-$e-$s-b" "$s" "$F" --eps "$e" --evaluations 2; done
             # The device path beside the host's (Helmholtz CH7.6).
             # shellcheck disable=SC2086
-            for s in $DEVICE_SPLITS; do
-                ours_launch "dev-$id-$e-$s-a" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND"
-            done
+            for s in $DEVICE_SPLITS; do device_launch "dev-$id-$e-$s-a" "$s" "$e"; done
             # shellcheck disable=SC2046,SC2086
-            for s in $(reversed $DEVICE_SPLITS); do
-                ours_launch "dev-$id-$e-$s-b" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND"
-            done
+            for s in $(reversed $DEVICE_SPLITS); do device_launch "dev-$id-$e-$s-b" "$s" "$e"; done
         fi
         if [[ ",$runs," == *,t1,* ]]; then
             local l
@@ -652,7 +666,7 @@ do_dry() {
         local s
         for s in $DEVICE_SPLITS; do
             for e in $lo $hi; do
-                ours_launch "dry-$id-dev-$e-$s" "$s" "$F_DEVICE" --eps "$e" --evaluations 2 --backend "$DEVICE_BACKEND"
+                device_launch "dry-$id-dev-$e-$s" "$s" "$e"
             done
         done
         for b in $builds; do

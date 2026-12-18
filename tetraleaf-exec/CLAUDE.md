@@ -150,7 +150,8 @@ CHA.9a1): `git show 31163a28:tetraleaf-exec/CLAUDE.md`.
   `default_builder` or in the checks it would change.
 - Defaults that read the machine class (`Isa`; constraint 9; one table per class in `helmholtz/machine.rs`, read through
   `MachineClass::of`, CHA.13: a new class-chosen constant goes there, never in a `match isa` of its own; its partitions
-  pinned by `tests/helmholtz/machine.rs`): Batched's crossover and m*, the cost model per level and kind (the cut, the
+  pinned by `tests/helmholtz/machine.rs`; since CH7.9 the rule functions take `impl Into<Machine>`, the ISA and the
+  backend, the builder passing `Agreed::machine`, and CUDA has a class of its own, NEON's table until measured): Batched's crossover and m*, the cost model per level and kind (the cut, the
   assigned `Global` locals), the waves'
   smallest degree, the diagonal form's, V and W/X costs, Yukawa's M2L costs, the points per leaf, and under
   `DipolePricing::Measured` the dipoles' prices (`dipole_prices_for`, CH9.0c2b). The
@@ -411,7 +412,7 @@ module docs `helmholtz::operator` unless named):
 - The device path's skeleton (CH7.2a; `HelmholtzFmmBuilder::backend`, `helmholtz::device`, `HelmholtzFmm::device_counters`,
   `placement`): `helmholtz::device`; `tests/helmholtz_device.rs` (its own MPI executable). P2P on the device (CH7.2c;
   `HelmholtzFmmBuilder::host_fallback`): `check_device`, `check_device_dipoles` (the leaf kinds named). The leaf
-  operators on the device (CH7.3d; the host stores' regions per call): the same with no fallback, `check_each_kind`, `check_raised`.
+  operators on the device (CH7.3d): the same with no fallback, `check_each_kind`, `check_raised`.
   M2M, L2L and Rotation's M2L on the device (CH7.1b): the same, `check_translations_launch`. The diagonal form's
   M2L on the device (CH7.4b): the same, `check_diagonal_launch`. The matrix levels' M2L on the device (CH7.1c): the
   same, `check_matrix_launch`, `check_matrix_locals`. The exponential M2L on the device (CH7.5d2): the same,
@@ -491,8 +492,9 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 `device` and `tune` module docs.
 - Residency (Laplace's device path): plan views, geometry and tables uploaded once per `Fmm`, points once
   per build, charges and output once per evaluation, one sync per evaluation (at the download); every other
-  launch is queued. The Helmholtz device path's exception until its expansions are resident (CH7.8): a sync
-  at each P2M, P2L and translation download and each host-fallback call (below, "The Helmholtz device path"). A new launch belongs in `tests/device_common`'s transfer formula. On several ranks each
+  launch is queued; the Helmholtz device path the same since its expansions are resident (CH7.8), a host-fallback
+  level call its one exception (below, "The Helmholtz device path"). A new launch belongs in `tests/device_common`'s
+  transfer formula (Helmholtz: `tests/helmholtz_device.rs`' `check_transfers`). On several ranks each
   exchange event moves exactly what the exchange sends and receives (the `device` module docs,
   "Several ranks"; 1 + [anything sent] + r_s syncs per evaluation, at most 2 + r_s).
 - Accumulation, no atomics, determinism: tetraleaf-kernels/CLAUDE.md; every launch and transfer from the
@@ -569,12 +571,16 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   `HelmholtzOperator::rotation_level` holds (the waves, the diagonal form, Batched, Dense and Classes levels on the
   host until CH7.4b, CH7.1c and CH7.5d2 took the form's, the matrix levels' and the waves'), a level above `rcr_max_degree` and a level the host skips on the host operator. Their checks: CH7.3d's
   reading, also under `HelmholtzM2l::Rotation` (docs/helmholtz/tasks/CH7.1b.md).
-- The multipoles and locals stay in the evaluator's host stores (CH7.3's decision, kept at CH7.1b: "Keep per-call
-  regions (Recommended)"): each leaf call and translation on the device uploads the regions it reads or adds into (a
-  level's multipoles, a window's locals) to two device buffers and downloads what it added, so every exchange runs on
-  the host stores; `host_data` lists each event with its reason, and resident expansions (CH7.8) decide each anew.
-  The leaf stores and the target output are on the device. A host-fallback call of L2P, M2P or P2P moves its leaves'
-  region of the target output through the mirror.
+- The multipoles and locals are resident on the device (CH7.8; the per-call regions of CH7.3 to CH7.1c removed): a
+  buffer per level in the evaluator's stores' layout, zeroed at `Reset`; a device level call moves nothing. A level
+  call with work on the host operator runs on the expansions' mirror (allocated at attach only where such a call has
+  work, `host_level_calls`), its regions down before and its output up after (Laplace's "Host fallback" table),
+  counted in `HelmholtzDeviceCounters::host_calls`; a host-fallback call of L2P, M2P or P2P also moves its leaves'
+  region of the target output. Every `HostData` event of the exchanges is mirrored (the private module `exchange`:
+  gathers, one download, the host store's slots; uploads of the receive buffers, scatters), the assigned `Global`
+  locals' too; `check_transfers` holds every data kind to `HelmholtzReport::exchange_values`. A new exchange or event
+  is mirrored there. `HelmholtzFmm::expansions` downloads them (tests). `HelmholtzTuning::device_kind_sync` (a
+  measurement) syncs after each device level call, so `kind_timings` are a breakdown on CUDA.
 - Never return early from a host-placed level call before it reaches the host operator. A kind on the device
   replaces its host call (P2P, the leaf operators and the translations on their levels, which hold no
   collective); an M2L level the device does not take reaches the host operator on every rank (CH7.1b). With a

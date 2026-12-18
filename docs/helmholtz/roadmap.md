@@ -1201,12 +1201,10 @@ Condensed at the gate (2026-12-16); the lines in full in `git show 225bcd35:docs
   amended; D9 adopted ("Adopt 0.11.4 (Recommended)"). Follow-ups CHA.19.
 - [x] **CH7.5e The device `Auto` on `PlaneWave`.** #381, `helmholtz-ch7-5e.md`: CUDA `Auto` takes `PlaneWave` at f64 p = 6–20,
   f32 6–10 (Laplace). *Sign-off:* "Adopt (Recommended)", "Amend inline (Recommended)", 2026-12-16.
-- [ ] **CH7.5g The near rule's cost model on the device.** Added on 2026-12-16 at CH7.5e's plan (the user: "Off-list
-  follow-up (Recommended)"; off the priority list): under `Auto` a device build converts the W and X pairs by the host rule's
-  cost model (Kathleen's constants), whatever the device resolves to, and a named strategy by its own host model. Measure the
-  device's near-pair crossovers (P2P against M2P/P2L per backend, precision and p, as Phase 6 T12 did on the host) and propose
-  device constants. *Done when:* the report gives the device crossovers on CUDA and whether they move `Auto`'s near pairs by
-  more than the noise of the evaluation; a change of default on sign-off; D9. *Needs:* CH7.5e. *Machines:* locust.
+- [x] **CH7.5g The near rule's cost model on the device.** Group B (report `tetraleaf-validate/results/helmholtz-group-b.md`
+  §7, record `docs/helmholtz/tasks/group-b.md`): Laplace's device crossovers on CUDA N_W 14–85, N_X 12–31 (the host model's
+  217–1,780, 73–855); with them the evaluation 0.945–1.060× within the noise: no change (decisions taken as recommended,
+  standing rule, 2026-12-17).
 - [x] **CH7.6 Device performance against FMM3D at matched accuracy.** #385, `helmholtz-ch7-6.md`: 18 rows × 3 ε on locust,
   the host ÷ FMM3D 0.33 at 4 × 18; the device (1 × 72) evaluation ÷ FMM3D's 0.21 (build + evaluation 1.87, mostly the
   one-rank build: review 2026-12-16, B39), its evaluation 1.18× the host's 1 × 72, the per-call regions its cost (CH7.8).
@@ -1215,28 +1213,22 @@ Condensed at the gate (2026-12-16); the lines in full in `git show 225bcd35:docs
   f32 supports; the f32 RCR tables of CH2.3b's probe; M30; M34) and of CH7.2 (A7, M17: the phase bound at c_leaf = 4)
   settled as accuracy contracts or refusals; f32 on CUDA and on Metal within them, or refused; D3 read again. *Needs:*
   CH7.1, CH7.2, CH7.3. *Machines:* locust, the M6 (Metal).
-- [ ] **CH7.8 The Helmholtz expansions resident on the device.** Added on 2026-12-15 at CH7.1a's plan (the user: "Keep
-  per-call regions (Recommended)"), off the priority list and not in H7.G's *Needs*. With CH7.1b and CH7.3d the device
-  calls move the host stores' regions (a level's multipoles, a window's locals) per call. *Done when:* the multipoles and
-  locals resident on the device, every `HostData` event moving exactly what its exchange sends and receives (Laplace's
-  Phase 5 T8; the assigned `Global` locals of CH8.6b), the host-fallback kinds through a mirror, P ranks bit for bit;
-  the transfers per evaluation against CH7.6's. Also (CH7.4b): with a device the host operator still sizes its per-rank
-  signature store at build, which a device-run diagonal level never fills (per node before CH7.4b): skip it where the
-  device takes the level. Also (review 2026-12-16, A33): the φ GEMM's share of a diagonal level
-  call on the device, D10's one reopening measurement (`spikes/fft-device` §6). Also (review 2026-12-16, B39): the one-rank
-  device build (83 % of the device's build + evaluation at CH7.6): the tables' build threaded or filled by the node's
-  ranks. Also (H7 gate, G7): the device's peak memory per case, before and after residency (CH7.6 measured none).
-  Also (review 2026-12-16, B44): host-fallback level calls per kind in the device summary (levels above the kernels'
-  capacity run on the host unseen). *Needs:* CH7.1b, CH7.6 (its transfers' share). *Machines:* locust.
-  On the priority list from 2026-12-17, item 5 (the H9 gate, question 4; the user: "1-4 as recommended"). After CHA.8's device part.
-- [ ] **CH7.9 The Helmholtz device's machine class and constants.** Added at the H7 gate (2026-12-16, the user: "Accept all
-  (Recommended)"; review 2026-12-16, L18 and G6), off the priority list and not in H9.G's *Needs*. Every choice of the
-  Helmholtz device path (the points per leaf, the V and W/X crossovers, `Auto`'s family per level, the diagonal time rule,
-  the cost model) is read from the host's `MachineClass::of(isa)` (14 sites), so a build on the H100 runs Grace's
-  constants. *Done when:* `MachineClass::of(isa, backend)` with a device table first equal to the host's (bit for bit);
-  then the device's constants measured on locust (P2P's cost per pair against the host and Laplace's device P2P, as
-  proposal §10's CH7.2 row asked; the near-pair crossovers with CH7.5g; the leaf size), a change of default on sign-off;
-  D9. *Needs:* CH7.6. *Machines:* locust.
+- [x] **CH7.8 The Helmholtz expansions resident on the device.** Group B (report `helmholtz-group-b.md` §2–4): per-level
+  device buffers, every exchange mirrored, a host mirror only where a host call has work; the evaluation 0.560× `main`'s on
+  CUDA (27 cases), bit for bit, transfers GBs → MBs, GPU memory +≤ 2.4 GB; Alsos: no signature store for the device's
+  levels, S → F 10–36 % of a diagonal call (A33), host calls per kind (B44); B39's one-rank build is the pipeline (CH7.10).
+- [x] **CH7.9 The Helmholtz device's machine class and constants.** Group B (report `helmholtz-group-b.md` §4–6):
+  `helmholtz::Machine`, CUDA's class (NEON's table, bit for bit on locust); measured: device P2P 2.8 thread-ns per pair (host
+  12), the W/X crossovers 2–20× the host's; CUDA's W/X costs × 5 and 256 points per leaf not faster beyond the noise
+  (refused, standing rule, 2026-12-17). Follow-up CH7.9a.
+- [ ] **CH7.9a The device's leaf size by N.** Added by group B (its report §5): 256 points per leaf on CUDA evaluated
+  0.78–0.91× on W3 at 4·10⁶ points and 1.4–1.8× slower at 10⁵, the build to 0.65× everywhere. *Done when:* a device
+  leaf size by the points (or the planned work) measured on CUDA over W1–W4 at 10⁵–10⁷ and adopted where it gains beyond the
+  noise with no case slower than 3 %, or refused. *Needs:* CH7.9. *Machines:* locust. Off the lanes.
+- [ ] **CH7.10 The one-rank device build's point pipeline.** Added by group B (review 2026-12-16, B39; its report §3): at
+  1 × 72 the build is the pipeline (routes ≤ 2.0 s, plan ≤ 1.9 s, octree ≤ 0.5 s), the tables 0.03–0.28 s. *Done when:*
+  the pipeline's one-rank steps (`pipeline.rs`, Laplace's paths: constraint 1, bit for bit, D9) threaded or shown bound, the
+  device's build ÷ FMM3D's against CH7.6's. *Needs:* CH7.8. *Machines:* locust, Kathleen. Off the lanes.
 - [x] **H7.G Gate.** Report `docs/helmholtz/gates/H7.md`; review `docs/reviews/2026-12-16-H7.md` (carried by H9.G).
   Closed 2026-12-16 (the user, 2026-12-16: "Close, all off (Recommended)", "Apply C1–C3 (Recommended)", "Accept all
   (Recommended)", "Rerun on Kathleen (Recommended)"): corrections C1–C3 (proposal Appendix A); CH7.5g, CH7.7, CH7.8 off
@@ -1634,8 +1626,8 @@ item is removed only where the task names it.
   `helmholtz/device/{leaf,rcr,diagonal,views}.rs`, before CH7.8; `tetraleaf-plan/src/exchange.rs` (2,875 lines) into a
   module per exchange, `LevelExchange::new` taking the send predicate that `LocalLevel` repeats.
   Its device part (review 2026-12-16, C19: `device_shared.rs` and the `helmholtz/device/` split) on the priority list from 2026-12-17, item 4 (the H9 gate, question 4; the user: "1-4 as recommended").
-  It is split from CHA.8 when planned; the rest of CHA.8 stays off the list. Done in part: CHA.8a, CHA.8b (group H); open:
-  group B's device part (C19) and group E's `exchange.rs` (C22).
+  It is split from CHA.8 when planned; the rest of CHA.8 stays off the list. Done in part: CHA.8a, CHA.8b (group H), CHA.8c (group B:
+  the device part, C19); open: group E's `exchange.rs` (C22).
 - [x] **CHA.8b The rest of CHA.8 but groups B's and E's parts (group H).** Record `docs/helmholtz/tasks/group-h.md`, report
   `tetraleaf-validate/results/helmholtz-group-h.md`. `tests/mpi_exec/` (one `Tally`) and `tetraleaf-plan/tests/mpi_regressions/`
   as modules; `fmm/{options,report}.rs`, `translate/`, `octree/implementation/`, `device/` (`DeviceOperator::new` a host and a
@@ -1646,6 +1638,9 @@ item is removed only where the task names it.
   over `tests/helmholtz_common/` (2,185); moves only (`tools/helmholtz/cha-8a-check.py`: 101 items, 75
   statements, the same 282 printed lines); in the MPI list and the CLAUDE.md files. Q1 (the user,
   2026-12-04: "Q1 as recommended"): `run-tests-rustfft` runs `helmholtz_m2l` alone, the one with `check_phi_step`.
+- [x] **CHA.8c The device operators' shared plumbing and the Helmholtz device split.** Group B (review 2026-12-16, C19):
+  `device_shared.rs` (`Link`, `point_offsets`, `source_kind`, `same_type`), `helmholtz/device/{mod, leaf, views, rcr,
+  diagonal, exchange, matrix, plane_wave}.rs`; moves only, Laplace's device outputs bit for bit on CUDA, D9 (report §8).
 - [ ] **CHA.9 Documentation of what is, not of how it came.** Review K1, L4. *Done when:*
   the rustdoc of public items says what the item does and why its default is what it is,
   the history in `progress.md` and the phase documents; each crate CLAUDE.md cut to its
