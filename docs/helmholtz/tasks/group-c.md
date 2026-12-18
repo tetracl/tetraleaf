@@ -18,7 +18,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 2 | CH4.7b2d2 The build without a far field | code done (depth ≤ 1: the box counts and near prices skipped; no waves geometry where no level has waves); bit for bit at 1, 2, 4 ranks; first A/B (depth 0 only) 0.94–0.97; depth-1 A/B job 693632 | 9f2f7168, c1227692 |
 | 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (693614); waves explained (693617); the waves' source pass per source (σ = 0.36) committed; verification job 693631 (Kathleen), locust's in the campaign | 08cec142 |
 | 4 | CHA.13a The two cost models' diagonal pair | **done** (decision 8; report §4); NEON isolate in the locust session | – |
-| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | both candidates reproduced from CHA.7d3's archive (`group-c-tables.py cache`); held-out W1 at kD = 250, 350, 400 in the locust session; reading: time weights, the lower held-out measure over the five W1 files | 50a2ce6c (stage) |
+| 5 | CHA.7d5 NEON's small diagonal levels in the cost model | both candidates reproduced from CHA.7d3's archive (`group-c-tables.py cache`); held-out W1 at kD = 250, 350, 400 in the locust session; reading: time weights, the lower held-out measure over the five W1 files | 36f6aeb4 (stage) |
 | 6 | CH4.7b2b The rule as the default | the fold (aada3eb4), `BuildDecided` (211ebba6), `Matrices` (ddfbff68); Kathleen campaigns 693633 (rules/build/decided) and 693641 (rules/matrices); locust's in the session | aada3eb4, 211ebba6, ddfbff68 |
 | 7 | CH4.7c The leaf rules | A9 considered (decision 10); A11's `leaves` stage in the locust session | |
 
