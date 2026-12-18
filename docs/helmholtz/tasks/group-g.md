@@ -134,6 +134,10 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
 - Metal (the M6, outside the sandbox): `device_metal` with the sphere's-surface scenario (134,926 V entries left out; the rule
   off's values; 3.3e-7 of the host): passed.
 - dps31 (CUDA, correctness only): `mpi_exec --features cuda` at 1 and 2 ranks, 21 and 24 device comparisons of the rule: passed.
+- With the rule Laplace's default (fe36686a, bb8d5f58 the smoke): the M6's `cargo test --workspace --no-fail-fast` at opt-level 1:
+  93 test binaries and the doctests passed; Clippy with `cuda` and with `metal` clean. Six scenarios that exist for W and X
+  lists name the rule off (`mpi_exec`'s distributed, strongly graded, one-sided and face scenarios, `adaptive.rs`, the device
+  tests' adaptive trees), and `fmm_accuracy`'s smoke: their remaining W entries name empty boxes only.
 
 ## Results so far
 - Kathleen job 693833 (node-c11b-042/048, 21:34–22:01; `main` dfaeba7b against the branch at a697c7df: the plan and routes on
