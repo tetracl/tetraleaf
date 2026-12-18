@@ -1817,7 +1817,7 @@ fn check_diagonal_auto(
             .to_vec();
         let flat: Vec<u64> = shapes
             .iter()
-            .flat_map(|s| std::iter::once(s.targets).chain(s.class_pairs))
+            .flat_map(|s| [s.targets, s.sources].into_iter().chain(s.class_pairs))
             .collect();
         let mut agreed = flat.clone();
         comm.all_reduce_into(&flat[..], &mut agreed[..], SystemOperation::max());
@@ -1825,6 +1825,17 @@ fn check_diagonal_auto(
             everywhere(agreed == flat, comm),
             "{what}: the shapes differ between ranks"
         );
+        // The distinct sources whose waves the ranks compute (Helmholtz CH4.3f): some on every
+        // level with a V row, at most every rank's sources of its pairs.
+        for (l, shape) in shapes.iter().enumerate() {
+            assert!(
+                (shape.targets == 0) == (shape.sources == 0) && shape.sources <= shape.pairs(),
+                "{what}: level {l}'s {} sources for {} targets and {} pairs",
+                shape.sources,
+                shape.targets,
+                shape.pairs()
+            );
+        }
         if let Some(levels) = fmm.report().level_shapes() {
             for (l, (shape, level)) in shapes.iter().zip(levels).enumerate() {
                 assert_eq!(shape.pairs(), level.pairs, "{what}: level {l}'s V pairs");

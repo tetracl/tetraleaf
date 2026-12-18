@@ -1347,10 +1347,14 @@ impl HelmholtzFmmBuilder {
         // The time rule's V lists (Helmholtz CH4.3b1): per level the boxes with a V row and the
         // pairs per offset class, each box counted by the rank that computes it, summed over
         // the ranks. Counted on every rank, whatever the setting.
-        let width = 1 + CLASS_COUNT;
+        // And the distinct sources of the rank's V rows, ghosts included (Helmholtz CH4.3f): the
+        // boxes whose waves the rank computes.
+        let width = 2 + CLASS_COUNT;
         let mut local = vec![0u64; width * plan.nlevels()];
+        let mut seen: Vec<bool> = Vec::new();
         for (l, counts) in local.chunks_exact_mut(width).enumerate() {
             let v = plan.level(l).v();
+            seen.clear();
             for t in (0..v.nrows()).filter(|&t| plan.computes(l, t)) {
                 let (sources, offsets) = v.row(t);
                 if sources.is_empty() {
@@ -1358,7 +1362,17 @@ impl HelmholtzFmmBuilder {
                 }
                 counts[0] += 1;
                 for &d in offsets {
-                    counts[1 + offset_class(d as usize)] += 1;
+                    counts[2 + offset_class(d as usize)] += 1;
+                }
+                for &s in sources {
+                    let s = s as usize;
+                    if s >= seen.len() {
+                        seen.resize(s + 1, false);
+                    }
+                    if !seen[s] {
+                        seen[s] = true;
+                        counts[1] += 1;
+                    }
                 }
             }
         }
@@ -1366,7 +1380,8 @@ impl HelmholtzFmmBuilder {
             .chunks_exact(width)
             .map(|c| DiagonalShape {
                 targets: c[0],
-                class_pairs: core::array::from_fn(|k| c[1 + k]),
+                sources: c[1],
+                class_pairs: core::array::from_fn(|k| c[2 + k]),
             })
             .collect();
         // The coarsest level holding an occupied leaf (a source or a target), agreed over the
