@@ -14,8 +14,8 @@ The checkpoint of the group (the lane rules, #405/#407): a session after a summa
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CHA.8 (C22) `tetraleaf-plan/src/exchange.rs` into a module per exchange, `LevelExchange::new` taking the send predicate `LocalLevel` repeats | next | |
-| 2 | CH2.3e The pruned levels' zeros left out of the exchanges | next (after 1) | |
+| 1 | CHA.8 (C22) `tetraleaf-plan/src/exchange.rs` into a module per exchange, `LevelExchange::new` taking the send predicate `LocalLevel` repeats | **code done** (the split: `group-h-check.py moves` 176 items, two signatures re-wrapped; C22: `Sends`, `LocalLevel` gone); D9 pending | e6fcc09b, 7b116377 |
+| 2 | CH2.3e The pruned levels' zeros left out of the exchanges | **code done** (plan: `zero_levels`; exec: `exchange_zeros`; harness); Kathleen campaign pending | 219cdac5, cadfb579, 67d8d017 |
 | 3 | CH8.6c The assigned `Global` locals in the overlapped far field | closed by E-1 (record only) | |
 
 ## Goal
@@ -140,7 +140,21 @@ Each `<question>: <option> (recommended; standing rule, 2026-12-17)`.
   `exchange_tree.rs` and the tests files unmoved (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
-None yet.
+- Kathleen 693841 (`small`, 4 nodes, 3.5 h; submitted 2026-12-18 22:40): `tools/helmholtz/tasks/group-e-runs.sh
+  /scratch/scratch/ucahtbe/fmm/runs/group-e/campaign time bits` after the release build; decides CH2.3e's time and bits.
+- Kathleen 693842 (`singlenode`, c11b-004/013 excluded): D9 host, `STAGES=anchor group-a-kathleen.sh`, A
+  `src/detached-9390844a` (the merge base), B the branch tree, out `runs/group-e/d9`; decides constraint 1's times.
+- Kathleen 693843 (`singlenode`): `check.sbatch root strict` (`/verify`'s workspace checks); then `mpi.sbatch 1 2 4 8` in
+  the same tree.
+- locust D9 host (`group-a-anchor.sh`, BACKENDS=host, GATE=1): queued in the ledger behind fmm-lane-locust (~02:00–03:00).
+- dps31: `helmholtz_device` (CUDA, release, with the ignored cases) at 1 rank and `helmholtz_device`, `mpi_exec` with `cuda`
+  at 2 and 4 (the device mirrors under the shortened lists; no device code changed).
+
+## Results so far
+- M6 (opt-level 1, CI's profile): `mpi_regressions` at 1, 2, 4 ranks (debug and opt-level 1); `helmholtz_yukawa` at 1, 2, 4
+  ranks: `check_pruned_exchanges` bit for bit the old exchanges'; values sent per evaluation, cube κD = 300 (3 levels
+  pruned) 201,222 → 184,320 (2 ranks), 81,924 → 65,536 (4); cube and blob 219,143 → 198,912, 76,295 → 59,648. The
+  zero levels in `mpi_regressions` (n = 3): 288 multipoles left out at 2 ranks, 14 at 4 (summed over the scenarios).
 
 ## Open questions
 None (every question takes the recommended option).
