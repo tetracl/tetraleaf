@@ -18,16 +18,15 @@
 //! Error measure (`common`): output coefficients per degree in the orthonormal weighting
 //! of §3.8 for locals (Nₘ/Sₘ), relative to the terms |A_ik x_k| of the dense f64 table.
 //! Bounds (docs/phase4/README.md, "Accuracy measures"; T10 brief):
-//! - f64 (the CPU runtime), p ∈ {0, 1, 3, 8} (12, 16 and 20 in the ignored sweep): within
+//! - f64 (CUDA), p ∈ {0, 1, 3, 8, 12, 16, 20}: within
 //!   1e-13 of `direct` and of the host's `RotationTables::m2l` in f64;
 //! - f32, p ∈ {0, 1, 3, 8}: within 1e-5 of `direct` and of the host's f64 rotation;
 //! - against the device dense M2L (`translate::grouped` with the 316 tables of
 //!   `M2lTables` and the hand-written GEMM, the device default) on the same batches in the
 //!   same precision: within 1e-13 (f64) and 1e-5 (f32).
 //!
-//! Layouts: the backend's default and one other (the CPU runtime: its CPU layout and a cube
-//! of at most (p + 1)² units, as many as the device allows, correctness only; Metal and
-//! CUDA: the cube layout and the CPU layout). CUDA (Phase 4S T4, ignored, by hand on
+//! Layouts: the backend's default and a cube of 8 units (several slots per unit; the CPU
+//! layout until Helmholtz CHA.19 removed it). CUDA (Phase 4S T4, ignored, by hand on
 //! locust) runs f32 at p ∈ {0, 1, 3, 8} and f64 at every degree, the sweep's included,
 //! with the f64 bounds above. Each test prints the device, the worst errors per
 //! precision, degree, level and layout against the host operator's own error, and the
@@ -68,15 +67,7 @@ const DEGREES: [usize; 4] = [0, 1, 3, 8];
 /// The layouts of the test on `device` at degree p.
 fn layouts(device: &Device, p: usize) -> Vec<RotationLayout> {
     let default = RotationLayout::default_for(device.info(), p);
-    match device.backend() {
-        BackendKind::Cpu => vec![
-            default,
-            RotationLayout::Cube {
-                units: (len(p) as u32).min(device.info().max_units_per_cube.max(1)),
-            },
-        ],
-        _ => vec![default, RotationLayout::Cpu],
-    }
+    vec![default, RotationLayout::Cube { units: 8 }]
 }
 
 /// The tables of one degree: the dense f64 tables (terms, and the device dense M2L), and
@@ -366,7 +357,6 @@ fn run(kind: BackendKind, test: &str, degrees_f64: &[usize], degrees_f32: &[usiz
         .map(|b| {
             let why = match (b, b.is_compiled()) {
                 (_, false) => "not compiled",
-                (BackendKind::Cpu, true) => "in its own test",
                 _ => "in its own ignored test",
             };
             format!("{b} ({why})")
@@ -375,29 +365,6 @@ fn run(kind: BackendKind, test: &str, degrees_f64: &[usize], degrees_f32: &[usiz
     println!(
         "{test}: backends run: {kind}; not run: {}",
         others.join(", ")
-    );
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-fn device_rotation_equals_direct_on_the_cpu_runtime() {
-    run(
-        BackendKind::Cpu,
-        "device_rotation_equals_direct_on_the_cpu_runtime",
-        &DEGREES,
-        &DEGREES,
-    );
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-#[ignore = "p up to 20 in f64: run with `--release -- --ignored`"]
-fn device_rotation_equals_direct_to_degree_20_on_the_cpu_runtime() {
-    run(
-        BackendKind::Cpu,
-        "device_rotation_equals_direct_to_degree_20_on_the_cpu_runtime",
-        &[12, 16, 20],
-        &[],
     );
 }
 

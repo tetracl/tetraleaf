@@ -21,7 +21,6 @@ path = "src/main.rs"
 [features]
 default = []
 gpu = ["tetraleaf-exec/gpu", "tetraleaf-validate/gpu"]
-cpu = ["gpu", "tetraleaf-exec/cpu", "tetraleaf-validate/cpu"]
 metal = ["gpu", "tetraleaf-exec/metal", "tetraleaf-validate/metal"]
 cuda = ["gpu", "tetraleaf-exec/cuda", "tetraleaf-validate/cuda"]
 

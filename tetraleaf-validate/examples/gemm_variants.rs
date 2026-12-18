@@ -158,7 +158,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: gemm_variants --device cpu|metal|cuda [--precision f32|f64] [--n N] \
+            "usage: gemm_variants --device metal|cuda [--precision f32|f64] [--n N] \
              [--problem cube|plummer] [--degrees p,p,...] [--kinds m2l,m2m,l2l] \
              [--budget MB] [--vectors m] [--table-cache DIR]; got {args:?}"
         );
@@ -418,7 +418,7 @@ struct Row {
 fn main() {
     let arguments = arguments();
     let Some(kind) = BackendKind::from_name(&arguments.device) else {
-        eprintln!("--device {}: expected cpu, metal or cuda", arguments.device);
+        eprintln!("--device {}: expected metal or cuda", arguments.device);
         std::process::exit(2);
     };
     let mut device = Device::open(kind).unwrap_or_else(|error| {

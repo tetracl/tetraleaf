@@ -386,7 +386,6 @@ fn scenarios<T: Real>(rng: &mut SplitMix64, comm: &SimpleCommunicator) {
             .unwrap();
         assert_eq!(cuda.threading().threads, 4);
         assert_eq!(cuda.operator().threads(), 4);
-        assert_eq!(cuda.device_report().unwrap().cpu_units, None);
         let got = cuda.evaluate(&q).unwrap();
         assert_eq!(
             output_bits(&got),
@@ -672,8 +671,8 @@ fn cuda_device_path() {
     eprintln!("rank {}: {}", comm.rank(), kind_common::summary());
 
     eprintln!(
-        "rank {}: backends run: cuda (f32, f64); not run: cpu (tests/mpi_exec/ with \
-         --features cpu), metal (tests/device_metal.rs, by hand on the M3 Max)",
+        "rank {}: backends run: cuda (f32, f64); not run: metal (tests/device_metal.rs, by \
+         hand on the M3 Max)",
         comm.rank()
     );
 }

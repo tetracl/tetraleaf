@@ -29,7 +29,7 @@ if [ -z "${TETRALEAF_GH200_ENV:-}" ] && [ -d /data/ucahtbe/envs/fmm-gh200 ]; the
 fi
 
 # The features: the union over every --backend list.
-cpu='' metal='' cuda=''
+metal='' cuda=''
 next=''
 for arg in "$@"; do
     case "$next$arg" in
@@ -41,13 +41,12 @@ for arg in "$@"; do
     next=''
     for backend in $(printf '%s' "$list" | tr ',' ' '); do
         case "$backend" in
-        cpu) cpu=cpu ;;
         metal) metal=metal ;;
         cuda) cuda=cuda ;;
         esac
     done
 done
-features=$(printf '%s\n' $cpu $metal $cuda | paste -s -d, -)
+features=$(printf '%s\n' $metal $cuda | paste -s -d, -)
 
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1
 export GOTO_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1

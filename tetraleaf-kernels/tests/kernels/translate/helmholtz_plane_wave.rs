@@ -17,7 +17,7 @@
 //!   below on absolute values), L the step's chain length (6p + 6; 2 E; E + 2 with E the most
 //!   entries of an accumulator or block; max Nₖ + 4 nodes + 2p + 2).
 //! - **Bit for bit** a host `mul_add` replica of each step in the kernels' order (on the
-//!   AArch64 CPU runtime within `SPLIT_ULPS`, `fma_may_split`).
+//!   AArch64 CPU runtime within `SPLIT_ULPS` until Helmholtz CHA.19 removed it).
 //! - **Contract 2**: each local column against the host's merge and shift (the tables' steps,
 //!   `tetraleaf-exec`'s order) from zero locals, relative ℓ2 ≤ 10⁻¹².
 //! - **Contract 3**: each local column against RCR (`HelmholtzTables::m2l` per V pair, in row
@@ -37,7 +37,7 @@ use tetraleaf_kernels::helmholtz_plane_wave::{
     m2l, merge, outgoing,
 };
 use tetraleaf_kernels::plane_wave::{NO_BLOCK, PlaneWaveLists};
-use tetraleaf_kernels::{BackendKind, Device, KernelError, Precision};
+use tetraleaf_kernels::{Device, KernelError, Precision};
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
@@ -49,7 +49,7 @@ use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzTables};
 use tetraleaf_tables::plane_wave::geometry::{child_bits, slot_of};
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
-use crate::common::{SplitMix64, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_same, tests_on};
 
 type C = Complex<f64>;
 
@@ -842,7 +842,7 @@ fn device_call(
             ("incoming blocks", &earlier.incoming, &last.incoming),
             ("locals", &earlier.locals, &last.locals),
         ] {
-            assert_same_or_split(false, &format!("a repeated call's {what}"), a, b);
+            assert_same(&format!("a repeated call's {what}"), a, b);
         }
     }
     last
@@ -939,13 +939,9 @@ fn rcr_locals(case: &Case, region: &Region, multipoles: &[f64], vectors: usize) 
     out
 }
 
-/// The layouts a backend runs: one unit and a few on the CPU runtime (correctness only), 32,
-/// 128 and 256 units on a GPU.
+/// The layouts a backend runs: 32, 128 and 256 units.
 fn layouts(device: &Device) -> Vec<HelmholtzPlaneWaveLayout> {
-    let units: &[u32] = match device.backend() {
-        BackendKind::Cpu => &[1, 4],
-        _ => &[32, 128, 256],
-    };
+    let units: &[u32] = &[32, 128, 256];
     units
         .iter()
         .map(|&units| HelmholtzPlaneWaveLayout::Cube { units })
@@ -955,7 +951,6 @@ fn layouts(device: &Device) -> Vec<HelmholtzPlaneWaveLayout> {
 
 /// Every check of one case on one region.
 fn check_region(device: &mut Device, case: &Case, side: i64, adaptive: bool, vectors: usize) {
-    let split = fma_may_split(device.backend());
     let region = Region::new(side, adaptive);
     let lists = Lists::new(&region, &case.merge, vectors);
     let (wlen, len) = (case.wlen(), case.local_len());
@@ -1012,12 +1007,7 @@ fn check_region(device: &mut Device, case: &Case, side: i64, adaptive: bool, vec
     ];
     let mut report = Vec::new();
     for (what, got, host, replica, magnitude, chain) in &steps {
-        let differ = assert_same_or_split(
-            split,
-            &format!("{} {what}: the replica", case.name),
-            got,
-            replica,
-        );
+        assert_same(&format!("{} {what}: the replica", case.name), got, replica);
         let worst = within_chain(
             &format!("{} {what}", case.name),
             got,
@@ -1025,7 +1015,7 @@ fn check_region(device: &mut Device, case: &Case, side: i64, adaptive: bool, vec
             magnitude,
             *chain,
         );
-        report.push(format!("{what} {worst:.2} L u A ({differ} split)"));
+        report.push(format!("{what} {worst:.2} L u A"));
     }
     // Contract 2 and 3, from zero locals.
     let d0 = device_call(device, default, case, &lists, &multipoles, &zeros, 1);
@@ -1075,8 +1065,7 @@ fn check_region(device: &mut Device, case: &Case, side: i64, adaptive: bool, vec
     // Identities: the layouts, and the local items in two launches.
     for &layout in &layouts {
         let other = device_call(device, layout, case, &lists, &multipoles, &initial, 1);
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("{} under {layout}: locals", case.name),
             &other.locals,
             &d.locals,
@@ -1084,8 +1073,7 @@ fn check_region(device: &mut Device, case: &Case, side: i64, adaptive: bool, vec
     }
     let half = lists.locals.len() / 2;
     let two = locals_in_two(device, default, case, &lists, half, &multipoles, &initial);
-    assert_same_or_split(
-        false,
+    assert_same(
         &format!("{}: the local items in two launches", case.name),
         &two,
         &d.locals,
@@ -1162,7 +1150,6 @@ fn locals_in_two(
 
 /// Vector v of three vectors' call against the one-vector call on vector v's multipoles.
 fn check_vectors(device: &mut Device, case: &Case) {
-    let split = fma_may_split(device.backend());
     let region = Region::new(4, true);
     let (nc, planes, len) = (case.nc(), case.planes, case.local_len());
     let vectors = 3;
@@ -1195,8 +1182,7 @@ fn check_vectors(device: &mut Device, case: &Case) {
         let got: Vec<f64> = (0..region.boxes())
             .flat_map(|b| all.locals[(b * vectors + v) * len..][..len].to_vec())
             .collect();
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("{}: vector {v} of three", case.name),
             &got,
             &alone.locals,
@@ -1351,8 +1337,6 @@ fn helmholtz_plane_wave_refused(device: &mut Device) {
         f32_refused.unwrap_err()
     );
 }
-
-tests_on!(cpu: helmholtz_plane_wave_level_calls, helmholtz_plane_wave_large_degrees, helmholtz_plane_wave_refused);
 
 mod gpu {
     use super::*;

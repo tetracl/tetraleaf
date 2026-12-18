@@ -16,11 +16,9 @@
 //!
 //! Workload points (README, "Workloads"), one per (backend, precision, p) compiled in:
 //! - Metal (feature `metal`, by hand outside the macOS sandbox): f32 at p = 3 and 8;
-//! - the CPU runtime (feature `cpu`): f64 at p = 8, 12 and 18, each at N = 10⁵, since
-//!   none took more than the README's ten minutes on the M3 Max ([`F64_POINTS`]; the
-//!   test prints N per row);
-//! - CUDA (feature `cuda`, by hand on locust; Phase 4S T4, C4S.4): f32 at p = 3 and 8 and
-//!   f64 at p = 8, 12 and 18, and the cube alone at N = 10⁶ ([`LARGE`]) in f32 and f64 at
+//! - CUDA (feature `cuda`, by hand on locust, or dps31 for correctness; Phase 4S T4,
+//!   C4S.4): f32 at p = 3 and 8 and f64 at p = 8, 12 and 18 ([`F64_POINTS`], each at
+//!   N = 10⁵; the test prints N per row), and the cube alone at N = 10⁶ ([`LARGE`]) in f32 and f64 at
 //!   p = 8 (the H100 has 96 GB, and the direct sum at 1,000 targets stays cheap).
 //!
 //! The optional third distribution, the Gaussian clusters (five clusters of width 0.02),
@@ -48,8 +46,8 @@
 //!   device path is in `tests/accuracy.rs`.
 //!
 //! **The plane-wave gate** (Helmholtz CH7.5b; T13's requirement 1 on the device): on the
-//! cube and the Plummer sphere at N = 10⁵ (f64 p = 8, 12, 18 on the CPU runtime and CUDA,
-//! f32 p = 8 on Metal and CUDA), the device `Fmm` under `PlaneWave` with its default
+//! cube and the Plummer sphere at N = 10⁵ (f64 p = 8, 12, 18 on CUDA, f32 p = 8 on Metal
+//! and CUDA), the device `Fmm` under `PlaneWave` with its default
 //! `DevicePlaneWave::Kernels` (merge and shift on the device, the default since Helmholtz
 //! CH7.5c) against the device `Fmm`
 //! under `Dense` with the same near pairs and leaf size: the φ L2 and ∇φ L2 errors (the
@@ -57,13 +55,13 @@
 //! the mean evaluation times are reported, never asserted.
 //!
 //! **The whole output at the C3.2 size** (Phase 4S T9, `tests/output_common`): on the
-//! C3.2 tree of `tests/accuracy.rs` at p = 6, gradients off and on (f64 on the CPU runtime,
-//! f32 on Metal, f32 and f64 on CUDA), the default build's output equals the output pass
+//! C3.2 tree of `tests/accuracy.rs` at p = 6, gradients off and on (f32 on Metal, f32 and f64
+//! on CUDA), the default build's output equals the output pass
 //! before T9 on the same build bit for bit, and where the default runs the pass on the
 //! device so does a build with the host pass; the test prints a hash of each output.
 //!
 //! **The tuning budget at the C3.2 size** (Phase 4 T12): the cube at N = 10⁵ and p = 8 (f64
-//! on the CPU runtime, f32 on Metal, f32 and f64 on CUDA) is built once more with a fresh tuning cache and the
+//! on CUDA, f32 on Metal and CUDA) is built once more with a fresh tuning cache and the
 //! default budget of 10 s; no candidate may start after the deadline
 //! (`TuningReport::last_start` below the budget), the output of the tuned choices must lie
 //! within the FMM bounds of the host output (one charge vector), and the tuning time and
@@ -78,7 +76,6 @@
 //! Its own executable, because it initialises MPI; ignored, because it needs release mode:
 //!
 //! ```text
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test device_fmm -- --ignored --nocapture
 //! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release --test device_fmm -- --ignored --nocapture
 //! tools/gh200/remote.sh 'RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release --test device_fmm -- --ignored --nocapture'
 //! ```
@@ -116,9 +113,9 @@ const SEED: u64 = 0xc33;
 /// The f32 points on Metal: (p, N).
 const F32_POINTS: [(usize, usize); 2] = [(3, N), (8, N)];
 
-/// The f64 points on the CPU runtime: (p, N), each at N = 10⁵: on the M3 Max the slowest
-/// point, the Plummer sphere at p = 18 with host and device, took 2.6 minutes, within the
-/// README's ten.
+/// The f64 points on CUDA: (p, N), each at N = 10⁵ (chosen on the CPU runtime, removed at
+/// Helmholtz CHA.19, where on the M3 Max the slowest point, the Plummer sphere at p = 18 with
+/// host and device, took 2.6 minutes, within the README's ten).
 const F64_POINTS: [(usize, usize); 3] = [(8, N), (12, N), (18, N)];
 
 /// The cube's extra size on CUDA, at p = 8 in f32 and f64.
@@ -709,18 +706,10 @@ fn device_fmm_gate() {
     let mut rows = Vec::new();
     let mut failures = Vec::new();
     let mut ran = Vec::new();
-    // The whole output at the C3.2 size, unchanged by Phase 4S T9: the CPU runtime in f64,
-    // Metal in f32, CUDA in f32 and f64.
+    // The whole output at the C3.2 size, unchanged by Phase 4S T9: Metal in f32, CUDA in
+    // f32 and f64.
     let c32 = output_common::c32_problem();
     let mut whole = Vec::new();
-    if Backend::Cpu.is_compiled() {
-        whole.extend(output_common::check_whole_output::<f64>(
-            Backend::Cpu,
-            &[1],
-            (&c32.0, &c32.1),
-            &comm,
-        ));
-    }
     if Backend::Metal.is_compiled() {
         whole.extend(output_common::check_whole_output::<f32>(
             Backend::Metal,
@@ -739,22 +728,6 @@ fn device_fmm_gate() {
     }
     for line in &whole {
         eprintln!("{line}");
-    }
-    // The CPU runtime in f64; each problem is drawn once per N.
-    if Backend::Cpu.is_compiled() {
-        for name in ["cube", "plummer"] {
-            let mut problem: Option<Problem> = None;
-            for (p, n) in F64_POINTS {
-                if problem.as_ref().is_none_or(|q| q.points.len() != n) {
-                    problem = Some(Problem::new(name, n));
-                }
-                let problem = problem.as_ref().expect("drawn");
-                let row = run::<f64>(Backend::Cpu, problem, p, &comm, &mut failures);
-                eprintln!("{}: {:.1?}", describe(&row), row.wall);
-                rows.push(row);
-            }
-        }
-        ran.push("cpu (f64)");
     }
     // Metal in f32, with the Gaussian clusters at p = 8.
     if Backend::Metal.is_compiled() {
@@ -858,11 +831,6 @@ fn device_fmm_gate() {
     }
     // The tuning budget at the C3.2 size.
     let cube = Problem::new("cube", N);
-    if Backend::Cpu.is_compiled() {
-        let line = tuning_budget::<f64>(Backend::Cpu, &cube, 8, &comm, &mut failures);
-        eprintln!("{line}");
-        println!("\n{line}");
-    }
     if Backend::Metal.is_compiled() {
         let line = tuning_budget::<f32>(Backend::Metal, &cube, 8, &comm, &mut failures);
         eprintln!("{line}");
@@ -878,7 +846,7 @@ fn device_fmm_gate() {
         }
     }
     // The plane-wave gate (Helmholtz CH7.5b): the cube and the Plummer sphere, f64 p = 8,
-    // 12, 18 on the CPU runtime and CUDA, f32 p = 8 on Metal and CUDA.
+    // 12, 18 on CUDA, f32 p = 8 on Metal and CUDA.
     let mut plane = Vec::new();
     for name in ["cube", "plummer"] {
         let problem = Problem::new(name, N);
@@ -886,17 +854,6 @@ fn device_fmm_gate() {
             eprintln!("{line}");
             plane.push(line);
         };
-        if Backend::Cpu.is_compiled() {
-            for (p, _) in F64_POINTS {
-                row(plane_wave_gate::<f64>(
-                    Backend::Cpu,
-                    &problem,
-                    p,
-                    &comm,
-                    &mut failures,
-                ));
-            }
-        }
         if Backend::Metal.is_compiled() {
             row(plane_wave_gate::<f32>(
                 Backend::Metal,
@@ -959,7 +916,6 @@ fn device_fmm_gate() {
             ran.join(", ")
         },
         [
-            (!Backend::Cpu.is_compiled()).then_some("cpu (not compiled)"),
             (!Backend::Metal.is_compiled()).then_some("metal (not compiled)"),
             (!Backend::Cuda.is_compiled()).then_some("cuda (not compiled)"),
         ]

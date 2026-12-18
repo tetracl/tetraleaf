@@ -115,7 +115,7 @@ ssh kathleen 'cd /scratch/scratch/ucahtbe/fmm/src/<branch> && bash -l tools/kath
 
 `setup.sh` runs on the login node: it only downloads and unpacks (rustup and the
 toolchain: 20 seconds, 543 MB). The first build job downloads the crates and, for
-tetraleaf-kernels' `cpu` feature, the x86_64 Linux tracel-llvm bundle (compute nodes reach
+tetraleaf-kernels' `cuda` feature (the `cpu` feature until Helmholtz CHA.19), the x86_64 Linux tracel-llvm bundle (compute nodes reach
 crates.io and GitHub).
 
 ## Daily loop

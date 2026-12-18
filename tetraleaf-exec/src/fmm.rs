@@ -26,8 +26,7 @@
 //!    the communicator by node once (`split_shared`; Phase 5N T4 on every backend, Phase 5
 //!    T8 with a device): its size is the ranks per node of the threading report (step
 //!    7), its barrier orders the table loading with a cache (step 7), and with a device
-//!    backend the rank's place there is in the device report, and on the CPU runtime the
-//!    units per cube are capped at the node's cores over its ranks.
+//!    backend the rank's place there is in the device report.
 //! 2. Checks that some rank has points (one all-reduce); no point at all is an error.
 //! 3. Takes the supplied domain, or `compute_global_bounding_box` over the sources and
 //!    targets of every rank (after one all-reduce pair that rejects points spanning no
@@ -132,8 +131,7 @@
 //!   not [`set_serial`](Fmm::set_serial)) and serially otherwise, each thread writing a
 //!   contiguous range of the values and gathering them from the store. On Metal and CUDA
 //!   the pool is idle by then (device-path.md §11);
-//! - **on the device** (by default on a device with f64 arithmetic: the CPU runtime and
-//!   CUDA): `tetraleaf_kernels::movement::gather_output` makes the same values on the device
+//! - **on the device** (by default on a device with f64 arithmetic: CUDA): `tetraleaf_kernels::movement::gather_output` makes the same values on the device
 //!   from a copy of the order uploaded once, with the same f64 division and one rounding to
 //!   `T`; the evaluation still downloads o N_t values once and syncs once, and the host
 //!   places them next to each other (one more launch per evaluation, device-path.md §4.1).
@@ -271,7 +269,7 @@
 //!
 //! [`FmmBuilder::backend`] chooses where the operators run: [`Backend::Host`], the
 //! default and the host path above, or a device backend of the `gpu` feature
-//! ([`Backend::Cpu`], [`Backend::Metal`], [`Backend::Cuda`]). A device backend keeps
+//! ([`Backend::Metal`], [`Backend::Cuda`]). A device backend keeps
 //! the interface, the plan and the evaluator: the operator holds its data on the device,
 //! [`Fmm::evaluate`] tells it where an evaluation starts and reads its output once, and
 //! the output scaling is the same code. Every operator kind can run on the host
@@ -296,8 +294,9 @@
 //! build with the same key reads it. Without a directory the static rule applies: on CUDA
 //! `PlaneWave` on merge and shift at f64 p = 6–20 and f32 p = 6–10 and `Dense` at the other
 //! degrees (Helmholtz CH7.5e; `Dense` at every p under Phase 4S decision 9 before it; where it
-//! gives `PlaneWave` the strategy is never tuned); on Metal and the CPU runtime f32 `Dense`,
-//! f64 `Dense` to p = 11 and `Rotation` above (provisional); the GEMMs of
+//! gives `PlaneWave` the strategy is never tuned); on Metal `Dense` (f32 only; the f64 rule
+//! off CUDA, `Dense` to p = 11 and `Rotation` above, has had no backend since Helmholtz CHA.19
+//! removed the CPU runtime); the GEMMs of
 //! `DeviceGemm::Auto` and the backend's P2P layout. Two builds from the same cache give
 //! the same bits; `evaluate` never tunes.
 //!
@@ -561,7 +560,7 @@ pub const DEFAULT_MAX_POINTS_PER_LEAF: usize = 64;
 /// - on the host, 128 from p = 12, faster on every machine class measured, 64 below (where
 ///   128 gains on x86 alone);
 /// - on Metal, 128 at p = 6 and 7 and 256 from p = 8, 64 below;
-/// - on CUDA and the CubeCL CPU runtime, 64 (Phase 4S T8's rule).
+/// - on CUDA, 64 (Phase 4S T8's rule).
 ///
 /// ```
 /// use tetraleaf_exec::fmm::{Backend, default_max_points_per_leaf};
@@ -654,8 +653,8 @@ pub enum SettingsError {
         /// The bytes available.
         limit: u64,
     },
-    /// [`KindTiming::Device`] on a backend that does not time on the device: the host,
-    /// and the CPU runtime, whose timing windows wait for it (Phase 4S T5).
+    /// [`KindTiming::Device`] on a backend that does not time on the device: the host
+    /// (Phase 4S T5; also the CPU runtime until Helmholtz CHA.19 removed it).
     #[error("kind_timings(Device) needs a device that times on itself; {backend} does not")]
     KindTimingUnsupported {
         /// The requested backend.
@@ -854,7 +853,7 @@ impl OtherRank for FmmError {
 /// | [`device_reduction`](Self::device_reduction) | [`DeviceReduction::ByChunk`] |
 /// | [`device_scratch_budget`](Self::device_scratch_budget) | 128 MB; 2 GB on CUDA |
 /// | [`device_plane_wave`](Self::device_plane_wave) | [`DevicePlaneWave::Kernels`]: `PlaneWave` by merge and shift on a device |
-/// | [`device_plane_wave_budget`](Self::device_plane_wave_budget) | 1 GB on Metal; the translation scratch budget elsewhere: 128 MB on the CPU runtime, 2 GB on CUDA |
+/// | [`device_plane_wave_budget`](Self::device_plane_wave_budget) | 1 GB on Metal; on CUDA the translation scratch budget, 2 GB |
 /// | [`device_plane_wave_layout`](Self::device_plane_wave_layout) | [`DevicePlaneWaveLayout::Auto`]: by backend and p |
 /// | [`tuning_cache`](Self::tuning_cache) | none: no tuning, the static rule |
 /// | [`tuning_budget`](Self::tuning_budget) | 10 s |
@@ -1088,10 +1087,7 @@ impl<T> FmmBuilder<T> {
     /// ([`SettingsError::PrecisionUnsupported`], f64 on Metal), or whose buffers do not
     /// fit in device memory ([`SettingsError::DeviceMemory`]). It runs on any number of
     /// ranks, every rank opening the default device of the backend, which the ranks of a
-    /// node share (Phase 5 T8; the `device` module, "Several ranks"). With
-    /// [`Backend::Cpu`], `threads(n)` builds no rayon pool and caps the units per cube of
-    /// the CPU runtime instead, at most the node's cores over its ranks (the `device`
-    /// module, "Threads").
+    /// node share (Phase 5 T8; the `device` module, "Several ranks").
     pub fn backend(mut self, backend: Backend) -> Self {
         self.backend = backend;
         self
@@ -1188,8 +1184,7 @@ impl<T> FmmBuilder<T> {
     /// [`DevicePlaneWave::Kernels`]: the waves of its sources, its accumulators and its
     /// incoming blocks, for all [`vectors`](Self::vectors) (default 1 GB on Metal, Helmholtz
     /// CH7.5c, and elsewhere the device's translation scratch budget,
-    /// `tetraleaf_kernels::translate::default_scratch_bytes`: 128 MB on the CPU runtime, 2 GB on
-    /// CUDA, at most an eighth of the memory the device reports, never below 128 MB; Metal's
+    /// `tetraleaf_kernels::translate::default_scratch_bytes`: 2 GB on CUDA, at most an eighth of the memory the device reports, never below 128 MB; Metal's
     /// 1 GB likewise). A
     /// level call runs in chunks of whole parents within it, at least one parent
     /// each, with the same bits at every budget; the scratch is allocated once at build, no
@@ -1220,15 +1215,14 @@ impl<T> FmmBuilder<T> {
         self
     }
 
-    /// With a device backend that times on the device itself (Metal, CUDA; not the CPU
-    /// runtime, whose timing windows wait for it), times every stage with device work by
+    /// With a device backend that times on the device itself (Metal, CUDA), times every stage with device work by
     /// the device's timestamps: one timing window per stage, resolved after the
     /// evaluation's one download, with no sync of its own ([`DeviceStageTimings`],
     /// docs/design/device-path.md §8.3). Off by default: on Metal the windows of
     /// neighbouring stages overlap, so the stage times are spans, not a breakdown of the
     /// evaluation, and the windows add some enqueue time (the `device` module, "Stage
-    /// timing"). The output is the same either way. Ignored by [`Backend::Host`], on the
-    /// CPU runtime and with [`synchronous_stages`](Self::synchronous_stages).
+    /// timing"). The output is the same either way. Ignored by [`Backend::Host`] and with
+    /// [`synchronous_stages`](Self::synchronous_stages).
     pub fn device_timestamps(mut self, on: bool) -> Self {
         self.device_timestamps = on;
         self
@@ -1242,7 +1236,7 @@ impl<T> FmmBuilder<T> {
     /// It composes with [`synchronous_stages`](Self::synchronous_stages) and
     /// [`device_timestamps`](Self::device_timestamps) and implies neither: each adds its
     /// own syncs or windows. [`build`](Self::build) refuses [`KindTiming::Device`] on a
-    /// backend that does not time on the device (the host and the CPU runtime) with
+    /// backend that does not time on the device (the host) with
     /// [`SettingsError::KindTimingUnsupported`], agreed by step 1's all-reduce.
     pub fn kind_timings(mut self, mode: KindTiming) -> Self {
         self.kind_timing = mode;
@@ -1409,14 +1403,10 @@ impl<T> FmmBuilder<T> {
         }
     }
 
-    /// The rayon threads of the level calls: `threads`, but 1 with [`Backend::Cpu`],
-    /// which builds no pool (docs/design/device-path.md §11).
+    /// The rayon threads of the level calls: `threads` on every backend (the CPU runtime,
+    /// which built no pool, went with Helmholtz CHA.19).
     fn rayon_threads(&self) -> usize {
-        if self.backend == Backend::Cpu {
-            1
-        } else {
-            self.threads
-        }
+        self.threads
     }
 
     /// With more than one rayon thread: checks that MPI provides `provided` ≥
@@ -1488,7 +1478,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
                 let supplied = self.domain.map(|c| Domain::new(&PhysicalBox::new(c)));
                 let supplied = supplied.transpose()?;
                 let start = Instant::now();
-                let device = open_device::<T>(self.backend, self.threads)?;
+                let device = open_device::<T>(self.backend)?;
                 open_time = start.elapsed();
                 let on_device = device.as_ref().is_some_and(times_on_device);
                 check_kind_timing(self.kind_timing, self.backend, on_device)?;
@@ -1780,8 +1770,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
 
     /// With a device backend (feature `gpu`): where this rank sits among the ranks and on
     /// its node (Phase 5 T8, docs/design/distributed-fmm.md §7.4), from `node`, the one
-    /// `split_shared` of `comm`; on the CPU runtime it caps the units per cube of `device`
-    /// at `threads(n)` and at the node's cores over its ranks. Nothing on the host.
+    /// `split_shared` of `comm`. Nothing on the host.
     #[cfg(feature = "gpu")]
     fn place_rank<C: CommunicatorCollectives>(
         &self,
@@ -1789,10 +1778,10 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         node: &SimpleCommunicator,
         device: Option<&mut OpenedDevice>,
     ) -> device::RankPlacement {
-        let Some(device) = device else {
+        if device.is_none() {
             return device::RankPlacement::default();
-        };
-        let placement = device::RankPlacement {
+        }
+        device::RankPlacement {
             rank: comm.rank() as usize,
             ranks: comm.size() as usize,
             local_rank: node.rank() as usize,
@@ -1800,9 +1789,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
             cores: std::thread::available_parallelism().map_or(1, usize::from),
             threads: self.threads,
             follows_rank0: self.tuning_cache.is_some() && comm.size() > 1 && comm.rank() != 0,
-        };
-        device.limit_units(u32::try_from(placement.cpu_units()).unwrap_or(u32::MAX));
-        placement
+        }
     }
 
     /// Without the `gpu` feature no device is opened.
@@ -2049,11 +2036,8 @@ type OpenedDevice = std::convert::Infallible;
 
 /// Opens the device of `backend` at step 1 of the build; `None` for the host.
 #[cfg(feature = "gpu")]
-fn open_device<T: Stored>(
-    backend: Backend,
-    threads: usize,
-) -> Result<Option<OpenedDevice>, SettingsError> {
-    device::open_device::<T>(backend, threads)
+fn open_device<T: Stored>(backend: Backend) -> Result<Option<OpenedDevice>, SettingsError> {
+    device::open_device::<T>(backend)
 }
 
 /// Refuses [`KindTiming::Device`] on `backend` unless its device times on itself
@@ -2082,7 +2066,7 @@ fn check_output_pass(
     Ok(())
 }
 
-/// Whether `device` does f64 arithmetic (CUDA, the CPU runtime), for the output pass on the
+/// Whether `device` does f64 arithmetic (CUDA), for the output pass on the
 /// device ([`OutputPass`]).
 #[cfg(feature = "gpu")]
 fn does_f64(device: &OpenedDevice) -> bool {
@@ -2115,10 +2099,7 @@ fn times_on_device(device: &OpenedDevice) -> bool {
     clippy::extra_unused_type_parameters,
     reason = "the signature of the `gpu` build, which checks T's precision"
 )]
-fn open_device<T: Stored>(
-    backend: Backend,
-    _threads: usize,
-) -> Result<Option<OpenedDevice>, SettingsError> {
+fn open_device<T: Stored>(backend: Backend) -> Result<Option<OpenedDevice>, SettingsError> {
     match backend {
         Backend::Host => Ok(None),
         _ => Err(SettingsError::BackendNotCompiled { backend }),
@@ -3355,7 +3336,7 @@ where
     /// # Errors
     ///
     /// [`SettingsError::KindTimingUnsupported`] for [`KindTiming::Device`] where the
-    /// device does not time on itself (the host, the CPU runtime); the mode is unchanged.
+    /// device does not time on itself (the host); the mode is unchanged.
     pub fn set_kind_timings(&mut self, mode: KindTiming) -> Result<(), SettingsError> {
         let kinds = &mut self.evaluator.operator_mut().kinds;
         check_kind_timing(mode, self.backend, kinds.on_device)?;
@@ -3453,8 +3434,8 @@ where
 
     /// Returns where the output pass runs ([`FmmBuilder::output_pass`], Phase 4S T9): on
     /// the host for [`Backend::Host`]; with a device backend as its device report says
-    /// (by default on the device where it does f64 arithmetic, the CPU runtime and CUDA,
-    /// and on the host on Metal).
+    /// (by default on the device where it does f64 arithmetic, CUDA, and on the host on
+    /// Metal).
     pub fn output_pass(&self) -> Placement {
         match &self.evaluator.operator().inner {
             Engine::Host(_) => Placement::Host,

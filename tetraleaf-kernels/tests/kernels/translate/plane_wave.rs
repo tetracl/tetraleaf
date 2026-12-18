@@ -42,7 +42,7 @@ use tetraleaf_kernels::plane_wave::{
     LambdaNode, NO_BLOCK, PlaneWaveArrays, PlaneWaveLayout, PlaneWaveLists, PlaneWavePlan,
     PlaneWaveScratch, PlaneWaveTables, m2l,
 };
-use tetraleaf_kernels::{BackendKind, Device, Precision};
+use tetraleaf_kernels::{Device, Precision};
 use tetraleaf_math::{Layout, harmonics};
 use tetraleaf_ref::{Frame, Workspace, direct};
 use tetraleaf_tables::PlaneWaveTables as HostTables;
@@ -55,7 +55,7 @@ use tetraleaf_tables::plane_wave::{
 };
 
 use super::{Real, assert_same, t, uniform, unit, w};
-use crate::common::{SplitMix64, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, tests_on};
 
 /// The waves against the host functions', in u_T of the block's largest value.
 const WAVE_BOUND: f64 = 128.0;
@@ -555,23 +555,12 @@ fn replica_add_back<T: Real>(h: &HostTables<T>, frame: usize, local: &[T], out: 
     }
 }
 
-/// The layouts a backend runs here: on the CPU runtime its CPU layout and a cube of 8
-/// units (correctness only); on a GPU its default cube, a cube of 32 and the CPU layout.
+/// The layouts a backend runs here: its default cube and a cube of 32.
 fn layouts(device: &Device) -> Vec<PlaneWaveLayout> {
-    let default = PlaneWaveLayout::default_for(device.info());
-    match device.backend() {
-        BackendKind::Cpu => vec![
-            default,
-            PlaneWaveLayout::Cube {
-                units: 8.min(device.info().max_units_per_cube.max(1)),
-            },
-        ],
-        _ => vec![
-            default,
-            PlaneWaveLayout::Cube { units: 32 },
-            PlaneWaveLayout::Cpu,
-        ],
-    }
+    vec![
+        PlaneWaveLayout::default_for(device.info()),
+        PlaneWaveLayout::Cube { units: 32 },
+    ]
 }
 
 /// `repeats` level calls on the device in `layout` from the same locals, checked
@@ -737,45 +726,30 @@ fn check_region<T: Real>(device: &mut Device, p: usize, side: i64, adaptive: boo
         lists.locals.len()
     );
     let mut first: Option<Vec<T>> = None;
-    let split = fma_may_split(device.backend());
     for layout in layouts(device) {
         let what = format!("{name}, {layout}");
         let got = device_call(device, layout, &tables, &lists, &multipoles, &locals, 2);
-        assert_same_or_split(
-            split,
-            &format!("{what}: the waves"),
-            &got.waves,
-            &want.waves,
-        );
+        assert_same(&format!("{what}: the waves"), &got.waves, &want.waves);
         let wlen = tables.wlen();
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("{what}: the accumulators, shift_add of the device's waves"),
             &got.accumulators,
             &merge_on_host(&lists, &got.waves, tables.host.source_shifts(), wlen),
         );
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("{what}: the incoming blocks, add and shift of the device's accumulators"),
             &got.incoming,
             &gather_on_host(&lists, &got.accumulators, tables.host.child_shifts(), wlen),
         );
-        assert_same_or_split(
-            split,
+        assert_same(
             &format!("{what}: the locals, the replica of the device's incoming blocks"),
             &got.locals,
             &local_on_host(&tables, &lists, &got.incoming, &locals, true),
         );
-        assert_same_or_split(
-            split,
-            &format!("{what}: the locals"),
-            &got.locals,
-            &want.locals,
-        );
+        assert_same(&format!("{what}: the locals"), &got.locals, &want.locals);
         match &first {
             Some(first) => {
-                assert_same_or_split(
-                    split,
+                assert_same(
                     &format!("{what}: against the first layout"),
                     &got.locals,
                     first,
@@ -856,8 +830,7 @@ fn check_covering<T: Real>(device: &mut Device) {
         .unwrap();
         let mut got = vec![t::<T>(0.0); output.len()];
         device.download(output.as_slice(), &mut got).unwrap();
-        assert_same_or_split(
-            fma_may_split(device.backend()),
+        assert_same(
             &format!("{} p = 3, a covering scratch: the locals", T::FLOAT),
             &got,
             &want.locals,
@@ -1136,21 +1109,23 @@ fn plane_wave_refused(device: &mut Device) {
     );
 }
 
-tests_on!(cpu: plane_wave_level_calls, plane_wave_against_direct, plane_wave_refused);
-
 /// Every degree p ≤ 20 against the direct M2L, and the level calls at p = 12, 18 and 20
-/// in f64, on the CPU runtime (release).
-#[cfg(feature = "cpu")]
+/// in f64, on CUDA (ignored, by hand; on the CPU runtime until Helmholtz CHA.19).
+#[cfg(feature = "cuda")]
 #[test]
-#[ignore = "every degree on the CPU runtime: run with -- --ignored"]
-fn plane_wave_every_degree_on_the_cpu_runtime() {
-    crate::common::run(BackendKind::Cpu, "plane_wave_every_degree", |device| {
-        against_direct(device, &(0..=20).collect::<Vec<_>>());
-        for p in [12, 18, 20] {
-            check_region::<f64>(device, p, 6, true);
-        }
-        check_region::<f32>(device, 12, 6, true);
-    });
+#[ignore = "CUDA: run by hand on locust"]
+fn plane_wave_every_degree_on_cuda() {
+    crate::common::run(
+        tetraleaf_kernels::BackendKind::Cuda,
+        "plane_wave_every_degree",
+        |device| {
+            against_direct(device, &(0..=20).collect::<Vec<_>>());
+            for p in [12, 18, 20] {
+                check_region::<f64>(device, p, 6, true);
+            }
+            check_region::<f32>(device, 12, 6, true);
+        },
+    );
 }
 
 mod gpu {

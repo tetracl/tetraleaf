@@ -34,11 +34,11 @@ use tetraleaf_kernels::leaf::{
     w_frames, x_frames,
 };
 use tetraleaf_kernels::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
-use tetraleaf_kernels::{BackendKind, Device, DeviceBuffer, Precision, SourceKind};
+use tetraleaf_kernels::{Device, DeviceBuffer, Precision, SourceKind};
 use tetraleaf_math::{Layout, RealScalar, harmonics as host};
 use tetraleaf_ref::{Frame, Workspace, leaf as reference};
 
-use crate::common::{Draws, SplitMix64, TestFloat, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, assert_same, tests_on};
 
 /// The float types of the tests.
 trait Real: TestFloat + RealScalar {}
@@ -75,36 +75,39 @@ const LEVELS: [u32; 3] = [2, 9, 16];
 /// A box or leaf: level and index.
 type Key = (u32, [u32; 3]);
 
-/// The layouts a backend runs in these tests: on the CPU runtime the CPU layout (its
-/// default) and the cube layout with up to 8 units and tiles of up to 4 points (at most
-/// one unit per core there: 4 on the CI runner); on a GPU the default cube layouts of
-/// Metal (64 units, tiles of 32) and CUDA (32 units, tiles of 32; Phase 4S T7), a smaller
-/// one and the CPU layout.
-fn layouts(device: &Device) -> Vec<LeafLayout> {
-    match device.backend() {
-        BackendKind::Cpu => {
-            let units = device.info().max_units_per_cube.clamp(1, 8);
-            vec![
-                LeafLayout::Cpu,
-                LeafLayout::Cube {
-                    units,
-                    tile: units.min(4),
-                },
-            ]
-        }
-        _ => vec![
-            LeafLayout::Cube {
-                units: 64,
-                tile: 32,
-            },
-            LeafLayout::Cube {
-                units: 32,
-                tile: 32,
-            },
-            LeafLayout::Cube { units: 32, tile: 8 },
-            LeafLayout::Cpu,
-        ],
+/// The layouts a backend runs in these tests: the default cube layouts of Metal (64 units,
+/// tiles of 32) and CUDA (32 units, tiles of 32; Phase 4S T7) and a smaller one.
+fn layouts(_device: &Device) -> Vec<LeafLayout> {
+    vec![
+        LeafLayout::Cube {
+            units: 64,
+            tile: 32,
+        },
+        LeafLayout::Cube {
+            units: 32,
+            tile: 32,
+        },
+        LeafLayout::Cube { units: 32, tile: 8 },
+    ]
+}
+
+/// The layouts of [`layouts`] that `device` runs at every degree of `degrees` in T; each other
+/// one is named and left out (a GPU's shared memory below a cube's need at p = 20 in f64: the RTX
+/// A4000's 101,376 B against 113,152 B of 64 units with tiles of 32; Helmholtz CHA.19 moved the
+/// p = 20 sweep from the CPU runtime to CUDA).
+fn layouts_at<T: Real>(device: &Device, degrees: &[usize]) -> Vec<LeafLayout> {
+    let (fit, refused): (Vec<_>, Vec<_>) = layouts(device).into_iter().partition(|layout| {
+        degrees
+            .iter()
+            .all(|&p| layout.check(device.info(), p, T::FLOAT).is_ok())
+    });
+    for layout in refused {
+        println!(
+            "  {layout}: refused by the device at p = {degrees:?} in {}, not run",
+            T::FLOAT
+        );
     }
+    fit
 }
 
 /// The precisions `device` runs, with a closure per precision.
@@ -1138,7 +1141,7 @@ fn p2m_and_l2p(device: &mut Device) {
 
 fn p2m_and_l2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0x7e57_7002);
-    for layout in layouts(device) {
+    for layout in layouts_at::<T>(device, degrees) {
         for &level in &LEVELS {
             let mut worst_p2m = Worst::default();
             let mut worst_l2p = [Worst::default(); 2];
@@ -1191,7 +1194,7 @@ fn p2l_x_list(device: &mut Device) {
 
 fn p2l_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0x7e57_7003);
-    for layout in layouts(device) {
+    for layout in layouts_at::<T>(device, degrees) {
         for &level in &LEVELS {
             let mut worst = Worst::default();
             for &p in degrees {
@@ -1222,7 +1225,7 @@ fn m2p_w_list(device: &mut Device) {
 
 fn m2p_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0x7e57_7004);
-    for layout in layouts(device) {
+    for layout in layouts_at::<T>(device, degrees) {
         for level in [2u32, 9, 15] {
             let mut worst = [Worst::default(); 2];
             for &p in degrees {
@@ -1536,9 +1539,8 @@ fn several_vectors(device: &mut Device) {
         let mut rng = SplitMix64::new(0x7e57_7105);
         let (p, m) = (3, 3);
         let n = coefficients(p);
-        let split = fma_may_split(device.backend());
         let same = |what: &str, a: &[T], b: &[T]| {
-            assert_same_or_split(split, what, a, b);
+            assert_same(what, a, b);
         };
         for layout in layouts(device) {
             for irregular in [false, true] {
@@ -1761,17 +1763,6 @@ fn degree_20_sweep(device: &mut Device) {
 }
 
 tests_on!(
-    cpu: harmonics_match_tetraleaf_math,
-    p2m_and_l2p,
-    p2l_x_list,
-    m2p_w_list,
-    frames,
-    accumulation_and_empty_calls,
-    invariance_and_determinism,
-    layouts_agree,
-    several_vectors,
-);
-tests_on!(
     metal: harmonics_match_tetraleaf_math,
     p2m_and_l2p,
     p2l_x_list,
@@ -1794,15 +1785,14 @@ tests_on!(
     several_vectors,
 );
 
-/// The p = 20 sweep on the CPU runtime: ignored (compile time; tetraleaf-kernels/CLAUDE.md, test
-/// budget).
-#[cfg(feature = "cpu")]
+/// The p = 20 sweep on CUDA (ignored, by hand; on the CPU runtime until Helmholtz CHA.19).
+#[cfg(feature = "cuda")]
 #[test]
-#[ignore = "p = 20 in f64: long kernel compilation on the CPU runtime"]
-fn degree_20_sweep_on_the_cpu_runtime() {
+#[ignore = "CUDA: run by hand on locust"]
+fn degree_20_sweep_on_cuda() {
     crate::common::run(
-        BackendKind::Cpu,
-        "leaf::degree_20_sweep_on_the_cpu_runtime",
+        tetraleaf_kernels::BackendKind::Cuda,
+        "leaf::degree_20_sweep_on_cuda",
         degree_20_sweep,
     );
 }

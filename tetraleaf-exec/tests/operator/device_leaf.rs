@@ -37,7 +37,7 @@
 //!   comparison has a floor in units of u_T = 2⁻⁵³ (decided at the T7 review): the
 //!   device's error at degree n is within max(2 × host, (n + 2) u_T) for coefficients,
 //!   whose recursion error grows with the degree, and within max(2 × host, 4 u_T) for φ
-//!   and ∇φ: asserted. (Measured on the CPU runtime: P2L up to 10.5 u_T at degree 20,
+//!   and ∇φ: asserted. (Measured on the CPU runtime, removed at Helmholtz CHA.19: P2L up to 10.5 u_T at degree 20,
 //!   P2M 7.1 u_T at degree 19; L2P up to 2.4 times the host operator's 1e-16, all within
 //!   2.2e-16; M2P within 1.0.)
 //!
@@ -55,8 +55,8 @@
 //! Frames: the frames the kernels form for the X and W lists (`x_frames`, `w_frames`)
 //! equal `geometry::relative_frame` bit for bit, in f32 and f64.
 //!
-//! The CPU runtime runs with the `cpu` feature (its default layout and the cube layout);
-//! Metal (f32) with `metal`, ignored, by hand outside the macOS sandbox; CUDA (f32 and
+//! Every backend runs its default layout and a cube of 8 units with tiles of 4 (the CPU
+//! runtime's second layout until Helmholtz CHA.19 removed it); Metal (f32) with `metal`, ignored, by hand outside the macOS sandbox; CUDA (f32 and
 //! f64, its default layout) with `cuda`, ignored, by hand on locust (Phase 4S T4). Each
 //! test prints
 //! the device, the worst errors per operator, precision and level (with the worst degree
@@ -1149,15 +1149,7 @@ fn report<T: Real>(cells: &Cells, layout: &str) {
 /// so devices whose shared memory caps the tile at high degree (e.g. Ampere sm_86 at p = 20
 /// in f64) use their per-degree default tile rather than one sized for p = 8.
 fn check_precision<T: Real>(device: &mut Device) {
-    let mut layouts: Vec<Option<LeafLayout>> = vec![None];
-    if device.backend() == BackendKind::Cpu {
-        // At most one unit per core on the CPU runtime.
-        let units = device.info().max_units_per_cube.clamp(1, 8);
-        layouts.push(Some(LeafLayout::Cube {
-            units,
-            tile: units.min(4),
-        }));
-    }
+    let layouts: Vec<Option<LeafLayout>> = vec![None, Some(LeafLayout::Cube { units: 8, tile: 4 })];
     for layout in layouts {
         let mut cells = Cells::new();
         p2m_and_l2p::<T>(device, layout, &mut cells);
@@ -1203,17 +1195,10 @@ fn run(kind: BackendKind) {
         .filter(|&k| k != kind)
         .map(|k| match (k, k.is_compiled()) {
             (_, false) => format!("{k} (not compiled)"),
-            (BackendKind::Cpu, true) => format!("{k} (its own test)"),
             _ => format!("{k} (its own ignored test)"),
         })
         .collect();
     eprintln!("backends run: {kind}; not run: {}", not_run.join(", "));
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-fn device_leaf_operators_equal_the_reference_on_the_cpu_runtime() {
-    run(BackendKind::Cpu);
 }
 
 #[cfg(feature = "metal")]

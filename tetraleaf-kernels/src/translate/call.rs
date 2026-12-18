@@ -3,8 +3,7 @@
 //! [`gemm_gathered`], [`library`]), the reduction, and the library GEMM with its input-precision guard.
 
 use super::kernels::{
-    gemm_cpu_kernel, gemm_cube_kernel, gemm_shared_kernel, k_step, reduce_chunk_kernel,
-    reduce_kernel,
+    gemm_cube_kernel, gemm_shared_kernel, k_step, reduce_chunk_kernel, reduce_kernel,
 };
 use super::*;
 // Named by an intra-doc link only.
@@ -640,7 +639,6 @@ fn gemm_segment<T: DeviceFloat>(
         return Ok(());
     }
     let info = device.info().clone();
-    let cap = device.units_cap();
     let fused = sources.is_some();
     // Without the fused gather the kernel reads no index: the tiles stand in for the
     // sources.
@@ -710,41 +708,6 @@ fn gemm_segment<T: DeviceFloat>(
                     tm,
                     per_unit as usize,
                     k_step(tm),
-                    coefficient_major,
-                    fused,
-                );
-            }
-        }
-        GemmLayout::Cpu { block, per_unit } => {
-            let units = (cap as usize)
-                .min(info.max_units_per_cube.max(1) as usize)
-                .min(tiles.len())
-                .max(1) as u32;
-            // SAFETY: as for the cube layout: the tiles, tables, sources, x and y are read
-            // and written within the bounds asserted above, in either orientation. Each
-            // unit covers its own contiguous range of tiles, and tiles cover distinct
-            // columns, so no two units write one value.
-            unsafe {
-                gemm_cpu_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(1, 1, 1),
-                    CubeDim::new_1d(units),
-                    BufferArg::from_raw_parts(ah, al),
-                    scalars.0,
-                    BufferArg::from_raw_parts(th, tl),
-                    scalars.1,
-                    scalars.2,
-                    BufferArg::from_raw_parts(xh, xl),
-                    scalars.3,
-                    BufferArg::from_raw_parts(sh, sl),
-                    scalars.5,
-                    BufferArg::from_raw_parts(yh, yl),
-                    scalars.4,
-                    stride,
-                    n,
-                    block as usize,
-                    per_unit as usize,
-                    k_step(block as usize),
                     coefficient_major,
                     fused,
                 );

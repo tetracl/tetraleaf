@@ -208,14 +208,7 @@ pub fn run_case<F: Real>(
     }
 
     let smem_name = format!("tiled-smem(tm={})", tiled::rows_per_unit(nc));
-    if backend == "cpu" {
-        // One p = 4, B = 1e3 GEMM took 33 s on the CPU runtime: 256-unit cubes with
-        // barriers are emulated very slowly there. `tiled-reg` is the CPU-shaped kernel.
-        record(
-            smem_name,
-            Err("skipped on the CPU runtime (too slow)".into()),
-        );
-    } else {
+    {
         let c = client.empty(nc * b * size_of::<F>());
         let outcome = timed(&smem_name, &mut || {
             tiled::launch_smem::<F>(client, p, b, &a, &x, &c);

@@ -116,21 +116,17 @@ fn primitive_kernel<F: Float>(
 }
 
 /// The launch shape of an elementwise kernel: (units per cube, cubes).
-pub fn shape(backend: Backend) -> (u32, u32) {
-    if backend.is_gpu() {
-        (256, 4096)
-    } else {
-        (16, 16)
-    }
+pub fn shape() -> (u32, u32) {
+    (256, 4096)
 }
 
 /// Runs `op` on the device over `a` and `x`.
-pub fn run<T: Real>(client: &Client, backend: Backend, op: Op, a: &[T], x: &[T]) -> Vec<T> {
+pub fn run<T: Real>(client: &Client, _backend: Backend, op: Op, a: &[T], x: &[T]) -> Vec<T> {
     let n = x.len();
     let ha = client.create_from_slice(T::as_bytes(a));
     let hx = client.create_from_slice(T::as_bytes(x));
     let out = client.empty(size_of_val(x));
-    let (units, cubes) = shape(backend);
+    let (units, cubes) = shape();
     // SAFETY: the buffers hold n elements each, and the kernel touches indices below n only.
     unsafe {
         primitive_kernel::launch_unchecked::<T>(

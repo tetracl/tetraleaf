@@ -4519,7 +4519,6 @@ name = "tetraleaf-spike-device-arith"
 version = "0.0.0"
 dependencies = [
  "cubecl",
- "rayon",
  "tetraleaf-kernels",
  "tetraleaf-math",
  "tetraleaf-ref",

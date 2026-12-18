@@ -1,5 +1,5 @@
 //! The `#[cube]` kernels of the grouped translations (Helmholtz CHA.8, moved from `translate.rs`
-//! unchanged): the product blocks and steps, the hand-written GEMMs (cube, CPU and shared-memory
+//! unchanged): the product blocks and steps, the hand-written GEMMs (cube and shared-memory
 //! layouts) and the reductions.
 
 use super::*;
@@ -266,67 +266,6 @@ pub(super) fn gemm_cube_kernel<F: Float>(
     }
 }
 
-/// The GEMM, CPU layout: one cube, each unit a contiguous range of tiles, each tile in
-/// blocks of `block` rows.
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    reason = "a kernel's arguments are its buffers and scalars"
-)]
-pub(super) fn gemm_cpu_kernel<F: Float>(
-    tables: &[F],
-    table_offset: u32,
-    tiles: &[u32],
-    tile_offset: u32,
-    ntiles: u32,
-    x: &[F],
-    x_offset: u32,
-    sources: &[u32],
-    source_offset: u32,
-    y: &mut [F],
-    y_offset: u32,
-    stride: u32,
-    #[comptime] n: usize,
-    #[comptime] block: usize,
-    #[comptime] tn: usize,
-    #[comptime] ks: usize,
-    #[comptime] cm: bool,
-    #[comptime] fused: bool,
-) {
-    let (first_tile, count_tiles) = unit_rows(ntiles as usize);
-    for tile in first_tile..first_tile + count_tiles {
-        let at = 3 * (tile_offset as usize + tile);
-        let g = tiles[at] as usize;
-        let first = tiles[at + 1] as usize;
-        let count = tiles[at + 2] as usize;
-        let mut row = 0usize;
-        while row < n {
-            product_block::<F>(
-                tables,
-                table_offset as usize + g * comptime!(n * n),
-                x,
-                x_offset as usize,
-                sources,
-                source_offset as usize,
-                y,
-                y_offset as usize,
-                row,
-                1usize,
-                first,
-                count,
-                stride as usize,
-                n,
-                block,
-                tn,
-                ks,
-                cm,
-                fused,
-            );
-            row += block;
-        }
-    }
-}
-
 /// The GEMM, shared-memory layout (module documentation, "The shared-memory GEMM"): one
 /// cube per tile of `columns · tn` columns, `rows × columns` units, unit (u, v) the rows
 /// u + r `rows` (r < tm) of the tile's columns v + c `columns` (c < tn). Per step of
@@ -437,8 +376,8 @@ pub(super) fn gemm_shared_kernel<F: Float>(
 }
 
 /// The most loads per unit of one staged step of [`gemm_shared_kernel`] that are unrolled:
-/// above, a loop (a cube of few units, as on the CPU runtime, would otherwise compile
-/// hundreds of loads per step).
+/// above, a loop (a cube of few units would otherwise compile hundreds of loads per
+/// step).
 const UNROLLED_LOADS: usize = 32;
 
 /// One step of `steps` k from `k0` of [`gemm_shared_kernel`]: the cube loads A's rows and
