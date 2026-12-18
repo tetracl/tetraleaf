@@ -162,7 +162,7 @@ pub(super) fn plane_wave_text(k_root: Complex<f64>, degrees: &[usize], epsilon: 
     let precisions = select(k_root, degrees, Some(epsilon));
     format!(
         "{:?}",
-        PlaneWaveM2l::<f64>::build(k_root, degrees, &precisions, RHO_MAX, &Serial, None)
+        PlaneWaveM2l::<f64>::build(k_root, degrees, &precisions, RHO_MAX, &[], &Serial, None)
     )
 }
 
@@ -539,7 +539,8 @@ fn plane_wave_inputs(
 #[test]
 fn the_plane_wave_tables_on_threads_are_the_serial_tables() {
     for (name, k, degrees, precisions, reach) in plane_wave_cases() {
-        let serial = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &Serial, None);
+        let serial =
+            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &[], &Serial, None);
         assert!(
             (0..serial.nlevels())
                 .filter(|&l| serial.level(l).is_some())
@@ -547,7 +548,8 @@ fn the_plane_wave_tables_on_threads_are_the_serial_tables() {
                 >= 2,
             "{name}: two levels with waves"
         );
-        let threads = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &Threads, None);
+        let threads =
+            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &[], &Threads, None);
         assert_eq!(format!("{serial:?}"), format!("{threads:?}"), "{name}");
     }
 }
@@ -566,7 +568,7 @@ fn level_k_hat(k: Complex<f64>, level: usize) -> Complex<f64> {
 fn every_level_in_parts_is_the_level_by_its_steps() {
     let geometry = MergeGeometry::new();
     for (name, k, degrees, precisions, reach) in plane_wave_cases() {
-        let m2l = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &Threads, None);
+        let m2l = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, reach, &[], &Threads, None);
         for (l, &precision) in precisions.iter().enumerate() {
             let name = format!("{name}, level {l}");
             let Some(precision) = precision else {

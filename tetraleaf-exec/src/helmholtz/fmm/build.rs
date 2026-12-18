@@ -47,7 +47,7 @@
 
 use std::cell::Cell;
 use std::marker::PhantomData;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
@@ -67,7 +67,7 @@ use tetraleaf_plan::near::{LeafCounts, LeafPair, NearRule, VPair};
 use tetraleaf_plan::plan::{Plan, PlanError, PlanRules};
 use tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
 use tetraleaf_tables::helmholtz::plane_wave::merge::plane_wave_degree;
-use tetraleaf_tables::helmholtz::plane_wave::quadrature::Precision;
+use tetraleaf_tables::helmholtz::plane_wave::quadrature::{Precision, Quadrature};
 
 use super::super::rules::{
     DIAGONAL_COST_CONSTANTS, YUKAWA_M2L_COST_CONSTANTS, auto_batched_max_degree,
@@ -92,7 +92,7 @@ use crate::fmm::{FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, v_group, v_rule};
 use crate::helmholtz::operator::{
-    TableState, Unbuilt, WaveSettings, level_wave_count, wave_levels,
+    TableState, Unbuilt, WaveSettings, level_quadrature, wave_levels,
 };
 use crate::operator::{Isa, P2pChoice, SimdScalar};
 use crate::pipeline::{
@@ -196,6 +196,9 @@ pub(super) struct Levels {
     pub(super) waves: Vec<bool>,
     /// The degree of each level's waves where predicted (the degree given elsewhere).
     pub(super) wave_degrees: Vec<usize>,
+    /// The quadratures [`wave_counts`](Self::wave_counts) counted, handed to the operator so that
+    /// its build counts none of them again (Helmholtz CH4.7b2c).
+    pub(super) counted: Mutex<Vec<Arc<Quadrature>>>,
 }
 
 /// The near rules' prices before the plan.
@@ -470,12 +473,21 @@ impl Levels {
                 .as_ref()
                 .and_then(|levels| levels[l])
                 .filter(|_| mask[l])
-                .map_or(0, |q| level_wave_count(self.k_root, l, q))
+                .map(|q| Arc::new(level_quadrature(self.k_root, l, q)))
         };
-        match pool {
+        let counted: Vec<Option<Arc<Quadrature>>> = match pool {
             Some(pool) => pool.install(|| (0..mask.len()).into_par_iter().map(count).collect()),
             None => (0..mask.len()).map(count).collect(),
-        }
+        };
+        let waves = counted
+            .iter()
+            .map(|q| q.as_ref().map_or(0, |q| q.wave_count()))
+            .collect();
+        self.counted
+            .lock()
+            .expect("the counted quadratures' lock")
+            .extend(counted.into_iter().flatten());
+        waves
     }
 
     /// The per-box price of a raised level: on Yukawa (named PlaneWave here; Auto's levels
@@ -991,6 +1003,7 @@ impl HelmholtzFmmBuilder {
             wave_precisions,
             waves,
             wave_degrees,
+            counted: Mutex::new(Vec::new()),
         })
     }
 
@@ -1384,6 +1397,12 @@ impl HelmholtzFmmBuilder {
         .with_auto_plane_wave(self.tuning.auto_plane_wave)
         .with_plane_wave_precision(self.tuning.plane_wave_precision.clone())
         .with_level_tolerances(levels.tolerances.clone())
+        .with_counted_quadratures(
+            &levels
+                .counted
+                .lock()
+                .expect("the counted quadratures' lock"),
+        )
         .with_plane_wave_split(self.tuning.plane_wave_split)
         .with_plane_wave_raise(self.tuning.plane_wave_raise)
         .with_m2l_min_columns(Some(shapes.min_columns))

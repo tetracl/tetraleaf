@@ -1044,17 +1044,22 @@ fn level_kappa(k_root: Complex<f64>, level: usize) -> Complex<f64> {
     k_root * (0.5f64).powi(level as i32) * 2.0
 }
 
-/// The waves per direction of level `level`'s quadrature at `precision`
-/// (`Quadrature::wave_count`), as the operator counts them for Yukawa's cost model (Helmholtz
-/// CH2.1d3b), for the builder's V rule before the operator exists (Helmholtz CH2.1d3c2).
+/// Level `level`'s quadrature at `precision`, as the operator counts it for Yukawa's cost model
+/// (Helmholtz CH2.1d3b), for the builder's V rule before the operator exists (Helmholtz
+/// CH2.1d3c2; its waves per direction `Quadrature::wave_count`), and handed to the operator
+/// ([`HelmholtzOperator::with_counted_quadratures`]) so that its build counts it no more
+/// (Helmholtz CH4.7b2c).
 ///
 /// # Panics
 ///
 /// If κ_l lies outside the quadratures' tables: `wave_levels` gives a precision only inside.
-pub(crate) fn level_wave_count(k_root: Complex<f64>, level: usize, precision: Precision) -> usize {
+pub(crate) fn level_quadrature(
+    k_root: Complex<f64>,
+    level: usize,
+    precision: Precision,
+) -> Quadrature {
     Quadrature::new(level_kappa(k_root, level), precision)
         .expect("a level with a precision has a quadrature")
-        .wave_count()
 }
 
 /// The levels whose M2L is the exponential one, each with its quadrature's precision (`None`
@@ -1561,10 +1566,11 @@ struct Kernel<T: SimdScalar> {
     yukawa_costs: Option<YukawaM2lCosts>,
     /// Yukawa's candidate levels' choices under Auto (Helmholtz CH2.1d3b), per level.
     yukawa_choices: Vec<Option<YukawaWaveChoice>>,
-    /// The quadratures' wave counts the cost model read, by (κ_l's bits, the precision):
-    /// each computed once, the candidates of a call on the pool (Helmholtz
-    /// CH2.1d3b; about 20 ms each at iprec 3).
-    wave_counts: Mutex<HashMap<WaveKey, usize>>,
+    /// The quadratures whose wave counts the cost model and the choices read, by (κ_l's bits,
+    /// the precision): each counted once, the candidates of a call on the pool (Helmholtz
+    /// CH2.1d3b; about 20 ms each at iprec 3), and handed to the exponential M2L's build, which
+    /// then counts none of them again (Helmholtz CH4.7b2c).
+    wave_counts: Mutex<HashMap<WaveKey, Arc<Quadrature>>>,
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
     /// measurement setting; empty by default.
     overrides: Vec<M2lOverride>,
@@ -2378,6 +2384,21 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         self.plane_buffer.peak
     }
 
+    /// The levels whose exponential M2L tables were built on a quadrature the operator had already
+    /// counted (for Yukawa's cost model under Auto, the form choice on the build, the assigned
+    /// `Global` locals' weights, or the builder's raised price) rather than counting its nodes again
+    /// (Helmholtz CH4.7b2c), ascending; empty before the tables are built.
+    pub fn plane_wave_counted_levels(&self) -> Vec<usize> {
+        self.kernel
+            .plane_waves
+            .as_ref()
+            .map_or_else(Vec::new, |m2l| {
+                (0..self.nlevels())
+                    .filter(|&l| m2l.took_counted_quadrature(l))
+                    .collect()
+            })
+    }
+
     /// The counts of the exponential M2L's level calls since its tables were last chosen:
     /// level calls, chunks and the waves computed ([`PlaneWaveCounts`]).
     pub fn plane_wave_counts(&self) -> PlaneWaveCounts {
@@ -2490,7 +2511,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         let (built, left_out) = kernel.split_waves(precisions.as_deref());
         kernel.waves_left_out = left_out;
         kernel.plane_waves = built.as_ref().map(|precisions| {
-            PlaneWaveM2l::build(k_root, &degrees, precisions, RHO_MAX, &parts, store)
+            let counted = kernel.counted_quadratures(k_root, precisions);
+            PlaneWaveM2l::build(
+                k_root, &degrees, precisions, RHO_MAX, &counted, &parts, store,
+            )
         });
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
             || TableBuild {
@@ -3637,6 +3661,32 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         &self.kernel.plane_wave_report
     }
 
+    /// Quadratures counted before the operator existed (the builder's count of Yukawa's raised
+    /// levels, Helmholtz CH2.1d3c2), kept as the operator's own counts are: the cost model reads
+    /// their waves and the exponential M2L's build takes them rather than counting them again
+    /// (Helmholtz CH4.7b2c). Each is keyed by its own κ and precision, so one of another level's
+    /// κ_l is never read; changes no output.
+    pub(crate) fn with_counted_quadratures(self, counted: &[Arc<Quadrature>]) -> Self {
+        {
+            let mut cache = self
+                .kernel
+                .wave_counts
+                .lock()
+                .expect("the wave counts' lock");
+            for quadrature in counted {
+                let kappa = quadrature.kappa();
+                cache
+                    .entry((
+                        kappa.re.to_bits(),
+                        kappa.im.to_bits(),
+                        quadrature.precision(),
+                    ))
+                    .or_insert_with(|| Arc::clone(quadrature));
+            }
+        }
+        self
+    }
+
     /// The form choice on the build (Helmholtz CH4.7b2a; `FormChoice::Build`): on each level from 2
     /// with V pairs in the agreed shapes ([`with_level_shapes`](Self::with_level_shapes)),
     /// not pruned, whose planned M2L is Batched, the waves or the diagonal form, the level runs RCR
@@ -4513,20 +4563,39 @@ impl<T: SimdScalar> Kernel<T> {
             .filter_map(|(l, q)| q.map(|q| key(l, q)))
             .filter(|(_, k)| !cache.contains_key(k))
             .collect();
-        let counts = parts.map(missing.len(), &|i| {
+        let counted = parts.map(missing.len(), &|i| {
             let (kappa, (.., q)) = missing[i];
             // A candidate's κ_l lies in the tables (`select` gives a precision only there).
-            Quadrature::new(kappa, q)
-                .expect("a candidate level has a quadrature")
-                .wave_count()
+            Arc::new(Quadrature::new(kappa, q).expect("a candidate level has a quadrature"))
         });
-        for ((_, k), count) in missing.into_iter().zip(counts) {
-            cache.insert(k, count);
+        for ((_, k), quadrature) in missing.into_iter().zip(counted) {
+            cache.insert(k, quadrature);
         }
         precisions
             .iter()
             .enumerate()
-            .map(|(l, q)| q.map_or(0, |q| cache[&key(l, q).1]))
+            .map(|(l, q)| q.map_or(0, |q| cache[&key(l, q).1].wave_count()))
+            .collect()
+    }
+
+    /// Per level of `precisions` the quadrature [`wave_counts`](Self::wave_counts) has counted
+    /// at the level's κ_l and precision, `None` where it counted none (Helmholtz CH4.7b2c): the
+    /// counted quadratures the exponential M2L's build takes in place of its own count, at
+    /// [`RHO_MAX`], the reach of `Quadrature::new`.
+    fn counted_quadratures(
+        &self,
+        k_root: Complex<f64>,
+        precisions: &[Option<Precision>],
+    ) -> Vec<Option<Quadrature>> {
+        let cache = self.wave_counts.lock().expect("the wave counts' lock");
+        precisions
+            .iter()
+            .enumerate()
+            .map(|(l, q)| {
+                let kappa = level_kappa(k_root, l);
+                q.and_then(|q| cache.get(&(kappa.re.to_bits(), kappa.im.to_bits(), q)))
+                    .map(|quadrature| Quadrature::clone(quadrature))
+            })
             .collect()
     }
 

@@ -946,6 +946,18 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let ran: Vec<HelmholtzM2l> = (0..fmm.nlevels())
         .map(|l| fmm.report().operator().m2l_on(l))
         .collect();
+    // The rule priced every waves level with V pairs by its quadrature's waves, and the build took
+    // that count (Helmholtz CH4.7b2c): no waves level built counted its nodes a second time.
+    let waves_build = fmm.report().operator().plane_wave_table_build();
+    let built_waves: Vec<usize> = (0..fmm.nlevels())
+        .filter(|&l| waves_build.levels[l].built > 0)
+        .collect();
+    assert_eq!(
+        fmm.report().operator().plane_wave_counted_levels(),
+        built_waves,
+        "{}: a waves level counted twice",
+        scenario.name
+    );
     drop(fmm);
     assert!(
         !moved.is_empty(),

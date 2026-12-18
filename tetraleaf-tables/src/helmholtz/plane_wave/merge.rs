@@ -279,10 +279,16 @@ impl<T: RealScalar> MergeLevel<T> {
         geometry: &MergeGeometry,
         reach: f64,
     ) -> Option<Self> {
-        build_levels(&[Some((k_hat, p, precision))], geometry, reach, &Serial)
-            .pop()
-            .flatten()
-            .map(|(level, _)| level)
+        build_levels(
+            &[Some((k_hat, p, precision))],
+            &[],
+            geometry,
+            reach,
+            &Serial,
+        )
+        .pop()
+        .flatten()
+        .map(|(level, _)| level)
     }
 
     /// The precision of its quadrature.
@@ -346,6 +352,8 @@ pub struct PlaneWaveM2l<T: RealScalar> {
     geometry: MergeGeometry,
     /// Per level the build's share (Helmholtz CH2.2b3a).
     report: TableBuild,
+    /// Per level whether the build took its caller's counted quadrature (Helmholtz CH4.7b2c).
+    handed: Vec<bool>,
 }
 
 impl<T: RealScalar + core::fmt::Debug> core::fmt::Debug for PlaneWaveM2l<T> {
@@ -374,16 +382,25 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     /// ([`TableStore::begin_build`](crate::helmholtz::store::TableStore::begin_build), Helmholtz
     /// CH2.2c).
     ///
+    /// `counted` is empty, or holds per level a quadrature its caller has already counted
+    /// ([`Quadrature::with_reach`] of κ_l = 2 k̂_l, the level's precision and `reach`; Helmholtz
+    /// CH4.7b2c): a level built where it has one takes it in place of counting its nodes again,
+    /// and so its tables are those built without it bit for bit (the counts are the same function
+    /// of κ_l, the precision and the reach). A level the store holds, or without a precision,
+    /// ignores its entry.
+    ///
     /// # Panics
     ///
-    /// If the slices differ in length, a precision is named on level 0 or 1, a level with a
-    /// precision and a domain has Re k̂ = 0, or the reach is not finite or not above the source's
-    /// reach.
+    /// If the slices differ in length (`counted` may be empty), a precision is named on level 0
+    /// or 1, a level with a precision and a domain has Re k̂ = 0, the reach is not finite or not
+    /// above the source's reach, or a counted quadrature of a level built is not that level's
+    /// (its κ, precision or reach differ).
     pub fn build(
         k_root: Complex<f64>,
         degrees: &[usize],
         precisions: &[Option<Precision>],
         reach: f64,
+        counted: &[Option<Quadrature>],
         parts: &impl Parts,
         store: Option<&TableStore<T>>,
     ) -> Self {
@@ -393,6 +410,12 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
             degrees.len(),
             "one precision per level: {} precisions, {} degrees",
             precisions.len(),
+            degrees.len()
+        );
+        assert!(
+            counted.is_empty() || counted.len() == degrees.len(),
+            "no counted quadrature, or one entry per level: {} entries, {} degrees",
+            counted.len(),
             degrees.len()
         );
         assert!(
@@ -435,7 +458,12 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
             .zip(&found)
             .map(|(spec, found)| if found.is_some() { None } else { *spec })
             .collect();
-        let built = build_levels(&missing, &geometry, reach, parts);
+        let handed: Vec<bool> = missing
+            .iter()
+            .enumerate()
+            .map(|(l, spec)| spec.is_some() && counted.get(l).is_some_and(Option::is_some))
+            .collect();
+        let built = build_levels(&missing, counted, &geometry, reach, parts);
         let mut report = vec![LevelBuild::default(); degrees.len()];
         let mut new = Vec::new();
         let levels = found
@@ -478,7 +506,15 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
             levels,
             geometry,
             report,
+            handed,
         }
+    }
+
+    /// Whether the build of `level` took the quadrature its caller counted (`build`'s
+    /// `counted`; Helmholtz CH4.7b2c) rather than counting its nodes: `false` on a level taken
+    /// from the store, without a quadrature, or out of range.
+    pub fn took_counted_quadrature(&self, level: usize) -> bool {
+        self.handed.get(level).copied().unwrap_or(false)
     }
 
     /// The build per level (Helmholtz CH2.2b3a): on each level with a quadrature its tables, one
@@ -578,18 +614,44 @@ impl ShiftOffsets {
 /// precision whose κ = 2k̂ lies in the tables, with its parts' thread-seconds, `None` elsewhere.
 fn build_levels<T: RealScalar>(
     specs: &[Option<(Complex<f64>, usize, Precision)>],
+    counted: &[Option<Quadrature>],
     geometry: &MergeGeometry,
     reach: f64,
     parts: &impl Parts,
 ) -> Vec<Option<(MergeLevel<T>, Duration)>> {
     let mut seconds = vec![Duration::ZERO; specs.len()];
     assert_reach(reach);
+    // A level whose caller counted its quadrature takes it (Helmholtz CH4.7b2c); the others
+    // count their nodes below.
+    let given: Vec<Option<Quadrature>> = specs
+        .iter()
+        .enumerate()
+        .map(|(l, spec)| {
+            let (k_hat, _, precision) = (*spec)?;
+            let quadrature = counted.get(l)?.as_ref()?;
+            let kappa = k_hat * 2.0;
+            assert!(
+                quadrature.kappa().re.to_bits() == kappa.re.to_bits()
+                    && quadrature.kappa().im.to_bits() == kappa.im.to_bits()
+                    && quadrature.precision() == precision
+                    && quadrature.reach().to_bits() == reach.to_bits(),
+                "level {l}'s counted quadrature (κ {:?}, {:?}, reach {}) is not the level's \
+                 (κ {kappa:?}, {precision:?}, reach {reach})",
+                quadrature.kappa(),
+                quadrature.precision(),
+                quadrature.reach()
+            );
+            Some(quadrature.clone())
+        })
+        .collect();
     let nodes: Vec<Option<QuadratureNodes>> = specs
         .iter()
-        .map(|spec| {
-            spec.and_then(|(k_hat, _, precision)| {
-                QuadratureNodes::new(k_hat * 2.0, precision, reach)
-            })
+        .zip(&given)
+        .map(|(spec, given)| {
+            spec.filter(|_| given.is_none())
+                .and_then(|(k_hat, _, precision)| {
+                    QuadratureNodes::new(k_hat * 2.0, precision, reach)
+                })
         })
         .collect();
     // 1. Every level's nodes' counts.
@@ -613,10 +675,13 @@ fn build_levels<T: RealScalar>(
     let mut counts = counts.into_iter().map(|(c, _)| c);
     let quadratures: Vec<Option<Quadrature>> = nodes
         .into_iter()
-        .map(|n| {
-            n.map(|n| {
-                let s = n.len();
-                n.with_counts(counts.by_ref().take(s).collect())
+        .zip(given)
+        .map(|(n, given)| {
+            given.or_else(|| {
+                n.map(|n| {
+                    let s = n.len();
+                    n.with_counts(counts.by_ref().take(s).collect())
+                })
             })
         })
         .collect();
