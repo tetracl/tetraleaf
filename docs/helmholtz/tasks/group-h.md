@@ -157,7 +157,7 @@ tests); `cargo deny --locked check licenses` (a manifest change); the moves scri
   (CHA.8a's precedent).
 
 ## Pending runs
-None yet.
+None yet. Draft PR #412 (opened 2026-12-18 02:45 so that CI runs the merged moves early).
 
 ## Open questions
 None (standing rule: every question takes the recommended option).
