@@ -282,7 +282,9 @@ fn on_device(fallback: &[OperatorKind]) -> Vec<OperatorKind> {
 ///   regions down and one up (a diagonal level's other pairs on the host two down and one up), and
 ///   only where they ran; the kinds that move the target output at most a download and an upload
 ///   per level whose local leaves hold a target;
-/// - no host call of a kind on the device but M2L (a family the device does not take);
+/// - no host call of P2P on the device; of another kind at most one per level (M2M per pass): a level
+///   above its kernels' degree (31 for RCR on a 32 kB CPU runtime) or an M2L family the device does
+///   not take;
 /// - one sync per download; on one rank with every kind on the device and no host call, Laplace's
 ///   minimum: one upload, one download, one sync.
 ///
@@ -399,12 +401,18 @@ fn check_transfers(
             "the target output's regions only for host-fallback leaf-output kinds",
         ),
         (
+            !placed(OperatorKind::P2p) || counters.host_calls[OperatorKind::P2p as usize] == 0,
+            "no host call of P2P on the device",
+        ),
+        (
             OperatorKind::ALL.iter().all(|&kind| {
-                kind == OperatorKind::M2l
-                    || !placed(kind)
-                    || counters.host_calls[kind as usize] == 0
+                // A kind on the device runs a level on the host only above its kernels' degree
+                // (the leaf kernels', the RCR kernels': 31 on a 32 kB CPU runtime) or, for M2L,
+                // under a family the device does not take: at most once per level and pass.
+                let passes = if kind == OperatorKind::M2m { 2 } else { 1 };
+                counters.host_calls[kind as usize] <= passes * nlevels
             }),
-            "no host call of a kind on the device but M2L",
+            "at most one host call per level and kind (M2M per pass)",
         ),
         (
             OperatorKind::ALL.iter().all(|&kind| {
