@@ -1561,7 +1561,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         let crossovers = self.near_rule.crossovers(&cost_model);
         let model_time = start.elapsed();
         let work_cut = self.work_cut && comm.size() > 1;
-        let mut counts = PointCounts::new((&keys, sources.len()));
+        let mut counts = PointCounts::new((&keys, sources.len()), pool.as_deref());
         let planned = pipeline::cut_plan(
             &mut LaplacePlan {
                 crossovers,

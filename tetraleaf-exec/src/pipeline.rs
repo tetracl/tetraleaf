@@ -121,17 +121,23 @@ pub(crate) struct PointCounts<'k> {
     target_keys: &'k [MortonKey],
     /// The counts per local leaf of the octree's current cut, once taken.
     counts: Option<LeafPoints>,
+    /// The FMM's pool, for the counts' sorts and lookups (Helmholtz CH4.0k).
+    pool: Option<&'k ThreadPool>,
 }
 
 impl<'k> PointCounts<'k> {
     /// No counts yet, of the points with the leaf keys `keys` (the `nsources` sources, then
-    /// the targets).
-    pub(crate) fn new((keys, nsources): (&'k [MortonKey], usize)) -> Self {
+    /// the targets), counted on `pool` where there is one.
+    pub(crate) fn new(
+        (keys, nsources): (&'k [MortonKey], usize),
+        pool: Option<&'k ThreadPool>,
+    ) -> Self {
         let (source_keys, target_keys) = keys.split_at(nsources);
         Self {
             source_keys,
             target_keys,
             counts: None,
+            pool,
         }
     }
 
@@ -149,7 +155,13 @@ impl<'k> PointCounts<'k> {
         comm: &C,
     ) -> &LeafPoints {
         self.counts.get_or_insert_with(|| {
-            cost::leaf_point_counts(octree, index, self.source_keys, self.target_keys, comm)
+            cost::leaf_point_counts(
+                octree,
+                index,
+                (self.source_keys, self.target_keys),
+                self.pool,
+                comm,
+            )
         })
     }
 

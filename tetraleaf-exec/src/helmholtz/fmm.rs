@@ -1220,7 +1220,7 @@ impl HelmholtzFmmBuilder {
         // index (Helmholtz CH4.0d1b, CH4.0d2).
         let densities =
             Densities::new(self.k.kind(), self.charges, self.vectors).with_sources(self.sources);
-        let mut counts = PointCounts::new((&keys, sources.len()));
+        let mut counts = PointCounts::new((&keys, sources.len()), agreed.pool.as_deref());
         let mut planner = HelmholtzPlan::<T> {
             builder: self,
             agreed: &agreed,
