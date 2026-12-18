@@ -128,6 +128,9 @@ the contract; the points that matter most when changing them:
 - `MultipoleBuffers::Shared` (one scratch and one receive buffer, each the largest level's;
   `PerLevel` the default, Laplace's): a level's `receive_buffer` is valid until the next level's
   forward; the overlapped exchange and stages refuse it on every rank before any communication.
+- Zero levels (`ExchangeOptions::zero_levels`, Helmholtz CH2.3e; the `exchange` module docs): the
+  operator promises the multipoles and locals of levels 0..n stay zero; no exchange moves them (no
+  ghost, no call, no need of R), agreed at build. 0 (Laplace's) changes no list, call or bit.
 - `TopCap`: the replicated top is capped in boxes and, as an option Laplace does not take, in bytes
   per rank (`TopExchange::with_cap`).
 - `LocalExchange` runs only under the assigned `Global` locals (after each level of
