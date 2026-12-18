@@ -11,7 +11,9 @@
 # for the tests, `cargo build` for the examples) and takes each executable's path from
 # cargo's JSON output (`--message-format=json`), never from a glob over target/debug/deps.
 # It writes one line per target to <list>: kind, name, path, separated by tabs, and fails
-# if a target produced no executable.
+# if a target produced no executable. A <list> inside the work tree must lie under target/ or be
+# ignored by git (a list with local paths was committed at the root once; review 2026-12-03, K12);
+# a list outside the tree (CI's $RUNNER_TEMP) is taken as given.
 #
 # `run` launches each executable as `timeout mpirun -n <ranks>`, tests with
 # `--test-threads=1 --nocapture`, examples with no arguments, both with stdin from
@@ -117,8 +119,28 @@ selected() {
     return 1
 }
 
+# Refuses a list path inside the git work tree that is neither under target/ nor ignored.
+check_list_path() {
+    local list=$1 top dir
+    top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+    mkdir -p "$(dirname "$list")"
+    dir=$(cd "$(dirname "$list")" && pwd -P)
+    top=$(cd "$top" && pwd -P)
+    case "$dir/" in
+    "$top/target/"*) return 0 ;;
+    "$top/"*)
+        if git -C "$top" check-ignore -q "$dir/$(basename "$list")"; then
+            return 0
+        fi
+        echo "run-mpi-tests.sh: $list is inside the work tree but neither under target/ nor ignored" >&2
+        exit 2
+        ;;
+    esac
+}
+
 build() {
     local list=$1 found kind package target args path
+    check_list_path "$list"
     mkdir -p "$(dirname "$list")"
     found=$list.cargo
     : >"$found"

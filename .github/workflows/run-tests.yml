@@ -113,8 +113,6 @@ jobs:
       APT_PACKAGES: libclang-dev libfftw3-dev libopenblas-dev openmpi-bin libopenmpi-dev
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: "true"
 
       - name: Toolchain pin (rust-toolchain.toml)
         id: pin
@@ -141,24 +139,10 @@ jobs:
           key: run-tests-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: run-tests-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
-      - name: Package cache key (runner image and package list)
-        id: apt-key
-        run: echo "key=apt-$ImageOS-$ImageVersion-${{ runner.arch }}-$(echo "$APT_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the downloaded packages
-        uses: actions/cache@v4
-        with:
-          path: ~/apt-archives
-          key: ${{ steps.apt-key.outputs.key }}
-
       - name: Install libclang, FFTW, BLAS and MPI
-        id: apt
-        timeout-minutes: 10
-        run: .github/scripts/apt-install.sh ~/apt-archives $APT_PACKAGES
-
-      - name: Explain a failed package install
-        if: failure() && steps.apt.outcome == 'failure'
-        run: echo "::error title=Package install failed::apt-get failed or timed out (10 minutes), most likely on a slow or failing Ubuntu mirror. Re-run the failed jobs."
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: ${{ env.APT_PACKAGES }}
 
       - name: Format
         run: cargo fmt -- --check
@@ -198,6 +182,21 @@ jobs:
   # (deny.toml; Helmholtz CHR.2, proposal §6.7): a GPL crate entering it, such as fftw-sys
   # through rlst's `fftw` features, fails the job. Reads `cargo metadata` only, so it needs
   # no native packages. cargo-deny is built once per version and runner and cached.
+  # The repository's own checks, without a build (Helmholtz CHA.10): every MPI test executable listed
+  # in run-mpi-tests.sh or named one-rank, the spikes' CubeCL pins equal the root's, each crate's
+  # CLAUDE.md within the harness's size, every tools/helmholtz/ and tools/scaling/ path a record names
+  # present. Not behind `changes`: a pull request of documentation alone (a CLAUDE.md, a record) runs
+  # it too, and a failure here must not skip run-tests (a skipped job passes the required check).
+  run-repo-checks:
+    name: run-repo-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Repository checks
+        run: python3 .github/scripts/repo-checks.py
+
   run-licence-check:
     name: run-licence-check
     needs: changes
@@ -260,7 +259,9 @@ jobs:
     name: run-tests-simd (${{ matrix.arch }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.simd != 'false' }}
-    timeout-minutes: 10
+    # 15 since Helmholtz CHA.10 (the H7 gate's G8): x86_64 took 4.0–8.1 of 10 minutes on main, its
+    # release --ignored step 3.0–6.6 (trimming that step is tetraleaf-simd's, group F).
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -367,24 +368,10 @@ jobs:
         run: cargo check -p tetraleaf-kernels --features cuda
 
       # tetraleaf-exec depends on mpi (mpi-sys runs bindgen against an MPI installation).
-      - name: Package cache key (runner image and package list)
-        id: apt-key
-        run: echo "key=apt-$ImageOS-$ImageVersion-${{ runner.arch }}-$(echo "$APT_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the downloaded packages
-        uses: actions/cache@v4
-        with:
-          path: ~/apt-archives
-          key: ${{ steps.apt-key.outputs.key }}
-
       - name: Install MPI and libclang (for tetraleaf-exec)
-        id: apt
-        timeout-minutes: 10
-        run: .github/scripts/apt-install.sh ~/apt-archives $APT_PACKAGES
-
-      - name: Explain a failed package install
-        if: failure() && steps.apt.outcome == 'failure'
-        run: echo "::error title=Package install failed::apt-get failed or timed out (10 minutes), most likely on a slow or failing Ubuntu mirror. Re-run the failed jobs."
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: ${{ env.APT_PACKAGES }}
 
       - name: Type-check tetraleaf-exec with CUDA
         run: cargo check -p tetraleaf-exec --features cuda
@@ -501,24 +488,10 @@ jobs:
           key: run-tests-rustfft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: run-tests-rustfft-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
-      - name: Package cache key (runner image and package list)
-        id: apt-key
-        run: echo "key=apt-$ImageOS-$ImageVersion-${{ runner.arch }}-$(echo "$APT_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the downloaded packages
-        uses: actions/cache@v4
-        with:
-          path: ~/apt-archives
-          key: ${{ steps.apt-key.outputs.key }}
-
       - name: Install libclang, FFTW, BLAS and MPI
-        id: apt
-        timeout-minutes: 10
-        run: .github/scripts/apt-install.sh ~/apt-archives $APT_PACKAGES
-
-      - name: Explain a failed package install
-        if: failure() && steps.apt.outcome == 'failure'
-        run: echo "::error title=Package install failed::apt-get failed or timed out (10 minutes), most likely on a slow or failing Ubuntu mirror. Re-run the failed jobs."
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: ${{ env.APT_PACKAGES }}
 
       - name: CPU and rustfft's features
         run: |
@@ -602,24 +575,10 @@ jobs:
           key: run-tests-mpi-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: run-tests-mpi-opt1-lt-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
 
-      - name: Package cache key (runner image and package list)
-        id: apt-key
-        run: echo "key=apt-$ImageOS-$ImageVersion-${{ runner.arch }}-$(echo "$APT_PACKAGES" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the downloaded packages
-        uses: actions/cache@v4
-        with:
-          path: ~/apt-archives
-          key: ${{ steps.apt-key.outputs.key }}
-
       - name: Install libclang, FFTW, BLAS and MPI
-        id: apt
-        timeout-minutes: 10
-        run: .github/scripts/apt-install.sh ~/apt-archives $APT_PACKAGES
-
-      - name: Explain a failed package install
-        if: failure() && steps.apt.outcome == 'failure'
-        run: echo "::error title=Package install failed::apt-get failed or timed out (10 minutes), most likely on a slow or failing Ubuntu mirror. Re-run the failed jobs."
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: ${{ env.APT_PACKAGES }}
 
       # What Open MPI makes of the runner: 4 ranks without oversubscription show whether
       # it refuses them for lack of slots (reported, never failing the step).
