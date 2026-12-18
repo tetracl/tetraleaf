@@ -8,7 +8,7 @@ use super::*;
 /// Uniform cube, sources equal to targets, p ∈ {2, 4, 6, 8}, every strategy (module
 /// documentation).
 pub fn uniform_cube_strategies(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7893);
+    let mut rng = SplitMix64::new(0x7893);
     let points = unit_cube_points(&mut rng, 2000);
     let charges = random_charges(&mut rng, points.len());
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
@@ -71,7 +71,7 @@ pub fn uniform_cube_strategies(comm: &SimpleCommunicator, tally: &Tally) {
 /// documentation). Tolerance 1e-3, ten times the p = 6 error of the strategy scenario:
 /// a smoke check of the permutations, which a wrong order fails by O(1).
 pub fn distinct_and_nested(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7894);
+    let mut rng = SplitMix64::new(0x7894);
     let sources = unit_cube_points(&mut rng, 1500);
     let charges = random_charges(&mut rng, sources.len());
     let others = unit_cube_points(&mut rng, 1000);
@@ -120,7 +120,7 @@ pub fn distinct_and_nested(comm: &SimpleCommunicator, tally: &Tally) {
 /// Gradients against the `direct_sum` gradient (module documentation). Tolerance 1e-2,
 /// the smoke tolerance of the batched-against-per-pair scenario.
 pub fn gradients(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7895);
+    let mut rng = SplitMix64::new(0x7895);
     let points = unit_cube_points(&mut rng, 2000);
     let charges = random_charges(&mut rng, points.len());
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
@@ -185,7 +185,7 @@ pub fn gradients(comm: &SimpleCommunicator, tally: &Tally) {
 
 /// A uniform level-3 tree: no W or X list (module documentation).
 pub fn uniform_tree(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7896);
+    let mut rng = SplitMix64::new(0x7896);
     // Four points in every level-3 box of the unit cube, away from its faces.
     let points: Vec<[f64; 3]> = (0..512)
         .flat_map(|b: usize| {
@@ -234,7 +234,7 @@ pub fn uniform_tree(comm: &SimpleCommunicator, tally: &Tally) {
 /// The root as the only leaf: P2P alone (module documentation). Error measure: relative
 /// L2 against the direct sum, 1e-14.
 pub fn single_leaf(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7897);
+    let mut rng = SplitMix64::new(0x7897);
     let points = unit_cube_points(&mut rng, 200);
     let charges = random_charges(&mut rng, points.len());
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
@@ -265,7 +265,7 @@ pub fn single_leaf(comm: &SimpleCommunicator, tally: &Tally) {
 
 /// Rank 0 has no targets (module documentation).
 pub fn no_targets_on_this_rank(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7898);
+    let mut rng = SplitMix64::new(0x7898);
     let points = unit_cube_points(&mut rng, 500);
     let charges = random_charges(&mut rng, points.len());
     let targets = unit_cube_points(&mut rng, 300);
@@ -306,7 +306,7 @@ pub fn no_targets_on_this_rank(comm: &SimpleCommunicator, tally: &Tally) {
 /// Every input error gives its `FmmError`, agreed on every rank (module documentation).
 pub fn input_errors(comm: &SimpleCommunicator) {
     let (rank, last) = (comm.rank(), comm.size() - 1);
-    let mut rng = SplitMix64(0x7899);
+    let mut rng = SplitMix64::new(0x7899);
     // Rank 0 needs at least 4 points (its point 3 is moved outside the domain below):
     // 400 up to 100 ranks, 4 per rank beyond (a round-robin share gives rank 0 the most).
     let npoints = 400.max(4 * comm.size() as usize);
@@ -459,7 +459,7 @@ pub fn input_errors(comm: &SimpleCommunicator) {
 /// of the f64 output (relative L2, about 100 ε₃₂), and its error against the direct sum
 /// within 1e-5 of the f64 error.
 pub fn f32_against_f64(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x789a);
+    let mut rng = SplitMix64::new(0x789a);
     let points = unit_cube_points(&mut rng, 2000);
     let charges32: Vec<f32> = random_charges(&mut rng, points.len())
         .iter()
@@ -509,7 +509,7 @@ pub fn f32_against_f64(comm: &SimpleCommunicator, tally: &Tally) {
 /// Two evaluations agree bit for bit, and a second charge vector gives the output of a
 /// fresh build (module documentation).
 pub fn repeatability(comm: &SimpleCommunicator) {
-    let mut rng = SplitMix64(0x789b);
+    let mut rng = SplitMix64::new(0x789b);
     let points = unit_cube_points(&mut rng, 1000);
     let first = random_charges(&mut rng, points.len());
     let second = random_charges(&mut rng, points.len());
@@ -593,7 +593,7 @@ pub fn reusable_outputs(comm: &SimpleCommunicator) {
 /// and on.
 fn reusable_outputs_in<T: Stored + SimdScalar + Equivalence + Default>(comm: &SimpleCommunicator) {
     let rank = comm.rank();
-    let mut rng = SplitMix64(0x78a1);
+    let mut rng = SplitMix64::new(0x78a1);
     let points = share(&unit_cube_points(&mut rng, 800), comm);
     let charges: Vec<Vec<T>> = (0..3)
         .map(|_| {
@@ -696,7 +696,7 @@ fn reusable_outputs_in<T: Stored + SimdScalar + Equivalence + Default>(comm: &Si
 /// documentation).
 pub fn ownership(comm: &SimpleCommunicator, tally: &Tally) {
     let (rank, size) = (comm.rank() as usize, comm.size() as usize);
-    let mut rng = SplitMix64(0x789c);
+    let mut rng = SplitMix64::new(0x789c);
     let points = unit_cube_points(&mut rng, 600);
     let charges = random_charges(&mut rng, points.len());
     let builder = FmmBuilder::<f64>::new(4);
@@ -753,7 +753,7 @@ pub fn ownership(comm: &SimpleCommunicator, tally: &Tally) {
 /// An adaptive tree with W and X lists, in f32 and f64, every strategy, gradients off
 /// and on, at 1, 2, 4 and 8 threads, bit for bit (module documentation).
 pub fn threads_every_strategy(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x789d);
+    let mut rng = SplitMix64::new(0x789d);
     // A cloud over the unit cube and a dense blob near one corner: a graded tree.
     let mut points = unit_cube_points(&mut rng, 200);
     points.extend((0..200).map(|_| -> [f64; 3] { core::array::from_fn(|_| rng.range(0.02, 0.1)) }));

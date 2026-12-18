@@ -69,7 +69,7 @@ pub fn work_weighted_cut(comm: &SimpleCommunicator, tally: &Tally) {
         );
         return;
     }
-    let mut rng = SplitMix64(0x78b7);
+    let mut rng = SplitMix64::new(0x78b7);
     // A uniform cloud and a dense blob whose leaves, capped at level 5, hold hundreds of
     // points: the blob's work per point (P2P) is many times the cloud's.
     let mut points = unit_cube_points(&mut rng, 1500);
@@ -192,7 +192,7 @@ pub fn input_distributions(comm: &SimpleCommunicator, tally: &Tally) {
         );
         return;
     }
-    let mut rng = SplitMix64(0x78a3);
+    let mut rng = SplitMix64::new(0x78a3);
     let cube = unit_cube_points(&mut rng, 1500);
     let plummer = plummer_points(&mut rng, 1500, [0.5; 3], 0.04);
     let charges = random_charges(&mut rng, 1500);
@@ -338,7 +338,7 @@ fn relative_max<T: RealScalar>(a: &[T], b: &[T]) -> f64 {
 /// the direct exchange, bit for bit (module docs).
 pub fn multipole_routing(comm: &SimpleCommunicator, tally: &Tally) {
     let (rank, size) = (comm.rank(), comm.size());
-    let mut rng = SplitMix64(0x7a5e);
+    let mut rng = SplitMix64::new(0x7a5e);
     let points = plummer_points(&mut rng, 3000, [0.5, 0.5, 0.5], 0.1);
     let charges = random_charges(&mut rng, points.len());
     let (local, local_charges) = (share(&points, comm), share(&charges, comm));

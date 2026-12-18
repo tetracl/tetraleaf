@@ -411,7 +411,6 @@
 
 use mpi::Threading;
 use mpi::collective::SystemOperation;
-use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::*;
 use tetraleaf_exec::cost::{KindCounts, M2lUnit};
@@ -445,6 +444,12 @@ use tetraleaf_tables::{CacheOutcome, TableCache};
 mod device_common;
 #[path = "../kind_common/mod.rs"]
 mod kind_common;
+#[path = "../ranks_common/mod.rs"]
+#[allow(
+    dead_code,
+    reason = "shared by the MPI test executables, each using a part"
+)]
+mod ranks_common;
 #[path = "../shadow/mod.rs"]
 mod shadow;
 use shadow::Hook;

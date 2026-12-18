@@ -87,7 +87,7 @@ fn clustered_points(rng: &mut SplitMix64) -> [(&'static str, Vec<[f64; 3]>, usiz
 /// Each clustered distribution at N = 2,000: every strategy at p = 4, Dense at p = 8
 /// (module documentation).
 pub fn clustered_distributions(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x789e);
+    let mut rng = SplitMix64::new(0x789e);
     let strategies = [
         M2lStrategy::Dense,
         M2lStrategy::Classes,
@@ -185,7 +185,7 @@ const CLUSTERED_TOLERANCE: [f64; 2] = [1.3e-3, 2.5e-5];
 
 /// A dense blob next to a sparse cloud, p = 8 (module documentation).
 pub fn strongly_graded_tree(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x789f);
+    let mut rng = SplitMix64::new(0x789f);
     // 100 points over the unit cube and 400 in a cube of side 2⁻⁶ inside it.
     let mut points = unit_cube_points(&mut rng, 100);
     points.extend(
@@ -256,7 +256,7 @@ fn relative_l2_at(
 /// A level-16 leaf with coincident and nearly coincident points beyond
 /// `max_points_per_leaf`, sources equal to targets (module documentation).
 pub fn coincident_points(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x78a0);
+    let mut rng = SplitMix64::new(0x78a0);
     // The level-15 box with index `base`: one point at the centre of each of its
     // children 1–7, so with four points per leaf it is refined to level 16, and the
     // cluster in child 0.
@@ -366,7 +366,7 @@ pub fn coincident_points(comm: &SimpleCommunicator, tally: &Tally) {
 
 /// Leaves with sources only next to leaves with targets only (module documentation).
 pub fn one_sided_leaves(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x78a1);
+    let mut rng = SplitMix64::new(0x78a1);
     // A cloud and a blob that straddles level-2 faces, in the unit domain; a point is a
     // source if the indices of its level-2 cell have an even sum, else a target, so
     // every leaf on level 2 or below holds only one kind.
@@ -443,7 +443,7 @@ pub fn one_sided_leaves(comm: &SimpleCommunicator, tally: &Tally) {
 /// Points on box faces, edges and corners, and at the corners and faces of the domain
 /// (module documentation).
 pub fn faces_and_corners(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x78a2);
+    let mut rng = SplitMix64::new(0x78a2);
     // The coordinates closest to the faces of the unit domain: the smallest positive
     // double and the largest double below 1.
     let (lo, hi) = (f64::from_bits(1), 1.0 - f64::EPSILON / 2.0);

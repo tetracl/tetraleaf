@@ -3749,32 +3749,29 @@ fn full_locals<T: Copy + Default>(locals: &LevelBuffers<T>, index: &BoxIndex) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tetraleaf_test_support::SplitMix64;
 
     /// SplitMix64, for test data.
-    struct Rng(u64);
-
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-            let mut z = self.0;
-            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-            z ^ (z >> 31)
-        }
-
-        fn below(&mut self, n: usize) -> usize {
-            (self.next() % n as u64) as usize
-        }
-
+    /// The draws of these tests on the shared generator (Helmholtz CHA.4: the copy they had).
+    trait Draws {
+        fn below(&mut self, n: usize) -> usize;
         /// Uniform in [−1, 1).
+        fn value(&mut self) -> f64;
+    }
+
+    impl Draws for SplitMix64 {
+        fn below(&mut self, n: usize) -> usize {
+            (self.next_u64() % n as u64) as usize
+        }
+
         fn value(&mut self) -> f64 {
-            (self.next() >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+            (self.next_u64() >> 11) as f64 / (1u64 << 52) as f64 - 1.0
         }
     }
 
     /// The points of `n` points in `nleaves` local leaves, in leaf order: random leaves,
     /// leaf 1 empty.
-    fn random_ranges(rng: &mut Rng, n: usize, nleaves: usize) -> LeafRanges {
+    fn random_ranges(rng: &mut SplitMix64, n: usize, nleaves: usize) -> LeafRanges {
         let mut counts = vec![0; nleaves];
         for _ in 0..n {
             let j = rng.below(nleaves - 1);
@@ -3807,7 +3804,7 @@ mod tests {
     /// three vectors.
     #[test]
     fn the_charge_load_is_bit_identical_at_any_thread_count() {
-        let mut rng = Rng(1);
+        let mut rng = SplitMix64::new(1);
         let (n, nleaves) = (20_000, 700);
         let sources = random_ranges(&mut rng, n, nleaves);
         for m in [1, 3] {
@@ -3851,7 +3848,7 @@ mod tests {
     /// `packed[i m + v] = charges[v][i]`, into a buffer of another length.
     #[test]
     fn the_charges_are_packed_point_major() {
-        let mut rng = Rng(3);
+        let mut rng = SplitMix64::new(3);
         let (m, n) = (5, 3001);
         let vectors: Vec<Vec<f32>> = (0..m)
             .map(|_| (0..n).map(|_| rng.value() as f32).collect())
@@ -3884,7 +3881,7 @@ mod tests {
     }
 
     fn output_passes<T: SimdScalar + Default>() {
-        let mut rng = Rng(2);
+        let mut rng = SplitMix64::new(2);
         let (n, nleaves) = (20_000, 700);
         let targets = random_ranges(&mut rng, n, nleaves);
         // Radii of levels 0 to 16 of domains of any size.

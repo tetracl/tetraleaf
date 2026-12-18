@@ -116,7 +116,7 @@ pub fn table_order(comm: &SimpleCommunicator) {
 /// The points of the adaptive scenario: a cloud over the whole domain and a dense blob
 /// near one corner, so the tree is graded and has W and X lists.
 fn adaptive_points(domain: &Domain) -> Vec<[f64; 3]> {
-    let mut rng = SplitMix64(0x7891);
+    let mut rng = SplitMix64::new(0x7891);
     let (a, w) = (domain.lower(), domain.side());
     let mut points: Vec<[f64; 3]> = (0..80)
         .map(|_| core::array::from_fn(|k| a[k] + w * rng.range(0.001, 0.999)))
@@ -233,7 +233,7 @@ fn evaluate_shadow(
 pub fn batched_against_per_pair(comm: &SimpleCommunicator, tally: &Tally) {
     let domain = dyadic_domain();
     let sources = adaptive_points(&domain);
-    let mut rng = SplitMix64(0x7892);
+    let mut rng = SplitMix64::new(0x7892);
     let charges: Vec<f64> = sources.iter().map(|_| rng.range(-1.0, 1.0)).collect();
     // The targets: the sources (coincident pairs excluded) and a few other points.
     let mut targets = sources.clone();

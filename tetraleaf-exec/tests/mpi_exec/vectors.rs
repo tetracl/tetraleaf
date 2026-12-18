@@ -95,7 +95,7 @@ pub fn run_vector_checks(comm: &SimpleCommunicator, tally: &Tally) {
 /// The charge vectors of [`check_vectors`]: `charges`, then `count − 1` vectors of
 /// seeded random charges in [−1, 1) of the same length (the seed by rank and vector).
 fn charge_vectors<T: RealScalar>(charges: &[T], count: usize, rank: i32) -> Vec<Vec<T>> {
-    let mut rng = SplitMix64(0x7105_0000 + rank as u64);
+    let mut rng = SplitMix64::new(0x7105_0000 + rank as u64);
     std::iter::once(charges.to_vec())
         .chain((1..count).map(|_| {
             (0..charges.len())

@@ -129,7 +129,7 @@ fn check_one_rank_sources<T: Stored + SimdScalar + Equivalence + Default>(
 /// Dipole sources (Phase 6 T8, C6.4; module documentation).
 pub fn dipole_sources(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
-    let mut rng = SplitMix64(0xd1b0_5ce5);
+    let mut rng = SplitMix64::new(0xd1b0_5ce5);
     let n = 2000;
     let cube = unit_cube_points(&mut rng, n);
     let plummer = plummer_points(&mut rng, n, [0.5; 3], 0.04);

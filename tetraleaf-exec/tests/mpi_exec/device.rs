@@ -105,7 +105,7 @@ pub fn backends_line(
 /// runtime.
 pub fn device_backends_scenario(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
-    let mut rng = SplitMix64(0x78a0);
+    let mut rng = SplitMix64::new(0x78a0);
     let points = share(&unit_cube_points(&mut rng, 400), comm);
 
     // `Host` is the default, with every kind on the host.
@@ -450,7 +450,7 @@ fn device_errors(comm: &SimpleCommunicator) {
 #[cfg(feature = "cpu")]
 fn device_errors_with(comm: &SimpleCommunicator, overlap: bool) {
     let (rank, size) = (comm.rank(), comm.size());
-    let mut rng = SplitMix64(0x7808);
+    let mut rng = SplitMix64::new(0x7808);
     let points = share(&unit_cube_points(&mut rng, 1200), comm);
     let charges = random_charges(&mut rng, points.len());
     let mut fmm = FmmBuilder::<f64>::new(4)
@@ -547,7 +547,7 @@ fn device_tuning(comm: &SimpleCommunicator) {
         std::fs::create_dir_all(&dir).expect("the tuning directory");
     }
     comm.barrier();
-    let mut rng = SplitMix64(0x7806);
+    let mut rng = SplitMix64::new(0x7806);
     let points = share(&unit_cube_points(&mut rng, 2000), comm);
     let charges = random_charges(&mut rng, points.len());
     let builder = FmmBuilder::<f64>::new(6)

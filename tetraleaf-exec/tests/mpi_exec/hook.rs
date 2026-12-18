@@ -81,7 +81,7 @@ pub fn check_shadow_once<T: Stored + SimdScalar + Equivalence + Default>(
 /// The host-data hook (Phase 5 T7; module documentation): the shadow with the hook through
 /// two evaluations, and without it.
 pub fn host_data_hook(comm: &SimpleCommunicator, tally: &Tally) {
-    let mut rng = SplitMix64(0x7a07);
+    let mut rng = SplitMix64::new(0x7a07);
     let points = unit_cube_points(&mut rng, 1500);
     let first = random_charges(&mut rng, points.len());
     let second = random_charges(&mut rng, points.len());

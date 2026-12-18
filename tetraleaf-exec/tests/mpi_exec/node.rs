@@ -28,7 +28,7 @@ fn same_on_every_rank(value: u64, comm: &SimpleCommunicator) -> bool {
 pub fn strategy_on_the_node(comm: &SimpleCommunicator, tally: &Tally) {
     let rank = comm.rank();
     let p = 4;
-    let mut rng = SplitMix64(0x5a0de);
+    let mut rng = SplitMix64::new(0x5a0de);
     let points = unit_cube_points(&mut rng, 600);
     let charges = random_charges(&mut rng, points.len());
     let (local_points, local_charges) = (share(&points, comm), share(&charges, comm));
