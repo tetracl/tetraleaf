@@ -225,7 +225,106 @@ pub fn check_redistribution<C: CommunicatorCollectives>(
         let mut into = vec![0.0; f64_payload.len()];
         redistribution.backward_into(&forwarded, 3, &mut into);
         assert_eq!(bits(&into), bits(&f64_payload), "{label}: backward_into");
+
+        check_paths(&label, octree, plan, &mine, &redistribution, distribution);
     }
+}
+
+/// The paths of Helmholtz CHA.22 against the full path (`with_full_paths`, every part on
+/// every rank): `stays_local` exactly where every item stays and every item received comes
+/// from this rank (on one rank and under `Owners` always), and `forward`, `forward_into`,
+/// `backward`, `backward_into` and the timed variants bit for bit the full path's, for
+/// `f64` with three and four values per item and `u32` with one. Collective.
+fn check_paths<C: CommunicatorCollectives>(
+    label: &str,
+    octree: &Octree<'_, C>,
+    plan: &Plan,
+    mine: &[u64],
+    redistribution: &Redistribution,
+    distribution: Distribution,
+) {
+    let comm = octree.comm();
+    let rank = comm.rank() as u32;
+    let full = Redistribution::new(octree, plan, mine)
+        .unwrap_or_else(|error| panic!("{label}: {error}"))
+        .with_full_paths();
+    let stays = mine
+        .iter()
+        .all(|&key| octree.owner_rank(key) == Ok(rank as usize))
+        && redistribution
+            .origins()
+            .iter()
+            .all(|&(origin, _)| origin == rank);
+    assert_eq!(redistribution.stays_local(), stays, "{label}: stays_local");
+    assert_eq!(full.stays_local(), stays, "{label}: stays_local, full");
+    if comm.size() == 1 || matches!(distribution, Distribution::Owners) {
+        assert!(stays, "{label}: a rank of one or of the owners stays local");
+    }
+
+    let nsent = redistribution.nsent();
+    let nreceived = redistribution.nreceived();
+    let salt = rank as usize * 1_000_003;
+    for per_item in [1, 3, 4] {
+        let payload: Vec<f64> = (0..nsent * per_item)
+            .map(|i| (i + salt) as f64 * 0.5 + 0.125)
+            .collect();
+        let forwarded = full.forward(&payload, per_item);
+        assert_eq!(
+            bits(&redistribution.forward(&payload, per_item)),
+            bits(&forwarded),
+            "{label}: forward, {per_item} per item"
+        );
+        let mut into = vec![f64::NAN; nreceived * per_item];
+        redistribution.forward_into_timed(&payload, per_item, &mut into);
+        assert_eq!(
+            bits(&into),
+            bits(&forwarded),
+            "{label}: forward_into_timed, {per_item} per item"
+        );
+        let mut into_full = vec![f64::NAN; nreceived * per_item];
+        full.forward_into_timed(&payload, per_item, &mut into_full);
+        assert_eq!(
+            bits(&into_full),
+            bits(&forwarded),
+            "{label}: forward_into_timed of the full path"
+        );
+
+        let results: Vec<f64> = (0..nreceived * per_item)
+            .map(|i| (i + salt) as f64 * 0.75 - 3.0)
+            .collect();
+        let returned = full.backward(&results, per_item);
+        assert_eq!(
+            bits(&redistribution.backward(&results, per_item)),
+            bits(&returned),
+            "{label}: backward, {per_item} per item"
+        );
+        let mut into = vec![f64::NAN; nsent * per_item];
+        redistribution.backward_into_timed(&results, per_item, &mut into);
+        assert_eq!(
+            bits(&into),
+            bits(&returned),
+            "{label}: backward_into_timed, {per_item} per item"
+        );
+        let mut into = vec![f64::NAN; nsent * per_item];
+        redistribution.backward_into(&results, per_item, &mut into);
+        assert_eq!(
+            bits(&into),
+            bits(&returned),
+            "{label}: backward_into, {per_item} per item"
+        );
+    }
+    let tags: Vec<u32> = (0..nsent as u32).map(|p| (rank << 20) | p).collect();
+    assert_eq!(
+        redistribution.forward(&tags, 1),
+        full.forward(&tags, 1),
+        "{label}: u32 forward"
+    );
+    let tags: Vec<u32> = (0..nreceived as u32).map(|p| (rank << 20) ^ p).collect();
+    assert_eq!(
+        redistribution.backward(&tags, 1),
+        full.backward(&tags, 1),
+        "{label}: u32 backward"
+    );
 }
 
 /// Whether `f` panics, without printing the panic.
@@ -350,11 +449,26 @@ pub fn check_redistribution_errors<C: CommunicatorCollectives>(
         "{name}: backward with too many values per item"
     );
 
-    // A payload of the wrong length on rank 0: it takes part and then panics, and the
-    // other ranks complete the exchange and the next one.
-    let payload: Vec<u32> = (0..mine.len() as u32).collect();
+    check_wrong_lengths(name, &redistribution, rank);
+    // The same on the owners, where every rank stays local and exchanges nothing (Helmholtz
+    // CHA.22): rank 0 panics, the others complete.
+    let owned: Vec<u64> = inputs(Distribution::Owners, global, octree)[rank]
+        .iter()
+        .map(|&i| global[i])
+        .collect();
+    let local =
+        Redistribution::new(octree, plan, &owned).unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert!(local.stays_local(), "{name}: the owners stay local");
+    check_wrong_lengths(&format!("{name}, owners"), &local, rank);
+}
+
+/// A payload of the wrong length on rank 0: it takes part and then panics, and the other
+/// ranks complete the exchange and the next one. Collective.
+fn check_wrong_lengths(name: &str, redistribution: &Redistribution, rank: usize) {
+    let nsent = redistribution.nsent();
+    let payload: Vec<u32> = (0..nsent as u32).collect();
     let forwarded = if rank == 0 {
-        let wrong = vec![0u32; mine.len() + 1];
+        let wrong = vec![0u32; nsent + 1];
         assert!(
             panics(|| {
                 redistribution.forward(&wrong, 1);
