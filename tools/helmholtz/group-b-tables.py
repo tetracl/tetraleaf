@@ -27,7 +27,7 @@
 - `ab` (B5): the A/B `<out-dir>/ab-<name>-{a,b}<n>`: per row and ε the evaluation and build of A and B (medians over
   every launch of each), B ÷ A, the spread (max − min over the median) of each, the errors (φ, ∇φ at the samples) of each
   and whether the checksums agree; the geometric mean of B ÷ A and the cases slower than 1.03×.
-- `lnear` (CH7.5g): per case the evaluation (`eval_ms`, the median of the launches) under the host's crossovers (`cost`)
+- `lnear` (CH7.5g): per case the evaluation (`wall_ms`, the median of the launches) under the host's crossovers (`cost`)
   and the device's, their spread, the pairs converted and the errors.
 
 Times are read from a quiet locust's outputs only. Python 3.9 standard library only.
@@ -321,7 +321,7 @@ def lnear(out):
     for case, rules in sorted(cases.items()):
         med, spread, cross = {}, {}, {}
         for rule, summaries in rules.items():
-            times = [common.number(s.get("eval_ms")) for s in summaries]
+            times = [common.number(s.get("wall_ms")) for s in summaries]
             times = [t for t in times if t is not None]
             med[rule] = median(times)
             spread[rule] = (max(times) - min(times)) / med[rule] if times and med[rule] else None

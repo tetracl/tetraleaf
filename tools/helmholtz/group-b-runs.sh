@@ -18,8 +18,9 @@
 #              <out-dir>/leaf-<size>-<pass>
 #   cand-build the candidate tree's CUDA `helmholtz_fmm3d` (CAND, default /data/ucahtbe/fmm/group-b-cand: this branch with
 #              a candidate CUDA table, B5)
-#   wx         B5's A/B of CUDA's W and X costs: this build (A) against the candidate's (B) on ROWS at EPS, A B B A
-#              (each `ch9-1-runs.sh ours` launches a and b): <out-dir>/ab-wx-{a1,b1,b2,a2}
+#   ab         B5's A/B of a candidate CUDA table: this build (A) against the candidate's (B) on ROWS at EPS, A B B A
+#              (each `ch9-1-runs.sh ours` launches a and b): <out-dir>/ab-<AB_NAME>-{a1,b1,b2,a2} (AB_NAME default wx: the
+#              W and X costs; `leaf`: the points per leaf)
 #   lalpha     CH7.5g's device constants: Laplace's `scaling --backend cuda --kinds --near off` (the fitted α per kind,
 #              `alpha_ns`) on the Plummer sphere and the clusters at N = 10⁶, f64 p = 3, 6, 8, 12 and f32 p = 3, 6, 8,
 #              one rank: <out-dir>/lalpha-<case>.log
@@ -115,11 +116,12 @@ for stage in "$@"; do
             --example helmholtz_fmm3d) > "$out/build-cand.log" 2>&1
         note "build cand: exit $?"
         ;;
-    wx)
-        campaign "$out/ab-wx-a1" "$F_BRANCH"
-        campaign "$out/ab-wx-b1" "$F_CAND"
-        campaign "$out/ab-wx-b2" "$F_CAND"
-        campaign "$out/ab-wx-a2" "$F_BRANCH"
+    wx | ab)
+        name=${AB_NAME:-wx}
+        campaign "$out/ab-$name-a1" "$F_BRANCH"
+        campaign "$out/ab-$name-b1" "$F_CAND"
+        campaign "$out/ab-$name-b2" "$F_CAND"
+        campaign "$out/ab-$name-a2" "$F_BRANCH"
         ;;
     residency)
         campaign "$out/res-main" "$F_MAIN" DEVICE_MEMORY_MS=100

@@ -216,9 +216,15 @@ lane's machine).
     refit reproduces NEON's table (M2P at p = 10: 188 against 175). The diagonal levels' S → F share 0.10–0.36 (A33).
   - lalpha (04:07–04:08): Laplace's device crossovers N_W 14–85, N_X 12–31 (below the host model's: 107/35 at f64 p = 3
     Dense, 421/184 at p = 8 Rotation).
-- **Queued on locust** (`/data/ucahtbe/fmm/runs-group-b-next.sh`, PID 1727208, after the chain's leaf stage):
-  `cand-build` (the candidate tree `/data/ucahtbe/fmm/group-b-cand`: CUDA's W/X costs NEON's × 5, `../fmm-b-cand` on
-  the M6), `wx` (A B B A), `lnear` (`/data/ucahtbe/runs/group-b/lnear.txt`).
+  - leaf (04:08–04:16): at 1e-6, 256 points per leaf against today's 128 (NEON's): W1 kD = 500 evaluation 0.913×, build
+    0.61×; W2 kD = 500 1.020×, 0.70×; W3u kD = 200 0.893×, 0.63×; the errors fall with the leaf size, within ε.
+  - wx (04:17–04:42, A B B A, CUDA's W/X costs NEON's × 5): B ÷ A median 0.989, geomean 0.983 over 27 cases, spreads
+    2–10 %, one case at 1.030: **not beyond the noise; refused**, CUDA keeps NEON's W/X costs (the rule above).
+  - lnear (04:42–04:59, Laplace's crossovers, 5 launches each): device ÷ host model 0.945–1.060, spreads 0.2–15 %, three
+    cases 1.05–1.06: **not beyond the noise; refused**, Laplace's device keeps the host model's crossovers.
+- **Running on locust (from 05:01):** the leaf candidate's A/B: `CAND=/data/ucahtbe/fmm/group-b-cand2` (CUDA's points
+  per leaf [256, 256]), `AB_NAME=leaf EPS=1e-3,1e-6 group-b-runs.sh … cand-build ab` into `ab-leaf-*`; status line
+  "leaf-ab done" in `/data/ucahtbe/fmm/runs/group-b-correct2/status`. Then D9.
 - **Done (locust, 03:27–03:41, af5dc47b against main 3e4cce46):** Laplace's device A/B on CUDA 18 files bit for bit;
   the Helmholtz device lines (8, at 1 and 2 ranks) `main`'s fingerprints and errors (only the transfer counts differ);
   Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass (25 executables);
