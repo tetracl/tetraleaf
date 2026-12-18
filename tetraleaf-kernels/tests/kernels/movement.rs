@@ -14,7 +14,7 @@ use tetraleaf_kernels::movement::{
 };
 use tetraleaf_kernels::{BackendKind, Device, DeviceElement, KernelError, Precision};
 
-use crate::common::{Rng, TestFloat, assert_bits, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, assert_bits, tests_on};
 
 /// The degrees whose column sizes (p + 1)² are tested.
 const DEGREES: [usize; 4] = [0, 3, 8, 20];
@@ -27,14 +27,14 @@ const PAD: usize = 3;
 /// Element types of the movement tests, with their test data and comparison.
 trait Data: DeviceElement + Default + std::fmt::Debug {
     /// Element i of a test vector: special values first, then random bits.
-    fn sample(rng: &mut Rng, i: usize) -> Self;
+    fn sample(rng: &mut SplitMix64, i: usize) -> Self;
     /// Asserts equality bit for bit (a NaN need only stay a NaN); returns whether every
     /// NaN kept its payload too.
     fn check(what: &str, got: &[Self], want: &[Self]) -> bool;
 }
 
 impl Data for f32 {
-    fn sample(rng: &mut Rng, i: usize) -> Self {
+    fn sample(rng: &mut SplitMix64, i: usize) -> Self {
         Self::specials()
             .get(i)
             .copied()
@@ -46,7 +46,7 @@ impl Data for f32 {
 }
 
 impl Data for f64 {
-    fn sample(rng: &mut Rng, i: usize) -> Self {
+    fn sample(rng: &mut SplitMix64, i: usize) -> Self {
         Self::specials()
             .get(i)
             .copied()
@@ -58,7 +58,7 @@ impl Data for f64 {
 }
 
 impl Data for u32 {
-    fn sample(rng: &mut Rng, _: usize) -> Self {
+    fn sample(rng: &mut SplitMix64, _: usize) -> Self {
         rng.next_u64() as u32
     }
     fn check(what: &str, got: &[Self], want: &[Self]) -> bool {
@@ -81,12 +81,12 @@ fn report_copies<E: Data>(what: &str, payloads: bool) {
     );
 }
 
-fn samples<E: Data>(rng: &mut Rng, n: usize) -> Vec<E> {
+fn samples<E: Data>(rng: &mut SplitMix64, n: usize) -> Vec<E> {
     (0..n).map(|i| E::sample(rng, i)).collect()
 }
 
 /// `inner` with `PAD` random elements before and after.
-fn padded<E: Data>(rng: &mut Rng, inner: &[E]) -> Vec<E> {
+fn padded<E: Data>(rng: &mut SplitMix64, inner: &[E]) -> Vec<E> {
     let mut v = samples::<E>(rng, PAD);
     v.extend_from_slice(inner);
     v.extend(samples::<E>(rng, PAD));
@@ -94,7 +94,7 @@ fn padded<E: Data>(rng: &mut Rng, inner: &[E]) -> Vec<E> {
 }
 
 /// The index arrays of a launch over `k` columns.
-fn index_cases(rng: &mut Rng, k: usize, repeated: bool) -> Vec<(&'static str, Vec<u32>)> {
+fn index_cases(rng: &mut SplitMix64, k: usize, repeated: bool) -> Vec<(&'static str, Vec<u32>)> {
     let mut cases = vec![
         ("empty", vec![]),
         ("one", vec![(k as u32) / 2]),
@@ -123,7 +123,7 @@ fn download<E: Data>(device: &mut Device, buffer: &tetraleaf_kernels::DeviceBuff
 }
 
 fn zero_onto<E: Data>(device: &mut Device) {
-    let mut rng = Rng::new(1);
+    let mut rng = SplitMix64::new(1);
     for len in [1, 7, 1000, 100_003] {
         let data = {
             let inner = samples::<E>(&mut rng, len);
@@ -145,7 +145,7 @@ fn zero_onto<E: Data>(device: &mut Device) {
 }
 
 fn gather<E: Data>(device: &mut Device) {
-    let mut rng = Rng::new(2);
+    let mut rng = SplitMix64::new(2);
     let mut payloads = true;
     for p in DEGREES {
         let n = (p + 1) * (p + 1);
@@ -215,11 +215,11 @@ fn gather<E: Data>(device: &mut Device) {
 }
 
 fn scatter_add<T: TestFloat + Data>(device: &mut Device) {
-    let mut rng = Rng::new(3);
+    let mut rng = SplitMix64::new(3);
     for p in DEGREES {
         let n = (p + 1) * (p + 1);
         let normals =
-            |rng: &mut Rng, len| (0..len).map(|_| T::random_normal(rng)).collect::<Vec<T>>();
+            |rng: &mut SplitMix64, len| (0..len).map(|_| T::random_normal(rng)).collect::<Vec<T>>();
         let x_data = {
             let inner = normals(&mut rng, COLUMNS * n);
             padded(&mut rng, &inner)
@@ -257,7 +257,7 @@ fn scatter_add<T: TestFloat + Data>(device: &mut Device) {
 /// The column scatter (Phase 5 T8): `x[:, idx[j]] = y[:, j]` onto a matrix of other
 /// values, every non-NaN bit pattern copied, the columns not named untouched.
 fn scatter_cols<E: Data>(device: &mut Device) {
-    let mut rng = Rng::new(5);
+    let mut rng = SplitMix64::new(5);
     let mut payloads = true;
     for p in DEGREES {
         let n = (p + 1) * (p + 1);
@@ -296,7 +296,7 @@ fn scatter_cols<E: Data>(device: &mut Device) {
 }
 
 fn scatter<E: Data>(device: &mut Device) {
-    let mut rng = Rng::new(4);
+    let mut rng = SplitMix64::new(4);
     let len = 1000;
     let mut payloads = true;
     let x_data = {
@@ -340,7 +340,7 @@ struct Targets {
 }
 
 impl Targets {
-    fn new(rng: &mut Rng, targets: usize) -> Self {
+    fn new(rng: &mut SplitMix64, targets: usize) -> Self {
         let nleaves = targets / 5 + 2;
         let mut leaf_of: Vec<u32> = (0..targets)
             .map(|_| {
@@ -409,7 +409,7 @@ impl Targets {
 /// and output at odd offsets inside larger buffers whose other elements stay untouched;
 /// one launch, none for no target.
 fn output_gather<T: TestFloat + Data>(device: &mut Device) {
-    let mut rng = Rng::new(6);
+    let mut rng = SplitMix64::new(6);
     for targets in [0, 1, 7, 100_000] {
         let case = Targets::new(&mut rng, targets);
         let order = OutputOrder::upload(

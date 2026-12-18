@@ -4,7 +4,7 @@
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
 use crate::common::{
-    CUBES, SplitMix64, Worst, dd_reference, gradient_error, magnitudes, potential_error,
+    CUBES, Draws, SplitMix64, Worst, dd_reference, gradient_error, magnitudes, potential_error,
 };
 
 /// Tolerance against the analytic gradient, relative to Σⱼ |qⱼ| / rᵢⱼ².

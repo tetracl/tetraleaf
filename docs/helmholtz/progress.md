@@ -9979,8 +9979,42 @@ request, using this template:
 - **Follow-ups:** CH4.3g (first touch), CH4.7d (NEON's waves at iprec 3), CH4.7e (NEON's leaf size), CH8.10 (the waves'
   tables per node), all off the list.
 
-## 2026-12-18: Group B (CHA.8b, CH7.8, CH7.9, CH7.5g) The device's structure, resident expansions and constants
-- **Done** (`/next-task group-b`, the locust lane's first merged group): CHA.8's device part as CHA.8b (`device_shared.rs`:
+## 2026-12-18: Group H (CHA.4, CHA.8b) A test-support crate; the large files split
+- **Done** (`/next-task group-h`, the Mac lane): CHA.4 (`tetraleaf-test-support`: `SplitMix64`, `points::{cube, plummer}`,
+  `relative_l2`, no dependencies; validate re-exporting; the copies replaced where their draws stay; the device examples'
+  helpers in `tetraleaf_validate::device_examples`; `tests/ranks_common/`) and CHA.8's rest as CHA.8b (`mpi_exec` and
+  `mpi_regressions` as directories of modules, `mpi_exec`'s counters in one `Tally`; `fmm.rs`' options and reports,
+  `translate.rs`, `implementation.rs`, `device.rs` into submodules, `DeviceOperator::new` a host and a device phase;
+  `check_shipped`; `default_builder` without `NodeTables::PerRank`). CHA.8 keeps groups B's and E's parts. Record
+  `docs/helmholtz/tasks/group-h.md`, report `tetraleaf-validate/results/helmholtz-group-h.md`.
+- **Findings:**
+  - Moves only, by `tools/helmholtz/group-h-check.py` (every item of the old file once in the new ones, impl members one
+    by one): the differences are rustfmt reflows, `self#` → `super#` doc links, inherent impls in several blocks, and the
+    stated changes (`Tally`, `new`'s phases). `mpi_exec` at one rank prints the same 162 lines as before.
+  - CHA.4: 39 of the 61 files with SplitMix64's constant now on the shared generator, every draw bit for bit; 22 keep
+    theirs (hashes, xorshift seeds, other maps). No test's expected value changed.
+  - Dropping `default_builder`'s `PerRank` pin met five checks that read each rank's tables or budgets (the dense budget's
+    division, `helmholtz_node`'s base, the diagonal build times, two table-store checks) on several ranks per node; each
+    names `PerRank` now. The 2-thread and one-rank guarantees otherwise run under the per-node default.
+  - D9: Kathleen (job 693647) every row within `main`'s spread, errors equal; locust (host and CUDA, the branch with every member) every row within `main`'s spread, errors equal.
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace, release, `cpu`, `cpu,metal`, `rustfft`, x86 SIMD), the
+  CUDA checks, docs, `cargo test` and `--workspace` at opt-level 1, the MPI list at 2 and 4 ranks, `helmholtz_m2l` with
+  `rustfft` at 1 and 2, the device tests and every ignored gate on the CPU runtime, Metal's device gates, `device_ranks` at
+  2 ranks, `cargo deny`; Kathleen and locust: D9.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–10: the crate's name and contents; bench
+  keeping validate; replacement only where bit for bit; `ranks_common` in exec's tests; `device_examples`; the executables'
+  names kept; the option enums not gpu-gated (U2 open); `device.rs` split without waiting for group B, its hunks kept in
+  the root (a trial merge clean); `PerRank` named where a check needs it; the `Tally`'s scope.
+- **Self-review** (a subagent): no blocking finding; fixed: the report's duplicated aligned tables, two stale paths, the
+  claim that tetraleaf-octree depends on the crate, a leftover doc line.
+- **Laplace:** library code moved, not changed (constraint 1); `DeviceOperator::new`'s two phases keep the order of work
+  (two pure closures evaluated earlier); outputs bit for bit by the tests, times by D9.
+- **Coordination:** `device.rs` keeps every item group B's branch edits, so B's merge of `main` applies its hunks (B's own
+  conflict with `main` in `operator_diagonal.rs` is not this group's); Kathleen one `singlenode` job; locust after group C.
+- **Follow-ups:** none new; U2 (the option enums without `gpu`) stays a note of CHA.8.
+
+## 2026-12-18: Group B (CHA.8c, CH7.8, CH7.9, CH7.5g) The device's structure, resident expansions and constants
+- **Done** (`/next-task group-b`, the locust lane's first merged group): CHA.8's device part as CHA.8c (`device_shared.rs`:
   `Link`, `point_offsets`, `source_kind`, `same_type` for both device operators; `helmholtz/device/` in `mod`, `leaf`,
   `views`, `rcr`, `diagonal`, `exchange`, `matrix`, `plane_wave`); CH7.8's resident expansions (per-level device buffers in
   the evaluator's layout, every `HostData` exchange event mirrored by gathers and scatters, a host mirror only where a host

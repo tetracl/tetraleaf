@@ -30,7 +30,7 @@
 
 use tetraleaf_ref::{Frame, Workspace as LaplaceWorkspace, leaf as laplace, rotation};
 
-use crate::common::{C, SplitMix64, Worst};
+use crate::common::{C, Draws, SplitMix64, Worst};
 use crate::leaf_common::{KINDS, Kind, circumradius, wavenumber};
 use crate::translation_common::{Method, OFFSETS, Translation};
 

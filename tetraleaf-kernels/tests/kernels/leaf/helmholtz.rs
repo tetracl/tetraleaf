@@ -40,7 +40,7 @@ use tetraleaf_math::radial::{bessel_j, modified_i};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf as reference};
 
-use crate::common::{Rng, assert_bits, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_bits, assert_same_or_split, fma_may_split, tests_on};
 
 mod dipoles;
 mod far;
@@ -76,7 +76,7 @@ fn expansions(kind: HelmholtzLeafKind) -> usize {
 }
 
 /// Points of a leaf: its corners, centre, z-axis, near the pole and random in the box.
-fn points(rng: &mut Rng, n: usize) -> Vec<[f64; 3]> {
+fn points(rng: &mut SplitMix64, n: usize) -> Vec<[f64; 3]> {
     let fixed = [
         [1.0, 1.0, 1.0],
         [-1.0, -1.0, -1.0],
@@ -95,7 +95,7 @@ fn points(rng: &mut Rng, n: usize) -> Vec<[f64; 3]> {
 }
 
 /// Uniform in [−1, 1).
-fn uniform(rng: &mut Rng) -> f64 {
+fn uniform(rng: &mut SplitMix64) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 52) as f64 - 1.0
 }
 
@@ -111,7 +111,13 @@ struct P2mCase {
 }
 
 impl P2mCase {
-    fn new(rng: &mut Rng, kind: HelmholtzLeafKind, p: usize, q: usize, counts: &[usize]) -> Self {
+    fn new(
+        rng: &mut SplitMix64,
+        kind: HelmholtzLeafKind,
+        p: usize,
+        q: usize,
+        counts: &[usize],
+    ) -> Self {
         let w = kind.charge_columns();
         let leaves: Vec<_> = counts
             .iter()
@@ -369,7 +375,13 @@ struct L2pCase {
 }
 
 impl L2pCase {
-    fn new(rng: &mut Rng, kind: HelmholtzLeafKind, p: usize, q: usize, counts: &[usize]) -> Self {
+    fn new(
+        rng: &mut SplitMix64,
+        kind: HelmholtzLeafKind,
+        p: usize,
+        q: usize,
+        counts: &[usize],
+    ) -> Self {
         let targets: Vec<_> = counts.iter().map(|&n| points(rng, n)).collect();
         // Leaf 0 is no row (first_leaf 1); the rows' boxes in reverse, one row without a box.
         let first_leaf = 1;
@@ -761,7 +773,7 @@ fn paths(vectors: usize) -> Vec<HelmholtzLeafKind> {
 
 /// P2M against the reference on every path, degree and layout.
 fn p2m_against_the_reference(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7301);
+    let mut rng = SplitMix64::new(0x7e57_7301);
     let mut worst: f64 = 0.0;
     for p in [0, 1, 8, 20, 30, 45, 62] {
         for kind in paths(1) {
@@ -776,7 +788,7 @@ fn p2m_against_the_reference(device: &mut Device) {
 
 /// L2P against the reference on every path, degree and layout, with and without gradients.
 fn l2p_against_the_reference(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7302);
+    let mut rng = SplitMix64::new(0x7e57_7302);
     let (mut worst, mut worst_phi, mut worst_g): (f64, f64, f64) = (0.0, 0.0, 0.0);
     for p in [0, 1, 8, 20, 30, 45, 62] {
         for kind in paths(1) {
@@ -800,7 +812,7 @@ fn l2p_against_the_reference(device: &mut Device) {
 
 /// Several vectors (and Yukawa's columns), every leaf with 70 points (several tiles).
 fn several_vectors(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7303);
+    let mut rng = SplitMix64::new(0x7e57_7303);
     for kind in [
         HelmholtzLeafKind::Complex {
             k: [3.0, 0.0],
@@ -943,7 +955,7 @@ fn several_vectors(device: &mut Device) {
 /// Splits, repeats, the stride, the potentials with and without gradients, and the layouts,
 /// bit for bit.
 fn identities(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7304);
+    let mut rng = SplitMix64::new(0x7e57_7304);
     let p = 10;
     let fused = fma_may_split(device.backend());
     for kind in [
@@ -1097,7 +1109,7 @@ fn identities(device: &mut Device) {
 
 /// An empty call launches nothing; the refusals.
 fn empty_and_refusals(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7305);
+    let mut rng = SplitMix64::new(0x7e57_7305);
     let p = 4;
     let kind = HelmholtzLeafKind::Complex {
         k: [1.0, 0.0],
@@ -1245,7 +1257,7 @@ fn empty_and_refusals(device: &mut Device) {
 /// The large degrees: p = 120, 245 and 300 at k̂ a = 108, 216 and 260 (the capacities 128, 256
 /// and 512).
 fn large_degrees(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7306);
+    let mut rng = SplitMix64::new(0x7e57_7306);
     let root3 = 3f64.sqrt();
     let (mut worst_m, mut worst_l): (f64, f64) = (0.0, 0.0);
     for (p, ka) in [(120, 108.0), (245, 216.0), (300, 260.0)] {

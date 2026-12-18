@@ -4,7 +4,7 @@
 
 use tetraleaf_simd::P2pKernel;
 
-use crate::common::{Oracle, Outputs, Precision, Problem, Rng, kernels, run, uniform};
+use crate::common::{Oracle, Outputs, Precision, Problem, SplitMix64, kernels, run, uniform};
 
 /// The largest difference between `a` and `b` relative to the oracle's scales of
 /// `problem`, for the potential and the gradient.
@@ -35,11 +35,11 @@ fn cross_isa<T: Precision>(test: &str) {
         .map(|(seed, (n_s, n_t))| uniform(n_s, n_t, 0xc0_55 + seed as u64))
         .collect();
     // Single pairs at random separations within [2⁻⁴, 2³].
-    let mut rng = Rng(0xc0_56);
+    let mut rng = SplitMix64::new(0xc0_56);
     let pairs: Vec<Problem<T>> = (0..500)
         .map(|_| {
             let mut p = uniform(1, 1, rng.next_u64());
-            let s = T::from_f64(rng.uniform(-4.0, 3.0).exp2());
+            let s = T::from_f64(rng.range(-4.0, 3.0).exp2());
             p.targets[0] = p.targets[0].map(|c| c * s);
             p
         })

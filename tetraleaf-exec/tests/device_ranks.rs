@@ -73,7 +73,6 @@
 
 use mpi::Threading;
 use mpi::collective::SystemOperation;
-use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::*;
 use tetraleaf_exec::device::DataKind;
@@ -81,6 +80,14 @@ use tetraleaf_exec::fmm::{Backend, Fmm, FmmBuilder, OperatorKind, Output};
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::{SplitMix64, relative_l2};
+
+#[allow(
+    dead_code,
+    reason = "shared by the MPI test executables, each using a part"
+)]
+mod ranks_common;
+use ranks_common::{share_rank, union};
 
 mod device_common;
 mod kind_common;
@@ -103,29 +110,6 @@ const TABLE_KINDS: [DataKind; 8] = [
     DataKind::Output,
 ];
 
-/// SplitMix64, as `tetraleaf_validate::SplitMix64`.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-}
-
 /// A point at distance `r` from the origin in a uniform direction (`points::sphere`).
 fn at_radius(rng: &mut SplitMix64, r: f64) -> [f64; 3] {
     let v = loop {
@@ -141,7 +125,7 @@ fn at_radius(rng: &mut SplitMix64, r: f64) -> [f64; 3] {
 
 /// The `n` points of the distribution `name`, as `tests/device_fmm.rs` draws them.
 fn points(name: &str, n: usize) -> Vec<[f64; 3]> {
-    let mut rng = SplitMix64(SEED);
+    let mut rng = SplitMix64::new(SEED);
     match name {
         "cube" => (0..n)
             .map(|_| core::array::from_fn(|_| rng.range(-1.0, 1.0)))
@@ -161,47 +145,6 @@ fn points(name: &str, n: usize) -> Vec<[f64; 3]> {
                 .collect()
         }
         _ => unreachable!("{name}"),
-    }
-}
-
-/// The rank that point `i` is passed on: a seeded hash of i, modulo `size`.
-fn share(i: usize, size: usize) -> usize {
-    (SplitMix64(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
-        % size as u64) as usize
-}
-
-/// The values of every rank's `local`, in rank order (an all-gather of the counts and one
-/// of the values).
-fn union<V: Equivalence + Copy + Default>(local: &[V], comm: &SimpleCommunicator) -> Vec<V> {
-    let size = comm.size() as usize;
-    let mut counts = vec![0i32; size];
-    comm.all_gather_into(&(local.len() as i32), &mut counts[..]);
-    let displacements: Vec<i32> = counts
-        .iter()
-        .scan(0, |start, &count| {
-            let first = *start;
-            *start += count;
-            Some(first)
-        })
-        .collect();
-    let total = counts.iter().map(|&n| n as usize).sum();
-    let mut all = vec![V::default(); total];
-    let mut partition = PartitionMut::new(&mut all[..], &counts[..], &displacements[..]);
-    comm.all_gather_varcount_into(local, &mut partition);
-    all
-}
-
-/// The relative L2 difference of `a` from `b`.
-fn relative_l2(a: &[f64], b: &[f64]) -> f64 {
-    let (mut d2, mut b2) = (0.0f64, 0.0f64);
-    for (&x, &y) in a.iter().zip(b) {
-        d2 += (x - y).powi(2);
-        b2 += y * y;
-    }
-    if b2 > 0.0 {
-        (d2 / b2).sqrt()
-    } else {
-        d2.sqrt()
     }
 }
 
@@ -258,10 +201,10 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
     let precision = if size_of::<T>() == 4 { "f32" } else { "f64" };
     let what = format!("{backend}, {name}, N = {n}, {precision}, p = {p}, {size} ranks");
     let all_points = points(name, n);
-    let mut rng = SplitMix64(SEED + 1);
+    let mut rng = SplitMix64::new(SEED + 1);
     let all_charges: Vec<T> = (0..n).map(|_| T::from_f64(rng.range(-1.0, 1.0))).collect();
     let mine: Vec<usize> = (0..n)
-        .filter(|&i| share(i, size) == rank as usize)
+        .filter(|&i| share_rank(SHARE_SEED, i, size) == rank as usize)
         .collect();
     let local: Vec<[f64; 3]> = mine.iter().map(|&i| all_points[i]).collect();
     let charges: Vec<T> = mine.iter().map(|&i| all_charges[i]).collect();
@@ -330,10 +273,10 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
     );
     let output = device.evaluate(&charges).expect("the device FMM evaluates");
     let row = transfer_row(&device);
-    let table = union(&row, comm);
+    let table = union(&row, comm).0;
     let (phi, grad) = as_f64(&output);
-    let (phi, grad) = (union(&phi, comm), union(&grad, comm));
-    let order = union(&mine.iter().map(|&i| i as u64).collect::<Vec<u64>>(), comm);
+    let (phi, grad) = (union(&phi, comm).0, union(&grad, comm).0);
+    let order = union(&mine.iter().map(|&i| i as u64).collect::<Vec<u64>>(), comm).0;
     // The one-rank host run of the device's strategy and near pairs (since Phase 6 T11 the
     // host's `Auto` resolves to `Batched` or `PlaneWave`, the device's to `Dense` or
     // `Rotation`, and a named strategy's cost model gives its own crossovers).

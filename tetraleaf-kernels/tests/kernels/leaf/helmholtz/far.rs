@@ -34,7 +34,7 @@ use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace};
 
 use super::{C, Cx, U, layouts, paths, points, reference, uniform};
-use crate::common::{Rng, assert_bits, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_bits, assert_same_or_split, fma_may_split, tests_on};
 
 /// A box or leaf: its level and index.
 pub(super) type Key = (u32, [u32; 3]);
@@ -176,7 +176,7 @@ struct P2lCase {
 }
 
 impl P2lCase {
-    fn new(rng: &mut Rng, kind: HelmholtzLeafKind, p: usize, q: usize, level: u32) -> Self {
+    fn new(rng: &mut SplitMix64, kind: HelmholtzLeafKind, p: usize, q: usize, level: u32) -> Self {
         let w = kind.charge_columns();
         let targets = targets_on(level);
         let mut boxes = vec![[0, 0, 0]];
@@ -421,7 +421,7 @@ struct M2pCase {
 impl M2pCase {
     /// The case on `level`; with `from_p2m` the multipoles are the reference P2M's.
     fn new(
-        rng: &mut Rng,
+        rng: &mut SplitMix64,
         kind: HelmholtzLeafKind,
         (p, q): (usize, usize),
         level: u32,
@@ -466,7 +466,7 @@ impl M2pCase {
     /// box, in the box's units (k̂ / 2: the box lies a level below the leaf), as the FMM forms
     /// them: their coefficients fall off beyond k̂ a as the radial functions do, unlike random
     /// ones, whose terms at the large degrees dwarf their sum.
-    fn multipoles_from_p2m(&mut self, rng: &mut Rng) {
+    fn multipoles_from_p2m(&mut self, rng: &mut SplitMix64) {
         let p = self.p;
         let len = (p + 1) * (p + 1);
         let (stride, block) = (self.stride(), self.block());
@@ -756,7 +756,7 @@ fn check_m2p(
 
 /// P2L against the reference on every path, degree, level and layout.
 fn p2l_against_the_reference(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7311);
+    let mut rng = SplitMix64::new(0x7e57_7311);
     let mut worst: f64 = 0.0;
     for level in [2, 9, 16] {
         for p in [0, 1, 8, 20, 30, 45, 62] {
@@ -777,7 +777,7 @@ fn p2l_against_the_reference(device: &mut Device) {
 /// M2P against the reference on every path, degree, level and layout, with and without
 /// gradients.
 fn m2p_against_the_reference(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7312);
+    let mut rng = SplitMix64::new(0x7e57_7312);
     let (mut plain, mut phi, mut grad): (f64, f64, f64) = (0.0, 0.0, 0.0);
     for level in [2, 9, 15] {
         for p in [0, 1, 8, 20, 30, 45, 62] {
@@ -800,7 +800,7 @@ fn m2p_against_the_reference(device: &mut Device) {
 
 /// The large degrees: p = 120, 245 and 300 at k̂ = 62, 125 and 150 in the points' units.
 fn far_large_degrees(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7313);
+    let mut rng = SplitMix64::new(0x7e57_7313);
     let (mut worst_l, mut worst_m, mut worst_top): (f64, f64, f64) = (0.0, 0.0, 0.0);
     for (p, k) in [(120, 62.0), (245, 125.0), (300, 150.0)] {
         for kind in [
@@ -849,7 +849,7 @@ fn far_large_degrees(device: &mut Device) {
 /// Several vectors, splits, repeats, the stride, the layouts, the potentials with gradients and
 /// adding, bit for bit (or under `fma_may_split` across kernels).
 fn far_identities(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7314);
+    let mut rng = SplitMix64::new(0x7e57_7314);
     let p = 10;
     let fused = fma_may_split(device.backend());
     let layout = default_layout(device.info(), p);
@@ -1086,7 +1086,7 @@ fn far_identities(device: &mut Device) {
 
 /// Empty calls launch nothing; the refusals.
 fn far_empty_and_refusals(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7315);
+    let mut rng = SplitMix64::new(0x7e57_7315);
     let p = 4;
     let kind = HelmholtzLeafKind::Complex {
         k: [1.0, 0.0],

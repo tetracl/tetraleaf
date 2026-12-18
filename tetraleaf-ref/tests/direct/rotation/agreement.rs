@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use tetraleaf_ref::{Frame, Workspace};
 
 use super::{P_GATE, Tracker, compare, tolerance};
-use crate::common::{Op, P_MAX, SQRT3, SplitMix64, frames, nested, octants, place};
+use crate::common::{Draws, Op, P_MAX, SQRT3, SplitMix64, frames, nested, octants, place};
 use crate::common::{random_coefficients, sub};
 use crate::m2l::offsets;
 use crate::properties::{config, direction, frame, nest, nesting};

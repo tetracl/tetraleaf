@@ -17,36 +17,28 @@
 //! ran.
 
 use tetraleaf_simd::{Isa, MatrixKernel, MulAdd, SimdScalar};
+use tetraleaf_test_support::SplitMix64;
 
 /// The degrees and column counts of the debug run.
 const DEBUG_DEGREES: [usize; 7] = [0, 1, 2, 3, 5, 8, 12];
 const DEBUG_COLUMNS: [usize; 9] = [1, 2, 3, 4, 5, 7, 8, 9, 33];
 
-/// SplitMix64, seeded.
-struct Rng(u64);
-
-impl Rng {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * 2f64.powi(-53)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Draws {
     /// A value of either sign with a random significand, of magnitude in [2⁻⁶, 2⁶).
+    fn value<T: SimdScalar>(&mut self) -> T;
+
+    /// Below `bound`.
+    fn below(&mut self, bound: usize) -> usize;
+}
+
+impl Draws for SplitMix64 {
     fn value<T: SimdScalar>(&mut self) -> T {
-        let magnitude = 2f64.powf(12.0 * self.unit() - 6.0);
+        let magnitude = 2f64.powf(12.0 * self.uniform() - 6.0);
         let sign = if self.next_u64() & 1 == 0 { 1.0 } else { -1.0 };
         T::from_f64(sign * magnitude)
     }
 
-    /// Below `bound`.
     fn below(&mut self, bound: usize) -> usize {
         (self.next_u64() % bound as u64) as usize
     }
@@ -65,7 +57,7 @@ struct Problem<T> {
 
 impl<T: SimdScalar> Problem<T> {
     fn new(p: usize, m: usize, seed: u64) -> Self {
-        let mut rng = Rng(seed);
+        let mut rng = SplitMix64::new(seed);
         let n = (p + 1) * (p + 1);
         let nb = m.div_ceil(2) + 1;
         let a = (0..n * n).map(|_| rng.value()).collect();

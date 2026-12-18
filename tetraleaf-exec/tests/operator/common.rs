@@ -63,63 +63,55 @@ pub fn translation_tolerance(strategy: M2lStrategy) -> f64 {
 /// The tolerance of the leaf operators and P2P against `tetraleaf_ref` (terms; C3.1).
 pub const LEAF_TOL: f64 = 1e-13;
 
-/// SplitMix64: a small, deterministic generator, so the tests need no extra dependency.
-pub struct SplitMix64(u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl SplitMix64 {
-    pub fn new(seed: u64) -> Self {
-        Self(seed)
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    pub fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    pub fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Draws {
     /// Uniform in 0..n.
-    pub fn below(&mut self, n: usize) -> usize {
+    fn below(&mut self, n: usize) -> usize;
+
+    /// A random charge in [−1, 1], bounded away from zero.
+    fn charge(&mut self) -> f64;
+
+    /// A uniformly random key on `level`.
+    fn key(&mut self, level: usize) -> MortonKey;
+
+    /// A random key on `level` whose 26 neighbours all lie in the domain (level ≥ 2).
+    fn interior_key(&mut self, level: usize) -> MortonKey;
+
+    /// A random grid coordinate in [−1, 1]: k / 2²⁰ for an integer |k| ≤ 2²⁰.
+    fn grid(&mut self) -> f64;
+
+    /// `count` random charges.
+    fn charges(&mut self, count: usize) -> Vec<f64>;
+}
+
+impl Draws for SplitMix64 {
+    fn below(&mut self, n: usize) -> usize {
         (self.next_u64() % n as u64) as usize
     }
 
-    /// A random charge in [−1, 1], bounded away from zero.
-    pub fn charge(&mut self) -> f64 {
+    fn charge(&mut self) -> f64 {
         let q = self.range(0.1, 1.0);
         if self.uniform() < 0.5 { -q } else { q }
     }
 
-    /// A uniformly random key on `level`.
-    pub fn key(&mut self, level: usize) -> MortonKey {
+    fn key(&mut self, level: usize) -> MortonKey {
         let n = 1 << level;
         morton::from_index_and_level([0; 3].map(|_| self.below(n)), level)
     }
 
-    /// A random key on `level` whose 26 neighbours all lie in the domain (level ≥ 2).
-    pub fn interior_key(&mut self, level: usize) -> MortonKey {
+    fn interior_key(&mut self, level: usize) -> MortonKey {
         let n = (1 << level) - 2;
         morton::from_index_and_level([0; 3].map(|_| 1 + self.below(n)), level)
     }
 
-    /// A random grid coordinate in [−1, 1]: k / 2²⁰ for an integer |k| ≤ 2²⁰.
-    pub fn grid(&mut self) -> f64 {
+    fn grid(&mut self) -> f64 {
         let steps = 1usize << 20;
         (self.below(2 * steps + 1) as f64 - steps as f64) / steps as f64
     }
 
-    /// `count` random charges.
-    pub fn charges(&mut self, count: usize) -> Vec<f64> {
+    fn charges(&mut self, count: usize) -> Vec<f64> {
         (0..count).map(|_| self.charge()).collect()
     }
 }

@@ -28,7 +28,7 @@ use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::DEFAULT_BLOCK_BUDGET;
 use tetraleaf_tables::helmholtz::store::TableStore;
 
-use super::common::Rng;
+use super::common::{Signed, SplitMix64};
 
 fn domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap()
@@ -62,10 +62,12 @@ fn settings<S: TableState>(
 /// Every M2L pair body on every level, every seventh offset, on random multipoles; then
 /// every M2M and L2L pair body of one child per level.
 fn pair_outputs(op: &mut HelmholtzOperator<f64>) -> Vec<f64> {
-    let mut rng = Rng(11);
+    let mut rng = SplitMix64::new(11);
     let mut out = Vec::new();
     for level in 2..op.nlevels() {
-        let multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+        let multipole: Vec<f64> = (0..op.multipole_size(level))
+            .map(|_| rng.signed())
+            .collect();
         for d in (0..M2L_OFFSET_COUNT).step_by(7) {
             let (source, target) = pair(level, d);
             let mut local = vec![0.0; op.local_size(level)];
@@ -76,7 +78,9 @@ fn pair_outputs(op: &mut HelmholtzOperator<f64>) -> Vec<f64> {
     for level in 1..op.nlevels() {
         let child = morton::from_index_and_level([1, 0, 1], level);
         let parent = morton::parent(child).expect("level ≥ 1");
-        let multipole: Vec<f64> = (0..op.multipole_size(level)).map(|_| rng.next()).collect();
+        let multipole: Vec<f64> = (0..op.multipole_size(level))
+            .map(|_| rng.signed())
+            .collect();
         let mut up = vec![0.0; op.multipole_size(level - 1)];
         op.m2m(
             child,
@@ -86,7 +90,9 @@ fn pair_outputs(op: &mut HelmholtzOperator<f64>) -> Vec<f64> {
             &mut up,
         );
         out.extend(up);
-        let local: Vec<f64> = (0..op.local_size(level - 1)).map(|_| rng.next()).collect();
+        let local: Vec<f64> = (0..op.local_size(level - 1))
+            .map(|_| rng.signed())
+            .collect();
         let mut down = vec![0.0; op.local_size(level)];
         op.l2l(parent, child, morton::child_index(child), &local, &mut down);
         out.extend(down);
@@ -294,13 +300,13 @@ fn the_rcr_m2l_tables_are_built_where_read() {
 /// The M2M into `level` and the L2L out of it, through the pair bodies, of one child per octant,
 /// on random expansions.
 fn translation_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64> {
-    let mut rng = Rng(23);
+    let mut rng = SplitMix64::new(23);
     let mut out = Vec::new();
     for o in 0..8 {
         let child = morton::from_index_and_level([o & 1, (o >> 1) & 1, o >> 2], level + 1);
         let parent = morton::parent(child).expect("level ≥ 1");
         let multipole: Vec<f64> = (0..op.multipole_size(level + 1))
-            .map(|_| rng.next())
+            .map(|_| rng.signed())
             .collect();
         let mut up = vec![0.0; op.multipole_size(level)];
         op.m2m(
@@ -311,7 +317,7 @@ fn translation_outputs(op: &mut HelmholtzOperator<f64>, level: usize) -> Vec<f64
             &mut up,
         );
         out.extend(up);
-        let local: Vec<f64> = (0..op.local_size(level)).map(|_| rng.next()).collect();
+        let local: Vec<f64> = (0..op.local_size(level)).map(|_| rng.signed()).collect();
         let mut down = vec![0.0; op.local_size(level + 1)];
         op.l2l(parent, child, morton::child_index(child), &local, &mut down);
         out.extend(down);

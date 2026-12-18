@@ -11,22 +11,19 @@
 use tetraleaf_simd::SimdScalar;
 
 use crate::common::kernels;
+use tetraleaf_test_support::SplitMix64;
 
-/// SplitMix64, for deterministic grid-valued inputs.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait GridDraws {
     /// k 2⁻¹⁰ for k uniform in [−4096, 4096]: exact in f32 and f64.
+    fn grid<T: SimdScalar>(&mut self) -> T;
+
+    fn point<T: SimdScalar>(&mut self) -> [T; 3];
+}
+
+impl GridDraws for SplitMix64 {
     fn grid<T: SimdScalar>(&mut self) -> T {
-        let k = (self.next() % 8193) as i32 - 4096;
+        let k = (self.next_u64() % 8193) as i32 - 4096;
         T::from_f64(f64::from(k) / 1024.0)
     }
 
@@ -47,7 +44,7 @@ fn several_vectors_are_evaluate_vector_by_vector_bit_for_bit() {
 }
 
 fn several_vectors<T: SimdScalar>() {
-    let mut rng = Rng(0x7105);
+    let mut rng = SplitMix64::new(0x7105);
     let kernels = kernels::<T>("several_vectors_are_evaluate_vector_by_vector_bit_for_bit");
     for kernel in kernels {
         for &n_s in &[0usize, 1, 7, 40] {

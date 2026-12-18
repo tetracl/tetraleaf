@@ -1,5 +1,5 @@
 //! The shadow check of the host-data hook (Phase 5 T7, C5.1 device;
-//! docs/design/distributed-fmm.md §6.4), used by `tests/mpi_exec.rs`.
+//! docs/design/distributed-fmm.md §6.4), used by `tests/mpi_exec/`.
 //!
 //! [`Shadow`] wraps `LaplaceOperator` and keeps its own copies of the five stores of an
 //! evaluation, laid out as the evaluator's. Every level call runs the wrapped operator on

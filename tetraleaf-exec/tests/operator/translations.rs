@@ -18,7 +18,7 @@ use tetraleaf_ref::{Workspace, direct};
 use tetraleaf_tables::geometry::{m2l_offsets, octant_direction};
 
 use crate::common::{
-    Dense, Kind, LEVELS, STRATEGIES, SplitMix64, Worst, absolute_frame, degree_error, dense,
+    Dense, Draws, Kind, LEVELS, STRATEGIES, SplitMix64, Worst, absolute_frame, degree_error, dense,
     dyadic_domain, len, operator, random_coefficients, random_pair, terms, translation_tolerance,
 };
 

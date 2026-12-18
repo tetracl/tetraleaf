@@ -29,7 +29,7 @@ use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
 use tetraleaf_tables::geometry::m2l_offset_index;
 
-use super::common::{C, Rng, exact, output_of, relative_l2};
+use super::common::{C, Signed, SplitMix64, exact, output_of, relative_l2};
 
 const LEVELS: usize = 5;
 
@@ -42,25 +42,25 @@ fn key(index: [usize; 3], level: usize) -> MortonKey {
 }
 
 /// n points inside `key`, away from its faces by a tenth of its half-width.
-fn points_in(key: MortonKey, n: usize, rng: &mut Rng) -> Vec<[f64; 3]> {
+fn points_in(key: MortonKey, n: usize, rng: &mut SplitMix64) -> Vec<[f64; 3]> {
     let domain = domain();
     let (c, r) = (
         geometry::centre(key, &domain),
         radius(morton::level(key) as usize, &domain),
     );
     (0..n)
-        .map(|_| core::array::from_fn(|i| c[i] + 0.9 * r * rng.next()))
+        .map(|_| core::array::from_fn(|i| c[i] + 0.9 * r * rng.signed()))
         .collect()
 }
 
 /// m charge vectors of `kind` at n points: (Re q, Im q), Im q zero for real charges.
-fn charges(kind: ChargeKind, m: usize, n: usize, rng: &mut Rng) -> Vec<[Vec<f64>; 2]> {
+fn charges(kind: ChargeKind, m: usize, n: usize, rng: &mut SplitMix64) -> Vec<[Vec<f64>; 2]> {
     (0..m)
         .map(|_| {
-            let re = (0..n).map(|_| rng.next()).collect();
+            let re = (0..n).map(|_| rng.signed()).collect();
             let im = match kind {
                 ChargeKind::Real => vec![0.0; n],
-                ChargeKind::Complex => (0..n).map(|_| rng.next()).collect(),
+                ChargeKind::Complex => (0..n).map(|_| rng.signed()).collect(),
             };
             [re, im]
         })
@@ -207,7 +207,7 @@ impl Draw {
         }
     }
 
-    fn charges(self, n: usize, rng: &mut Rng) -> Vec<[Vec<f64>; 2]> {
+    fn charges(self, n: usize, rng: &mut SplitMix64) -> Vec<[Vec<f64>; 2]> {
         let q = charges(self.kind, self.m, n, rng);
         let q = match self.pick {
             None => q,
@@ -234,7 +234,7 @@ struct Chain {
 /// Runs every chain of the module documentation for `pb`.
 fn chains(pb: &mut Problem, seed: u64, draw: Draw) -> Vec<Chain> {
     let m = pb.densities.vectors();
-    let mut rng = Rng(seed);
+    let mut rng = SplitMix64::new(seed);
     let mut out = Vec::new();
     let mut finish = |pb: &Problem,
                       name,
@@ -518,7 +518,7 @@ fn low_degree_chains_are_the_reference_chains() {
                 op,
             };
             let ours = chains(&mut pb, 5, Draw::all(kind, 1));
-            let mut rng = Rng(5);
+            let mut rng = SplitMix64::new(5);
             let mut ws = Workspace::new(8);
             let zero = C::new(0.0, 0.0);
             // The reference chains, drawing the same points and charges as `chains`.
@@ -691,7 +691,7 @@ fn p2p_is_the_reference_bit_for_bit() {
         let mut pb = Problem::new(k, ChargeKind::Complex, 1, 1e-6);
         pb.op = pb.op.with_p2p(choice).unwrap();
         let (s, t) = (key([2, 1, 1], 4), key([1, 1, 1], 4));
-        let mut rng = Rng(9);
+        let mut rng = SplitMix64::new(9);
         let (other, own) = (points_in(s, 10, &mut rng), points_in(t, 8, &mut rng));
         let q = Draw::all(ChargeKind::Complex, 1).charges(other.len() + own.len(), &mut rng);
         let q_other = vec![[q[0][0][..10].to_vec(), q[0][1][..10].to_vec()]];
@@ -965,7 +965,7 @@ fn yukawa_low_degree_chains_are_the_reference_chains() {
             op,
         };
         let ours = chains(&mut pb, 5, Draw::all(kind, 1));
-        let mut rng = Rng(5);
+        let mut rng = SplitMix64::new(5);
         let mut ws = Workspace::new(8);
         for chain in ours.iter().filter(|c| c.name != "near") {
             let (s, t) = match chain.name {
@@ -1128,7 +1128,7 @@ fn yukawa_p2p_is_the_reference_bit_for_bit() {
         let mut pb = Problem::new(k, ChargeKind::Complex, 2, 1e-6);
         pb.op = pb.op.with_p2p(choice).unwrap();
         let (s, t) = (key([2, 1, 1], 4), key([1, 1, 1], 4));
-        let mut rng = Rng(9);
+        let mut rng = SplitMix64::new(9);
         let (other, own) = (points_in(s, 10, &mut rng), points_in(t, 8, &mut rng));
         let q_other = Draw::all(ChargeKind::Complex, 2).charges(other.len(), &mut rng);
         let q_own = Draw::all(ChargeKind::Complex, 2).charges(own.len(), &mut rng);

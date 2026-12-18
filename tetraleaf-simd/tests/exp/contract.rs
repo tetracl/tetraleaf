@@ -5,7 +5,7 @@
 
 use tetraleaf_simd::Isa;
 
-use crate::common::{BATCH, MaxError, Precision, Rng, bits, exp, exp_dd, isas};
+use crate::common::{BATCH, Draws, MaxError, Precision, SplitMix64, bits, exp, exp_dd, isas};
 
 /// Every `stride`-th f32 of the domain, from −0 down to x_min.
 fn f32_domain(test: &str, stride: usize) {
@@ -46,7 +46,7 @@ fn f32_contract_exhaustive() {
 /// `n` seeded samples of the domain, half uniform and half of small magnitude.
 fn f64_sampled(test: &str, n: usize) {
     for isa in isas::<f64>(test) {
-        let mut rng = Rng(0x0e8b_0f64_5eed);
+        let mut rng = SplitMix64::new(0x0e8b_0f64_5eed);
         let mut max = MaxError::default();
         let mut remaining = n;
         let mut x = Vec::with_capacity(BATCH);
@@ -184,7 +184,7 @@ fn f64_oracle() {
         let error = ((h - hi) + (l - lo)).abs() / hi;
         assert!(error <= 2f64.powi(-100), "exp_dd({x}): {error:e}");
     }
-    let mut rng = Rng(0x0dd0_0dd0);
+    let mut rng = SplitMix64::new(0x0dd0_0dd0);
     for _ in 0..10_000 {
         let x: f64 = rng.domain();
         let (h, _, n) = exp_dd(x);

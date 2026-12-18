@@ -5,7 +5,7 @@
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 
-use crate::common::{C, SplitMix64};
+use crate::common::{C, Draws, SplitMix64};
 
 /// The test box: centre and half-width r (a power of two, as in an octree).
 pub const CENTRE: [f64; 3] = [0.3, -0.2, 0.5];

@@ -3,7 +3,7 @@
 //! `threads(1)` still builds and evaluates.
 //!
 //! Its own executable, because its one test initialises MPI at a level below the
-//! `Threading::Funneled` of `tests/mpi_exec.rs`, and MPI is initialised once per process.
+//! `Threading::Funneled` of `tests/mpi_exec/`, and MPI is initialised once per process.
 //! Error measure: exact equality of the errors and of the output bits.
 
 use mpi::Threading;

@@ -10,7 +10,7 @@ use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_ref::Frame;
 use tetraleaf_tables::geometry::{m2l_offset_index, octant_direction};
 
-use crate::common::{DEEPEST, SplitMix64, dyadic_frame, sample_keys};
+use crate::common::{DEEPEST, Draws, SplitMix64, dyadic_frame, sample_keys};
 
 /// Asserts that `relative_frame::<T>(s, t)` equals the dyadic f64 reference bit for bit,
 /// and that the reference is representable in T.

@@ -9,17 +9,17 @@ use tetraleaf_ref::helmholtz::p2p;
 
 pub type C = Complex<f64>;
 
-/// SplitMix64, uniform in [−1, 1).
-pub struct Rng(pub u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl Rng {
-    pub fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        2.0 * ((z >> 11) as f64 / (1u64 << 53) as f64) - 1.0
+/// The draw of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Signed {
+    /// Uniform in [−1, 1): 2 u − 1 for u the value of [`SplitMix64::uniform`].
+    fn signed(&mut self) -> f64;
+}
+
+impl Signed for SplitMix64 {
+    fn signed(&mut self) -> f64 {
+        2.0 * ((self.next_u64() >> 11) as f64 / (1u64 << 53) as f64) - 1.0
     }
 }
 

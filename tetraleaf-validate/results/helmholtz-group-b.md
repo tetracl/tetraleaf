@@ -391,7 +391,7 @@ W,X` with the device's, five launches each in A B B A A order (`--evals 10`), `w
 Not adopted: the device's crossovers convert far fewer pairs but move the evaluation by 0.945–1.060×, within the spreads
 (0.2–15 %), three cases 5–6 % slower. Laplace's device keeps the host model's crossovers under `Auto`.
 
-## 8. D9 (CHA.8b, constraint 1)
+## 8. D9 (CHA.8c, constraint 1)
 
 Laplace's device code changes by moves (`Link` and three functions into `device_shared.rs`) and two new `DataKind`s, which
 Laplace never moves; its host path is untouched. `tools/helmholtz/ch7-5f-runs.sh`'s stage `bench` (`tetraleaf-bench

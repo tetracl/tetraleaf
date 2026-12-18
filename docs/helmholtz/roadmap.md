@@ -1435,18 +1435,11 @@ item is removed only where the task names it.
   --budget` gone; `Auto` the same on all 42 (precision, p) cells. Signed off 2026-11-19 at the
   plan (the user, all four as recommended: "Go ahead", keep `one_rank`, "Drop budget_mb only",
   "Skip D9 runs").
-- [ ] **CHA.4 A test-support crate.** Review T1, C3. A small crate without workspace
-  dependencies (the generator, the point sets, the error norms, the machine facts) that
-  every crate may dev-depend on and tetraleaf-bench depends on in place of tetraleaf-validate
-  where that is all it needs. *Done when:* the copies of the generator (41 at the first review,
-  52 files at the second, review 2026-11-19) and the copies of
-  `relative_l2` (eleven), `plummer` and `cube` replaced where the draws stay the same (checked per
-  file by the tests' own fixed values); `workspace-structure.md` has the crate. Also (the H4 gate's second run, the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25,
-  K9, T1): the device examples' shared helpers (`time` and `warm_up`, byte-identical in three and four
-  of `m2l_kernels.rs`, `rotation_kernels.rs`, `gemm_variants.rs`, `translation_kernels.rs`; the spike
-  reference constants; `relative_l2`) in one `gpu`-gated module of tetraleaf-validate; the MPI tests'
-  `union`, `share` and `union_points` (`mpi_exec.rs`, `helmholtz_common/mod.rs`, `multi_rank.rs`,
-  `device_ranks.rs`) in one place.
+- [x] **CHA.4 A test-support crate.** Review T1, C3, K9. Done in group H (record `docs/helmholtz/tasks/group-h.md`):
+  `tetraleaf-test-support` (`SplitMix64`, `points::{cube, plummer}`, `relative_l2`; no dependencies), validate re-exporting;
+  39 of the 61 files with the generator's constant on it, bit for bit (22 hashes, seeds or other maps kept), the `&[f64]`
+  `relative_l2`s, `cube`s and `plummer`s where equal; `tetraleaf_validate::device_examples` (gpu) and `tests/ranks_common/`.
+  Bench keeps validate (it needs `Workload`, `Oracle`): "Q as recommended" under the standing rule, 2026-12-17.
 - [x] **CHA.5 The Helmholtz builder's measurement settings apart.** Review P2, P5, with the Alsos of the reviews of
   2026-11-19 to 2026-12-14 and of the H2, H4 and H5 gates' triage. Done as CHA.5a–f (2026-12-15 to 2026-12-16, the user:
   "Split b–f, b first (Recommended)"), ticked with CHA.5f; CHA.5g, added at the H7 gate, is a line of its own. The full
@@ -1636,13 +1629,19 @@ item is removed only where the task names it.
   `helmholtz/device/{leaf,rcr,diagonal,views}.rs`, before CH7.8; `tetraleaf-plan/src/exchange.rs` (2,875 lines) into a
   module per exchange, `LevelExchange::new` taking the send predicate that `LocalLevel` repeats.
   Its device part (review 2026-12-16, C19: `device_shared.rs` and the `helmholtz/device/` split) on the priority list from 2026-12-17, item 4 (the H9 gate, question 4; the user: "1-4 as recommended").
-  It is split from CHA.8 when planned; the rest of CHA.8 stays off the list. Done as CHA.8b (group B).
+  It is split from CHA.8 when planned; the rest of CHA.8 stays off the list. Done in part: CHA.8a, CHA.8b (group H), CHA.8c (group B:
+  the device part, C19); open: group E's `exchange.rs` (C22).
+- [x] **CHA.8b The rest of CHA.8 but groups B's and E's parts (group H).** Record `docs/helmholtz/tasks/group-h.md`, report
+  `tetraleaf-validate/results/helmholtz-group-h.md`. `tests/mpi_exec/` (one `Tally`) and `tetraleaf-plan/tests/mpi_regressions/`
+  as modules; `fmm/{options,report}.rs`, `translate/`, `octree/implementation/`, `device/` (`DeviceOperator::new` a host and a
+  device phase); moves only (`tools/helmholtz/group-h-check.py`), bit for bit, D9 within the spread on Kathleen and locust;
+  `check_shipped` (`check` under the defaults, complex k and Yukawa); `default_builder` without `PerRank` (five checks name it).
 - [x] **CHA.8a `tests/helmholtz_fmm.rs` split.** Review 2026-12-03, T2. Record: `docs/helmholtz/tasks/CHA.8a.md`.
   6,979 lines in one `#[test]` to four MPI executables (core 648 lines, M2L 1,994, near 857, Yukawa 1,490)
   over `tests/helmholtz_common/` (2,185); moves only (`tools/helmholtz/cha-8a-check.py`: 101 items, 75
   statements, the same 282 printed lines); in the MPI list and the CLAUDE.md files. Q1 (the user,
   2026-12-04: "Q1 as recommended"): `run-tests-rustfft` runs `helmholtz_m2l` alone, the one with `check_phi_step`.
-- [x] **CHA.8b The device operators' shared plumbing and the Helmholtz device split.** Group B (review 2026-12-16, C19):
+- [x] **CHA.8c The device operators' shared plumbing and the Helmholtz device split.** Group B (review 2026-12-16, C19):
   `device_shared.rs` (`Link`, `point_offsets`, `source_kind`, `same_type`), `helmholtz/device/{mod, leaf, views, rcr,
   diagonal, exchange, matrix, plane_wave}.rs`; moves only, Laplace's device outputs bit for bit on CUDA, D9 (report §8).
 - [ ] **CHA.9 Documentation of what is, not of how it came.** Review K1, L4. *Done when:*

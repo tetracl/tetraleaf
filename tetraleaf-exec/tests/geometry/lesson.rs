@@ -18,7 +18,7 @@ use tetraleaf_exec::geometry::{contains, leaf_coordinates, radius, relative_fram
 use tetraleaf_octree::morton;
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
-use crate::common::{SplitMix64, generic_domain};
+use crate::common::{Draws, SplitMix64, generic_domain};
 
 /// Tolerance of the leaf-scaled f32 path, relative to Σ |q| / |x − y|.
 const TOL: f64 = 1e-6;

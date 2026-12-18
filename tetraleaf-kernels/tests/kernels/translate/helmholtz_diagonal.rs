@@ -55,7 +55,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
     CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, class_bounds,
 };
 
-use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
 
 type C = Complex<f64>;
 
@@ -67,7 +67,7 @@ const CONVERSIONS: f64 = 256.0;
 
 // --- Data ------------------------------------------------------------------------------------
 
-fn values(rng: &mut Rng, n: usize) -> Vec<f64> {
+fn values(rng: &mut SplitMix64, n: usize) -> Vec<f64> {
     (0..n)
         .map(|_| (rng.next_u64() >> 11) as f64 / (1u64 << 52) as f64 - 1.0)
         .collect()
@@ -167,7 +167,7 @@ struct Batch {
 }
 
 impl Batch {
-    fn new(rng: &mut Rng, count: usize) -> Self {
+    fn new(rng: &mut SplitMix64, count: usize) -> Self {
         let total = count + 3;
         let first_box = 2;
         let order = rng.permutation(total);
@@ -486,7 +486,7 @@ fn check_conversions(
     device: &mut Device,
     layout: DiagonalLayout,
     case: Case,
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
 ) -> (f64, f64) {
     let Case {
         p,
@@ -707,7 +707,7 @@ fn conversions_cases(degrees: &[usize]) -> Vec<Case> {
 
 fn run_conversions(device: &mut Device, degrees: &[usize]) {
     let layout = DiagonalLayout::default_for(device.info());
-    let mut rng = Rng::new(17);
+    let mut rng = SplitMix64::new(17);
     for case in conversions_cases(degrees) {
         let (s2f, f2r) = check_conversions(device, layout, case, &mut rng);
         println!(
@@ -726,7 +726,7 @@ fn conversions_at_p_66(device: &mut Device) {
 
 fn conversions_at_high_degrees(device: &mut Device) {
     let layout = DiagonalLayout::default_for(device.info());
-    let mut rng = Rng::new(19);
+    let mut rng = SplitMix64::new(19);
     for p in [131, 245] {
         let case = Case {
             p,
@@ -745,7 +745,7 @@ fn conversions_at_high_degrees(device: &mut Device) {
 
 /// The rows of a pairs view: an empty row, a row of every offset in a random order of slots,
 /// and random rows; `slot_bound` signature slots.
-fn pair_rows(rng: &mut Rng, slot_bound: usize) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+fn pair_rows(rng: &mut SplitMix64, slot_bound: usize) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
     let mut offsets_csr = vec![0u32];
     let (mut slots, mut offsets) = (Vec::new(), Vec::new());
     let mut push_row = |entries: Vec<(u32, u32)>, slots: &mut Vec<u32>, offsets: &mut Vec<u32>| {
@@ -802,7 +802,7 @@ fn launch_pairs(
     download(device, &accumulators)
 }
 
-fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut Rng) -> f64 {
+fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut SplitMix64) -> f64 {
     let split = fma_may_split(device.backend());
     let all: Vec<usize> = (0..CLASS_COUNT).collect();
     let m2l = DiagonalM2l::<f64>::build(p, k, &all, TransferBuild::Direct, &Serial, None);
@@ -945,7 +945,7 @@ fn check_pairs(device: &mut Device, p: usize, k: C, rng: &mut Rng) -> f64 {
 }
 
 fn run_pairs(device: &mut Device, degrees: &[usize]) {
-    let mut rng = Rng::new(23);
+    let mut rng = SplitMix64::new(23);
     for &p in degrees {
         for k in [C::new(20.0, 0.0), C::new(20.0, 2.0)] {
             let worst = check_pairs(device, p, k, &mut rng);
@@ -977,7 +977,7 @@ fn frame(o: [i32; 3]) -> Frame<f64> {
 }
 
 /// The multipole of degree p of 40 complex charges in the source box (the tables' measure).
-fn physical_multipole(p: usize, level: &Level<f64>, rng: &mut Rng) -> Vec<f64> {
+fn physical_multipole(p: usize, level: &Level<f64>, rng: &mut SplitMix64) -> Vec<f64> {
     let points: Vec<[f64; 3]> = (0..40)
         .map(|_| {
             let v = values(rng, 3);
@@ -1029,7 +1029,13 @@ struct Chain {
 /// CH7.4a, the record's deviation): the device local within 0.1 E of the class from the host
 /// chain's (relative ℓ2), against RCR within 2E (CH4.2's acceptance, `diagonal_transfer.rs`) and
 /// within 1.1 times the host chain's error; then the whole row in one accumulator.
-fn check_chain(device: &mut Device, ka: f64, eta: f64, epsilon: f64, rng: &mut Rng) -> Chain {
+fn check_chain(
+    device: &mut Device,
+    ka: f64,
+    eta: f64,
+    epsilon: f64,
+    rng: &mut SplitMix64,
+) -> Chain {
     let a = 3f64.sqrt();
     let k = C::new(ka / a, eta * ka / a);
     let p = formula_degree(ka, epsilon);
@@ -1197,7 +1203,7 @@ fn check_row(
     level: &Level<f64>,
     diagonal: &[usize],
     bounds: &[f64],
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
 ) {
     let p = conversions.degree();
     let layout = DiagonalLayout::default_for(device.info());
@@ -1325,7 +1331,7 @@ fn check_row(
 }
 
 fn the_chain_against_rcr(device: &mut Device) {
-    let mut rng = Rng::new(29);
+    let mut rng = SplitMix64::new(29);
     for (ka, eta, epsilon) in [
         (20.0, 0.0, 1e-3),
         (6.0, 0.0, 1e-6),
@@ -1349,7 +1355,7 @@ fn identities(device: &mut Device) {
     let device_conversions = upload_conversions(device, &conversions);
     let samples = conversions.samples();
     let stride = SampleColumns { stride: samples };
-    let mut rng = Rng::new(31);
+    let mut rng = SplitMix64::new(31);
     let boxes = 6;
     let q = p;
     let len = 2 * (q + 1) * (q + 1);
@@ -1744,7 +1750,7 @@ fn boxes_below_the_first_box(device: &mut Device) {
     let (len, samples) = (conversions.expansion_len(), conversions.samples());
     let stride = SampleColumns { stride: samples };
     let layout = DiagonalLayout::default_for(device.info());
-    let mut rng = Rng::new(37);
+    let mut rng = SplitMix64::new(37);
     let mut scratch = DiagonalScratch::new(device, &device_conversions, 2).unwrap();
     // The expansions hold boxes 4 and 5; the batch names boxes 1 (below) and 5.
     let multipoles = values(&mut rng, 2 * len);
@@ -1773,7 +1779,7 @@ fn boxes_below_the_first_box(device: &mut Device) {
         )
         .unwrap();
         let accumulators = device
-            .upload(&values(&mut Rng::new(41), 2 * boxes.len() * samples))
+            .upload(&values(&mut SplitMix64::new(41), 2 * boxes.len() * samples))
             .unwrap();
         let mut locals = device.upload(&vec![0.5; 2 * len]).unwrap();
         diagonal_f2r(

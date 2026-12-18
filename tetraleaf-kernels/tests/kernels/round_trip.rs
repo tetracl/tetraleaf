@@ -5,7 +5,7 @@
 
 use tetraleaf_kernels::{Device, DeviceElement};
 
-use crate::common::{Rng, TestFloat, assert_bits, tests_on};
+use crate::common::{Draws, SplitMix64, TestFloat, assert_bits, tests_on};
 
 /// The sizes of the default run; 10⁶ has its own tests.
 const SIZES: [usize; 4] = [0, 1, 7, 1000];
@@ -149,7 +149,7 @@ fn views_f64(device: &mut Device) {
 
 fn views_u32(device: &mut Device) {
     for n in VIEW_SIZES {
-        let data = Rng::new(41 + n as u64).u32s(n);
+        let data = SplitMix64::new(41 + n as u64).u32s(n);
         views_and_owned_writes(device, &data, &mut |what, got, want| {
             assert_eq!(got, want, "n = {n}: {what}");
         });
@@ -160,7 +160,7 @@ fn views_u32(device: &mut Device) {
 /// Float data of length n: the special values cycled, then any bit pattern.
 fn float_patterns<T: TestFloat>(n: usize, seed: u64) -> [Vec<T>; 2] {
     let specials = T::specials();
-    let mut rng = Rng::new(seed);
+    let mut rng = SplitMix64::new(seed);
     [
         (0..n).map(|i| specials[i % specials.len()]).collect(),
         (0..n).map(|_| T::random_bits(&mut rng)).collect(),
@@ -190,7 +190,7 @@ fn round_trip_float<T: TestFloat>(device: &mut Device, sizes: &[usize]) {
 
 fn round_trip_u32_sizes(device: &mut Device, sizes: &[usize]) {
     for &n in sizes {
-        let mut rng = Rng::new(n as u64);
+        let mut rng = SplitMix64::new(n as u64);
         let mut data = rng.u32s(n);
         for (d, s) in data.iter_mut().zip([0, 1, u32::MAX, 1 << 31]) {
             *d = s;

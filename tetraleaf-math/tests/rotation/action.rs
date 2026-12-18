@@ -5,7 +5,7 @@ use tetraleaf_math::harmonics::{irregular, regular};
 use tetraleaf_math::rotation::{blocks, blocks_len, to_irregular};
 use tetraleaf_math::{Layout, RealScalar};
 
-use crate::common::{SplitMix64, degree_relative_error};
+use crate::common::{Draws, SplitMix64, degree_relative_error};
 use crate::support::{apply, mat_vec, orthonormal_weight, random_rotation};
 
 type Eval<S> = fn(usize, [S; 3], &mut [S]);

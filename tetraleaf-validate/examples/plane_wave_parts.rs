@@ -32,19 +32,7 @@ use std::time::Instant;
 use tetraleaf_simd::{Isa, SimdScalar, WaveBlock, WaveKernel};
 use tetraleaf_tables::PlaneWaveTables;
 use tetraleaf_tables::plane_wave::Direction;
-
-/// SplitMix64.
-struct Rng(u64);
-
-impl Rng {
-    fn unit(&mut self) -> f64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        ((z ^ (z >> 31)) >> 11) as f64 * 2f64.powi(-53)
-    }
-}
+use tetraleaf_validate::SplitMix64;
 
 const PARTS: [&str; 8] = [
     "rotate in",
@@ -87,9 +75,9 @@ fn parts<T: SimdScalar>(p: usize, isa: Isa, boxes: usize, repeats: usize) -> [f6
         .collect();
     let layout = kernel.tables(&blocks, tables.cos(), tables.sin());
     let (n, w) = ((p + 1) * (p + 1), tables.wave_len());
-    let mut rng = Rng(0x9a + p as u64);
+    let mut rng = SplitMix64::new(0x9a + p as u64);
     let multipoles: Vec<T> = (0..boxes * n)
-        .map(|_| T::from_f64(rng.unit() - 0.5))
+        .map(|_| T::from_f64(rng.uniform() - 0.5))
         .collect();
     let mut rotated = vec![T::zero(); n];
     let mut modes = vec![T::zero(); 4 * tables.mode_count()];
@@ -130,7 +118,7 @@ fn parts<T: SimdScalar>(p: usize, isa: Isa, boxes: usize, repeats: usize) -> [f6
     let a = geometry.max_accumulators();
     let mut accs = vec![T::zero(); a * w];
     let sources: Vec<usize> = (0..parents * 216)
-        .map(|_| (rng.unit() * boxes as f64) as usize % boxes)
+        .map(|_| (rng.uniform() * boxes as f64) as usize % boxes)
         .collect();
     let (mut wave_offsets, mut shift_offsets) = (Vec::new(), Vec::new());
     let mut incoming = vec![T::zero(); w];

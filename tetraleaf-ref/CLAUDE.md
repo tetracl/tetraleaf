@@ -124,7 +124,7 @@ and the RCR chains against the dipole direct sum; k → 0 against Laplace's dipo
 ## Allowed dependencies
 tetraleaf-math (with its re-exported `Complex` for the Helmholtz family), num-traits;
 dev-dependencies: proptest, approx, serde_json (the dipole fixture, Phase 6 T8, and the
-Helmholtz fixture, CH1.3a).
+Helmholtz fixture, CH1.3a), tetraleaf-test-support (the tests' generator, Helmholtz CHA.4).
 No MPI, no octree, no CubeCL, and no dependency on tetraleaf-validate (not even as a
 dev-dependency). Anything else needs a note in the PR.
 

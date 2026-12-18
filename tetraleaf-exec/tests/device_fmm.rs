@@ -97,6 +97,7 @@ use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_math::RealScalar;
 use tetraleaf_ref::p2p::direct_sum;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::{SplitMix64, points};
 
 mod output_common;
 
@@ -123,29 +124,13 @@ const F64_POINTS: [(usize, usize); 3] = [(8, N), (12, N), (18, N)];
 /// The cube's extra size on CUDA, at p = 8 in f32 and f64.
 const LARGE: usize = 1_000_000;
 
-/// SplitMix64, as `tetraleaf_validate::SplitMix64`.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    fn uniform(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * self.uniform()
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Below {
     /// Uniform in 0..n (n ≤ 2³², with a negligible bias).
+    fn below(&mut self, n: usize) -> usize;
+}
+
+impl Below for SplitMix64 {
     fn below(&mut self, n: usize) -> usize {
         (((self.next_u64() >> 32) * n as u64) >> 32) as usize
     }
@@ -175,9 +160,7 @@ fn normal(rng: &mut SplitMix64) -> f64 {
 /// `tetraleaf_validate::fmm_accuracy::Distribution`.
 fn distribution(name: &str, rng: &mut SplitMix64, n: usize) -> Vec<[f64; 3]> {
     match name {
-        "cube" => (0..n)
-            .map(|_| core::array::from_fn(|_| rng.range(-1.0, 1.0)))
-            .collect(),
+        "cube" => points::cube(rng, n, [0.0; 3], 1.0),
         "plummer" => {
             let mass = 1000.0 / 101.0f64.powf(1.5);
             (0..n)
@@ -230,7 +213,7 @@ struct Problem {
 
 impl Problem {
     fn new(name: &'static str, n: usize) -> Self {
-        let mut rng = SplitMix64(SEED);
+        let mut rng = SplitMix64::new(SEED);
         let points = distribution(name, &mut rng, n);
         let mut order: Vec<usize> = (0..n).collect();
         for i in 0..SAMPLED {
@@ -240,7 +223,7 @@ impl Problem {
         order.truncate(SAMPLED);
         let charges = (0..CHARGE_VECTORS)
             .map(|k| {
-                let mut rng = SplitMix64(SEED + 1 + k);
+                let mut rng = SplitMix64::new(SEED + 1 + k);
                 (0..n).map(|_| rng.range(-1.0, 1.0)).collect()
             })
             .collect();

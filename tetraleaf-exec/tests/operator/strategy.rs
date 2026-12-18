@@ -10,8 +10,8 @@ use tetraleaf_tables::cache::TableKind;
 use tetraleaf_tables::geometry::m2l_offsets;
 
 use crate::common::{
-    Kind, STRATEGIES, SplitMix64, Worst, degree_error, dense, len, operator, random_coefficients,
-    random_pair, terms,
+    Draws, Kind, STRATEGIES, SplitMix64, Worst, degree_error, dense, len, operator,
+    random_coefficients, random_pair, terms,
 };
 
 /// The rule of Phase 6 T11, restated: PlaneWave from f64 p = 7 and f32 p = 8, Batched
@@ -189,7 +189,7 @@ fn dense_classes_and_rotation_give_the_same_translations() {
 fn batched_holds_the_dense_tables_and_names_its_kernel() {
     // Phase 6 T2 (C6.6). Error measures: exact equality of strategies, kinds, kernels and
     // the bits of every pair translation. The level calls of `Batched` (per block, through
-    // the column kernel) are checked against `Dense` bit for bit in `tests/mpi_exec.rs`;
+    // the column kernel) are checked against `Dense` bit for bit in `tests/mpi_exec/`;
     // here its tables and settings.
     let p = 4;
     let (dense, batched) = (Tables::<f64>::build(p, M2lStrategy::Dense), {

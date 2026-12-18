@@ -3,7 +3,7 @@
 
 use tetraleaf_ref::{Frame, Workspace, leaf, p2p};
 
-use crate::common::{SQRT3, SplitMix64, frames, len, place};
+use crate::common::{Draws, SQRT3, SplitMix64, frames, len, place};
 
 type Dipole = fn(usize, &Frame<f64>, &[[f64; 3]], &[[f64; 3]], &mut Workspace<f64>, &mut [f64]);
 

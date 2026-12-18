@@ -78,6 +78,9 @@ use tetraleaf_exec::fmm::{FmmBuilder, KindTiming};
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_exec::tables::M2lStrategy;
 use tetraleaf_ref::p2p::direct_sum;
+use tetraleaf_test_support::SplitMix64;
+#[cfg(feature = "gpu")]
+use tetraleaf_test_support::relative_l2;
 
 mod kind_common;
 mod output_common;
@@ -91,24 +94,13 @@ const PREDICTION: [(usize, f64); 2] = [(3, 1.77e-3), (8, 1.08e-5)];
 const DEVICE_F64: [(usize, Option<f64>); 3] =
     [(3, Some(1.77e-3)), (8, Some(1.08e-5)), (18, Some(6.74e-9))];
 
-/// SplitMix64, as in the other tests.
-struct SplitMix64(u64);
-
-impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [lo, hi).
-    fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        lo + (hi - lo) * ((self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64))
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Below {
     /// Uniform in 0..n (n ≤ 2³², with a negligible bias).
+    fn below(&mut self, n: usize) -> usize;
+}
+
+impl Below for SplitMix64 {
     fn below(&mut self, n: usize) -> usize {
         (((self.next_u64() >> 32) * n as u64) >> 32) as usize
     }
@@ -160,7 +152,7 @@ fn uniform_tree_within_twice_the_prediction() {
     assert_eq!(comm.size(), 1, "the gate runs on one rank");
 
     let n = 100_000;
-    let mut rng = SplitMix64(SEED);
+    let mut rng = SplitMix64::new(SEED);
     let points: Vec<[f64; 3]> = (0..n)
         .map(|_| core::array::from_fn(|_| rng.range(-1.0, 1.0)))
         .collect();
@@ -174,7 +166,7 @@ fn uniform_tree_within_twice_the_prediction() {
     let sampled: Vec<[f64; 3]> = sample.iter().map(|&i| points[i]).collect();
     let charges: Vec<Vec<f64>> = (0..CHARGE_VECTORS)
         .map(|k| {
-            let mut rng = SplitMix64(SEED + 1 + k);
+            let mut rng = SplitMix64::new(SEED + 1 + k);
             (0..n).map(|_| rng.range(-1.0, 1.0)).collect()
         })
         .collect();
@@ -413,15 +405,6 @@ fn kind_timings(points: &[[f64; 3]], charges: &[f64], comm: &mpi::topology::Simp
         ms(last.remainder().expect("kind timings")),
         by_kind.join(", ")
     );
-}
-
-/// The relative L2 difference of `a` from `b`.
-#[cfg(feature = "gpu")]
-fn relative_l2(a: &[f64], b: &[f64]) -> f64 {
-    let (d2, r2) = a.iter().zip(b).fold((0.0f64, 0.0f64), |(d2, r2), (x, y)| {
-        (d2 + (x - y).powi(2), r2 + y * y)
-    });
-    (d2 / r2).sqrt()
 }
 
 /// The gate on each device backend compiled in (module documentation, "Device path"):

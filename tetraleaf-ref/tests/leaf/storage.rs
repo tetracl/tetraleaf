@@ -4,7 +4,7 @@
 use tetraleaf_math::{Layout, harmonics};
 use tetraleaf_ref::{Workspace, leaf};
 
-use crate::common::{P_MAX, SplitMix64, frames, len, place};
+use crate::common::{Draws, P_MAX, SplitMix64, frames, len, place};
 
 /// conj(X) in real storage: X with the slots m < 0 (imaginary parts) negated.
 fn conjugate(p: usize, mut values: Vec<f64>) -> Vec<f64> {

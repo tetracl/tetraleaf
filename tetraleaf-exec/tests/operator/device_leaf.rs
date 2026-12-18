@@ -77,7 +77,7 @@ use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_ref::{Frame, Workspace, leaf};
 
 use crate::common::{
-    Basis, Kind, SplitMix64, absolute_frame, degree_error, dyadic_domain, evaluation_terms,
+    Basis, Draws, Kind, SplitMix64, absolute_frame, degree_error, dyadic_domain, evaluation_terms,
     grid_points, key_radius, len, neighbours, point_terms, random_coefficients, source_chunk,
     target_chunk, touches,
 };

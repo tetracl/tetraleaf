@@ -225,7 +225,7 @@ locust released in the ledger at 05:26.
 
 ## Outcome
 
-- CHA.8b (the device part): `device_shared.rs`, `helmholtz/device/` in eight modules; Laplace's device outputs bit for bit on
+- CHA.8c (the device part): `device_shared.rs`, `helmholtz/device/` in eight modules; Laplace's device outputs bit for bit on
   CUDA (18 files, against main a9364c46 and 3e4cce46).
 - CH7.8: residency; the evaluation 0.560× `main`'s on CUDA, every output bit for bit, transfers GBs → MBs; the Alsos done
   or measured (the signature store, A33, B44, G7; B39 → CH7.10).

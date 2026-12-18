@@ -100,7 +100,7 @@
 //! The crate checks topology and data flow, not values. The lists are compared with a
 //! brute-force geometric oracle, the exchanges with values seeded from the keys, and
 //! the evaluator with test operators that record the calls, the batches and the pairs
-//! they are handed (`tests/mpi_regressions.rs`, on any number of ranks), and with an
+//! they are handed (`tests/mpi_regressions/`, on any number of ranks), and with an
 //! order-sensitive mixing operator whose every value on several ranks must be the
 //! one-rank value of the same tree, bit for bit (Phase 5S T5). The
 //! redistribution is checked by round trips of payloads that name their origin, for

@@ -81,6 +81,9 @@ use tetraleaf_tables::cache::Stored;
 use tetraleaf_tables::{L2lTables, M2mTables};
 use tetraleaf_validate::SplitMix64;
 use tetraleaf_validate::bench::{cores, cpu_model, median_time_per_call, target, toolchain};
+use tetraleaf_validate::device_examples::{
+    SPIKE_COLUMNS, SPIKE_DEGREES, SPIKE_DEVICE, SPIKE_HAND, SPIKE_LIBRARY, warm_up,
+};
 use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Problem};
 use tetraleaf_validate::peaks::{self, Peaks};
 
@@ -93,27 +96,6 @@ impl<T: DeviceFloat + Stored> Value for T {}
 fn value<T: Value>(x: f64) -> T {
     <T as RealScalar>::from_f64(x)
 }
-
-/// The device whose figures the spike measured (results-m3max-0.11.md).
-const SPIKE_DEVICE: &str = "Apple M3 Max";
-
-/// The spike's Metal f32 GFLOP/s (results-m3max-0.11.md): per p of [`SPIKE_DEGREES`] and B
-/// of [`SPIKE_COLUMNS`], the best hand-written kernel (`tiled-smem`, `tiled-reg-cols`,
-/// `tiled-reg-rows`) and the library `simple_cyclic_cmma` (`None`: rejected).
-const SPIKE_DEGREES: [usize; 4] = [4, 8, 12, 16];
-const SPIKE_COLUMNS: [usize; 3] = [1_000, 10_000, 100_000];
-const SPIKE_HAND: [[f64; 3]; 4] = [
-    [239.0, 1431.4, 3078.5],
-    [625.4, 3585.1, 2921.2],
-    [1426.1, 3903.3, 3081.7],
-    [2145.5, 3572.2, 3309.8],
-];
-const SPIKE_LIBRARY: [[Option<f64>; 3]; 4] = [
-    [None, None, None],
-    [Some(2045.2), Some(3792.3), Some(4052.7)],
-    [Some(3396.3), Some(4538.9), Some(3955.4)],
-    [Some(3894.3), Some(4474.6), Some(4203.7)],
-];
 
 /// The command line.
 struct Arguments {
@@ -637,20 +619,6 @@ fn measure<T: Value>(
         });
     }
     rows
-}
-
-/// Keeps the device busy for half a second, so that the first timed launch does not meet a
-/// GPU clocked down while the host built the FMM (the first row was 10–30 times slower
-/// than the same shape later without it).
-fn warm_up(device: &mut Device) {
-    let mut buffer = device.alloc::<f32>(1 << 22).unwrap();
-    let start = Instant::now();
-    while start.elapsed().as_secs_f64() < 0.5 {
-        for _ in 0..16 {
-            tetraleaf_kernels::movement::zero(device, buffer.as_slice_mut()).unwrap();
-        }
-        device.sync().unwrap();
-    }
 }
 
 /// The spike's cell nearest (p, columns): (p, B, best hand-written, library).

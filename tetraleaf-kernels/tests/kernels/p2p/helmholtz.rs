@@ -28,7 +28,7 @@ use tetraleaf_math::Complex;
 use tetraleaf_ref::helmholtz::p2p::{direct_sum, direct_sum_yukawa, p2p as ref_p2p, p2p_yukawa};
 
 use super::{fmm_rows, frame, layouts, sizes};
-use crate::common::{Rng, tests_on};
+use crate::common::{Draws, SplitMix64, tests_on};
 
 /// u_T of f64.
 const U: f64 = 1.0 / 9_007_199_254_740_992.0;
@@ -387,12 +387,12 @@ fn assert_same_bits(what: &str, got: &[f64], want: &[f64]) {
 }
 
 /// A uniform value in [0, 1).
-fn uniform(rng: &mut Rng) -> f64 {
+fn uniform(rng: &mut SplitMix64) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// A charge with 2⁻²⁰ ≤ |q| ≤ 1 and a random sign (zero one time in 64).
-fn charge(rng: &mut Rng) -> f64 {
+fn charge(rng: &mut SplitMix64) -> f64 {
     if rng.below(64) == 0 {
         return 0.0;
     }
@@ -453,7 +453,7 @@ impl Worst {
 /// Re(k̂) r ≤ 2¹⁰ and Im(k̂) r ≤ 512 within the contract.
 fn pair_terms(device: &mut Device) {
     let count = 4096;
-    let mut rng = Rng::new(0x4e1_0001);
+    let mut rng = SplitMix64::new(0x4e1_0001);
     let mut leaves = Vec::with_capacity(count);
     while leaves.len() < count {
         let scale = 2f64.powf(-(rng.below(40) as f64));
@@ -575,7 +575,7 @@ fn pair_terms(device: &mut Device) {
 /// FMM-shaped rows (Laplace's `fmm_rows`: a target leaf on level 2, 9 or 16, its neighbours on
 /// its own, the coarser and the finer level, coincident pairs, leaves from 0 to three tiles + 1)
 /// with `columns` charges per point.
-fn helmholtz_rows(rng: &mut Rng, tile: usize, kind: HelmholtzP2pKind) -> Problem {
+fn helmholtz_rows(rng: &mut SplitMix64, tile: usize, kind: HelmholtzP2pKind) -> Problem {
     let laplace = fmm_rows::<f64>(rng, &sizes(tile), 4096);
     let w = kind.charge_columns();
     let leaves = laplace
@@ -612,7 +612,7 @@ fn sums(device: &mut Device) {
         let tile = layout.tile(device.info(), Precision::F64);
         let (mut ep, mut eg) = (0.0f64, 0.0f64);
         for (case, &kind) in kinds.iter().enumerate() {
-            let mut rng = Rng::new(0x4e1_0002 ^ (tile as u64) << 8 ^ case as u64);
+            let mut rng = SplitMix64::new(0x4e1_0002 ^ (tile as u64) << 8 ^ case as u64);
             let problem = helmholtz_rows(&mut rng, tile, kind);
             let output = run(device, &problem, layout, gradients, None);
             let k = wavenumber(kind);
@@ -675,7 +675,7 @@ fn invariance_and_layouts(device: &mut Device) {
         .chain(kinds_at([0.0, 3.0], 2))
         .enumerate()
     {
-        let mut rng = Rng::new(0x4e1_0003 ^ case as u64);
+        let mut rng = SplitMix64::new(0x4e1_0003 ^ case as u64);
         let tile = layouts[0].tile(device.info(), Precision::F64);
         let problem = helmholtz_rows(&mut rng, tile, kind);
         for gradients in [false, true] {
@@ -727,7 +727,7 @@ fn several_vectors(device: &mut Device) {
     {
         let layout = gpu_layouts(device)[0];
         let tile = layout.tile(device.info(), Precision::F64);
-        let mut rng = Rng::new(0x4e1_0004 ^ case as u64);
+        let mut rng = SplitMix64::new(0x4e1_0004 ^ case as u64);
         let problem = helmholtz_rows(&mut rng, tile, kind);
         let all = run(device, &problem, layout, true, None);
         let one_kind = match kind {
