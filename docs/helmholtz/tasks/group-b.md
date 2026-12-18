@@ -197,8 +197,16 @@ lane's machine).
   started 01:17 on the residency commit b759c120): the Laplace device A/B on CUDA 18 files bit for bit; the Helmholtz
   device A/B (8 lines, 1 and 2 ranks) the same fingerprints and errors, only the device table's transfer counts differ;
   Clippy `cpu,cuda` clean; `cargo test -p tetraleaf-exec --features cuda --release` pass; `helmholtz_device` on CUDA at
-  2 and 4 ranks pass; the ignored CUDA tests running.
-- locust held in the ledger 01:17–03:30 (correctness), then the campaign. /data at 93 % (133 GB free).
+  2 and 4 ranks pass; the ignored CUDA tests pass (02:38).
+- The campaign's builds done on locust (02:42; out-dir `/data/ucahtbe/runs/group-b/`, base tree
+  `/data/ucahtbe/fmm/group-b-base` at a9364c46). locust handed to group C at 02:43 (first in the queue); group B's
+  campaign queued after it in the ledger. When it is our turn: `tools/gh200/sync.sh`, then on locust from the tree
+  `nohup bash -c ". tools/gh200/env.sh && tools/helmholtz/group-b-runs.sh /data/ucahtbe/runs/group-b
+  /data/ucahtbe/fmm/group-b-base residency kinds lalpha leaf"`, then `group-b-tables.py lalpha <out> <out>/lnear.txt`
+  and `LNEAR=<out>/lnear.txt … lnear`, then D9.
+- The M6: the MPI list at 2 and 4 ranks (opt-level 1) pass; `cargo test -p tetraleaf-exec --lib --test helmholtz --test
+  operator --test geometry` (opt-level 1) pass; `cargo test -p tetraleaf-validate` and `--features cpu --test device_fmm`
+  pass; `helmholtz_device` on the CPU runtime at 1, 2 and 4 ranks pass.
 
 ## Notes for a resumed session
 
