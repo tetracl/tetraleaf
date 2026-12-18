@@ -88,6 +88,9 @@ Stages, each its own commits:
   and 10, Yukawa κD 1 and 30 (`--kd 0 --kim`), each at ε 10⁻³ and 10⁻⁴, random density, and the constant density at the
   high-frequency and complex corners (the worst the record names, CH4.3c3; rule 3). A regime (real low frequency, real high
   frequency, complex, Yukawa) × ε that fails anywhere is refused at that ε; one that passes everywhere is the contract.
+- **The f32 floor** (added after the probe at 10⁻³ and 10⁻⁴, before these runs): the probe's grid at 10⁻⁵ and 10⁻⁶
+  (`ch7-7-runs.sh floor`); the floor is the smallest of 10⁻⁴, 10⁻⁵, 10⁻⁶ at which every regime is within target, and a
+  tolerance below it is refused in f32 (D3's 10⁻⁴ if 10⁻⁵ fails anywhere).
 - **The approximate M2Ls in f32.** The waves and the diagonal form within `PLANE_WAVE_RATIO`/`DIAGONAL_RATIO` (1.1) of
   Rotation's f32 error on the same case, else that form is refused in f32 (Auto takes no waves in f32, and the named
   `PlaneWave` refuses f32).
@@ -119,14 +122,35 @@ and their tests; `repo-checks.py`; `cargo deny` unchanged (no manifest change pl
   kernels' tiles; usage held back (the coordinator, 2026-12-18): lean subagents.
 
 ## Members and checkpoints
-- A: next.
-- B, C, D: open.
+- A (the harness in f32): done, `faa2394b`.
+- B (the host's f32 range and floor): done, `609d011f`. Runs on the M6 (accuracy only), raw outputs in
+  `~/projects/fmm-archive/m6/ch7-7/{probe,floor,forms}` (`ch7-7-runs.sh probe|floor|forms|refusal`, W1 at N = 3·10⁴,
+  one rank, one thread, `--settings defaults`):
+  - probe (10⁻³, 10⁻⁴): every case within ε, φ and ∇φ; f32 ÷ f64 0.95–2.9 (largest where f64 is far below ε).
+  - floor: 10⁻⁵ misses on the constant density under complex k (∇φ 1.43·10⁻⁵); 10⁻⁶ NaN on Yukawa κD = 30 (degrees
+    19–20 at s < 1), refused by the new range check ("level 4's M2L tables leave f32's range at degree 20").
+  - forms: named PlaneWave in f32 1.00–1.06× Rotation's f32; the diagonal form in f32 1.00–1.01× Rotation's with the
+    form off; complex k's levels take no f32 diagonal level (ε_l < 10⁻⁴, M34).
+  - `helmholtz_fmm` at one rank (opt-level 1, 40.7 s): `check_f32` on six scenarios and the refusals pass.
+- C (the device in f32): next.
+- D (the record): open.
 
 ## Decisions taken as recommended (standing rule, 2026-12-17)
 1. Scope: the host's f32 contract first (stages A, B), then the device (C), in one PR (recommended over refusing f32 on
    the device outright: the kernels are generic and the guard is one line each; over splitting: no sign-off or run holds a
    part).
 2. The reading of "within target" and the grid above, before the runs.
+3. f32's floor: 10⁻⁴ (`F32_MIN_TOLERANCE`, refused below it in step 1), by the reading (10⁻⁵ fails on one regime).
+4. f32's range (item 2): the M2L coefficients as stored in f32 checked before the build (q ≤ 17 at s < 1, CH2.3b's probe
+   exactly; 31 at k̂₂ = 3 + 0.5i); the translations' f32 limit measured equal to f64's (coefficients of order one), so
+   their check adds nothing in practice but stays (a superset at q_{l+1}).
+5. M9 (item 1): stated, not refused: on an M2L level of s < 1 the f32 range keeps q ≤ 17, so 1/(2q + 1)!! ≥ 4.5·10⁻²⁰
+   stays normal; elsewhere a flushed coefficient carries a term below (√3/4)^28 ≈ 6·10⁻¹¹ of the sum, under f32's u.
+6. The waves in f32: Auto takes none (as before), a named `PlaneWave` is not refused (within 1.06× Rotation's).
+7. A7/M17 (item 5): the phase bound (32 + 12|k̂|r) u is per term; the FMM at kD = 500 with V pairs as near pairs
+   measured within ε at 10⁻⁴ (4.7·10⁻⁶; f64 4.5·10⁻⁶): f32's contract is the FMM's at ε ≥ 10⁻⁴, the bound not a refusal.
+8. M34 (item 4): settled by the form's f32 rule (`DIAGONAL_F32_MIN_TOLERANCE` on ε_l): complex k's levels stay on RCR in
+   f32, measured within ε.
 
 ## Pending runs
 None yet.
