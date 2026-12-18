@@ -109,7 +109,7 @@ AVX-512), one `helmholtz_boxes --levels` run with the form off and on; the `form
   `laplace-<id>-fmm3d/matched.txt`); a `memory` table (ours' node memory beside FMM3D's peak, two measures); a `cross`
   table (both codes per row and ε: all-target ℓ2, samples ℓ2, worst box and its level, the samples ÷ all-target ratio for
   B19); a `levels` table for G9 if `trace`'s parser does not already serve it; `selftest` cases for each.
-- `tools/helmholtz/ch9-1d-runs.sh`: the campaign's jobs (the rows, ε and splits per job, `GRID_DIR`), one place for the
+- `tools/helmholtz/tasks/ch9-1d-runs.sh`: the campaign's jobs (the rows, ε and splits per job, `GRID_DIR`), one place for the
   commands the report's reproduction names.
 - Report `tetraleaf-validate/results/helmholtz-ch9-1d.md` (d1's sections; d2 appends its own).
 - Docs: `tetraleaf-validate/CLAUDE.md` (one line), roadmap (CH9.1d split into d1 and d2; d1 ticked; CH6.1i under d2),
@@ -134,7 +134,7 @@ about 15 h (tier 6's closed rows out).
   excluded (c11b-004, c11b-013, c11a-011), into `/scratch/scratch/ucahtbe/fmm/runs/ch9-1d/<job>`:
   - `k-grid`: `problems grid` for every d1 `node` row (resumable: the store skips what it holds); its directory is every
     later job's `GRID_DIR` and locust's.
-  - Then the steps of `tools/helmholtz/ch9-1d-runs.sh`, one job each (or two where short), into `runs/ch9-1d/<step>`:
+  - Then the steps of `tools/helmholtz/tasks/ch9-1d-runs.sh`, one job each (or two where short), into `runs/ch9-1d/<step>`:
     `t1a` (tier 1 at D1: W1 at kD = 100, 500, W2 at 500, W3 at 100, W3 at 10⁶ and kD = 500, and `lv-*`, whose problems' ours
     must share the directory), `t1b` (the other tier-1 `node` rows at D1), `a` (the `t1`, `memory`, real-k, dipole and
     rustfft rows), `b` (`pot-*`, `b11-*`, M16, M22, M26 at real k, M18), `c` (`v8-*`, M21), `d` (Laplace's rows with B15
@@ -164,7 +164,7 @@ about 15 h (tier 6's closed rows out).
 7. Kathleen's `v8-w1-500` grid without 3·10⁻³.
 
 ## Members (checkpoint)
-- CH9.1d1: in progress. Plan (d563d8e8); the campaign script `tools/helmholtz/ch9-1d-runs.sh` and `ch9-1c-tables.py`'s
+- CH9.1d1: in progress. Plan (d563d8e8); the campaign script `tools/helmholtz/tasks/ch9-1d-runs.sh` and `ch9-1c-tables.py`'s
   `levels`, `memory`, `laplace`, potentials only in `compare`, the `notrun` outputs (and `main`'s stale `vec8` fixture of the
   selftest fixed). Kathleen: build 693679 done (07:24); grid 693682 done 07:24–09:56 (9,142 s; every launch exit 0
   but `v8-w1-500-grid-fastker-1e-3`, killed out of memory, exit 137: like CH9.1a2a's 3·10⁻³, its matches from the
@@ -188,6 +188,8 @@ about 15 h (tier 6's closed rows out).
 - Kathleen, `singlenode`, archived as each ends: `t1b` + `d` + `e` (submitted 11:12),
   `t1a-levels` (submitted 11:20, queued behind them by the cap of 2). Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
+- Do not sync Kathleen's tree before its queued jobs end: they call the script's old path `tools/helmholtz/ch9-1d-runs.sh`
+  (moved to `tools/helmholtz/tasks/` with `main`'s group I, #414, merged into this branch at 14:05).
 - locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
 
 ## Open questions

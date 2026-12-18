@@ -1,9 +1,9 @@
 #!/bin/bash
-# tools/helmholtz/ch9-1d-runs.sh: the campaign of Helmholtz CH9.1d1 (docs/helmholtz/tasks/CH9.1d.md), the rows of
+# tools/helmholtz/tasks/ch9-1d-runs.sh: the campaign of Helmholtz CH9.1d1 (docs/helmholtz/tasks/CH9.1d.md), the rows of
 # tools/helmholtz/ch9-1-matrix.txt that the two-hour campaigns left out, at real k and Laplace's, as steps of
 # tools/helmholtz/ch9-1-runs.sh. From the repository root, after ch9-1-runs.sh's builds:
 #
-#     tools/helmholtz/ch9-1d-runs.sh <root> <step…>
+#     tools/helmholtz/tasks/ch9-1d-runs.sh <root> <step…>
 #
 # Each step is one launch of ch9-1-runs.sh into <root>/<step> with its rows (ROWS), ε (EPS) and stages; `grid` writes
 # FMM3D's grid tables that every other step reads (GRID_DIR, default <root>/grid; on locust Kathleen's, copied).
@@ -26,7 +26,7 @@ set -u
 root=$1
 shift
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-runs=$here/ch9-1-runs.sh
+runs=$here/../ch9-1-runs.sh
 if [ -n "${SLURM_JOB_ID:-}" ]; then
     node=4x10 whole=1x40
 else
@@ -83,7 +83,7 @@ for s in "$@"; do
         # B15's comparison under Laplace's previous default (Batched, T9's): ours alone, its errors beside PlaneWave's.
         mkdir -p "$root/d"
         T9_DISTS=sphere T9_NS=1000000 T9_PS="8 12" T9_DENSITY=constant T9_STRATEGY=batched \
-            OUT="$root/d/laplace-b15-const-batched" bash "$here/../scaling/run.sh" t9-fmm3d \
+            OUT="$root/d/laplace-b15-const-batched" bash "$here/../../scaling/run.sh" t9-fmm3d \
             > "$root/d/laplace-b15-const-batched.log" 2>&1
         ;;
     e) step e T3 "$E" problems ours eps time ;;
