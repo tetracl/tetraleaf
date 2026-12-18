@@ -946,6 +946,33 @@ fn check_form_choice(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     let ran: Vec<HelmholtzM2l> = (0..fmm.nlevels())
         .map(|l| fmm.report().operator().m2l_on(l))
         .collect();
+    // Under `BuildDecided` (Helmholtz CH4.7b2b) the same levels weighed at the same costs, and a level
+    // moved only where `Build` moves it.
+    let decided = {
+        let (fmm, _) = run(
+            &rule
+                .clone()
+                .tune(|t| t.form_choice(FormChoice::BuildDecided { evaluations: 1 })),
+            inputs,
+            kind,
+            comm,
+        );
+        fmm.report().form_choices().to_vec()
+    };
+    assert_eq!(
+        decided.len(),
+        choices.len(),
+        "{what}: the levels weighed when decided"
+    );
+    for (d, b) in decided.iter().zip(&choices) {
+        assert!(
+            d.level == b.level
+                && d.form_cost == b.form_cost
+                && d.rcr_cost == b.rcr_cost
+                && (!d.to_rcr || b.to_rcr),
+            "{what}: decided {d:?} against build {b:?}"
+        );
+    }
     // The rule priced every waves level with V pairs by its quadrature's waves, and the build took
     // that count (Helmholtz CH4.7b2c): no waves level built counted its nodes a second time.
     let waves_build = fmm.report().operator().plane_wave_table_build();

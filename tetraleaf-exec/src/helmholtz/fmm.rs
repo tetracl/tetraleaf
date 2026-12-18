@@ -1229,8 +1229,13 @@ impl HelmholtzFmmBuilder {
         let operator = self.operator::<T>(densities, &domain, &levels, &agreed, shapes)?;
         // The form choice on the build (Helmholtz CH4.7b2a), on the agreed shapes, before Yukawa's
         // chosen plan, the V rule after the plan and the tables: Auto on real and complex k only.
-        let operator = match self.tuning.form_choice {
-            FormChoice::Build { evaluations }
+        let weighed = match self.tuning.form_choice {
+            FormChoice::Rules => None,
+            FormChoice::Build { evaluations } => Some((evaluations, false)),
+            FormChoice::BuildDecided { evaluations } => Some((evaluations, true)),
+        };
+        let operator = match weighed {
+            Some((evaluations, decided))
                 if self.m2l == HelmholtzM2l::Auto
                     && self.k.kind() != super::WavenumberKind::Yukawa =>
             {
@@ -1238,7 +1243,7 @@ impl HelmholtzFmmBuilder {
                     &self.priced_cost_model(agreed.isa),
                     &table_build_costs(agreed.isa),
                     build_load_factor(agreed.isa),
-                    evaluations,
+                    (evaluations, decided),
                     self.tuning.pair_calls,
                     self.gradients,
                 )
@@ -2226,6 +2231,14 @@ pub enum FormChoice {
     /// gave it: bit for bit the override's output with the near rules off, where the override's
     /// V crossovers (priced by RCR) do not move the plan.
     Build {
+        /// The evaluations the build is weighed against (at least 1).
+        evaluations: u64,
+    },
+    /// [`Build`](Self::Build)'s rule with a level moved only where the build decides (Helmholtz
+    /// CH4.7b2b): where the evaluation alone, by the cost model, would keep the form the rules give
+    /// it (RCR's evaluation the larger), so that a level the time rule and the cost model price
+    /// apart is not moved on the cost model's evaluation.
+    BuildDecided {
         /// The evaluations the build is weighed against (at least 1).
         evaluations: u64,
     },

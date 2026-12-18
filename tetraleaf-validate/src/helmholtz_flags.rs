@@ -57,7 +57,7 @@
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
-//! | `--form-choice` | `rules`, `build`, `build:<n>`, `default` (the library's) | `form_choice` |
+//! | `--form-choice` | `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `default` (the library's) | `form_choice` |
 //! | `--work-per-thread` | `off`, `machine`, seconds, `default` (the library's) | `work_per_thread` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
@@ -1230,6 +1230,12 @@ mod tests {
             (
                 "--form-choice build:3",
                 Box::new(|c| c.form_choice = Some(FormChoice::Build { evaluations: 3 })),
+            ),
+            (
+                "--form-choice decided",
+                Box::new(|c| {
+                    c.form_choice = Some(FormChoice::BuildDecided { evaluations: 1 });
+                }),
             ),
             (
                 "--form-choice rules",

@@ -153,7 +153,8 @@ fn the_node_and_pruning_settings_parse_their_display() {
     refused::<WorkPerThread>(&["", "0", "-1e-3", "inf", "NaN", "default"]);
 }
 
-/// The form choice (Helmholtz CH4.7b2a): `rules` and `build:<n>` round trip, `build` is one evaluation,
+/// The form choice (Helmholtz CH4.7b2a, CH4.7b2b): `rules`, `build:<n>` and `decided:<n>` round trip,
+/// `build` and `decided` are one evaluation,
 /// and no evaluations or a word it does not take are refused.
 #[test]
 fn the_form_choice_parses_its_display() {
@@ -161,10 +162,21 @@ fn the_form_choice_parses_its_display() {
         FormChoice::Rules,
         FormChoice::Build { evaluations: 1 },
         FormChoice::Build { evaluations: 25 },
+        FormChoice::BuildDecided { evaluations: 1 },
+        FormChoice::BuildDecided { evaluations: 7 },
     ]);
     words(&[
         ("build", FormChoice::Build { evaluations: 1 }),
+        ("decided", FormChoice::BuildDecided { evaluations: 1 }),
         ("rules", FormChoice::Rules),
     ]);
-    refused::<FormChoice>(&["", "build:0", "build:", "build:x", "time"]);
+    refused::<FormChoice>(&[
+        "",
+        "build:0",
+        "build:",
+        "build:x",
+        "time",
+        "decided:0",
+        "decided:",
+    ]);
 }

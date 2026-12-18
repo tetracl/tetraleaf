@@ -3724,7 +3724,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         costs: &crate::helmholtz::HelmholtzCosts,
         build: &TableBuildCosts,
         load: f64,
-        evaluations: u64,
+        (evaluations, decided): (u64, bool),
         pairs: bool,
         gradients: bool,
     ) -> Self {
@@ -3772,9 +3772,13 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
                     + c.m2l_box * shape.targets as f64
                     + c.m2l_call
             };
-            let form = load * form_build * 1e9 + n * evaluation(&form_costs[l]);
-            let rcr = load * build.rcr_m2l(work[l].degree) * 1e9 + n * evaluation(&rcr_costs[l]);
-            moved[l] = rcr < form;
+            let (form_evaluation, rcr_evaluation) =
+                (evaluation(&form_costs[l]), evaluation(&rcr_costs[l]));
+            let form = load * form_build * 1e9 + n * form_evaluation;
+            let rcr = load * build.rcr_m2l(work[l].degree) * 1e9 + n * rcr_evaluation;
+            // Under `BuildDecided` (Helmholtz CH4.7b2b) only where the build decides: the
+            // evaluation alone keeps the form.
+            moved[l] = rcr < form && (!decided || rcr_evaluation >= form_evaluation);
             choices.push(LevelFormChoice {
                 level: l,
                 form: work[l].m2l,
