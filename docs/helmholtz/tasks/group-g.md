@@ -10,7 +10,7 @@ Laplace's paths), §10 CH4 (CH4.0g and CH4.0k are H4 follow-ups, issue #145); CH
 
 | Item | Member | State | Commits |
 | --- | --- | --- | --- |
-| G1 | CHA.14: the octree's neighbour map built on first use | code done (`OnceLock`, example `neighbour_map_cost`); its measurement pending (Kathleen 693833) | 211d9bb0 |
+| G1 | CHA.14: the octree's neighbour map built on first use | done: Kathleen 693833, the map 0.57–0.94 of `Octree::new`'s time and 11–19 MB at N = 10⁶ on one rank, 0.13–0.42 and 10–32 MB per rank (0.8–1.9 GB in all) at 10⁸ on 80 ranks; decision 1 met, the lazy map kept; the FMM's octree step 0.339 → 0.289 s (W1 kD = 500) | 211d9bb0 |
 | G2 | CH4.0g: empty boxes in Laplace's trees, counted; the rule for Laplace if it pays | counts done (the M6, N = 10⁶: the sphere's surface 79–83 % of V and 52–55 % of M2M left out, the clusters 4–8 % of V, 15–18 % of W, the cube 0, Plummer ≤ 0.4 %); `FmmBuilder::empty_boxes` (off until timed) with `check_empty_boxes` in `mpi_exec` (one rank: 21 checks, 9 with entries left out, the rule off's values); `scaling --empty-boxes`; the timing pending | e97cebc3, 643b890d |
 | G3 | CH4.0k: the shared build steps (octree, plan, routes) on the node's threads | the plan on the FMM's pool (`PlanRules::pool`), bit for bit (unit tests on 2 and 5 threads, `mpi_regressions` on 3); the routes and the octree after the measurement | efaed336, 2b82b802 |
 | G4 | The campaign: the members' timings and one D9 on locust and Kathleen; `/verify` | next | |
@@ -130,6 +130,15 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
 - Metal (the M6, outside the sandbox): `device_metal` with the sphere's-surface scenario (134,926 V entries left out; the rule
   off's values; 3.3e-7 of the host): passed.
 - dps31 (CUDA, correctness only): `mpi_exec --features cuda` at 1 and 2 ranks, 21 and 24 device comparisons of the rule: passed.
+
+## Results so far
+- Kathleen job 693833 (node-c11b-042/048, 21:34–22:01; `main` dfaeba7b against the branch at a697c7df: the plan and routes on
+  the pool, not yet the counts), W1 at kD = 500, medians of three launches, s (`group-g-tables.py build`):
+  `main` 1 × 1 7.91/9.67/10.56 (10⁻³/10⁻⁶/10⁻⁸), 1 × 40 2.57/2.77/2.95 (0.32/0.29/0.28 of one core: CH4.0k's bound already
+  met on AVX-512, the operator's tables now on the pool); the branch at 1 × 40 1.68/1.91/2.03 (0.21/0.20/0.19): the plan 0.69 →
+  0.16 s, the routes 0.49 → 0.19 s, the octree 0.34 → 0.29 s (CHA.14); left serial: counts 0.39–0.48 s (5.0 % of the one-core
+  build at 10⁻³: threaded by decision 4, ed7d70fb), the octree 0.29 s (3.7 %: not). Every checksum equal between `main` and
+  the branch, at every ε and split.
 
 ## Pending runs
 - Kathleen job 693833 (`small`, 2 nodes, 2 h 30, c11b-004/013 excluded; submitted 21:15, pending on resources):
