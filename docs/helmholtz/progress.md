@@ -10145,8 +10145,13 @@ request, using this template:
   executables were in no list (now each named one-rank with its reason, checked by CI); `main`'s weekly dependency check
   failed on octree's itertools 0.15 (fixed by the move to the workspace); the device graph holds MPL-2.0, Zlib, BSL-1.0,
   CDLA and LLVM-exception crates, no GPL; three plans named tools never written (exempted by name in the path check).
-- **Checks:** see the record's "Pending runs" and the PR (#414).
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace, octree `strict`, `rustfft`, `fftw,rustfft`, `cpu`,
+  `cpu,metal`, x86 SIMD), the CUDA checks, docs, `cargo deny`, `repo-checks.py`; at opt-level 1 CI's tests, the doctests,
+  `--workspace` and the MPI list at 2 and 4 ranks; kernels on the CPU runtime and Metal; `helmholtz_device` and the device
+  operator tests on the CPU runtime after group B's merge; by hand on the branch `run-dependency-checks` and
+  `run-examples`. D9: Kathleen (job 693675, AVX-512) and locust (host and CUDA) every row within `main`'s spread, errors
+  equal. Self-review (a subagent): B1, B2, N1–N5 fixed.
 - **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–19; the decision table's row "Group I".
-- **Laplace:** code touched in octree, plan and kernels (and a `device.rs` test); outputs bit for bit by the tests; times
-  by D9 on Kathleen and locust.
+- **Laplace:** code touched in octree, plan, kernels and `device.rs`'s cast; outputs bit for bit by the tests (errors
+  equal in D9); times within D9 on Kathleen and locust.
 - **Follow-ups:** CHA.9b (module docs, off the lanes); CH7.7's Also (a sealed precision trait).

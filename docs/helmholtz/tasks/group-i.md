@@ -22,7 +22,7 @@ done.
 | I10 | CHA.10: CI: `submodules`, timeouts, one composite package action, `run-examples` through `apt-install.sh` (U7, U11), simd x86_64's limit (G8), `run-mpi-tests.sh`'s list path (K12), the device graph's licences (U8), the repository checks (T12, U12, the CLAUDE.md size, I6's paths) | done: as listed; `repo-checks.py` passes | 74380e59 |
 | I11 | CHA.10: Helmholtz tidies: `ComplexDegrees`' default, `C_LEAF` (P10), `helmholtz_accuracy`'s one-write lines (CHA.7a2), the "all targets" reference in `common.py` (B27) | done: as listed (the existing default assertion of `complex_degrees_by_rule` now reads the builder's term) | 1a4548bb |
 | I12 | CHA.10: tetraleaf-kernels' `common.rs` and the frame wrappers once (L14, L17) | done: `common.rs`, `frame::leaf_*`; the two one-line `capacity` lookups left with their modules; the CPU runtime's 181 tests pass | 9b4838f2 |
-| I13 | D9 on locust (host, CUDA) and Kathleen; the checks | next | |
+| I13 | D9 on locust (host, CUDA) and Kathleen; the checks | done: Kathleen job 693675 and locust 2026-12-18 13:16–13:42, every row within `main`'s spread, errors equal; `/verify` on the M6 | a7dabecb, this commit |
 
 ## Goal
 CHA.9: the documentation says what the code is and why its defaults are what they are, the history in the records.
@@ -166,10 +166,10 @@ path check. I10 changes `.github/`: every CI job runs.
 - Kathleen job 693675: **done** (1,707 s, node-c11a-023; A `main` 311ebdae, B 167bfc60): D9 passes on every row of the
   normal set, errors equal; aligned set f64 p = 8 B +4.10 ms against A's spread 3.59 (ranges overlap), recorded as group
   H's; the report §1; raw outputs `~/projects/fmm-archive/kathleen/group-i/d9/`; the ledger hold removed.
-- locust D9 (host and CUDA, `group-a-anchor.sh` parts chr2 and dense, `GATE=1`): **running** since 2026-12-18 13:16
-  under the ledger's hold, PID 2823230 (`/data/ucahtbe/logs/group-i/group-i-d9-locust.sh`, log `d9.log`, done-file
-  `d9.done`), A `main` b258393d (tree `/data/ucahtbe/fmm/detached-b258393d`), B the branch at 90146907 (after merging
-  #413, #416, #415); output `/data/ucahtbe/runs/group-i/d9`. The one pending run.
+- locust D9 (host and CUDA, parts chr2 and dense, `GATE=1`): **done** 2026-12-18 13:16–13:42 (PID 2823230; A `main`
+  b258393d, B 90146907): every row within `main`'s spread, errors equal, no run repeated; host f64 p = 6's ranges apart
+  within the spread, recorded; the report §2; raw outputs `~/projects/fmm-archive/locust/group-i/d9/`; the ledger hold
+  removed, CHA.22's session told. Nothing pending.
 - `/verify` on the M6: **done**, every step passed: fmt, Clippy (default, examples, workspace, octree `strict`, validate
   and exec `rustfft`, exec and kernels `cpu,metal`, x86 SIMD), the CUDA checks, docs (also exec with `cpu`), `cargo deny`
   (no fftw-sys or rustfft by default), `repo-checks.py`, `common.py selftest`; at opt-level 1 CI's `cargo test`, the
