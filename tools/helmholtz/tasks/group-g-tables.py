@@ -6,6 +6,11 @@ tools/helmholtz/tasks/group-g-runs.sh (docs/helmholtz/tasks/group-g.md).
     group-g-tables.py build <dir> [names…]      CH4.0k: W1 at kD = 500's build by part, median over the rounds,
                                                 per tree (t1, t2, … in TREES' order, named by `names`), ε and split,
                                                 "÷ one core" against the same tree's 1 x 1 build
+    group-g-tables.py d9build <dir>             D9's build column (tetraleaf-bench's "build (s)" per row, from
+                                                tools/helmholtz/tasks/cha-7c-d9.sh's reports <run>-<A|B>-<part>.md):
+                                                A's and B's medians over the five runs a side, A's spread (max -
+                                                min), and D9's reading (B slower than A by more than A's spread
+                                                fails); the evaluation's D9 is cha-7c-d9.py's
     group-g-tables.py empty <dir>               CH4.0g: scaling's evaluation (wall_ms) and build (build_ms) with the
                                                 empty-box rule off and on, medians over the rounds, the spread
                                                 (max - min) of each, and the entries left out
@@ -92,12 +97,34 @@ def table_empty(out: Path):
               f"{on[0].get('empty_left_out', '–')} |")
 
 
+def table_d9build(out: Path):
+    values = {}
+    pattern = re.compile(r"(\d+)-([AB])-(\w+)\.md$")
+    for path in sorted(out.glob("*-*-*.md")):
+        m = pattern.search(path.name)
+        if not m:
+            continue
+        t = common.find_table(common.tables(path), heading="Summary")
+        for r in t.rows if t else []:
+            key = (m[3], r["precision"], r["p"], r["strategy"])
+            values.setdefault(key, {}).setdefault(m[2], []).append(common.number(r["build (s)"]))
+    print("| part | precision | p | strategy | A median s | A spread s | B median s | B − A s | D9 |")
+    print("| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |")
+    for key in sorted(values):
+        a, b = values[key].get("A", []), values[key].get("B", [])
+        if not a or not b:
+            continue
+        ma, mb, spread = statistics.median(a), statistics.median(b), max(a) - min(a)
+        verdict = "passes" if mb - ma <= spread else "FAILS"
+        print(f"| {key[0]} | {key[1]} | {key[2]} | {key[3]} | {ma:.3f} | {spread:.3f} | {mb:.3f} | {mb - ma:+.3f} | {verdict} |")
+
+
 def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
     out = Path(argv[2])
     {"map": lambda: table_map(out), "build": lambda: table_build(out, argv[3:]),
-     "empty": lambda: table_empty(out)}[argv[1]]()
+     "empty": lambda: table_empty(out), "d9build": lambda: table_d9build(out)}[argv[1]]()
 
 
 if __name__ == "__main__":
