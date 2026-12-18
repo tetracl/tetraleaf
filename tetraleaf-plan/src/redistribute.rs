@@ -28,6 +28,30 @@
 //!
 //! Items that stay on their rank are copied, not sent.
 //!
+//! # Paths (Helmholtz CHA.22)
+//!
+//! A call has four parts: the **copy** of the caller's values into a send buffer, the
+//! **pack** (the buffer reordered by destination rank, in place), the **exchange** along the
+//! routes, and the **unpack** (what arrived reordered into the received order, or for
+//! `backward` into the caller's, in place). A rank leaves out the parts it does not need:
+//!
+//! - A rank that [stays local](Redistribution::stays_local) (every item it sends stays on it,
+//!   every item it receives comes from it: one rank, or the items on their owners) shares no
+//!   route with another rank, so no rank sends to it or waits for it. Its `forward` moves the
+//!   caller's values into the received order in one pass (a scatter by each arrival's slot),
+//!   its `backward` back in one pass (a gather): no send buffer, no reorder in place, no
+//!   exchange. Where the received order is the caller's, one `copy_from_slice`.
+//! - Elsewhere, values already in send order (a `forward` whose items are grouped by
+//!   destination rank, a `backward` whose received order is the arrival order) are sent
+//!   from the caller's slice, without the copy.
+//!
+//! The values are the full path's bit for bit (a reorder moves values, it computes none).
+//! [`with_full_paths`](Redistribution::with_full_paths) runs every part on every rank, as
+//! before CHA.22: the trusted path and the measurement's baseline;
+//! [`forward_into_timed`](Redistribution::forward_into_timed) and
+//! [`backward_into_timed`](Redistribution::backward_into_timed) give each part's time
+//! (`examples/redistribution_cost.rs`).
+//!
 //! # Collectives
 //!
 //! Every rank enters every collective, a rank with no items with empty slices.
@@ -65,11 +89,13 @@
 //!
 //! Per item, `new` keeps at most 6 bytes on its origin (the cycles of the permutation
 //! into the send buffer) and at most 14 bytes on its owner (origin rank and position,
-//! and the cycles of the permutation into the received order), plus O(P) counts for P
-//! ranks; it sends 12 bytes per item (key and position). `forward` and `backward` send
-//! `per_item` values per item, allocate one send buffer of the values they send (and
-//! `forward` and `backward` the returned vector, the `_into` variants nothing else), and
-//! permute in place.
+//! and the cycles of the permutation into the received order; on a local rank its slots,
+//! 4 bytes, none where they are the identity), plus O(P) counts for P ranks; it sends 12
+//! bytes per item (key and position). `forward` and `backward` send `per_item` values per
+//! item, allocate one send buffer of the values they send where the values are not already
+//! in send order (and `forward` and `backward` the returned vector, the `_into` variants
+//! nothing else), and permute in place; a local rank allocates nothing beyond the returned
+//! vector and reads and writes each value once.
 //!
 //! # Example
 //!
