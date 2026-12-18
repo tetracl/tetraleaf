@@ -536,8 +536,10 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
         &[(BatchedRows::Slices(3), 2)]
     } else {
         &[
+            (BatchedRows::Slices(1), 3),
             (BatchedRows::Slices(2), 1),
             (BatchedRows::Slices(3), 2),
+            (BatchedRows::Slices(3), 3),
             (BatchedRows::Slices(7), 2),
             (BatchedRows::Auto, 8),
             (BatchedRows::Off, 8),

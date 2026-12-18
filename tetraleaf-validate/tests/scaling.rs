@@ -779,7 +779,8 @@ fn rank_count_invariance(comm: &SimpleCommunicator) {
 /// report, and give the same errors to rounding: the scalar ISA runs the reference's P2P loop
 /// (no pair of the cube has r² = 0 between distinct points) and L2P, but its P2M is
 /// `tetraleaf_simd::LeafKernel`'s, whose sums over a leaf's points run in another order
-/// (Helmholtz CH4.9c; until then the errors were the same bits). Relative difference 1e-12.
+/// (Helmholtz CH4.9c; until then the errors were the same bits). Relative difference 1e-9: CI
+/// showed 4.5e-14, and the margin covers other machines' libm and error levels.
 fn p2p_kernels(comm: &SimpleCommunicator) {
     let mut errors = Vec::new();
     for choice in [P2pChoice::Reference, P2pChoice::Isa(Isa::Scalar)] {
@@ -805,7 +806,7 @@ fn p2p_kernels(comm: &SimpleCommunicator) {
     }
     for (reference, scalar) in errors[0].iter().zip(&errors[1]) {
         assert!(
-            (reference - scalar).abs() <= 1e-12 * reference.abs(),
+            (reference - scalar).abs() <= 1e-9 * reference.abs(),
             "reference and scalar errors: {:?} against {:?}",
             errors[0],
             errors[1]

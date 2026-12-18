@@ -198,6 +198,7 @@ impl<T: SimdScalar> MatrixKernel<T> {
             pack,
         );
     }
+
     /// Adds rows `rows` of A · B[:, b_j] into C[:, c_j] for every j (Helmholtz CH4.0f): the
     /// row slice of [`accumulate_columns`](Self::accumulate_columns), for a caller that splits
     /// one product's rows across threads. A is the n × n matrix `a`, column-major, column b_j
