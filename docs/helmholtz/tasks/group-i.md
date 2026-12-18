@@ -10,18 +10,18 @@ done.
 
 | Item | Member, findings | State | Commits |
 | --- | --- | --- | --- |
-| I1 | CHA.9: the names (L4, C13, K7's descriptions), exec's `lib.rs` (two families, §3.15, P17's facades), tables' `lib.rs` (CHA.9a3's self-review), `helmholtz/fmm.rs`'s "Not yet" lines (P21, G3), bench as Laplace's (K18) | next | |
-| I2 | CHA.9: public rustdoc says what is (K1), bounded (decision 1) | next | |
-| I3 | CHA.9: CLAUDE.md files cut to their rules (K13, K15, C4, C15, the time rule) and the size check | next | |
-| I4 | CHA.9/CHA.10: design documents and records: `workspace-structure.md` as built (C16, K1, K14 §5.2 and §6), `laplace-fmm-plan.md` §2.5 (M10), the proposal's §3.6 table (M17, M31), the census's level 2 (M37), the reports' stale figures (M34) | next | |
-| I5 | CHA.9: the precision dispatch in one place (C9, C17) | next | |
-| I6 | CHA.10: `tools/helmholtz/`'s one-off scripts apart from the living tools, every reproduction line valid (K2) | next | |
-| I7 | CHA.10: `tools/scaling/run.sh`'s task-named sweeps apart (K2) | next | |
-| I8 | CHA.10: manifests: tetraleaf-octree on `[workspace.dependencies]` (U3; itertools 0.16, main's weekly check of 2026-12-18), its unused feature, module, files and `tools` (C11, K16), `approx` (K5), plan's `mpi` features (K7), validate's `[[example]]` list (U6), the truncation CSVs (K14) | next | |
-| I9 | CHA.10: `Plan`'s constructors (P13) | next | |
-| I10 | CHA.10: CI: `submodules`, timeouts, one composite package action, `run-examples` through `apt-install.sh` (U7, U11), simd x86_64's limit (G8), `run-mpi-tests.sh`'s list path (K12), the device graph's licences (U8), the repository checks (T12, U12, the CLAUDE.md size, I6's paths) | next | |
-| I11 | CHA.10: Helmholtz tidies: `ComplexDegrees`' default, `C_LEAF` (P10), `helmholtz_accuracy`'s one-write lines (CHA.7a2), the "all targets" reference in `common.py` (B27) | next | |
-| I12 | CHA.10: tetraleaf-kernels' `common.rs` and the frame wrappers once (L14, L17) | next | |
+| I1 | CHA.9: the names (L4, C13, K7's descriptions), exec's `lib.rs` (two families, §3.15, P17's facades), tables' `lib.rs` (CHA.9a3's self-review), `helmholtz/fmm.rs`'s "Not yet" lines (P21, G3), bench as Laplace's (K18) | done (with I2's commits): the descriptions, exec's and tables' `lib.rs`, `helmholtz/fmm.rs`' head and "Not yet" lines, bench as Laplace's | 1a4548bb, 23397a11, 74380e59 |
+| I2 | CHA.9: public rustdoc says what is (K1), bounded (decision 1) | done by two subagents: comments only (checked: no code line in the diff); exec's public `///` with an ID 1,314 → 1,250, narration 188 → 63 (the rest private, tests or a plain "before"); validate 34 → 4, the other crates to 0–7 | 23397a11 |
+| I3 | CHA.9: CLAUDE.md files cut to their rules (K13, K15, C4, C15, the time rule) and the size check | done by a subagent: ref 10.5 → 6.1 KB, kernels 46.7 → 14.8, plan 44.8 → 20.2, simd 21.9 → 20.4, octree 16.6 → 15.6, exec 59.1 → 38.6, math; traced in `group-i-claude-md.md` | b9f2b5d0 |
+| I4 | CHA.9/CHA.10: design documents and records: `workspace-structure.md` as built (C16, K1, K14 §5.2 and §6), `laplace-fmm-plan.md` §2.5 (M10), the proposal's §3.6 table (M17, M31), the census's level 2 (M37), the reports' stale figures (M34) | done by a subagent: as listed; Appendix A line | af895020 |
+| I5 | CHA.9: the precision dispatch in one place (C9, C17) | in progress |  |
+| I6 | CHA.10: `tools/helmholtz/`'s one-off scripts apart from the living tools, every reproduction line valid (K2) | done: 19 living, 208 moved to `tasks/`, 1,612 paths in 443 files; every script imports from /tmp under `python3 -I`, every `.sh` parses | a326bb23 |
+| I7 | CHA.10: `tools/scaling/run.sh`'s task-named sweeps apart (K2) | done: `records.sh` (24 sweeps, their helpers and docs), the 32 sweeps' dry runs on macOS identical | a326bb23 |
+| I8 | CHA.10: manifests: tetraleaf-octree on `[workspace.dependencies]` (U3; itertools 0.16, main's weekly check of 2026-12-18), its unused feature, module, files and `tools` (C11, K16), `approx` (K5), plan's `mpi` features (K7), validate's `[[example]]` list (U6), the truncation CSVs (K14) | done: octree on the workspace (itertools 0.16), `tools` test-only, the examples' generator their own, `types`/`battleship`/vtk/py removed, `approx` out, plan's `mpi`, validate's 11 examples | b74c1e69 |
+| I9 | CHA.10: `Plan`'s constructors (P13) | done: `from_key_types` removed, 15 test calls | 72182840 |
+| I10 | CHA.10: CI: `submodules`, timeouts, one composite package action, `run-examples` through `apt-install.sh` (U7, U11), simd x86_64's limit (G8), `run-mpi-tests.sh`'s list path (K12), the device graph's licences (U8), the repository checks (T12, U12, the CLAUDE.md size, I6's paths) | done: as listed; `repo-checks.py` passes | 74380e59 |
+| I11 | CHA.10: Helmholtz tidies: `ComplexDegrees`' default, `C_LEAF` (P10), `helmholtz_accuracy`'s one-write lines (CHA.7a2), the "all targets" reference in `common.py` (B27) | done: as listed (the existing default assertion of `complex_degrees_by_rule` now reads the builder's term) | 1a4548bb |
+| I12 | CHA.10: tetraleaf-kernels' `common.rs` and the frame wrappers once (L14, L17) | done: `common.rs`, `frame::leaf_*`; the two one-line `capacity` lookups left with their modules; the CPU runtime's 181 tests pass | 9b4838f2 |
 | I13 | D9 on locust (host, CUDA) and Kathleen; the checks | next | |
 
 ## Goal
