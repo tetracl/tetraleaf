@@ -49,10 +49,18 @@ NODE_ROWS=$NODE_ROWS'|b11-w1-10|b11-w1-30|b11-w1-100|b11-w2-10|b11-w2-30|b11-w2-
 NODE_ROWS=$NODE_ROWS'|v8-w1-100|v8-w3-100|w1-1000|pw-1000'
 MULTI='w1-500|w2-500|w3-100|w3u-200'
 
-# `step <name> <eps> <rows> <stages…>`
+# `step <name> <eps> <rows> <stages…>`. SKIP (a regular expression on the ids) leaves rows out of a step whose rows are
+# plain ids (a, b, c, d, e): locust's cut of 2026-12-18 (the user, through fmm-8a), SKIP='^(t1|m16|m18|m21|m22|m26)-' with
+# SPLITS=4x18.
 step() {
-    local name=$1 eps=$2 rows=$3
+    local name=$1 eps=$2 rows=$3 kept
     shift 3
+    if [ -n "${SKIP:-}" ] && [[ "$rows" != *"("* ]]; then
+        kept=$(echo "$rows" | tr '|' '\n' | grep -Ev "$SKIP" | paste -sd'|' -)
+        [ "$kept" = "$rows" ] || echo "== ch9-1d step $name: SKIP=$SKIP leaves out $(echo "$rows" | tr '|' '\n' | grep -E "$SKIP" | paste -sd' ' -)"
+        [ -n "$kept" ] || { echo "== ch9-1d step $name: every row skipped"; return 0; }
+        rows=$kept
+    fi
     echo "== $(date '+%Y-%m-%d %H:%M:%S') ch9-1d step $name: EPS=$eps rows ^($rows)\$, stages $*"
     EPS=$eps TIER=$ALL ROWS="^($rows)\$" REPEAT=1 SPLITS=${SPLITS:-"$node $whole"} CROSS_SPLIT=${CROSS_SPLIT:-$node} \
         GRID_DIR=$GRID_DIR "$runs" "$root/$name" "$@"

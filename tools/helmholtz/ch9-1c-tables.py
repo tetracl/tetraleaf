@@ -1463,8 +1463,16 @@ def selftest_ch9_1d():
         (lf / "matched.txt").write_text(
             "matched: variant=default dist=sphere n=1000 p=8 ours_phi_l2=4.5e-7 ours_grad_l2=1.3e-6 ours_split=4x10 "
             "eps=2e-3 fmm3d_phi_l2=3.8e-6 fmm3d_grad_l2=9.6e-6 nterms=11 ndiv=100\n")
-        stem = "t9-fmm3d-sphere-n1000-f64-p8-auto"
-        (lo / f"{stem}-N1-4x10.txt").write_text("summary: p=8 wall_ms=150.0 build_ms=750.0\n")
+        stem = "t9-fmm3d-sphere-n1000-constant-f64-p8-auto"  # the density in the name (not random)
+        (lo / f"{stem}-N1-4x10.txt").write_text(
+            "Errors against the direct sum (8 charge vectors, 1000 sampled targets, root mean squares): φ L2 4.465e-7, "
+            "max 1e-6; ∇φ L2 1.348e-6, max 3e-6. The direct sum: …\nsummary: p=8 wall_ms=150.0 build_ms=750.0\n")
+        lb = d / "laplace-b15-x-batched"
+        lb.mkdir()
+        (lb / "t9-fmm3d-sphere-n1000-constant-f64-p8-batched-N1-4x10.txt").write_text(
+            "Errors against the direct sum (8 charge vectors, 1000 sampled targets, root mean squares): φ L2 4.704e-7, "
+            "max 1e-6; ∇φ L2 1.349e-6, max 3e-6.\n")
+        (lb / "t9-fmm3d-sphere-n1000-constant-f64-p8-batched-N1-4x10-rhs8.txt").write_text("no errors\n")
         (lo / f"{stem}-N1-4x10-rhs8.txt").write_text("summary: p=8 wall_ms=900.0 rhs=8 build_ms=700.0\n")
         (lo / f"{stem}-r1x1.txt").write_text("summary: p=8 wall_ms=3000.0 build_ms=2000.0\n")
         (lf / "time-default-sphere-n1000-t40.txt").write_text(
@@ -1479,6 +1487,9 @@ def selftest_ch9_1d():
         # (0.75 + 0.15) ÷ 0.8; 0.15 ÷ 0.6; 0.9 ÷ 1.8; (2 + 3) ÷ 10.
         assert ("| b15-x | 8 | default | 4.5e-7, 1.3e-6 | 2e-3: 3.8e-6, 9.6e-6 | 0.750 | 0.150 | 0.800 | 0.200 | 1.12 "
                 "| 0.25 | 0.50 | 0.50 |") in out.getvalue(), out.getvalue()
+        # B15: the default's errors beside Batched's, one line per p and split (rhs8 has no errors).
+        assert ("| b15-x | 8 | 4x10 | 4.465e-07, 1.348e-06 | 4.704e-07, 1.349e-06 | 0.95, 1.00 |"
+                in out.getvalue()), out.getvalue()
         # The rows' outputs: memory and laplace are run; vec8 and pot add none of their own.
         # mem-w1-10's output is `mem-<id>-…` (`ch9-1-runs.sh`'s `memory`): mem-mem-w1-10-1e-7-4x10.md.
         assert row_status(rows[2], d, True) == ("run", "")
@@ -1790,6 +1801,52 @@ def fmm3d_laplace_calls(path) -> Dict[str, Dict[str, float]]:
     return out
 
 
+def first_glob(directory, pattern) -> Path:
+    """The first file of the pattern in the directory (sorted), or a path that does not exist."""
+    found = sorted(Path(directory).glob(pattern))
+    return found[0] if found else Path(directory) / pattern
+
+
+SCALING_ERRORS = re.compile(r"^Errors against the direct sum .*?φ L2 (\S+?),.*?∇φ L2 (\S+?),")
+
+
+def scaling_errors(path) -> Optional[tuple]:
+    """(φ, ∇φ) relative ℓ2 at the samples of a `scaling` report's errors line, or None."""
+    for line in Path(path).read_text(errors="replace").splitlines() if Path(path).is_file() else []:
+        m = SCALING_ERRORS.match(line)
+        if m:
+            return float(m.group(1)), float(m.group(2))
+    return None
+
+
+def cmd_laplace_strategies(out_dir):
+    """B15's own question: ours' errors at the samples under the default (PlaneWave) beside Batched (T9's strategy, its
+    default multiply-add), per p, from `laplace-<id>/` and `laplace-<id>-batched/` (`ch9-1d-runs.sh`'s step d)."""
+    rows = []
+    for batched in sorted(Path(out_dir).glob("laplace-*-batched")):
+        rid = batched.name[len("laplace-"):-len("-batched")]
+        for path in sorted(batched.glob("t9-fmm3d-*-batched-N1-*.txt")):
+            if path.name.endswith("-rhs8.txt"):
+                continue
+            m = re.search(r"-p(\d+)-batched-N1-(\d+x\d+)\.txt$", path.name)
+            auto = first_glob(Path(out_dir) / f"laplace-{rid}",
+                              path.name.replace("-batched-N1-", "-auto-N1-"))
+            a, b = scaling_errors(auto), scaling_errors(path)
+            if m and a and b:
+                rows.append((rid, m.group(1), m.group(2), a, b))
+    if not rows:
+        return
+    print()
+    print("B15: ours' errors at the 1,000 samples (8 vectors' RMS, `scaling`), the default (Auto → PlaneWave) beside "
+          "Batched (T9's strategy), and their ratio:")
+    print()
+    print("| row | p | split | default φ, ∇φ | Batched φ, ∇φ | default ÷ Batched φ, ∇φ |")
+    print("| --- | ---: | --- | --- | --- | --- |")
+    for rid, p, split, a, b in rows:
+        print(f"| {rid} | {p} | {split} | {a[0]:.3e}, {a[1]:.3e} | {b[0]:.3e}, {b[1]:.3e} "
+              f"| {a[0] / b[0]:.2f}, {a[1] / b[1]:.2f} |")
+
+
 def cmd_laplace(args):
     """B14 and B15 (Helmholtz CH9.1a2b2's rows): ours under Laplace's defaults (`t9-fmm3d`, T9_STRATEGY=auto) beside
     `lfmm3d` at T9's match (FMM3D's φ error closest to ours), per p and build: the node (ours' split, FMM3D every core),
@@ -1805,10 +1862,11 @@ def cmd_laplace(args):
         ours_dir = out_dir / f"laplace-{rid}"
         for m in laplace_matches(matched):
             dist, n, p, split, eps, variant = m["dist"], m["n"], m["p"], m["ours_split"], m["eps"], m["variant"]
-            stem = f"t9-fmm3d-{dist}-n{n}-f64-p{p}-auto"
-            node = scaling_summary(ours_dir / f"{stem}-N1-{split}.txt")
-            rhs8 = scaling_summary(ours_dir / f"{stem}-N1-{split}-rhs8.txt")
-            one = scaling_summary(ours_dir / f"{stem}-r1x1.txt")
+            # `t9-fmm3d-<dist>-n<n>[-<density>]-f64-p<p>-auto-…` (the density named unless random, CH9.1a2b2).
+            stem = f"t9-fmm3d-{dist}-n{n}*-f64-p{p}-auto"
+            node = scaling_summary(first_glob(ours_dir, f"{stem}-N1-{split}.txt"))
+            rhs8 = scaling_summary(first_glob(ours_dir, f"{stem}-N1-{split}-rhs8.txt"))
+            one = scaling_summary(first_glob(ours_dir, f"{stem}-r1x1.txt"))
             times = {}
             for path in sorted(matched.parent.glob(f"time-{variant}-{dist}-n{n}-t*.txt")):
                 for e, cell in fmm3d_laplace_calls(path).items():
@@ -1834,6 +1892,7 @@ def cmd_laplace(args):
                   f"| {eps}: {m.get('fmm3d_phi_l2', '–')}, {m.get('fmm3d_grad_l2', '–')} | {f(b)} | {f(r)} "
                   f"| {f(call.get('call'))} | {f(call.get('tree'))} | {f(ratio, 2)} | {f(over, 2)} | {f(vec, 2)} "
                   f"| {f(solo, 2)} |")
+    cmd_laplace_strategies(out_dir)
 
 
 def main():
