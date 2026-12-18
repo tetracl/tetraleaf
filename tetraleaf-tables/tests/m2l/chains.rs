@@ -24,8 +24,8 @@ use tetraleaf_tables::MatrixSet;
 use tetraleaf_tables::geometry::{m2l_frames, m2l_offset_index, m2l_offsets};
 
 use crate::common::{
-    CHAIN_TOL, DEBUG_DEGREES, DIRECT_SUM_OFFSETS, DYADIC, P_SUBSET, SplitMix64, Worst, apply,
-    degree, l2p_terms, len, m2l, place, random_pair, subset, terms,
+    CHAIN_TOL, DEBUG_DEGREES, DIRECT_SUM_OFFSETS, DYADIC, Draws, P_SUBSET, SplitMix64, Worst,
+    apply, degree, l2p_terms, len, m2l, place, random_pair, subset, terms,
 };
 
 /// Rounding floor of the chain against the direct sum, relative to the potential
