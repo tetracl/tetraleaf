@@ -290,19 +290,31 @@ impl FromStr for HelmholtzDiagonal {
     }
 }
 
-/// Prints `product` or `rustfft`.
+/// The φ steps this build parses, for [`UnknownSetting`]'s message.
+const PHI_STEPS: &str = match (cfg!(feature = "rustfft"), cfg!(feature = "fftw")) {
+    (true, true) => "`product`, `rustfft` or `fftw`",
+    (true, false) => "`product` or `rustfft` (`fftw` needs the feature `fftw`)",
+    (false, true) => "`product` or `fftw` (`rustfft` needs the feature `rustfft`)",
+    (false, false) => {
+        "`product` (`rustfft` needs the feature `rustfft`, `fftw` the feature `fftw`)"
+    }
+};
+
+/// Prints `product`, `rustfft` or `fftw`.
 impl fmt::Display for HelmholtzPhiStep {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Product => "product",
             #[cfg(feature = "rustfft")]
             Self::RustFft => "rustfft",
+            #[cfg(feature = "fftw")]
+            Self::Fftw => "fftw",
         })
     }
 }
 
-/// Parses the [`Display`](fmt::Display) form; `rustfft` only in a build with the feature
-/// `rustfft`, refused otherwise.
+/// Parses the [`Display`](fmt::Display) form; `rustfft` and `fftw` only in a build with the
+/// feature of that name, refused otherwise.
 impl FromStr for HelmholtzPhiStep {
     type Err = UnknownSetting;
 
@@ -311,14 +323,9 @@ impl FromStr for HelmholtzPhiStep {
             "product" => Ok(Self::Product),
             #[cfg(feature = "rustfft")]
             "rustfft" => Ok(Self::RustFft),
-            #[cfg(feature = "rustfft")]
-            _ => unknown("φ step", s, "`product` or `rustfft`"),
-            #[cfg(not(feature = "rustfft"))]
-            _ => unknown(
-                "φ step",
-                s,
-                "`product` (`rustfft` needs the feature `rustfft`)",
-            ),
+            #[cfg(feature = "fftw")]
+            "fftw" => Ok(Self::Fftw),
+            _ => unknown("φ step", s, PHI_STEPS),
         }
     }
 }

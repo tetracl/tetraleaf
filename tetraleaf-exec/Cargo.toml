@@ -26,6 +26,21 @@ cuda = ["gpu", "tetraleaf-kernels/cuda"]
 # default and enabled by no crate of the workspace; the product stays the default and the
 # reference (`HelmholtzPhiStep`).
 rustfft = ["dep:rustfft"]
+# The diagonal form's φ step by FFTW through RLST (Helmholtz CH4.6b; proposal §6.7, D7): optional,
+# off by default and enabled by no crate of the workspace (tetraleaf-validate passes it through,
+# itself off by default); it links the system's FFTW (3.3.4 or later, `fftw3` and `fftw3f`, found
+# by pkg-config).
+#
+# WARNING: FFTW is licensed under the GNU General Public License (version 2 or later). This
+# feature links FFTW and the GPL-licensed fftw-sys bindings through RLST. tetraleaf itself is
+# licensed MIT OR Apache-2.0, but a program built with this feature links a GPL-licensed
+# library, and distributing such a program is subject to the terms of the GPL unless you hold a
+# non-free FFTW licence from MIT's Technology Licensing Office. Cargo enables a feature for the
+# whole build when any crate in the dependency graph requests it, so check your graph (for
+# example with `cargo tree -e features`). The feature is off by default; without it the library
+# uses its own transforms. This note is not legal advice; check the licences that apply to your
+# use.
+fftw = ["rlst/fftw_system"]
 
 [dependencies]
 tetraleaf-math = { workspace = true }
@@ -55,6 +70,12 @@ name = "basic_evaluation"
 
 [package.metadata.example.basic_evaluation.templated-examples]
 command = "mpirun -n {{NPROCESSES}}"
+
+# docs.rs builds the optional FFT back ends' items, marked with the feature they need (proposal
+# §6.7); the GPU features need CubeCL's toolchains and stay out.
+[package.metadata.docs.rs]
+features = ["rustfft", "fftw"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 # No `unsafe` in any target of this crate (root CLAUDE.md, "Working rules"; Helmholtz CHA.2).
 [lints.rust]

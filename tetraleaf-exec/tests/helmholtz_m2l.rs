@@ -1422,7 +1422,25 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         check_one_rank(&what, &diagonal, &inputs, kind, &want, comm);
         if setting == "Rotation" {
             #[cfg(feature = "rustfft")]
-            check_phi_step(&what, scenario, &diagonal, &inputs, &want, comm);
+            check_phi_step(
+                &what,
+                tetraleaf_exec::helmholtz::HelmholtzPhiStep::RustFft,
+                scenario,
+                &diagonal,
+                &inputs,
+                &want,
+                comm,
+            );
+            #[cfg(feature = "fftw")]
+            check_phi_step(
+                &what,
+                tetraleaf_exec::helmholtz::HelmholtzPhiStep::Fftw,
+                scenario,
+                &diagonal,
+                &inputs,
+                &want,
+                comm,
+            );
             check_interpolated(
                 &what,
                 scenario,
@@ -1702,20 +1720,21 @@ fn check_m2l_tables(
     wholes
 }
 
-/// The diagonal form's φ step by rustfft (Helmholtz CH4.6a1, feature `rustfft`) on `diagonal`'s
-/// settings, against the product's output `want` of the same settings: every diagonal level runs
-/// rustfft; the output's distance from the product's (relative ℓ2 over every value) within
+/// The diagonal form's φ step by the FFT `step` (rustfft, Helmholtz CH4.6a1, feature `rustfft`;
+/// FFTW, CH4.6b, feature `fftw`) on `diagonal`'s settings, against the product's output `want` of
+/// the same settings: every diagonal level runs `step`; the output's distance from the product's (relative ℓ2 over every value) within
 /// `PHI_SHARE` of the product's error against the direct sum (each conversion is the product's
 /// within a few u, and the form's low-frequency conditioning amplifies that as it does the
-/// product's own rounding: the operator's unit test `rustfft_within_the_forms_own_rounding`;
-/// 4.8·10⁻¹² and 1.8·10⁻⁸ here, at most 3.1·10⁻³ of the error), and its errors within
+/// product's own rounding: the operator's unit test `the_fft_within_the_forms_own_rounding`;
+/// rustfft 4.8·10⁻¹² and 1.8·10⁻⁸ here, at most 3.1·10⁻³ of the error), and its errors within
 /// `PHI_RATIO` of the product's; 2 threads (4 in optimised builds) and
 /// chunks of 3 bit for bit; on several ranks the one-rank FMM bit for bit; and the test hook: one
 /// rank's fingerprints salted, every level runs the product on every rank, the product's output
 /// bit for bit (on one rank the salt changes nothing).
-#[cfg(feature = "rustfft")]
+#[cfg(any(feature = "rustfft", feature = "fftw"))]
 fn check_phi_step(
     what: &str,
+    step: tetraleaf_exec::helmholtz::HelmholtzPhiStep,
     scenario: &Scenario,
     diagonal: &HelmholtzFmmBuilder,
     inputs: &Inputs,
@@ -1726,8 +1745,8 @@ fn check_phi_step(
     const PHI_SHARE: f64 = 0.03;
     const PHI_RATIO: f64 = 1.01;
     let kind = scenario.charges;
-    let what = format!("{what}, φ step by rustfft");
-    let fft = diagonal.clone().phi_step(HelmholtzPhiStep::RustFft);
+    let what = format!("{what}, φ step by {step}");
+    let fft = diagonal.clone().phi_step(step);
     let steps = |fmm: &HelmholtzFmm<'_, f64>| -> Vec<Option<HelmholtzPhiStep>> {
         (0..fmm.nlevels())
             .map(|l| fmm.report().operator().phi_step_on(l))
@@ -1739,8 +1758,7 @@ fn check_phi_step(
     drop(fmm);
     assert!(
         everywhere(
-            on.iter().any(Option::is_some)
-                && on.iter().flatten().all(|&s| s == HelmholtzPhiStep::RustFft),
+            on.iter().any(Option::is_some) && on.iter().flatten().all(|&s| s == step),
             comm
         ),
         "{what}: the levels' φ steps {on:?}"
@@ -1820,7 +1838,7 @@ fn check_phi_step(
         );
     } else {
         assert_same(
-            &format!("{what}: salted on one rank, rustfft"),
+            &format!("{what}: salted on one rank, {step}"),
             &product,
             &got,
             comm,
