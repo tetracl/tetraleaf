@@ -323,6 +323,10 @@ pub struct Case {
     /// Helmholtz CH2.3g): `Some(false)` in [`Case::new`] (the pruning before CH2.3g), `None` in
     /// [`Case::defaults`] (the library's).
     pub pruning_spacing: Option<bool>,
+    /// Whether Yukawa's waves are halved by their conjugate symmetry (`HelmholtzTuning::wave_halving`;
+    /// Helmholtz CH2.1d3d): `Some(false)` in [`Case::new`] (the full waves), `None` in
+    /// [`Case::defaults`] (the library's).
+    pub wave_halving: Option<bool>,
     /// The dense, class and batched tables' bytes per node (`HelmholtzTuning::dense_node_budget`;
     /// `None` the library's
     /// [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::rules::DEFAULT_DENSE_NODE_BUDGET),
@@ -483,6 +487,7 @@ impl Case {
             table_store: None,
             pruning: Some(Pruning::Off),
             pruning_spacing: Some(false),
+            wave_halving: Some(false),
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
@@ -521,6 +526,7 @@ impl Case {
             near_wx: WxNear::CostModel,
             pruning: None,
             pruning_spacing: None,
+            wave_halving: None,
             node_tables: NodeTables::Auto,
             top_bytes: None,
             multipole_buffers: None,
@@ -2624,6 +2630,9 @@ pub fn run_output<C: CommunicatorCollectives>(
     }
     if let Some(on) = case.pruning_spacing {
         builder = builder.tune(|t| t.pruning_spacing(on));
+    }
+    if let Some(on) = case.wave_halving {
+        builder = builder.tune(|t| t.wave_halving(on));
     }
     if let Some(price) = case.v_raised_price {
         builder = builder.tune(|t| t.v_raised_price(price));

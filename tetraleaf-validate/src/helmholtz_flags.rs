@@ -53,6 +53,7 @@
 //! | `--work-cut` | `on`, `off` | `work_cut` |
 //! | `--wave-sources` | `targets`, `ranks` | `rank_wave_sources` |
 //! | `--pruning-spacing` | `on`, `off` | `pruning_spacing` |
+//! | `--wave-halving` | `on`, `off` | `wave_halving` |
 //! | `--top-bytes` | `off` (unbounded), `default` (the library's), `node:<MiB>` | `top_bytes` |
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
@@ -328,6 +329,8 @@ pub struct HarnessFlags {
     pub rank_wave_sources: Option<bool>,
     /// `--pruning-spacing` (Helmholtz CH2.3g).
     pub pruning_spacing: Option<bool>,
+    /// `--wave-halving` (Helmholtz CH2.1d3d).
+    pub wave_halving: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
     pub top_bytes: Option<Option<TopBytes>>,
     /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
@@ -611,6 +614,7 @@ impl HarnessFlags {
         "--work-cut",
         "--wave-sources",
         "--pruning-spacing",
+        "--wave-halving",
         "--top-bytes",
         "--points-per-thread",
         "--form-choice",
@@ -766,6 +770,7 @@ impl HarnessFlags {
             "--pruning-spacing" => on_off(value)
                 .map(|w| self.pruning_spacing = Some(w))
                 .is_some(),
+            "--wave-halving" => on_off(value).map(|w| self.wave_halving = Some(w)).is_some(),
             "--wave-sources" => match value {
                 "targets" => Some(false),
                 "ranks" => Some(true),
@@ -1080,6 +1085,9 @@ impl HarnessFlags {
         if let Some(on) = self.pruning_spacing {
             case.pruning_spacing = Some(on);
         }
+        if let Some(on) = self.wave_halving {
+            case.wave_halving = Some(on);
+        }
         set(&mut case.top_bytes, &self.top_bytes);
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
@@ -1265,6 +1273,10 @@ mod tests {
             (
                 "--pruning-spacing on",
                 Box::new(|c| c.pruning_spacing = Some(true)),
+            ),
+            (
+                "--wave-halving on",
+                Box::new(|c| c.wave_halving = Some(true)),
             ),
             ("--top-bytes default", Box::new(|c| c.top_bytes = None)),
             (
