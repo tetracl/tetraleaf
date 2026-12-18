@@ -51,6 +51,7 @@
 //! | `--signatures` | `rank`, `node` | `signatures_per_rank` |
 //! | `--diagonal-fill` | `leader`, `node` | `diagonal_tables_by_leader` |
 //! | `--work-cut` | `on`, `off` | `work_cut` |
+//! | `--device-kind-sync` | `on`, `off` | `device_kind_sync` |
 //! | `--top-bytes` | `off` (unbounded), `default` (the library's), `node:<MiB>` | `top_bytes` |
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
@@ -301,6 +302,8 @@ pub struct HarnessFlags {
     pub diagonal_tables_by_leader: Option<bool>,
     /// `--work-cut`.
     pub work_cut: Option<bool>,
+    /// `--device-kind-sync` (Helmholtz CH7.8).
+    pub device_kind_sync: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
     pub top_bytes: Option<Option<TopBytes>>,
     /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
@@ -580,6 +583,7 @@ impl HarnessFlags {
         "--signatures",
         "--diagonal-fill",
         "--work-cut",
+        "--device-kind-sync",
         "--top-bytes",
         "--points-per-thread",
         "--form-choice",
@@ -731,6 +735,9 @@ impl HarnessFlags {
                 .map(|l| self.diagonal_tables_by_leader = Some(l))
                 .is_some(),
             "--work-cut" => on_off(value).map(|w| self.work_cut = Some(w)).is_some(),
+            "--device-kind-sync" => on_off(value)
+                .map(|s| self.device_kind_sync = Some(s))
+                .is_some(),
             "--points-per-thread" => match value {
                 "off" => Some(Some(PointsPerThread::Off)),
                 "default" => Some(None),
@@ -1028,6 +1035,7 @@ impl HarnessFlags {
             &self.diagonal_tables_by_leader,
         );
         set(&mut case.work_cut, &self.work_cut);
+        set(&mut case.device_kind_sync, &self.device_kind_sync);
         set(&mut case.top_bytes, &self.top_bytes);
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
@@ -1204,6 +1212,10 @@ mod tests {
                 Box::new(|c| c.diagonal_tables_by_leader = true),
             ),
             ("--work-cut on", Box::new(|c| c.work_cut = true)),
+            (
+                "--device-kind-sync on",
+                Box::new(|c| c.device_kind_sync = true),
+            ),
             ("--top-bytes default", Box::new(|c| c.top_bytes = None)),
             (
                 "--points-per-thread default",

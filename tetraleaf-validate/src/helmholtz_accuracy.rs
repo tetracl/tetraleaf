@@ -332,6 +332,10 @@ pub struct Case {
     /// (`HelmholtzTuning::work_cut`; Helmholtz CHA.7e2): off in both constructors (the
     /// library's default).
     pub work_cut: bool,
+    /// With a device backend, a sync after every device level call, so that the kind timings are
+    /// a breakdown (`HelmholtzTuning::device_kind_sync`, a measurement setting; Helmholtz CH7.8): off
+    /// in both constructors.
+    pub device_kind_sync: bool,
     /// The replicated top's byte cap (`HelmholtzTuning::top_bytes`; Helmholtz CH8.1b):
     /// [`TopBytes::Unbounded`] in [`Case::new`] (the top before CH8.1b), `None` (the library's,
     /// [`TOP_NODE_BYTES`](tetraleaf_exec::helmholtz::rules::TOP_NODE_BYTES) per node, 1 GiB; 4 GiB
@@ -470,6 +474,7 @@ impl Case {
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
+            device_kind_sync: false,
             top_bytes: Some(TopBytes::Unbounded),
             routing: None,
             multipole_buffers: Some(MultipoleBuffers::PerLevel),
@@ -1827,6 +1832,10 @@ pub struct DeviceSummary {
     /// levels whose M2L the device takes; the M2L launches above say which families did), the
     /// same on every rank.
     pub placement: [Placement; 8],
+    /// Per kind in [`OperatorKind::ALL`] order, the last evaluation's level calls with work that
+    /// ran on the host operator, summed over the ranks (`HelmholtzDeviceCounters::host_calls`;
+    /// Helmholtz CH7.8, review 2026-12-16, B44).
+    pub host_calls: [u64; 8],
 }
 
 impl DeviceSummary {
@@ -2517,6 +2526,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         .tune(|t| {
             t.node_tables(case.node_tables)
                 .work_cut(case.work_cut)
+                .device_kind_sync(case.device_kind_sync)
                 .signatures_per_rank(case.signatures_per_rank)
                 .diagonal_tables_by_leader(case.diagonal_tables_by_leader)
                 .auto_plane_wave(case.auto_plane_wave)
@@ -3158,7 +3168,7 @@ fn device_summary<C: CommunicatorCollectives>(
         return None;
     }
     #[cfg(feature = "gpu")]
-    let local: [u64; 18] = {
+    let local: [u64; 26] = {
         let c = fmm.device_counters().unwrap_or_default();
         let counts = |k: tetraleaf_kernels::Counters| {
             [
@@ -3171,28 +3181,30 @@ fn device_summary<C: CommunicatorCollectives>(
                 k.windows,
             ]
         };
-        let mut all = [0u64; 18];
+        let mut all = [0u64; 26];
         all[..7].copy_from_slice(&counts(c.build));
         all[7..14].copy_from_slice(&counts(c.evaluation));
-        all[14..].copy_from_slice(&[
+        all[14..18].copy_from_slice(&[
             c.diagonal_launches,
             c.diagonal_host_pairs,
             c.matrix_launches,
             c.plane_wave_launches,
         ]);
+        all[18..].copy_from_slice(&c.host_calls);
         all
     };
     // Without the feature no device backend builds (`SettingsError::BackendNotCompiled`), so this
     // is not reached; the collective stays the same on every rank.
     #[cfg(not(feature = "gpu"))]
-    let local = [0u64; 18];
-    let mut summed = [0u64; 18];
+    let local = [0u64; 26];
+    let mut summed = [0u64; 26];
     comm.all_reduce_into(&local[..], &mut summed[..], SystemOperation::sum());
     Some(DeviceSummary {
         build: core::array::from_fn(|i| summed[i]),
         evaluation: core::array::from_fn(|i| summed[7 + i]),
         m2l: core::array::from_fn(|i| summed[14 + i]),
         placement: OperatorKind::ALL.map(|kind| fmm.placement(kind)),
+        host_calls: core::array::from_fn(|i| summed[18 + i]),
     })
 }
 

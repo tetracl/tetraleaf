@@ -125,8 +125,9 @@
 //! L2L in boxes, M2L in V pairs, P2P in interactions, P2L and M2P in their entries), so that a level
 //! call's seconds in "Levels" over its count is its cost per unit at one rank; and with a device
 //! backend a table "Device": per ε the placement of each kind, the build's and the last evaluation's
-//! transfers, launches and syncs summed over the ranks, and the M2L launches by family
-//! (`Row::device`, `HelmholtzDeviceCounters`).
+//! transfers, launches and syncs summed over the ranks, the M2L launches by family, and (Helmholtz
+//! CH7.8) the level calls with work that ran on the host operator by kind (`Row::device`,
+//! `HelmholtzDeviceCounters`).
 //!
 //! Helmholtz CH9.1a2a: `--vectors m` and `--no-gradients` for `problem`, `errors` and `compare`
 //! (`Case::vectors`, `Case::gradients`): `problem` writes m vectors as the driver's `NDFMMHV1`
@@ -1186,18 +1187,18 @@ fn main() {
             println!(
                 "The Helmholtz device path (`Row::device`, `HelmholtzDeviceCounters`): the kinds on \
                  the device (M2L on the levels whose M2L it takes), the build's and the last \
-                 evaluation's counts summed over the ranks (bytes in MB), and the last evaluation's \
-                 M2L launches by family."
+                 evaluation's counts summed over the ranks (bytes in MB), the last evaluation's \
+                 M2L launches by family, and its level calls on the host operator by kind."
             );
             println!();
             println!(
-                "| ε | on the device | build {} | evaluation {} | {} |",
+                "| ε | on the device | build {} | evaluation {} | {} | host calls |",
                 DeviceSummary::COUNTS.join(" | build "),
                 DeviceSummary::COUNTS.join(" | evaluation "),
                 DeviceSummary::M2L.join(" | ")
             );
             println!(
-                "| --- | --- |{}",
+                "| --- | --- |{} --- |",
                 " ---: |".repeat(2 * DeviceSummary::COUNTS.len() + DeviceSummary::M2L.len())
             );
             for line in &device_table {
@@ -1282,7 +1283,7 @@ fn device_row(device: &DeviceSummary, token: &str) -> String {
             .join(" | ")
     };
     format!(
-        "| {token} | {} | {} | {} | {} |",
+        "| {token} | {} | {} | {} | {} | {} |",
         if on.is_empty() {
             "none".to_string()
         } else {
@@ -1290,6 +1291,22 @@ fn device_row(device: &DeviceSummary, token: &str) -> String {
         },
         counts(&device.build),
         counts(&device.evaluation),
-        device.m2l.map(|n| n.to_string()).join(" | ")
+        device.m2l.map(|n| n.to_string()).join(" | "),
+        host_calls(device)
     )
+}
+
+/// The level calls on the host operator by kind (`DeviceSummary::host_calls`), `none` without one.
+fn host_calls(device: &DeviceSummary) -> String {
+    let calls: Vec<String> = OperatorKind::ALL
+        .iter()
+        .zip(&device.host_calls)
+        .filter(|(_, n)| **n > 0)
+        .map(|(k, n)| format!("{} {n}", k.name()))
+        .collect();
+    if calls.is_empty() {
+        "none".to_string()
+    } else {
+        calls.join(", ")
+    }
 }
