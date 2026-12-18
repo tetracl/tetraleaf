@@ -1,10 +1,10 @@
 # Helmholtz CH2.3d2: Yukawa's degrees on the worst cases, and the default
 
 Task plan: `docs/helmholtz/tasks/CH2.3d2.md`. Branch `tbetcke/h-ch2-3d2`. Runs: Kathleen
-(`tools/helmholtz/ch2-3d2-runs.sh`, stages `verify`, `boxes`, `scans`, `domain`, `time`; CH2.3d1's
-cases by `tools/helmholtz/ch2-3d1-runs.sh verify`) and the M6 (the level study of the worst box, and
+(`tools/helmholtz/tasks/ch2-3d2-runs.sh`, stages `verify`, `boxes`, `scans`, `domain`, `time`; CH2.3d1's
+cases by `tools/helmholtz/tasks/ch2-3d1-runs.sh verify`) and the M6 (the level study of the worst box, and
 the grid of terms through `helmholtz_boxes --yukawa c,c₂`); tables by
-`tools/helmholtz/ch2-3d2-tables.py`. Raw outputs: `~/projects/fmm-archive/kathleen/runs/ch2-3d2/`:
+`tools/helmholtz/tasks/ch2-3d2-tables.py`. Raw outputs: `~/projects/fmm-archive/kathleen/runs/ch2-3d2/`:
 - `{probe,verify,boxes,scans,domain,time}`: CH2.3d1's term, c₂ = 0.15, and the plateau;
 - `*-d2` and `boxes-w4`: c₂ = 0.125, an intermediate step;
 - `*-c010` and `d1-*-c010`: the default as adopted, c₂ = 0.10;

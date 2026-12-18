@@ -4,7 +4,7 @@ Task: docs/helmholtz/tasks/CH2.1c.md (roadmap CH2.1c, item 15 of the priority li
 of CH2.1, proposal §10 CH2.1, §5.5). The kernel is `tetraleaf_tables::helmholtz::leaf::LeafP2m` on
 Yukawa's real path (its module docs, "Yukawa"), run by `Densities::p2m_kernel` in the FMM. Raw
 outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-1c/` (`acc`, `time`); the tables come from
-`tools/helmholtz/ch2-1c-tables.py`, the launches from `tools/helmholtz/ch2-1c-runs.sh`.
+`tools/helmholtz/tasks/ch2-1c-tables.py`, the launches from `tools/helmholtz/tasks/ch2-1c-runs.sh`.
 
 ## 0. Summary
 

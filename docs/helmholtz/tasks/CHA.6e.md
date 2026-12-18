@@ -35,7 +35,7 @@ The device's diagonal level call numbers its slots with the host's `SlotMap` ins
 - Unit test in `device/diagonal.rs` (built with `gpu`): `take_slots` against the old two-vector builder, kept as a
   test-only oracle, on views with repeated sources, non-diagonal entries, an empty view and a map reused across levels of
   growing and shrinking size (no slot left from the last).
-- Bit for bit `main`'s (acceptance 2): `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/cha-6b-lines.txt` (A `main`,
+- Bit for bit `main`'s (acceptance 2): `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/cha-6b-lines.txt` (A `main`,
   B the branch, `--features cpu` on the M6's CPU runtime; `--backend cuda` with `--features cuda` on dps31). Its first four
   lines take the diagonal form on the device (24–144 diagonal launches at CHA.6b); every checksum, count and error equal.
 - The existing device checks: `tests/helmholtz_device.rs` (`check_diagonal_launch`, the diagonal cases) on the CPU
@@ -64,7 +64,7 @@ Risk: a stale slot left in the map between levels; `take_slots` clears first and
 - Plan: c08cc14a. The change and its unit test: b82ee8f0; the self-review's test notes: fd4e354c (the map's capacity
   unchanged after the one reserve; a call that leaves its slots for the next).
 - The A/B, A `main` at d0cf1ae0 (worktree `../fmm-cha-6e-base`, its own target), B b82ee8f0 (fd4e354c changes tests
-  only), `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/cha-6b-lines.txt`: the M6's CPU runtime 8 lines, 0 differ;
+  only), `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/cha-6b-lines.txt`: the M6's CPU runtime 8 lines, 0 differ;
   dps31's CUDA (RTX A4000; `--backend cuda`, trees `/local/betcke/fmm/cha-6b-main` and `…/tbetcke/h-cha-6e`) 8 lines,
   0 differ. Lines 1–4 run the diagonal form on the device (24, 24, 144 and 25 diagonal launches, no host pairs, on both
   backends), lines 5–8 the waves (CHA.6b's reason for them). Every checksum, count and error equal.

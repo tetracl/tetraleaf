@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-bench"
 version = "0.1.0-dev"
-description = "One-command benchmark of the tetraleaf FMM: N points in the unit cube, f32/f64, a degree, a backend; Markdown tables."
+description = "One-command benchmark of the tetraleaf Laplace FMM: N points in the unit cube, f32/f64, a degree, a backend; Markdown tables. The Helmholtz campaigns run through tetraleaf-validate's examples, tools/helmholtz/ and tools/fmm3d/."
 publish = false
 edition.workspace = true
 license.workspace = true

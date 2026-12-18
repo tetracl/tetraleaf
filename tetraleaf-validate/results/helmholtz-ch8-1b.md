@@ -5,14 +5,14 @@ multipoles exchanged); CH8.1a's question 1, signed off 2026-12-12 on #333 ("Q1-3
 buffers at most 1 GiB per node, each rank's 1 GiB over the ranks per node, the most-read boxes first, the rest through the
 multipole exchange. The plan's sign-off (2026-12-12): questions 1–4 as recommended (`TopCap` with
 `TopExchange::with_cap` and `Evaluator::with_options`; every integer threshold under a byte cap; the gathered buffer
-counted alone; no D9). Runs by `tools/helmholtz/ch8-1b-runs.sh`, tables by `tools/helmholtz/ch8-1b-tables.py` (on
-`tools/helmholtz/common.py` and `ch8-1a-tables.py`); raw outputs in `~/projects/fmm-archive/kathleen/ch8-1b/`.
+counted alone; no D9). Runs by `tools/helmholtz/tasks/ch8-1b-runs.sh`, tables by `tools/helmholtz/tasks/ch8-1b-tables.py` (on
+`tools/helmholtz/common.py` and `tools/helmholtz/tasks/ch8-1a-tables.py`); raw outputs in `~/projects/fmm-archive/kathleen/ch8-1b/`.
 Reproduce (`<R>` an out-dir, `<B>` `target/release/examples/helmholtz_accuracy`):
 
 ```sh
-tools/helmholtz/ch8-1b-runs.sh <B> <R>/kathleen-2n 80 cap-500 off-500 w3cap-500 w3off-500 cap-1000 off-1000    # 2 nodes, test
-tools/helmholtz/ch8-1b-runs.sh <B> <R>/kathleen-4n 160 cap-500 off-500 w3cap-500 w3off-500 cap-1000 off-1000   # 4 nodes, small
-tools/helmholtz/ch8-1b-tables.py <R>/kathleen-2n <R>/kathleen-4n
+tools/helmholtz/tasks/ch8-1b-runs.sh <B> <R>/kathleen-2n 80 cap-500 off-500 w3cap-500 w3off-500 cap-1000 off-1000    # 2 nodes, test
+tools/helmholtz/tasks/ch8-1b-runs.sh <B> <R>/kathleen-4n 160 cap-500 off-500 w3cap-500 w3off-500 cap-1000 off-1000   # 4 nodes, small
+tools/helmholtz/tasks/ch8-1b-tables.py <R>/kathleen-2n <R>/kathleen-4n
 ```
 
 Machine: Kathleen, Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores, 192 GB per node, Open MPI 4.1.6 over Omni-Path, one rank

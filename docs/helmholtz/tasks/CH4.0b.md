@@ -78,7 +78,7 @@ then be asked first):
    the single-level chain per V pair at a target (P2M of the source box's points at level l,
    `rcr::m2l`, L2P at the target, against the direct sum of that box), grouped by offset
    class, on a uniform tree, for the worst targets and random ones.
-4. **Scripts**: `tools/helmholtz/ch4-0b-runs.sh` (the cause runs on the M6, the density runs on
+4. **Scripts**: `tools/helmholtz/tasks/ch4-0b-runs.sh` (the cause runs on the M6, the density runs on
    Kathleen), `ch4-0b-tables.py` if the tables need it.
 5. **The report** `fmm-validate/results/helmholtz-ch4-0b.md`.
 

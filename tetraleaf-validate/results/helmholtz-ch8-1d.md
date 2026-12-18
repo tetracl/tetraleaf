@@ -4,16 +4,16 @@ Task record `docs/helmholtz/tasks/CH8.1d.md`; CH8.1a's question 2, signed off 20
 the local store held a local for every held box, ghosts included, which no level call writes or reads (CH8.1a's report
 §4: 206–239 MiB per rank at kD = 1000, 40–50 % of the stores). The plan's sign-off (2026-12-13): questions 1–4 as
 recommended (one window per level; `chunk(t)` by box index with the slice's start; the device path's layouts kept;
-CHA.7c's D9). Runs by `tools/helmholtz/ch8-1b-runs.sh` (CH8.1b's, unchanged), tables by `tools/helmholtz/ch8-1d-tables.py`
-(on `common.py`, `ch8-1a-tables.py`, `ch8-1b-tables.py`); D9 by `tools/helmholtz/cha-7c-d9.sh` and `cha-7c-d9.py`; raw
+CHA.7c's D9). Runs by `tools/helmholtz/tasks/ch8-1b-runs.sh` (CH8.1b's, unchanged), tables by `tools/helmholtz/tasks/ch8-1d-tables.py`
+(on `common.py`, `ch8-1a-tables.py`, `ch8-1b-tables.py`); D9 by `tools/helmholtz/tasks/cha-7c-d9.sh` and `cha-7c-d9.py`; raw
 outputs in `~/projects/fmm-archive/kathleen/ch8-1d/` and `~/projects/fmm-archive/locust/ch8-1d/`. Reproduce (`<R>` an
 out-dir, `<B>` `target/release/examples/helmholtz_accuracy`, `<A>` a checkout of `main`):
 
 ```sh
-tools/helmholtz/ch8-1b-runs.sh <B> <R>/kathleen-2n 80 cap-500 w3cap-500 cap-1000     # 2 nodes, test
-tools/helmholtz/ch8-1b-runs.sh <B> <R>/kathleen-4n 160 cap-500 w3cap-500 cap-1000    # 4 nodes, small
-tools/helmholtz/ch8-1d-tables.py <R>/kathleen-2n <R>/kathleen-4n --before <CH8.1b's>/kathleen-2n <CH8.1b's>/kathleen-4n
-tools/helmholtz/cha-7c-d9.sh <A> . <R>/d9-<machine>; tools/helmholtz/cha-7c-d9.py <R>/d9-<machine>
+tools/helmholtz/tasks/ch8-1b-runs.sh <B> <R>/kathleen-2n 80 cap-500 w3cap-500 cap-1000     # 2 nodes, test
+tools/helmholtz/tasks/ch8-1b-runs.sh <B> <R>/kathleen-4n 160 cap-500 w3cap-500 cap-1000    # 4 nodes, small
+tools/helmholtz/tasks/ch8-1d-tables.py <R>/kathleen-2n <R>/kathleen-4n --before <CH8.1b's>/kathleen-2n <CH8.1b's>/kathleen-4n
+tools/helmholtz/tasks/cha-7c-d9.sh <A> . <R>/d9-<machine>; tools/helmholtz/tasks/cha-7c-d9.py <R>/d9-<machine>
 ```
 
 ## 1. The change
@@ -91,7 +91,7 @@ and `tetraleaf-validate`'s `check_top`.
 
 ## 5. D9 (constraint 1.4)
 
-As CHA.7c (its script unchanged, `tools/helmholtz/cha-7c-d9.sh`; tables `cha-7c-d9.py`): five runs per side in the order
+As CHA.7c (its script unchanged, `tools/helmholtz/tasks/cha-7c-d9.sh`; tables `cha-7c-d9.py`): five runs per side in the order
 A B B A A B B A A B, A `main` at a1ab3101 (a detached checkout with its own target directory), B the branch (af0aa23c:
 `main` merged, the same code as the PR's but for its tests, docs and debug assertions); each run tetraleaf-bench at
 N = 10⁶ on the cube, 10 timed evaluations after 2 warm-ups, host only, every core, one rank, so every window is its whole

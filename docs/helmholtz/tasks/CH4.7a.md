@@ -105,7 +105,7 @@ warnings`. Laplace's protection: no Laplace path changed (the diff names the fil
 
 ## Machine runs
 
-`tools/helmholtz/ch4-7a-runs.sh` (stages) and `ch4-7a-tables.py` on `tools/helmholtz/common.py`; `helmholtz_accuracy
+`tools/helmholtz/ch4-7a-runs.sh` (stages) and `tools/helmholtz/tasks/ch4-7a-tables.py` on `tools/helmholtz/common.py`; `helmholtz_accuracy
 --settings defaults --levels`, release, BLAS threads at 1, the split and threads named, `GATE=1`.
 
 - **Cases.** The nine flagged runs of CH9.1c §3 at their splits: Kathleen W1, W2, W3 at kD = 10 (10⁻³; W3 also 10⁻⁸) and

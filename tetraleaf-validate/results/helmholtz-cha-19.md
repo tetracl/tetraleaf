@@ -126,7 +126,7 @@ What the first CUDA run found, each a test that had only ever run on the CPU run
 
 ### 4.3 Laplace's device outputs against `main`, bit for bit
 
-`tools/helmholtz/cha-6a-bits.sh` (CHA.6a's A/B, `metal` added here): `main` 838ca7f8 (with #417) against the branch, one rank
+`tools/helmholtz/tasks/cha-6a-bits.sh` (CHA.6a's A/B, `metal` added here): `main` 838ca7f8 (with #417) against the branch, one rank
 and two, f32 and f64 (f32 alone on Metal), the cube and the Plummer sphere at p = 8, one and three vectors, under
 `PlaneWave` (the device's plane-wave lists).
 

@@ -522,7 +522,7 @@ pub fn seconds(log: &str, token: &str) -> Option<(f64, usize)> {
 /// From the driver's output `log`, FMM3D's setup in seconds at `token` (Helmholtz CH4.5): the
 /// field `tree_s=` of the last `helmholtz:` line of `token`, FMM3D's subdivision rule, tree
 /// and sort timed once apart from the calls (`tools/fmm3d/driver.f90`); `None` for a line
-/// without it (the `direct` token, and logs from before CH4.5).
+/// without it (the `direct` token, and older logs without the field).
 pub fn tree_seconds(log: &str, token: &str) -> Option<f64> {
     token_lines(log, token)
         .filter_map(|words| line_field(&words, "tree_s=").and_then(fortran_real))

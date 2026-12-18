@@ -5,8 +5,8 @@ priority list; proposal §10 CH2.2, §6.3 "Table cache", §7 "Build cost", §8 R
 `tetraleaf_tables::helmholtz::store` (its module docs), used by `HelmholtzTables::build_in` and by the
 operator through `HelmholtzFmmBuilder::table_store`. Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-2a/` (`real-*`, `yukawa-*`, `smoke-*`, `rotation/`,
-`repeat/`, the jobs' logs); the tables come from `tools/helmholtz/ch2-2a-tables.py`, the launches
-from `tools/helmholtz/ch2-2a-runs.sh`.
+`repeat/`, the jobs' logs); the tables come from `tools/helmholtz/tasks/ch2-2a-tables.py`, the launches
+from `tools/helmholtz/tasks/ch2-2a-runs.sh`.
 
 ## 0. Summary
 

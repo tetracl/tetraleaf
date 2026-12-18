@@ -99,11 +99,9 @@ use crate::view::{IndexView, LeafCoordinates, PointOffsets};
 /// source tile): 64 (device-path.md §6.2; candidates 32, 64, 128).
 pub const GPU_CUBE_UNITS: u32 = 64;
 
-/// The units of the [`Cube`](P2pLayout::Cube) layout by default on CUDA: 32, one plane
-/// (Phase 4S T7, device-path.md §18.2). On the H100 (the uniform cube at N = 10⁶, 30.5
-/// points per leaf, with gradients) the P2P level call took 0.78 (f32) and 0.75 (f64) of
-/// the time of 64 units, the best of every layout measured in f64 and within 1% of the
-/// best in f32 (two planes per cube).
+/// The units of the [`Cube`](P2pLayout::Cube) layout by default on CUDA: 32, one plane,
+/// the best layout in f64 and within 1% of the best in f32 (measured at Phase 4S T7,
+/// device-path.md §18.2).
 pub const CUDA_CUBE_UNITS: u32 = 32;
 
 /// The layout of a P2P launch (module documentation, "Layouts").
@@ -254,24 +252,6 @@ pub struct P2pInputs<'a, T: DeviceFloat> {
     pub vectors: usize,
 }
 
-/// Component k of the frame centre ĉ(s|t) of leaf s seen from leaf t (CONVENTIONS
-/// §3.13, "Relative frames"), exact ([`frame::centre`]).
-#[cube]
-fn frame_centre<F: Float>(leaves: &[u32], s: usize, t: usize, k: usize) -> F {
-    frame::centre::<F>(
-        leaves[4 * s],
-        leaves[4 * s + 1 + k],
-        leaves[4 * t],
-        leaves[4 * t + 1 + k],
-    )
-}
-
-/// The frame ratio r̂(s|t) = 2^(l_t − l_s) of leaf s seen from leaf t, exact.
-#[cube]
-fn frame_ratio<F: Float>(leaves: &[u32], s: usize, t: usize) -> F {
-    frame::ratio::<F>(leaves[4 * s], leaves[4 * t])
-}
-
 /// The GPU layouts: one group of `group` units per target leaf, `groups` groups per cube,
 /// each group staging tiles of `group` mapped sources in its region of shared memory.
 /// With `plane_sync` a group is a plane (`sync_plane`), otherwise the cube (`sync_cube`,
@@ -372,10 +352,10 @@ fn p2p_tiled_kernel<F: Float>(
                 let n_s = source_offsets[j + 1] as usize - s_first;
                 let base = source_base as usize + (3 + m) * s_first;
                 let mapped = j != t_leaf;
-                let c0 = frame_centre::<F>(leaves, j, t_leaf, 0usize);
-                let c1 = frame_centre::<F>(leaves, j, t_leaf, 1usize);
-                let c2 = frame_centre::<F>(leaves, j, t_leaf, 2usize);
-                let ratio = frame_ratio::<F>(leaves, j, t_leaf);
+                let c0 = frame::leaf_centre::<F>(leaves, j, t_leaf, 0usize);
+                let c1 = frame::leaf_centre::<F>(leaves, j, t_leaf, 1usize);
+                let c2 = frame::leaf_centre::<F>(leaves, j, t_leaf, 2usize);
+                let ratio = frame::leaf_ratio::<F>(leaves, j, t_leaf);
                 let mut k0 = 0usize;
                 while k0 < n_s {
                     let k = k0 + lane;
@@ -542,10 +522,10 @@ fn p2p_dipole_tiled_kernel<F: Float>(
                 let base = source_base as usize + point_size * s_first;
                 let moments = base + 3 * n_s + charge_values * n_s;
                 let mapped = j != t_leaf;
-                let c0 = frame_centre::<F>(leaves, j, t_leaf, 0usize);
-                let c1 = frame_centre::<F>(leaves, j, t_leaf, 1usize);
-                let c2 = frame_centre::<F>(leaves, j, t_leaf, 2usize);
-                let ratio = frame_ratio::<F>(leaves, j, t_leaf);
+                let c0 = frame::leaf_centre::<F>(leaves, j, t_leaf, 0usize);
+                let c1 = frame::leaf_centre::<F>(leaves, j, t_leaf, 1usize);
+                let c2 = frame::leaf_centre::<F>(leaves, j, t_leaf, 2usize);
+                let ratio = frame::leaf_ratio::<F>(leaves, j, t_leaf);
                 // The charges of the leaf: the charge stage of `p2p_tiled_kernel`.
                 if charges {
                     let mut k0 = 0usize;
@@ -718,10 +698,10 @@ fn frames_kernel<F: Float>(
                     frames[at + 2] = F::new(0.0f32);
                     frames[at + 3] = F::new(1.0f32);
                 } else {
-                    frames[at] = frame_centre::<F>(leaves, j, t, 0usize);
-                    frames[at + 1] = frame_centre::<F>(leaves, j, t, 1usize);
-                    frames[at + 2] = frame_centre::<F>(leaves, j, t, 2usize);
-                    frames[at + 3] = frame_ratio::<F>(leaves, j, t);
+                    frames[at] = frame::leaf_centre::<F>(leaves, j, t, 0usize);
+                    frames[at + 1] = frame::leaf_centre::<F>(leaves, j, t, 1usize);
+                    frames[at + 2] = frame::leaf_centre::<F>(leaves, j, t, 2usize);
+                    frames[at + 3] = frame::leaf_ratio::<F>(leaves, j, t);
                 }
             }
         }

@@ -2,8 +2,8 @@
 
 Record `docs/helmholtz/tasks/group-h.md`. Laplace's benchmark (`tools/bench/run.sh`, N = 10⁶, the cube with gradients,
 2 warm-ups and 10 timed evaluations, every BLAS thread variable at 1) on `main` (A) and the branch (B), five runs a side in
-the order A B B A A B B A A B, by `tools/helmholtz/group-a-anchor.sh` (part `chr2`: CHR.2's D9 command,
-`--precision f32,f64 --degree 3,6,8`, each side's defaults); tables by `tools/helmholtz/group-a-tables.py`. The reading,
+the order A B B A A B B A A B, by `tools/helmholtz/tasks/group-a-anchor.sh` (part `chr2`: CHR.2's D9 command,
+`--precision f32,f64 --degree 3,6,8`, each side's defaults); tables by `tools/helmholtz/tasks/group-a-tables.py`. The reading,
 set in the plan before the runs (D9 as signed off): a row fails where B's median is slower than A's by more than A's
 spread (max − min of A's five run medians); a failing row is repeated once; a move that stays is rerun aligned
 (`-C llvm-args=-align-loops=64`, both sides) and named placement where it goes there. "errors equal": the bench's error

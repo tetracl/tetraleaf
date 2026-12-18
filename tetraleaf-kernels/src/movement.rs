@@ -216,7 +216,7 @@ fn scatter_values_kernel<E: Numeric>(
 }
 
 /// The caller-ordered output of [`gather_output`] for each of m = `vectors` charge vectors
-/// (Phase 6 T5; m = 1 before): for every target i < `work`, with j = leaves[i],
+/// (Phase 6 T5): for every target i < `work`, with j = leaves[i],
 /// P = offsets[j], n = offsets[j + 1] − P and k = points[i] − P, and each vector v, the
 /// leaf's chunk at o m P holding the m vectors' φ̂, then their ĝ (CONVENTIONS §3.13,
 /// "Several charge vectors"): out[v o W + i] = F(f64(store[o m P + v n + k]) / scales[2 j]),

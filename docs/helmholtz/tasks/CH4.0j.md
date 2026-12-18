@@ -68,9 +68,9 @@ with p). Every node's counts and every shift table is independent of the others.
   half the time in parts (7 of 14 ms at κ = 45 on the M6).
 - `fmm-tables/CLAUDE.md`: the parts list gains the exponential M2L's stages.
 
-`nd-fmm-validate` / tools: `tools/helmholtz/ch4-0j-runs.sh` (the `parts` stage: the ignored
+`nd-fmm-validate` / tools: `tools/helmholtz/tasks/ch4-0j-runs.sh` (the `parts` stage: the ignored
 timing test below; the `matrix` stage: CH4.0h's matrix at one rank per node, twice),
-`tools/helmholtz/ch4-0j-tables.py` (against CH4.0h's launches). No library change in
+`tools/helmholtz/tasks/ch4-0j-tables.py` (against CH4.0h's launches). No library change in
 `nd-fmm-exec` or `nd-fmm-validate` expected.
 
 No convention changes; no dependency changes; `nd-fmm-plan` untouched.

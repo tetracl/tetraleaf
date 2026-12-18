@@ -80,13 +80,13 @@ No new test: the change moves statements between functions, no value. The proof:
   after-plan and pruning check (`check_yukawa_v_chosen`, `check_v_after_plan`, `check_v_raised`,
   `check_pruning`, `check_defaults`, `check_defaults_damped`).
 - `cargo test -p tetraleaf-exec` (`tests/helmholtz/`, the build timings' check `check_build_timings`).
-- Checksums against `main`'s binary (`tools/helmholtz/cha-7a2-runs.sh`, a new script; `main` at 5374aed2
+- Checksums against `main`'s binary (`tools/helmholtz/tasks/cha-7a2-runs.sh`, a new script; `main` at 5374aed2
   built into its own target directory): `helmholtz_accuracy` in release, the same launches on both
-  binaries, every table cell but the times and memory compared by `tools/helmholtz/cha-7a2-compare.py`
+  binaries, every table cell but the times and memory compared by `tools/helmholtz/tasks/cha-7a2-compare.py`
   (on `common.py`'s `tables`). Stages:
   - `real` and `real300`: W1 at kD 30, 100 and at 300, ε 10⁻³, 10⁻⁶, 10⁻⁸, under the library's defaults
     named (`DEFAULTS`: `--m2l auto-pw --diagonal auto --diagonal-build interpolated --near-v cost
-    --near-wx cost --pruning default`, as `tools/helmholtz/ch2-2b3b-runs.sh` names them; `PerBox`: raised
+    --near-wx cost --pruning default`, as `tools/helmholtz/tasks/ch2-2b3b-runs.sh` names them; `PerBox`: raised
     levels at 10⁻⁸); `rules`: W1 at kD 30, 100, `--m2l rotation,auto` with `--near-v off,cost
     --near-wx off,cost --empty-boxes off,on`;
   - `after`: W1 at kD 100, 300 under the defaults with `--v-after-plan off,taken,all` and
@@ -140,7 +140,7 @@ None.
   `fmm.rs` that resolved through imports the steps took (`min_leaf_level`, `diagonal_costs`, `pruned_levels`)
   name their items by path. One difference in memory, not in values: the first plan's `PlanBuffers` is dropped
   when the operator has its settings, not when `build` returns.
-- Checksums (`tools/helmholtz/cha-7a2-runs.sh`, `cha-7a2-compare.py`; `main` at 5374aed2 against the branch, its
+- Checksums (`tools/helmholtz/tasks/cha-7a2-runs.sh`, `cha-7a2-compare.py`; `main` at 5374aed2 against the branch, its
   code at 614bea74, unchanged since but for doc comments):
   - The M6 (NEON), 1 rank and 2 ranks, threads 1 and 2 in each launch: 18 outputs of 18 equal, 4,962 rows, 78,246
     cells; the V rule after the plan replanned in 48 cells (`after`), Chosen's second plan in 432 rows

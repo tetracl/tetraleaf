@@ -61,8 +61,8 @@ get no margin from any factor (they reach 2.33 E under it, within 2 c E) (questi
 
 - Kathleen job 688123, node-c11a-019, `singlenode`, 2026-12-05 10:04–10:07 (173 s), release
   `helmholtz_diagonal_pairs` from `2bcbe48d`, 40 threads (units in parallel, the largest degree first), no
-  MPI, nothing timed. `tools/helmholtz/ch5-1c1-runs.sh <out> smoke pairs`; the tables below from
-  `tools/helmholtz/ch5-1c1-tables.py check|fit|classes|worst`. Raw output (15 MB) in
+  MPI, nothing timed. `tools/helmholtz/tasks/ch5-1c1-runs.sh <out> smoke pairs`; the tables below from
+  `tools/helmholtz/tasks/ch5-1c1-tables.py check|fit|classes|worst`. Raw output (15 MB) in
   `~/projects/fmm-archive/kathleen/runs/ch5-1c1/`.
 - Units (k a, η, p), 896 (module docs of `tetraleaf_validate::helmholtz_diagonal_pairs`):
   - **S6's damped units**, 155: η = 0.1 and 1, k a = 2^{j/2} for j = 3–14 (2.83–128), p of the default rule at

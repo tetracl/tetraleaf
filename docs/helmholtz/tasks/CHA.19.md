@@ -62,7 +62,7 @@ CUDA or Metal block that holds its coverage.
 - `tetraleaf-exec`: the feature `cpu`, `Backend::Cpu`, every `BackendKind::Cpu` arm, the threads → units cap, the CPU
   test blocks (each moved to CUDA where CUDA had no block, else removed), `tests/device_common`'s `fma_may_split`.
 - `tetraleaf-validate`, `tetraleaf-bench`: the feature `cpu`, `--backend cpu`, `tests/device_fmm.rs` (to CUDA,
-  ignored, or removed where a CUDA gate holds it), `tools/helmholtz/cha-6a-bits.rs`' `cpu` (and `metal` added, f32).
+  ignored, or removed where a CUDA gate holds it), `tools/helmholtz/tasks/cha-6a-bits.rs`' `cpu` (and `metal` added, f32).
 - Spikes: the feature `cpu` and its paths in `device-arith`, `download-path`, `cubecl-gemm`, `fft-device` (default
   features without `cpu`); their reports kept as records.
 - CI: `run-tests-kernels` without the CPU runtime (no tracel cache, no `CUBECL_DEBUG_LOG`, no compile-time step): Clippy
@@ -90,7 +90,7 @@ CUDA or Metal block that holds its coverage.
 - T4 (exec on CUDA): `cargo test -p tetraleaf-exec --features cuda --release` and `-- --ignored` on dps31 (and locust);
   `helmholtz_device` at 1, 2 and 4 ranks; `tetraleaf-validate --features cuda` device tests.
 - T5 (exec on Metal): the exec device tests with `--features metal` on the M6 (f32), outside the sandbox.
-- T6 (constraint 1, bits): Laplace's device outputs `main` against the branch by `tools/helmholtz/cha-6a-bits.sh`
+- T6 (constraint 1, bits): Laplace's device outputs `main` against the branch by `tools/helmholtz/tasks/cha-6a-bits.sh`
   (`BACKEND=cuda` on dps31 and locust, `BACKEND=metal` f32 on the M6), every file byte for byte; Helmholtz device
   fingerprints in `helmholtz_device`'s output equal `main`'s on CUDA.
 - T7: CI-equivalent checks on the M6: `cargo fmt`, Clippy (default, workspace, `metal`, `cuda`), docs, `cargo test`,
@@ -168,7 +168,7 @@ licenses`; the spikes' `cargo check` with `metal` (M6) and `cuda` (dps31); `carg
 
 ## Pending runs
 - dps31: done (the CUDA gates all passed; `--features metal` builds on Linux, so CI lints it, abe3cd02).
-- locust: D9, host and CUDA, `main` against the branch (`tools/helmholtz/group-a-anchor.sh`, GATE=1), queued in the slot
+- locust: D9, host and CUDA, `main` against the branch (`tools/helmholtz/tasks/group-a-anchor.sh`, GATE=1), queued in the slot
   ledger behind group D (about 15:00), group I and CHA.22. The PR stays a draft until it is done.
 
 ## Open questions

@@ -587,8 +587,13 @@ All under the defaults at one rank (`final-summary-<class>.md`):
   - On the c1-n128 trees the raised levels are the dense leaf levels: 8.31 against 2.61 GiB on W1 at kD = 500 at
     10⁻⁸ and 10⁻⁶. On the under-resolved W3 they reach 76.5 GiB at 10⁻⁸ (19.2 at 10⁻⁶), against 1.45 and 1.04 on
     the default tree.
-- **Tables** (RCR, diagonal, the M2L families' matrices, the exponential M2L's): at most 0.94 GiB. Level 2's RCR
-  tables lead: 522 MiB at p = 241 and 568 MiB at 249.
+- **Tables** (RCR, diagonal, the M2L families' matrices, the exponential M2L's): at most 0.94 GiB. Level 2's tables
+  lead: 522 MiB at p = 241 and 568 MiB at 249 (W1 at kD = 1000, 10⁻⁶ and 10⁻⁸; `results/final-levels-avx512.md`).
+  The column `Tables MiB` is every family's sum (`LevelRecord::table_bytes`, `src/library.rs`); level 2 runs the diagonal form there (every V
+  pair, 0 % on RCR), so its tables are the diagonal form's with RCR's M2M and L2L, not RCR's alone (corrected at
+  Helmholtz CHA.9; review 2026-12-14, M37). The split by family, per copy and every level, is in
+  `tetraleaf-validate/results/helmholtz-ch8-0d.md` ("Many ranks per node": at kD = 1000 the diagonal tables 499 MB,
+  the RCR tables 363 MB).
 - **The waves buffer** under the 8 GiB default budget at one rank per node: 0 on W1 at 10⁻³–10⁻⁶, 3.12 and 8.00 GiB
   on W1 at kD = 500 and 1000 at 10⁻⁸, and 1.56 GiB on W3 at kD = 100. `results/final-waves.md` gives the unbounded
   buffer on the headline cases:

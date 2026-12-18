@@ -4,7 +4,7 @@ Task: docs/helmholtz/tasks/CH4.9b2.md (roadmap CH4.9b2, item 14 of the priority 
 `tetraleaf_tables::helmholtz::leaf::LeafL2p`; the operator runs it through `Densities::l2p_kernel`
 under every ISA, and the per-target reference under `P2pChoice::Reference` or `reference_leaves`.
 Raw outputs are in `~/projects/fmm-archive/{kathleen,locust}/runs/ch4-9b2/`. The tables come from
-`tools/helmholtz/ch4-9b2-tables.py`.
+`tools/helmholtz/tasks/ch4-9b2-tables.py`.
 
 ## 0. Summary
 
@@ -311,8 +311,8 @@ Signed off 2026-11-28 by the user on #272: "Q1 as recommended" (no ISA kernel; t
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy --example helmholtz_leaf
 RUSTFLAGS='-C target-cpu=native' CARGO_TARGET_DIR=target/native \
     cargo build --release -p tetraleaf-validate --example helmholtz_leaf
-NATIVE_DIR=target/native tools/helmholtz/ch4-9b2-runs.sh <out> smoke levels worst parts native
-python3 tools/helmholtz/ch4-9b2-tables.py runs|levels|worst|parts|native <out>
+NATIVE_DIR=target/native tools/helmholtz/tasks/ch4-9b2-runs.sh <out> smoke levels worst parts native
+python3 tools/helmholtz/tasks/ch4-9b2-tables.py runs|levels|worst|parts|native <out>
 ```
 
 On Kathleen it ran as `tools/kathleen/submit.sh --exclude=node-c11b-004,node-c11b-013

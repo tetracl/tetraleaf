@@ -51,7 +51,7 @@ the mark "CH9.1a2", and CH9.1a2 adds the features and measures their dry-run tim
 
 - The roadmap's CH9.1 (the list and its four "Also" sentences) and CH9.1a–c, CH7.6; the plan to H9.G.
 - CH4.5's record and report (`docs/helmholtz/tasks/CH4.5.md`, `tetraleaf-validate/results/helmholtz-ch4-5.md`)
-  and `tools/helmholtz/ch4-5-runs.sh`, `ch4-5-tables.py` (the stages this harness generalises: grid, ours,
+  and `tools/helmholtz/tasks/ch4-5-runs.sh`, `ch4-5-tables.py` (the stages this harness generalises: grid, ours,
   time, bind; the matches, closest and one-sided); CH5.3's and CH2.5's runs (complex k and Yukawa beside
   FMM3D), CH9.0b2's (dipoles), CH6.2d's (`timed` builds, FMM3D per level).
 - `tools/fmm3d/README.md`, `run.sh`, `driver.f90`, `maxrss.py`; `tetraleaf-validate/examples/helmholtz_fmm3d.rs`,

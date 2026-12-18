@@ -71,8 +71,8 @@ See the split.
   per point, then their parts timed apart by calling the same public functions the reference
   calls (`bessel_j`, `harmonics`, `harmonics_derivatives`, the sum as a loop); P2M's parts checked
   to reassemble the reference's multipole bit for bit first (L2P's parts are the same calls
-  `leaf::l2p` makes, not reassembled); f64 and f32. A report script `tools/helmholtz/ch4-9a1-tables.py`
-  on `common.py`; a runs script `tools/helmholtz/ch4-9a1-runs.sh`.
+  `leaf::l2p` makes, not reassembled); f64 and f32. A report script `tools/helmholtz/tasks/ch4-9a1-tables.py`
+  on `common.py`; a runs script `tools/helmholtz/tasks/ch4-9a1-runs.sh`.
 - `tetraleaf-validate/CLAUDE.md`: a paragraph.
 - No library code, no Laplace path, no dependency.
 

@@ -42,12 +42,12 @@ pairs over the FMM's levels, and measures how much margin the rule leaves.
 - FMM: Kathleen job 653621, node-c11a-013, `singlenode`, 2026-11-20 15:21–16:00 (38 min, 40 launches, every one exit 0); one rank bound
   to every core (1 × 40, `mpirun --map-by slot:PE=40 --bind-to core`), release
   `helmholtz_accuracy` from `ffb6518` with the study test uncommitted (no library change), BLAS
-  threads 1. `tools/helmholtz/ch4-3a-runs.sh w1 w3 damped densities w1-large`: §9.1's complex
+  threads 1. `tools/helmholtz/tasks/ch4-3a-runs.sh w1 w3 damped densities w1-large`: §9.1's complex
   charges (or `--density`), 1,000 samples, one evaluation, `--near-v cost --near-wx cost`
   (the defaults), the builder's c_leaf 2 and points per leaf, `--m2l rotation` and
   `--diagonal off,rule,<s ε>…` with `--diagonal-build interpolated` (both builds on W1 at
   kD = 500). Raw outputs in `~/projects/fmm-archive/kathleen/runs/ch4-3a/`; the tables below
-  from `tools/helmholtz/ch4-3a-tables.py`.
+  from `tools/helmholtz/tasks/ch4-3a-tables.py`.
 - The margin: `HelmholtzDiagonal::Tolerance(s ε)` in an FMM of tolerance ε runs the rule
   E ≤ θ s ε, so s is θ′/θ (and, away from the floor, C_T/C_T′). s = 1, 4, 16, 64, 256, 1024; on
   the large cases 1, 16, 256.

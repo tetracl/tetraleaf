@@ -148,8 +148,8 @@ cold 0.522, 0.532, 0.524. At kD = 1000 A 2.187, 1.940, 2.572; B 1.786, 1.799, 1.
 ```sh
 # Kathleen, from the branch's tree: binary A with node_tables.rs as on main, binary B with the assignment (`103fcb66`, the library of 6918a7a0)
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy    # each, copied to runs/ch8-4/bin/
-BIN_A=…/helmholtz_accuracy-a BIN_B=…/helmholtz_accuracy-b tools/helmholtz/ch8-4-runs.sh runs/ch8-4/timed timed
-python3 tools/helmholtz/ch8-4-tables.py runs/ch8-4/timed
+BIN_A=…/helmholtz_accuracy-a BIN_B=…/helmholtz_accuracy-b tools/helmholtz/tasks/ch8-4-runs.sh runs/ch8-4/timed timed
+python3 tools/helmholtz/tasks/ch8-4-tables.py runs/ch8-4/timed
 ```
 
 Raw outputs: `~/projects/fmm-archive/kathleen/ch8-4/` (`timed/`, `smoke/`, `bin/*.revision`).

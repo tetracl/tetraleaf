@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-tables"
 version = "0.1.0-dev"
-description = "Precomputed Laplace FMM operator tables and their versioned cache for the tetraleaf FMM."
+description = "Precomputed operator tables of the tetraleaf FMM: Laplace's with their versioned on-disk cache, and the Helmholtz family's per-level tables with an in-memory store."
 readme = "README.md"
 edition.workspace = true
 license.workspace = true

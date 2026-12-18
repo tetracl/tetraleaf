@@ -1,7 +1,7 @@
 # Helmholtz CH4.7b2d1: the pool capped by the planned work
 
 Task record `docs/helmholtz/tasks/CH4.7b2d1.md`; roadmap CH4.7b2d1 (CH4.7b2d split at its plan, 2026-12-17). Runs
-`tools/helmholtz/ch4-7b2d1-runs.sh`, tables `tools/helmholtz/ch4-7b2d1-tables.py`; raw outputs in
+`tools/helmholtz/tasks/ch4-7b2d1-runs.sh`, tables `tools/helmholtz/tasks/ch4-7b2d1-tables.py`; raw outputs in
 `~/projects/fmm-archive/kathleen/ch4-7b2d1/` (the final code's in `avx512-3/` and `avx2-3/`) and
 `~/projects/fmm-archive/locust/ch4-7b2d1/`.
 
@@ -284,12 +284,12 @@ evaluations, at the same threads and checksums:
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
 R=../../runs/ch4-7b2d1 B=target/release/examples/helmholtz_accuracy                   # Kathleen, from the branch's tree
-tools/helmholtz/ch4-7b2d1-runs.sh $R/avx512-3 threads $B
-P2P=avx2 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx2-3 threads $B
-W_SECONDS=0.008 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx512-3 cap $B                  # and large-ab
-W_SECONDS=0.004 P2P=avx2 tools/helmholtz/ch4-7b2d1-runs.sh $R/avx2-3 cap $B           # and large
-tools/helmholtz/ch4-7b2d1-runs.sh $R/avx512-3 ab ../detached-c824185c/$B $B
-GATE=1 tools/helmholtz/ch4-7b2d1-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2d1/neon threads $B  # locust; then cap and
+tools/helmholtz/tasks/ch4-7b2d1-runs.sh $R/avx512-3 threads $B
+P2P=avx2 tools/helmholtz/tasks/ch4-7b2d1-runs.sh $R/avx2-3 threads $B
+W_SECONDS=0.008 tools/helmholtz/tasks/ch4-7b2d1-runs.sh $R/avx512-3 cap $B                  # and large-ab
+W_SECONDS=0.004 P2P=avx2 tools/helmholtz/tasks/ch4-7b2d1-runs.sh $R/avx2-3 cap $B           # and large
+tools/helmholtz/tasks/ch4-7b2d1-runs.sh $R/avx512-3 ab ../detached-c824185c/$B $B
+GATE=1 tools/helmholtz/tasks/ch4-7b2d1-runs.sh /data/ucahtbe/fmm/runs/ch4-7b2d1/neon threads $B  # locust; then cap and
 #   large-ab with W_SECONDS=0.004, ab with main's binary
-python3 tools/helmholtz/ch4-7b2d1-tables.py threads|cap|ab|large|parts <dirs>
+python3 tools/helmholtz/tasks/ch4-7b2d1-tables.py threads|cap|ab|large|parts <dirs>
 ```

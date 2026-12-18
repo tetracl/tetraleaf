@@ -35,7 +35,7 @@ of bounds, item sizes, floors and items), the slot orders are the old ones, and 
 
 | check | where | result |
 | --- | --- | --- |
-| `tools/helmholtz/cha-5d-ab.py` on `group-a-lines.txt` (waves at every split, budgets 1 MB to whole; the diagonal form at budgets 1 MB to max, per rank and per node; RCR by pairs, boxes, auto at 2–4 threads; 1 and 2 ranks; W1–W3 at 2·10⁴ points; FMM3D's compare; the box study) | the M6 (NEON) | 15 lines, 0 differ |
+| `tools/helmholtz/cha-5d-ab.py` on `tools/helmholtz/tasks/group-a-lines.txt` (waves at every split, budgets 1 MB to whole; the diagonal form at budgets 1 MB to max, per rank and per node; RCR by pairs, boxes, auto at 2–4 threads; 1 and 2 ranks; W1–W3 at 2·10⁴ points; FMM3D's compare; the box study) | the M6 (NEON) | 15 lines, 0 differ |
 | the same | Kathleen (AVX-512), job 693610 | 15 lines, 0 differ |
 | `SlotMap`, `ChunkBudget` unit tests | the M6 | passed |
 | `tests/helmholtz` (189), the MPI list at 2 and 4 ranks (`helmholtz_m2l`'s buffer checks, `helmholtz_yukawa`'s buffer report) | the M6 | passed |
@@ -44,8 +44,8 @@ of bounds, item sizes, floors and items), the slot orders are the old ones, and 
 
 Both sides built by rustc 1.99.0 (the branch's pin; CHR.2 ran the same), release, every BLAS thread variable at 1;
 `tools/bench/run.sh` of each side: N = 10⁶, the cube with gradients, 2 warm-ups, 10 timed evaluations; "Untimed" is the
-summary's median, "Kinds timed" a second build with kind timings `sync`. `tools/helmholtz/group-a-anchor.sh`, tables
-`tools/helmholtz/group-a-tables.py`. The anchor is a record, not D9's pass or fail: no verdict column.
+summary's median, "Kinds timed" a second build with kind timings `sync`. `tools/helmholtz/tasks/group-a-anchor.sh`, tables
+`tools/helmholtz/tasks/group-a-tables.py`. The anchor is a record, not D9's pass or fail: no verdict column.
 
 ### locust (72 Neoverse V2 cores, the H100; GATE=1, no run contended)
 
@@ -192,7 +192,7 @@ on Kathleen): roadmap CHA.22 measures it by part and trims what one rank does no
 
 ## 5. Reproduction
 
-- CHA.6c: `tools/helmholtz/cha-5d-ab.py <main's examples> <the branch's examples> <out> tools/helmholtz/group-a-lines.txt`.
-- The anchor: `GATE=1 tools/helmholtz/group-a-anchor.sh <f4a2c71> <branch> <out>` on locust; `tools/helmholtz/group-a-kathleen.sh`
-  in a `singlenode` job on Kathleen; `python3 tools/helmholtz/group-a-tables.py <out> f4a2c71 branch`.
-- The two-commit check: `GATE=1 BACKENDS=cuda PARTS=point tools/helmholtz/group-a-anchor.sh <04850724> <8a225ef0> <out>`.
+- CHA.6c: `tools/helmholtz/cha-5d-ab.py <main's examples> <the branch's examples> <out> tools/helmholtz/tasks/group-a-lines.txt`.
+- The anchor: `GATE=1 tools/helmholtz/tasks/group-a-anchor.sh <f4a2c71> <branch> <out>` on locust; `tools/helmholtz/tasks/group-a-kathleen.sh`
+  in a `singlenode` job on Kathleen; `python3 tools/helmholtz/tasks/group-a-tables.py <out> f4a2c71 branch`.
+- The two-commit check: `GATE=1 BACKENDS=cuda PARTS=point tools/helmholtz/tasks/group-a-anchor.sh <04850724> <8a225ef0> <out>`.

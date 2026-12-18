@@ -83,7 +83,7 @@ family, and the operator's unbuilt state checked by the compiler.
   `pruning.rs`, `m2l_override.rs`' `the_planned_level_work_is_the_level_work_run`, `helmholtz_node`'s private against
   per node, unchanged in substance.
 - **Every output bit for bit:** `tools/helmholtz/cha-5d-ab.py` (CHA.5d's A/B, reused) on `main`'s and the branch's
-  release `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d` over `tools/helmholtz/cha-5e-lines.txt`: the
+  release `helmholtz_accuracy`, `helmholtz_boxes` and `helmholtz_fmm3d` over `tools/helmholtz/tasks/cha-5e-lines.txt`: the
   lines of `cha-5d-lines.txt` that run an FMM (every M2L family, the waves, the diagonal form with both builds, the
   near rules, Yukawa and complex k with pruning, `helmholtz_fmm3d --settings defaults`, the table store, and at two
   ranks the tables per node with the store); the rows the same with times masked (checksums and errors in
@@ -127,7 +127,7 @@ None.
 - **The tables' bits.** `tests/helmholtz/parts.rs`' ignored `print_the_hashes` (release) on `main` (`225bcd35`) and on
   the branch: the 11 hashes the same (RCR at three k̂₀, the matrix families at two, the waves at four, the diagonal
   form at two).
-- **Every output.** `tools/helmholtz/cha-5d-ab.py` with `tools/helmholtz/cha-5e-lines.txt` on `main`'s and the
+- **Every output.** `tools/helmholtz/cha-5d-ab.py` with `tools/helmholtz/tasks/cha-5e-lines.txt` on `main`'s and the
   branch's release `helmholtz_accuracy`, `helmholtz_boxes`, `helmholtz_fmm3d` (the M6, untimed, one launch at a
   time): 27 command lines, 0 differ, every exit code 0; 5 of them at two ranks, 3 with `--node-tables node` and
   the table store (the matrix families, the interpolated diagonal form, the H8 settings); 2 with `--settings

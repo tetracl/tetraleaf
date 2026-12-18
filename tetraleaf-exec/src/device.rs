@@ -676,7 +676,7 @@ use tetraleaf_tables::{
     PlaneWaveTables as HostPlaneWaveTables, RotationTables as HostRotationTables, TableCache,
 };
 
-use crate::device_shared::{Link, point_offsets, same_type, source_kind};
+use crate::device_shared::{Link, point_offsets, source_kind};
 use crate::driver::BoxCall;
 use crate::driver::plane::{self, Part, PlaneKernel, Slots};
 use crate::fmm::{
@@ -685,6 +685,7 @@ use crate::fmm::{
     OperatorKind, OutputPass, Placement, SettingsError,
 };
 use crate::operator::{LaplaceOperator, SimdScalar, SourceType};
+use crate::precision::cast as same_type;
 use crate::tables::M2lStrategy;
 use crate::tune::{
     Candidate, Decision, GemmChoice, GemmKind, MIN_TUNED_PAIRS, Rejection, Tuner, TuningReport,
@@ -772,7 +773,7 @@ pub enum DataKind {
     /// rank that sends.
     SentMultipoles,
     /// The other ranks' boxes of the replicated top that this rank holds, which its
-    /// all-gather received (Phase 5S T5; the coarse blocks of the coarse gather before):
+    /// all-gather received (Phase 5S T5):
     /// one upload per evaluation on a rank that holds one.
     TopMultipoles,
     /// The ghost multipoles the multipole exchange received, packed (Phase 5 T8): one
@@ -1256,7 +1257,7 @@ mod tests {
     /// level of a uniform and an adaptive tree (p = 8).
     #[test]
     fn plane_wave_parents_are_the_builders_before_the_shared_traversal() {
-        use tetraleaf_plan::plan::Plan;
+        use tetraleaf_plan::plan::{Plan, PlanRules};
         let tables = HostPlaneWaveTables::<f64>::build(8);
         let mut parents = 0;
         for map in test_trees() {
@@ -1264,7 +1265,9 @@ mod tests {
             let root = morton::root();
             let partition =
                 tetraleaf_octree::octree::PartitionMap::new(vec![root], vec![0, 1], &[false], 0);
-            let plan = Plan::from_key_types(&map, nlevels, &partition).expect("a plan");
+            let plan =
+                Plan::from_key_types_with_rules(&map, nlevels, &partition, &PlanRules::default())
+                    .expect("a plan");
             for (level, lists) in plan.levels().iter().enumerate() {
                 let ours = plane_wave_parents(plan.index(), level, lists.v(), &tables);
                 let before = plane_wave_parents_before(plan.index(), level, lists.v(), &tables);

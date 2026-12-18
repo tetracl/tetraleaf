@@ -85,6 +85,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
+use crate::common::{degree_of, require_f64};
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
@@ -608,12 +609,7 @@ pub fn helmholtz_rcr<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    if T::FLOAT != Precision::F64 {
-        return Err(KernelError::UnsupportedPrecision {
-            backend: device.backend(),
-            precision: T::FLOAT,
-        });
-    }
+    require_f64::<T>(device)?;
     kind.check();
     let (p_in, p_out) = (tables.p_in, tables.p_out);
     let p = p_in.max(p_out);
@@ -794,16 +790,6 @@ struct RcrScalars {
 }
 
 // --- One slot of each step ----------------------------------------------------------------
-
-/// The degree n of slot k (n² ≤ k < (n + 1)²).
-#[cube]
-fn degree_of(k: usize) -> usize {
-    let mut n = 0usize;
-    while (n + 1) * (n + 1) <= k {
-        n += 1;
-    }
-    n
-}
 
 /// Slot (n, m) of the z-rotation Oⁿ(R_z(σφ)) of the vector at `x[x0..]`, with (cos φ, σ sin φ)
 /// = (`c1`, `s1`): the phase of order |m| by the recursion (c, s) ← (c c₁ − s s₁, s c₁ + c s₁)

@@ -89,7 +89,7 @@ How it is read:
 - `nd-fmm-validate`: `--diagonal auto` in `helmholtz_accuracy` (`HelmholtzDiagonal::Auto`), the
   model's prediction per level in `--levels`' "Diagonal M2L" table (T_diag and T_alt), and the
   k a of each level.
-- `tools/helmholtz/ch4-3b1-runs.sh` (Kathleen and locust stages) and `ch4-3b1-fit.py` (the fit
+- `tools/helmholtz/tasks/ch4-3b1-runs.sh` (Kathleen and locust stages) and `tools/helmholtz/ch4-3b1-fit.py` (the fit
   and the report's tables); the report `fmm-validate/results/helmholtz-ch4-3b1.md`.
 - No default changes (`HelmholtzDiagonal::Off` stays the default until CH4.3b2), no convention,
   no dependency, no `nd-fmm-plan` interface (the V view's rows and groups are read as they are),

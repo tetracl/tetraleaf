@@ -123,11 +123,11 @@ evaluation runs no timer; its timed paths are covered by the device tests), the 
   false on the level calls fails `check_pruning` ("a pruned level's expansions or calls", the M6, `helmholtz_fmm`).
 - `HelmholtzOperator::skips` takes `pairs`: the pair bodies skip pruned levels but not an M2L left out (the
   self-review).
-- D9's tables (`tools/helmholtz/cha-7c-d9.py`) compare the summary (untimed) and the kind table's mean evaluation
+- D9's tables (`tools/helmholtz/tasks/cha-7c-d9.py`) compare the summary (untimed) and the kind table's mean evaluation
   (the `sync` build): the bench times its summary with the kinds off (the self-review). The part `off` repeats the
   untimed f64 p = 6 Batched case.
 - Kathleen's checksums on one node, 40 × 1 and 1 × 40 (CHA.7a2's script maps ranks within one node), not 2 × 40.
-- The checksum runs reuse `tools/helmholtz/cha-7a2-runs.sh` and `cha-7a2-compare.py`.
+- The checksum runs reuse `tools/helmholtz/tasks/cha-7a2-runs.sh` and `cha-7a2-compare.py`.
 
 ## Results
 Report `tetraleaf-validate/results/helmholtz-cha-7c.md`: every output bit for bit (§2); D9 (§3) within noise on locust

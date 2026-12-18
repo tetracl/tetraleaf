@@ -69,7 +69,7 @@ the node at most half its one-core time, the output bit for bit, Laplace unchang
   the pool after the old ones are dropped.
 
 `nd-fmm-validate`: `Row::build_parts`, `BUILD_PARTS` and the table "Build" of
-`helmholtz_accuracy`; `tools/helmholtz/ch4-0h-runs.sh` (`build`, `matrix`) and
+`helmholtz_accuracy`; `tools/helmholtz/tasks/ch4-0h-runs.sh` (`build`, `matrix`) and
 `ch4-0h-tables.py`.
 
 The bits: every part is computed by the serial build's functions from the same inputs, and
@@ -252,7 +252,7 @@ FMMs in one process holds more memory than before; not addressed here.
   tree).
 - The M6: the table hashes of §1 (release, `print_the_hashes`), no timing.
 - Raw outputs: `~/projects/fmm-archive/{kathleen,locust}/logs/ch4-0h/`; tables from
-  `tools/helmholtz/ch4-0h-tables.py build|matrix <these launches> <CH4.0e's launches>`.
+  `tools/helmholtz/tasks/ch4-0h-tables.py build|matrix <these launches> <CH4.0e's launches>`.
 
 ## 8. Questions for sign-off
 

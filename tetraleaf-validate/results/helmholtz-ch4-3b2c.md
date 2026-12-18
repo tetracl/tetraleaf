@@ -50,7 +50,7 @@ now are and proposes it as the default.
 ## 1. Setup
 
 - **Runs.** `helmholtz_accuracy` (release, BLAS threads 1), launched by
-  `tools/helmholtz/ch4-3b2c-runs.sh` at 0272673 (the branch's code before the default changed;
+  `tools/helmholtz/tasks/ch4-3b2c-runs.sh` at 0272673 (the branch's code before the default changed;
   every launch names `--diagonal`): §9.1's complex charges and 1,000 samples,
   gradients, the library's defaults (`--m2l auto-pw`, the V, W and X rules of the cost model,
   CH4.3b2d's `PerBox`, CH4.3c2's degrees, the interpolated build), two evaluations (the rows the
@@ -74,7 +74,7 @@ now are and proposes it as the default.
 - **Raw outputs**: `~/projects/fmm-archive/kathleen/runs/ch4-3b2c/` (`run`, the jobs' logs) and
   `ch4-3b2c-b/` (`repeat`, `ranks`, `reverse`); `~/projects/fmm-archive/locust/runs/ch4-3b2c/`
   (every stage and `load.log`).
-- **Tables**: `tools/helmholtz/ch4-3b2c-tables.py errors|choices|summary|build|repeat|order`
+- **Tables**: `tools/helmholtz/tasks/ch4-3b2c-tables.py errors|choices|summary|build|repeat|order`
   (the first three CH4.3b2a's, with a level a forced run does not list left out of its options;
   `order` takes Kathleen's two directories, `kathleen=<ch4-3b2c>,<ch4-3b2c-b>`).
 

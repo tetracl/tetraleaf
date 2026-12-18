@@ -39,7 +39,7 @@ checkpoints). Branch `tbetcke/h-group-c`.
   unless a stage names CH4.3b2c's settings; times are the slowest rank's; errors the relative ℓ2 of φ and ∇φ against the
   sampled direct sum (1,000 samples). Binaries: `main` (a9364c46's code), and the branch at each member's commit
   (`b2c` 1430ef93, `d2` 9f2f7168, `c3f` 08cec142, `d2b` c1227692, `camp` 5b461979).
-- Scripts: `tools/helmholtz/group-c-runs.sh` (stages `drift`, `ranks`, `isolate`, `ab`, `campaign`, `leaves`, `cache`),
+- Scripts: `tools/helmholtz/tasks/group-c-runs.sh` (stages `drift`, `ranks`, `isolate`, `ab`, `campaign`, `leaves`, `cache`),
   `group-c-tables.py` (`drift`, `ab`, `cache`), `group-c-locust.sh`; CH4.3b1's `ch4-3b1-fit.py` for the isolated units,
   CHA.7d3's `cha-7d3-fit.py` for the cost model. Raw outputs: `~/projects/fmm-archive/kathleen/group-c/`,
   `~/projects/fmm-archive/locust/group-c/`.
@@ -331,6 +331,6 @@ threads under the points cap.
 
 ## Reproduction
 
-`tools/helmholtz/group-c-runs.sh <out> <stage> <binaries>` inside `tools/kathleen/jobs/run.sbatch`
-(`--exclude=node-c11b-004,node-c11b-013`); on locust `tools/helmholtz/group-c-locust.sh <main> <branch> <out>`;
-tables `tools/helmholtz/group-c-tables.py drift|ab|cache`, `ch4-3b1-fit.py fit kathleen=<isolate dir>`.
+`tools/helmholtz/tasks/group-c-runs.sh <out> <stage> <binaries>` inside `tools/kathleen/jobs/run.sbatch`
+(`--exclude=node-c11b-004,node-c11b-013`); on locust `tools/helmholtz/tasks/group-c-locust.sh <main> <branch> <out>`;
+tables `tools/helmholtz/tasks/group-c-tables.py drift|ab|cache`, `ch4-3b1-fit.py fit kathleen=<isolate dir>`.

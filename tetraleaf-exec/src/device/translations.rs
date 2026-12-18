@@ -79,11 +79,9 @@ impl ScratchColumns {
 
 /// The most charge vectors whose chunk budgets the device adds up on Metal when the builder
 /// names no budget (Phase 6 T7; the module docs, "Several charge vectors"): 8, 1 GB at the
-/// default 128 MB. With the reduction by chunk the evaluation per vector no longer grows as m
-/// with the chunks (the M3 Max, f32 p = 8, the N = 10⁶ cube, `tools/scaling/run.sh
-/// t7-device`): at m = 32 it took 65.3 ms under one vector's 128 MB, 56.0 under 1 GB and
-/// 54.0 under T5's 4 GB (449 ms under 128 MB with Phase 4's walking reduction), and at
-/// m = 8 the cap is T5's budget.
+/// default 128 MB. With the reduction by chunk the evaluation per vector does not grow as m
+/// with the chunks, and a larger budget gains little beyond 1 GB (measured at Phase 6 T7,
+/// `tools/scaling/run.sh t7-device`); at m = 8 the cap is Phase 6 T5's budget.
 pub const METAL_BUDGET_VECTORS: usize = 8;
 
 /// The plan settings of `choice` for the level calls of `vectors` charge vectors (Phase 6

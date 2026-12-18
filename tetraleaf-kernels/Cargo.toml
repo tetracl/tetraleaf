@@ -1,7 +1,7 @@
 [package]
 name = "tetraleaf-kernels"
 version = "0.1.0-dev"
-description = "CubeCL device kernels of the tetraleaf FMM: backends, the f64 capability check, device buffers, and the data movement primitives (Phase 4)."
+description = "CubeCL device kernels of the tetraleaf FMM, Laplace and the Helmholtz family: backends, device buffers and data movement, P2P, leaf operators, translations and M2L."
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

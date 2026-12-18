@@ -5,7 +5,7 @@ priority list, Yukawa on the host; proposal §10 CH2.1, §5.3, §5.5). The code 
 `tetraleaf_tables::helmholtz::plane_wave::pair` (its module docs, "Yukawa") and `tetraleaf-exec`'s
 plane-wave level call on Yukawa's charge columns. Raw outputs are in
 `~/projects/fmm-archive/kathleen/runs/ch2-1d2/` (`accuracy`, `worst`); the tables come from
-`tools/helmholtz/ch2-1d2-tables.py`, the launches from `tools/helmholtz/ch2-1d2-runs.sh`.
+`tools/helmholtz/tasks/ch2-1d2-tables.py`, the launches from `tools/helmholtz/tasks/ch2-1d2-runs.sh`.
 
 ## 0. Summary
 

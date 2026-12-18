@@ -5,8 +5,8 @@ priority list, Yukawa on the host; proposal §10 CH2.1, §5.3, §5.5). The code 
 `tetraleaf_exec::helmholtz::{YukawaM2lCosts, yukawa_m2l_costs, yukawa_wave_choice}` and the operator's
 level choice (module docs, "Yukawa"). Raw outputs are in `~/projects/fmm-archive/kathleen/runs/ch2-1d3b/`
 and `~/projects/fmm-archive/locust/runs/ch2-1d3b/`, beside CH2.1d3a's levels in `…/ch2-1d3a/`; the
-launches are `tools/helmholtz/ch2-1d3b-runs.sh`'s (and `ch2-1d3a-runs.sh levels` for this task's new
-levels), the tables `tools/helmholtz/ch2-1d3b-tables.py`'s (`fit`, `choice`, `sweep`, `time`,
+launches are `tools/helmholtz/tasks/ch2-1d3b-runs.sh`'s (and `ch2-1d3a-runs.sh levels` for this task's new
+levels), the tables `tools/helmholtz/tasks/ch2-1d3b-tables.py`'s (`fit`, `choice`, `sweep`, `time`,
 `accuracy`, `worst`).
 
 ## 0. Summary

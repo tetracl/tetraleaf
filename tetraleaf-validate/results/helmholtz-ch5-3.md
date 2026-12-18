@@ -20,7 +20,7 @@ excluded):
 and locust (NEON, Neoverse-V2, 72 cores) ran `worst` from 19:35 to 19:45 and `worst-w2` at 19:56, at a load of 15–33 from other users'
 work (the accuracy does not depend on it; no time here decides anything).
 
-Every launch ran `tools/helmholtz/ch5-3-runs.sh`, that is `tools/fmm3d/run.sh helmholtz` with complex k
+Every launch ran `tools/helmholtz/tasks/ch5-3-runs.sh`, that is `tools/fmm3d/run.sh helmholtz` with complex k
 (`<workload>@<Re kD>+<Im kD>i`, added here), a release build, rustc 1.99.0 and BLAS threads 1. FMM3D v2.1.0
 (commit `70455e0`, T9's pin) in its two builds, `default` (FAST_KER=OFF) and `fastker` (FAST_KER=ON), with the
 driver of CH4.5 and CH2.5 (gcc 12.3.0 on Kathleen, the system's gcc 11.4.1 on locust). Ours ran on 4 ranks × 10
@@ -263,19 +263,19 @@ tools/kathleen/sync.sh
 R=/scratch/scratch/ucahtbe/fmm/runs/ch5-3
 for s in grid-low grid-300 grid-500; do
     tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-        "tools/helmholtz/ch5-3-runs.sh $R/$s $s"
+        "tools/helmholtz/tasks/ch5-3-runs.sh $R/$s $s"
 done
 tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-    "tools/helmholtz/ch5-3-runs.sh $R/worst-avx512 worst"
+    "tools/helmholtz/tasks/ch5-3-runs.sh $R/worst-avx512 worst"
 tools/kathleen/submit.sh --time=06:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-    "H_P2P=avx2 PROBLEMS=$R/problems-avx2 tools/helmholtz/ch5-3-runs.sh $R/worst-avx2 worst"
+    "H_P2P=avx2 PROBLEMS=$R/problems-avx2 tools/helmholtz/tasks/ch5-3-runs.sh $R/worst-avx2 worst"
 tools/gh200/sync.sh
-tools/gh200/remote.sh 'tools/helmholtz/ch5-3-runs.sh /data/ucahtbe/fmm/runs/ch5-3/neon worst'
-tools/gh200/remote.sh 'tools/helmholtz/ch5-3-runs.sh /data/ucahtbe/fmm/runs/ch5-3/neon-w2 worst-w2'
+tools/gh200/remote.sh 'tools/helmholtz/tasks/ch5-3-runs.sh /data/ucahtbe/fmm/runs/ch5-3/neon worst'
+tools/gh200/remote.sh 'tools/helmholtz/tasks/ch5-3-runs.sh /data/ucahtbe/fmm/runs/ch5-3/neon-w2 worst-w2'
 # and worst-w2 on Kathleen as worst above, into $R/worst-w2-avx512 and $R/worst-w2-avx2
 # the tables, from the fetched directories
-tools/helmholtz/ch5-3-tables.py check grid-low grid-300 grid-500 worst-avx512 worst-avx2 neon worst-w2-* neon-w2
-tools/helmholtz/ch5-3-tables.py gate  grid-low grid-300 grid-500     # §2; the worst directories for §4
-tools/helmholtz/ch5-3-tables.py cross grid-low grid-300 grid-500     # §3; the same for §4
-tools/helmholtz/ch5-3-tables.py time  grid-low grid-300 grid-500     # §5
+tools/helmholtz/tasks/ch5-3-tables.py check grid-low grid-300 grid-500 worst-avx512 worst-avx2 neon worst-w2-* neon-w2
+tools/helmholtz/tasks/ch5-3-tables.py gate  grid-low grid-300 grid-500     # §2; the worst directories for §4
+tools/helmholtz/tasks/ch5-3-tables.py cross grid-low grid-300 grid-500     # §3; the same for §4
+tools/helmholtz/tasks/ch5-3-tables.py time  grid-low grid-300 grid-500     # §5
 ```

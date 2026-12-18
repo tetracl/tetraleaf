@@ -70,7 +70,7 @@ executables (`helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`, `helmholtz_yuka
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`).
   (`helmholtz_device` at one rank inside the second command.) The PR's checks name each command, the machine and the result; a device check not run is said
   to be not run, never passed. A change on Laplace's device path also compares its outputs with
-  `main`'s (`tools/helmholtz/cha-6a-bits.sh`, `BACKEND=cuda` on dps31, `BACKEND=metal` on the Mac).
+  `main`'s (`tools/helmholtz/tasks/cha-6a-bits.sh`, `BACKEND=cuda` on dps31, `BACKEND=metal` on the Mac).
 - **tetraleaf-octree, tetraleaf-plan, tetraleaf-exec, or code they call**:
   `.github/scripts/run-mpi-tests.sh build <list>`, then `run <list> 2 4`, with section 2's
   `CARGO_PROFILE_DEV_OPT_LEVEL=1` and `CARGO_TARGET_DIR` (as CI's `run-tests-mpi`), on macOS with

@@ -129,10 +129,8 @@ pub const GPU_LEAF_UNITS: u32 = 64;
 pub const GPU_LEAF_TILE: u32 = 32;
 
 /// The units per cube of the [`Cube`](LeafLayout::Cube) layout by default on CUDA: 32, one
-/// plane (Phase 4S T7, device-path.md §18.2). On the H100 (the uniform cube at N = 10⁶,
-/// 30.5 points per leaf, f32 and f64, p = 3 to 12) 32 units with tiles of 32 points took
-/// 0.50–0.80 of the time of 64 units with tiles of 32 over P2M and L2P, L2P alone about
-/// half: with 64 units most target blocks leave half the cube idle.
+/// plane: with 64 units most target blocks leave half the cube idle (measured at Phase 4S
+/// T7, device-path.md §18.2).
 pub const CUDA_LEAF_UNITS: u32 = 32;
 
 /// The number of coefficients of degree ≤ p, (p + 1)².

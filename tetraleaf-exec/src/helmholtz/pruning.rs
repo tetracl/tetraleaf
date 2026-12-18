@@ -65,12 +65,12 @@ use crate::geometry::{Domain, radius};
 /// constant density at κ w_leaf ≈ 1–2, where the rule's one-source estimate is least conservative).
 pub const DEFAULT_PRUNING_THRESHOLD: f64 = 0.01;
 
-/// Whether the FMM prunes the coarse levels of Yukawa and complex k (module documentation). The
-/// default is `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c (`Off` before; complex
-/// k pruned since Helmholtz CH5.1a).
+/// Whether the FMM prunes the coarse levels of Yukawa and complex k (module documentation;
+/// complex k Helmholtz CH5.1a). The default is `Threshold(DEFAULT_PRUNING_THRESHOLD)` (Helmholtz
+/// CH2.3c).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pruning {
-    /// No level pruned (the default until Helmholtz CH2.3c).
+    /// No level pruned.
     Off,
     /// Levels pruned at the threshold θ_D, finite and positive.
     Threshold(f64),
@@ -109,7 +109,7 @@ impl Pruning {
 /// The number n of pruned levels, levels 0..n (module documentation): the levels l below
 /// `leaf_level` with e^{−κ (w_l − w_leaf)} w_leaf / w_l ≤ θ_D ε, w_leaf the width of
 /// `leaf_level`, the coarsest level holding an occupied leaf, and κ = Im k. 0 for real k (Im k = 0):
-/// Yukawa and complex k prune (complex k since Helmholtz CH5.1a).
+/// Yukawa and complex k prune (complex k Helmholtz CH5.1a).
 ///
 /// # Panics
 ///

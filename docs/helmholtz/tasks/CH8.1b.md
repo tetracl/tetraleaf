@@ -30,7 +30,7 @@ exactly once over the three"); `tetraleaf-exec/src/helmholtz/fmm.rs` (the evalua
 `level_memory`, `exchange_traffic`, `ranks_per_node`) and `helmholtz/fmm/build.rs` (`Agreed::ranks_per_node`, the
 budgets divided by it); `tetraleaf-exec/tests/helmholtz_fmm.rs` (`check_routing`, `check_level_memory`);
 `tetraleaf-validate/examples/helmholtz_accuracy.rs` (`--top`, `--routing`); CH8.1a's report §2–§4 and
-`tools/helmholtz/ch8-1a-runs.sh`.
+`tools/helmholtz/tasks/ch8-1a-runs.sh`.
 
 ## Changes
 
@@ -80,7 +80,7 @@ slots), as they did for every R.
    existing ones.
 
 ### Tools and the report
-9. `tools/helmholtz/ch8-1b-runs.sh` (on CH8.1a's script), `tools/helmholtz/ch8-1b-tables.py` (on
+9. `tools/helmholtz/tasks/ch8-1b-runs.sh` (on CH8.1a's script), `tools/helmholtz/tasks/ch8-1b-tables.py` (on
    `tools/helmholtz/common.py`), the report `tetraleaf-validate/results/helmholtz-ch8-1b.md`.
 
 No convention, dependency or pin. Nothing of `tetraleaf-octree`, `tetraleaf-simd`, `tetraleaf-kernels` or Laplace's

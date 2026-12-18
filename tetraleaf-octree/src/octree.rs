@@ -135,7 +135,7 @@ pub enum PartitionWeight {
     /// passes one key per source and one per target, the points. The default.
     #[default]
     Keys,
-    /// Every distinct finest-level key once (the weight up to Phase 4).
+    /// Every distinct finest-level key once.
     DistinctKeys,
 }
 
@@ -349,9 +349,9 @@ impl OctreeOptions {
     /// this rank's blocks, so every child of every `Global` key is a key of the
     /// map as well.
     ///
-    /// Since Phase 5S T3 the layer no longer replicates every coarse block of every
-    /// rank: a block of another rank is held where the rule above or the halo needs
-    /// it, and [`Octree::partition_map`] holds every block as a key.
+    /// The layer does not replicate every coarse block of every rank: a block of another
+    /// rank is held where the rule above or the halo needs it, and
+    /// [`Octree::partition_map`] holds every block as a key.
     /// # Arguments
     /// - `enabled`: Whether the ghost-children layer is stored.
     ///
@@ -977,8 +977,8 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
     /// - [KeyType::GhostLeaf] and [KeyType::GhostInterior], keys this rank needs
     ///   but another rank owns.
     ///
-    /// Since Phase 5S T3 the map is this rank's *locally essential* key set
-    /// (docs/design/scale-out.md §3.1). With S the own keys (the local leaves and
+    /// The map is this rank's *locally essential* key set (Phase 5S T3;
+    /// docs/design/scale-out.md §3.1). With S the own keys (the local leaves and
     /// interior keys, at or below this rank's coarse blocks) and the shared ancestors
     /// (the ancestors of those blocks), it holds
     ///

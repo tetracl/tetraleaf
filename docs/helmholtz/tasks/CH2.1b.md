@@ -65,7 +65,7 @@ adds their one-plane tables (say which).
 
 **`tetraleaf-validate`**: `helmholtz_workloads::Workload::W1n { n }` (W1's sphere at n points: W1's N
 follows the wavelength, which Yukawa has not), the example's `w1:<n>`; the harness runs Yukawa
-through `--kd 0 --kim κ`; `tools/helmholtz/ch2-1b-runs.sh` (stages below) and `ch2-1b-tables.py` on
+through `--kd 0 --kim κ`; `tools/helmholtz/tasks/ch2-1b-runs.sh` (stages below) and `ch2-1b-tables.py` on
 `common.py`.
 
 No dependency, no convention, no `tetraleaf-plan` or Laplace change.

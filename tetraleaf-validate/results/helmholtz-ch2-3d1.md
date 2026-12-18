@@ -2,8 +2,8 @@
 
 Task plan: `docs/helmholtz/tasks/CH2.3d1.md`. Branch `tbetcke/h-ch2-3d1`. Runs: the pair sweep on the
 M6 (`helmholtz_yukawa_pairs`), the FMM's level scans and the verification on Kathleen
-(`tools/helmholtz/ch2-3d1-runs.sh`, stages `scans` and `verify`); tables by
-`tools/helmholtz/ch2-3d1-tables.py`. Raw outputs: `~/projects/fmm-archive/m6/ch2-3d1/` and
+(`tools/helmholtz/tasks/ch2-3d1-runs.sh`, stages `scans` and `verify`); tables by
+`tools/helmholtz/tasks/ch2-3d1-tables.py`. Raw outputs: `~/projects/fmm-archive/m6/ch2-3d1/` and
 `~/projects/fmm-archive/kathleen/runs/ch2-3d1/{scans,scans-fast,verify-probe,verify,verify-gap}`.
 
 ## 0. Summary

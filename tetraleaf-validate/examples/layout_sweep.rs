@@ -69,7 +69,7 @@
 //!   vector), then `--repeats` evaluations timed; the evaluation is the median over both
 //!   builds of a side; M2L from one more build per side with kind timings (as in
 //!   **kinds**). A table per p and one `auto:` line for the report's script
-//!   (`tools/helmholtz/ch7-5e-tables.py`).
+//!   (`tools/helmholtz/tasks/ch7-5e-tables.py`).
 //! - **overheads**: on the device alone (`tetraleaf_kernels::Device`):
 //!   - the cost of a launch: 10,000 launches of `movement::zero` over 256 values queued,
 //!     then one sync; the host's enqueue time per launch and the whole per launch;
@@ -890,7 +890,7 @@ impl Sweep<'_> {
         }
         println!();
         let errors = |i: usize| sides[i].errors.unwrap_or((f64::NAN, f64::NAN));
-        // One line per p for the report's script (`tools/helmholtz/ch7-5e-tables.py`).
+        // One line per p for the report's script (`tools/helmholtz/tasks/ch7-5e-tables.py`).
         println!(
             "auto: precision={} dist={} n={} p={p} a_strategy={:?} b_strategy={:?} \
              a_ms={:.4} b_ms={:.4} ratio={:.4} a_m2l_ms={:.4} b_m2l_ms={:.4} \

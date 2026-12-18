@@ -1,7 +1,7 @@
 # Helmholtz CH9.0c2b: the dipoles' prices
 
 Record: `docs/helmholtz/tasks/CH9.0c2b.md`. Runs, 2026-12-15, ε 10⁻⁶ under the library's defaults (as
-`tools/helmholtz/ch8-6-runs.sh` names them; the form's `DiagonalTolerance` stays the harness's `Fmm`, which the harness
+`tools/helmholtz/tasks/ch8-6-runs.sh` names them; the form's `DiagonalTolerance` stays the harness's `Fmm`, which the harness
 has no option for), one rank per core:
 - Kathleen jobs 692634 (the ratios, node-c11a-014) and 692642 (the A/B, node-c11a-011): AVX-512, and AVX2 by
   `--p2p avx2`; 40 × 1.
@@ -13,7 +13,7 @@ has no option for), one rank per core:
       (`ab-p2l1`);
     - 08:08–08:13: the reading's run, with P2L at the P2P's ratio.
 
-Raw outputs: `fmm-archive/{kathleen,locust}/ch9-0c2b/`. Tables: `tools/helmholtz/ch9-0c2b-tables.py ratios|ab`.
+Raw outputs: `fmm-archive/{kathleen,locust}/ch9-0c2b/`. Tables: `tools/helmholtz/tasks/ch9-0c2b-tables.py ratios|ab`.
 
 ## 1. Summary
 
@@ -267,10 +267,10 @@ no case's A is slower than its B by more than the larger spread. W3 on NEON conv
 
 ```sh
 cargo build --release -p tetraleaf-validate --example helmholtz_accuracy
-tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch '<build>' 'tools/helmholtz/ch9-0c2b-runs.sh <out>/avx512 ratios' \
-    "EXTRA='--p2p avx2' tools/helmholtz/ch9-0c2b-runs.sh <out>/avx2 ratios"     # job 692634 (cdd92846)
+tools/kathleen/submit.sh --time=06:00:00 -- run.sbatch '<build>' 'tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/avx512 ratios' \
+    "EXTRA='--p2p avx2' tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/avx2 ratios"     # job 692634 (cdd92846)
 # The same with `ab` (job 692642, binary 5803b1ed); with this branch's final binary
 # `--dipole-prices measured` runs the ratios with P2L at the P2P's.
-GATE=1 tools/helmholtz/ch9-0c2b-runs.sh <out>/neon ratios ab                   # locust (ab: ca4f40d3)
-tools/helmholtz/ch9-0c2b-tables.py ratios <out>/avx512 <out>/avx2 <out>/neon; … ab …
+GATE=1 tools/helmholtz/tasks/ch9-0c2b-runs.sh <out>/neon ratios ab                   # locust (ab: ca4f40d3)
+tools/helmholtz/tasks/ch9-0c2b-tables.py ratios <out>/avx512 <out>/avx2 <out>/neon; … ab …
 ```

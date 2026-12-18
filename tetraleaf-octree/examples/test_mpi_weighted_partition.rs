@@ -74,7 +74,8 @@ use mpi::{
     topology::SimpleCommunicator,
     traits::{Communicator, CommunicatorCollectives},
 };
-use rand::RngExt;
+use rand::{RngExt, SeedableRng};
+use rand_chacha::ChaCha8Rng;
 use rlst::distributed_tools::array_tools::gather_to_all;
 use std::collections::HashSet;
 use tetraleaf_octree::{
@@ -82,8 +83,12 @@ use tetraleaf_octree::{
     constants::DEEPEST_LEVEL,
     morton,
     octree::{KeyType, is_complete_linear_and_balanced},
-    tools::seeded_rng,
 };
+
+/// A seeded ChaCha8 stream (the library's test generator, `src/tools.rs`).
+fn seeded_rng(seed: usize) -> ChaCha8Rng {
+    ChaCha8Rng::seed_from_u64(seed as u64)
+}
 
 /// The number of points of each workload.
 const NPOINTS: usize = 10_000;

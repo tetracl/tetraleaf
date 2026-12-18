@@ -12,10 +12,9 @@ jobs:
   run-dependency-checks-rust:
     name: run-dependency-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: "true"
 
       - name: Toolchain pin (rust-toolchain.toml)
         id: pin

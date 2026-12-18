@@ -247,26 +247,25 @@ impl DeviceP2pLayout {
 }
 
 /// The units per cube of the plane-wave layout on CUDA from [`CUDA_PLANE_WAVE_WIDE_FROM`]
-/// (Helmholtz CH7.5c, measured on the H100 at f64 p = 8–20: 128 units fastest to p = 12,
-/// 4.7 % ahead of 256 there; 256 15 % ahead of 128 at p = 14 and within 3.6 % of the fastest
-/// above; p = 13 not measured; tetraleaf-validate/results/helmholtz-ch7-5c.md §5).
+/// (fastest or close to it from p = 14, where 128 units are fastest to p = 12; measured at
+/// Helmholtz CH7.5c, tetraleaf-validate/results/helmholtz-ch7-5c.md §5).
 pub const CUDA_PLANE_WAVE_WIDE_UNITS: u32 = 256;
 
 /// The degree from which CUDA's plane-wave layout takes [`CUDA_PLANE_WAVE_WIDE_UNITS`]
 /// units per cube (Helmholtz CH7.5c).
 pub const CUDA_PLANE_WAVE_WIDE_FROM: usize = 13;
 
-/// The plane-wave chunk budget by default on Metal: 1 GB (Helmholtz CH7.5c, measured on the
-/// M6 at f32 p = 8: the translation scratch budget of 128 MB made up to 88 chunks per level
-/// call, and 1 GB was 14–17 % faster in M2L; tetraleaf-validate/results/helmholtz-ch7-5c.md §3).
+/// The plane-wave chunk budget by default on Metal: 1 GB, as the translation scratch budget of
+/// 128 MB splits a level call into many chunks and a slower M2L (measured at Helmholtz CH7.5c,
+/// tetraleaf-validate/results/helmholtz-ch7-5c.md §3).
 pub const METAL_PLANE_WAVE_BUDGET: u64 = 1 << 30;
 
 /// The budget of one chunk of a plane-wave level call by default on the device `info`:
 /// [`METAL_PLANE_WAVE_BUDGET`] on Metal, at most an eighth of the memory the device reports
 /// and never below `tetraleaf_kernels::translate::DEFAULT_SCRATCH_BYTES` (128 MB), as the
 /// translation budget is bounded on CUDA; on CUDA the translation scratch budget,
-/// `default_scratch_bytes` (2 GB; CH7.5c measured 4 GB
-/// 1–9 % faster than 2 GB on the H100 at p ≥ 12 and kept 2 GB).
+/// `default_scratch_bytes` (2 GB, where a larger budget gains little; measured at Helmholtz
+/// CH7.5c).
 pub fn default_plane_wave_budget(info: &DeviceInfo) -> u64 {
     match info.backend {
         BackendKind::Metal => METAL_PLANE_WAVE_BUDGET

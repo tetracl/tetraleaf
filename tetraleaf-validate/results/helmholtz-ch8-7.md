@@ -2,14 +2,14 @@
 
 Record `docs/helmholtz/tasks/CH8.7.md` (the plan, the readings fixed before the runs and signed off at the plan on
 2026-12-15: "Add it (Recommended)", "As proposed (Recommended)", "As proposed (Recommended)"). Runs by
-`tools/helmholtz/ch8-7-campaign.sh` (on `ch8-7-runs.sh`), tables by `tools/helmholtz/ch8-7-tables.py`; raw outputs in
+`tools/helmholtz/tasks/ch8-7-campaign.sh` (on `ch8-7-runs.sh`), tables by `tools/helmholtz/tasks/ch8-7-tables.py`; raw outputs in
 `~/projects/fmm-archive/kathleen/ch8-7/` (outside the repository). Reproduce (`<B>`
 `target/release/examples/helmholtz_accuracy`, `<R>` an out-root):
 
 ```sh
-tools/helmholtz/ch8-7-campaign.sh <B> <R> 4     # small, 4 nodes: cut, avx2, cap, split, untimed
-tools/helmholtz/ch8-7-campaign.sh <B> <R> 2     # small, 2 nodes: cut, cap
-tools/helmholtz/ch8-7-tables.py <R>
+tools/helmholtz/tasks/ch8-7-campaign.sh <B> <R> 4     # small, 4 nodes: cut, avx2, cap, split, untimed
+tools/helmholtz/tasks/ch8-7-campaign.sh <B> <R> 2     # small, 2 nodes: cut, cap
+tools/helmholtz/tasks/ch8-7-tables.py <R>
 ```
 
 **Machine.** Kathleen: Intel Xeon Gold 6248 (AVX-512), 2 × 20 cores and 192 GB per node, Open MPI 4.1.6 over Omni-Path

@@ -12,7 +12,7 @@ c11b-004 and c11b-013 excluded):
 | 687284 | node-c11a-042 | `gate-w3` | W3's cube at 10⁶ points, the same κD | 413 |
 | 687286 | node-c11a-042 | `worst`, `controls` | W1 at 10⁵ with 16 points per leaf and the constant density, κD = 30, 100, 300, 500, 1000; W1 at 10⁶ with complex charges, κD = 10, 100 | 45 + 104 |
 
-Every job ran `tools/helmholtz/ch2-5-runs.sh` (through `run.sbatch`), that is `tools/fmm3d/run.sh helmholtz`
+Every job ran `tools/helmholtz/tasks/ch2-5-runs.sh` (through `run.sbatch`), that is `tools/fmm3d/run.sh helmholtz`
 with k = iκ (`<workload>@i<κD>`), a release build, rustc 1.99.0 and BLAS threads 1. FMM3D v2.1.0 (commit
 `70455e0`, T9's pin) was built with gcc 12.3.0 and `-O3 -march=native` in two variants, `default`
 (FAST_KER=OFF) and `fastker` (FAST_KER=ON); its driver is the one of CH4.5. Ours ran on 4 ranks × 10 threads
@@ -379,7 +379,7 @@ in CH1.4's R12 sweep at the same N (job 614099), so neither node was slow.
 
 ## 6. The M6 smoke run
 
-`FMM3D_ROOT=… tools/helmholtz/ch2-5-runs.sh <out> smoke` on the M6 (1 × 6 ours, FMM3D on 6 threads, the
+`FMM3D_ROOT=… tools/helmholtz/tasks/ch2-5-runs.sh <out> smoke` on the M6 (1 × 6 ours, FMM3D on 6 threads, the
 builds of `projects/fmm3d`), W1 at 10⁴ points, κD = 1, 30, 100: ours within ε at all nine points (at most
 0.224 ε), FMM3D's default at κD = 100, 10⁻⁶ at 1.76 eps (R12: 1.28 on the cube at 10⁵ points, M3 Max). One case's table lost a row: Open
 MPI 5 on macOS wrote a line of the example's standard error into its standard output (the run's file); on
@@ -411,15 +411,15 @@ and the H5 row) amended at CH2.5; the acceptance as read.
 tools/kathleen/sync.sh
 R=/scratch/scratch/ucahtbe/fmm/runs/ch2-5
 tools/kathleen/submit.sh --time=04:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-    "tools/helmholtz/ch2-5-runs.sh $R/gate-w1 gate-w1"
+    "tools/helmholtz/tasks/ch2-5-runs.sh $R/gate-w1 gate-w1"
 tools/kathleen/submit.sh --time=04:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-    "tools/helmholtz/ch2-5-runs.sh $R/gate-w3 gate-w3"
+    "tools/helmholtz/tasks/ch2-5-runs.sh $R/gate-w3 gate-w3"
 tools/kathleen/submit.sh --time=03:00:00 --exclude=node-c11b-004,node-c11b-013 -- run.sbatch \
-    "tools/helmholtz/ch2-5-runs.sh $R/worst worst" "tools/helmholtz/ch2-5-runs.sh $R/controls controls"
+    "tools/helmholtz/tasks/ch2-5-runs.sh $R/worst worst" "tools/helmholtz/tasks/ch2-5-runs.sh $R/controls controls"
 # the tables, from the fetched directories
-tools/helmholtz/ch2-5-tables.py gate  gate-w1 gate-w3      # §2; then worst controls for §4
-tools/helmholtz/ch2-5-tables.py cross gate-w1 gate-w3      # §3
-tools/helmholtz/ch2-5-tables.py time  gate-w1 gate-w3      # §5
+tools/helmholtz/tasks/ch2-5-tables.py gate  gate-w1 gate-w3      # §2; then worst controls for §4
+tools/helmholtz/tasks/ch2-5-tables.py cross gate-w1 gate-w3      # §3
+tools/helmholtz/tasks/ch2-5-tables.py time  gate-w1 gate-w3      # §5
 # §4's own box measure on the M6 (one rank, the direct sum at every point)
 mpirun -n 1 target/release/examples/helmholtz_boxes --workload w1:100000 --leaf-size 16 --kd 0 \
     --kim 500 --eps 1e-6,1e-7,1e-8 --density constant --charges real --m2l defaults \

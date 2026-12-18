@@ -356,7 +356,7 @@ Otherwise go on without asking.
   every worst box the same. A conclusion compares one measure: the record compared 61.6, 76.3 and
   86.3 ε across two box measures (review 2026-12-06, B24), and CH5.4b2's "all targets" 1.01–1.09 ε
   read 0.35–0.37 ε over every point (review 2026-12-08, B27).
-- A new report script in `tools/helmholtz/` imports the shared `tools/helmholtz/common.py`
+- A new report script in `tools/helmholtz/tasks/` imports the shared `tools/helmholtz/common.py`
   (CHA.10a; the import recipe in its docstring) for what it holds rather than defining its own:
   `cells`, `number`, `tables`, the parsers of `helmholtz_accuracy`, `helmholtz_boxes` and
   `helmholtz_fmm3d compare`, `bold`, `gmean` (review 2026-11-24, K2: 69 scripts, fourteen with

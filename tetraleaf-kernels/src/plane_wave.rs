@@ -59,6 +59,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
+use crate::common::{degree_of, times_i_pow};
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::leaf::{MAX_DEGREE, coefficients};
@@ -1131,16 +1132,6 @@ pub fn m2l<T: DeviceFloat>(
 
 // --- One value of each step ------------------------------------------------------------
 
-/// The degree n of slot k (n² ≤ k < (n + 1)²).
-#[cube]
-fn degree_of(k: usize) -> usize {
-    let mut n = 0usize;
-    while (n + 1) * (n + 1) <= k {
-        n += 1;
-    }
-    n
-}
-
 /// The cube's item with its count: one item per cube, none past `items`.
 #[cube]
 fn item_range(items: usize) -> (usize, usize) {
@@ -1368,25 +1359,6 @@ fn sum_value<F: Float>(
     acc
 }
 
-/// (a, b) times iᵐ: (a, b), (−b, a), (−a, −b), (b, −a) for m mod 4 = 0, 1, 2, 3.
-#[cube]
-fn times_i_pow<F: Float>(m: usize, a: F, b: F) -> (F, F) {
-    let r = m % 4;
-    let mut x = a;
-    let mut y = b;
-    if r == 1 {
-        x = -b;
-        y = a;
-    } else if r == 2 {
-        x = -a;
-        y = -b;
-    } else if r == 3 {
-        x = b;
-        y = -a;
-    }
-    (x, y)
-}
-
 /// Slot k = (n, ±m) of the local in the frame from the sums (`local_from_sums`): from zero,
 /// for each λ node with more than m modes in order, an fma of 2 λₖⁿ 2^{−n} and the node's
 /// value: G(m)/2 of the up and down sums, combined as down + up (n − m even) or down − up
@@ -1423,7 +1395,7 @@ fn local_slot<F: Float, L: List<F> + ?Sized>(
             if (n - m) % 2 == 1 {
                 pair = (down.0 - up.0, down.1 - up.1);
             }
-            let (re, im) = times_i_pow::<F>(m, pair.0, pair.1);
+            let (re, im) = times_i_pow::<F>(pair.0, pair.1, m);
             let mut value = re;
             if order < 0 {
                 value = im;

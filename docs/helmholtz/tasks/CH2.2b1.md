@@ -45,7 +45,7 @@ included, before the RCR tables, with every output unchanged bit for bit.
   `HelmholtzFmmBuilder::m2l_tables_everywhere(bool)` (default `false`): RCR M2L tables on every
   level from 2 and blocks as before this task (the trusted path of the tests).
 - Module docs ("M2L", "The table store"), the crate `CLAUDE.md` paragraph.
-- `tools/helmholtz/ch2-2b1-runs.sh` (stages `smoke`, `w1`, `w3`; `main`'s binary from `MAIN`),
+- `tools/helmholtz/tasks/ch2-2b1-runs.sh` (stages `smoke`, `w1`, `w3`; `main`'s binary from `MAIN`),
   `ch2-2b1-tables.py` (on `common.py`). Report `tetraleaf-validate/results/helmholtz-ch2-2b1.md`.
 - No harness code (the build parts, "RCR tables by level" and the tables' MB are CH2.2a's); no
   convention; no dependency; `tetraleaf-plan` and `tetraleaf-tables` untouched.

@@ -227,8 +227,8 @@ mod rust {
     //! rustfft's plans, one per direction of a level's N_φ.
 
     use super::PhiTransform;
+    use crate::precision::{self, Width};
     use rustfft::{Fft, FftNum, FftPlanner};
-    use std::any::{Any, TypeId};
     use std::sync::Arc;
     use tetraleaf_math::Complex;
     use tetraleaf_simd::SimdScalar;
@@ -274,17 +274,16 @@ mod rust {
     }
 
     /// The plans of length `n` for `T`, f32 or f64 (`SimdScalar` is sealed to the two): made for
-    /// the concrete type and handed back through `Any`, so no bound beyond `SimdScalar` is needed.
+    /// the concrete type and handed back through `precision::cast`, so no bound beyond `SimdScalar` is needed.
     pub(super) fn plans<T: SimdScalar>(n: usize) -> Box<dyn PhiTransform<T>> {
-        let any: Box<dyn Any> = if TypeId::of::<T>() == TypeId::of::<f64>() {
-            Box::new(Box::new(Plans::<f64>::new(n)) as Box<dyn PhiTransform<f64>>)
-        } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-            Box::new(Box::new(Plans::<f32>::new(n)) as Box<dyn PhiTransform<f32>>)
-        } else {
-            unreachable!("SimdScalar is f32 or f64")
-        };
-        *any.downcast::<Box<dyn PhiTransform<T>>>()
-            .expect("the plans' type is T's")
+        match precision::of::<T>() {
+            Width::F64 => {
+                precision::cast(Box::new(Plans::<f64>::new(n)) as Box<dyn PhiTransform<f64>>)
+            }
+            Width::F32 => {
+                precision::cast(Box::new(Plans::<f32>::new(n)) as Box<dyn PhiTransform<f32>>)
+            }
+        }
     }
 }
 
@@ -294,11 +293,11 @@ mod fftw {
     //! the 64-byte-aligned window of the thread's scratch (the `phi` module docs, "FFTW").
 
     use super::PhiTransform;
+    use crate::precision::{self, Width};
     use rlst::fftw::{
         AlignmentClass, C2c, Dim, Direction, FftwReal, InPlace, Layout, PLAN_ALIGNMENT, Placement,
         Plan, Planner,
     };
-    use std::any::{Any, TypeId};
     use tetraleaf_math::Complex;
     use tetraleaf_simd::SimdScalar;
 
@@ -390,20 +389,17 @@ mod fftw {
     }
 
     /// The plans of `rings` rings of length `n` for `T`, f32 or f64 (`SimdScalar` is sealed to
-    /// the two), handed back through `Any` as rustfft's; `None` where FFTW refuses them
+    /// the two), handed back through `precision::cast` as rustfft's; `None` where FFTW refuses them
     /// ([`Plans::new`]).
     pub(super) fn plans<T: SimdScalar>(n: usize, rings: usize) -> Option<Box<dyn PhiTransform<T>>> {
-        let any: Box<dyn Any> = if TypeId::of::<T>() == TypeId::of::<f64>() {
-            Box::new(Box::new(Plans::<f64>::new(n, rings)?) as Box<dyn PhiTransform<f64>>)
-        } else if TypeId::of::<T>() == TypeId::of::<f32>() {
-            Box::new(Box::new(Plans::<f32>::new(n, rings)?) as Box<dyn PhiTransform<f32>>)
-        } else {
-            unreachable!("SimdScalar is f32 or f64")
-        };
-        Some(
-            *any.downcast::<Box<dyn PhiTransform<T>>>()
-                .expect("the plans' type is T's"),
-        )
+        Some(match precision::of::<T>() {
+            Width::F64 => {
+                precision::cast(Box::new(Plans::<f64>::new(n, rings)?) as Box<dyn PhiTransform<f64>>)
+            }
+            Width::F32 => {
+                precision::cast(Box::new(Plans::<f32>::new(n, rings)?) as Box<dyn PhiTransform<f32>>)
+            }
+        })
     }
 }
 

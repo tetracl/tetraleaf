@@ -70,6 +70,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
+use crate::common::{degree_of, require_f64};
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
@@ -761,12 +762,7 @@ fn check_step<T: DeviceFloat>(
     for &owner in owners {
         device.check_owner(owner)?;
     }
-    if T::FLOAT != Precision::F64 {
-        return Err(KernelError::UnsupportedPrecision {
-            backend: device.backend(),
-            precision: T::FLOAT,
-        });
-    }
+    require_f64::<T>(device)?;
     plan.check_tables(tables);
     scratch.check(plan);
     layout.check(device.info(), tables.p, T::FLOAT)?;
@@ -1125,16 +1121,6 @@ pub fn m2l<T: DeviceFloat>(
 }
 
 // --- The kernels ---------------------------------------------------------------------------
-
-/// The degree n of slot k (n² ≤ k < (n + 1)²).
-#[cube]
-fn degree_of(k: usize) -> usize {
-    let mut n = 0usize;
-    while (n + 1) * (n + 1) <= k {
-        n += 1;
-    }
-    n
-}
 
 /// The cube's item: its index in the launch's grid.
 #[cube]

@@ -24,14 +24,14 @@ against them.
 ## Read first
 
 - `fmm-validate/results/helmholtz-ch6-2b.md` (§1 method, §2 summary, §4 splits, §5, §7, §8).
-- `tools/helmholtz/ch6-2b-runs.sh`, `tools/helmholtz/ch6-2b-tables.py`.
+- `tools/helmholtz/tasks/ch6-2b-runs.sh`, `tools/helmholtz/tasks/ch6-2b-tables.py`.
 - `tools/kathleen/README.md`, `tools/kathleen/jobs/run.sbatch`.
 
 ## Changes
 
 - `fmm-validate/results/helmholtz-ch6-2b.md`: Kathleen's rows in §2, a Kathleen table in §4,
   §5 written, the appendix's Kathleen part, §7 checked; the header's machine list.
-- `tools/helmholtz/ch6-2b-tables.py` only if Kathleen's outputs need it.
+- `tools/helmholtz/tasks/ch6-2b-tables.py` only if Kathleen's outputs need it.
 - No code, no convention, no dependency; Laplace not touched.
 
 ## Tests that prove it
@@ -51,7 +51,7 @@ for form; the tables script run on all outputs.
   completed. Fetched to the scratchpad and archived in
   `~/projects/fmm-archive/kathleen/logs/ch6-2b/`.
 - Kathleen job 629953 (2026-11-06, `singlenode`, 6 h limit, node-c11b-041): the build, then
-  `THREADS=40 SPLITS="4x10 40x1" tools/helmholtz/ch6-2b-runs.sh
+  `THREADS=40 SPLITS="4x10 40x1" tools/helmholtz/tasks/ch6-2b-runs.sh
   /scratch/scratch/ucahtbe/fmm/logs/ch6-2b large`. Decides Kathleen's ranks × threads
   split.
 

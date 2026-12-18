@@ -128,10 +128,9 @@ pub enum DeviceGemm {
     ///
     /// M2L departs from the design's rule (decided after Phase 4 T9): its library GEMM
     /// needs one shape per launch, so it pads each run of offsets to the run's widest
-    /// batch, and on the M3 Max only 44–66% of the padded columns were useful on the C3.2
-    /// cube and the Plummer sphere; there the hand-written kernel was faster on every
-    /// level the library took (for example 3.5 ms against 5.5 ms on the cube's level 4 at
-    /// p = 8). [`Library`](Self::Library) keeps the library M2L selectable.
+    /// batch and wastes much of the padded work; the hand-written kernel is faster on every
+    /// level the library takes.
+    /// [`Library`](Self::Library) keeps the library M2L selectable.
     #[default]
     Auto,
     /// The design's rule for every translation, M2L included: the library matmul in f32
@@ -186,20 +185,18 @@ pub enum DeviceReduction {
 /// ([`FmmBuilder::device_plane_wave`]; Helmholtz CH7.5b, docs/helmholtz/tasks/CH7.5b.md):
 /// as `Dense`, with the dense tables the device path builds or loads (Phase 6 T13), or by
 /// merge and shift on the device (`tetraleaf_kernels::plane_wave`, CONVENTIONS §3.14), which
-/// approximates M2L as the host's `PlaneWave` does. Merge and shift is the default since
-/// Helmholtz CH7.5c (docs/helmholtz/tasks/CH7.5c.md, signed off 2026-11-06: M2L 0.15–0.38×
-/// the dense M2L's time on the H100, 0.40–0.51× on Metal at f32 p = 8 with its 1 GB budget;
+/// approximates M2L as the host's `PlaneWave` does. Merge and shift is the default: its M2L
+/// takes a fraction of the dense M2L's time on CUDA and on Metal (measured at Helmholtz CH7.5c,
 /// tetraleaf-validate/results/helmholtz-ch7-5c.md). Ignored by [`Backend::Host`], by every other
-/// strategy and with M2L on the host fallback. It applies to a named `PlaneWave` and, since
-/// Helmholtz CH7.5e, to the device's [`M2lStrategy::Auto`] where its static rule resolves to
+/// strategy and with M2L on the host fallback. It applies to a named `PlaneWave` and
+/// (Helmholtz CH7.5e) to the device's [`M2lStrategy::Auto`] where its static rule resolves to
 /// `PlaneWave` (CUDA, f64 p = 6–20 and f32 p = 6–10; `tune::static_strategy`).
 ///
 /// The enum exists without the `gpu` feature, as [`Backend`] does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DevicePlaneWave {
     /// "PlaneWave, run as dense on the device": the device's output under `PlaneWave` is
-    /// its output under `Dense`, bit for bit (the default until Helmholtz CH7.5c; the named
-    /// opt-out since).
+    /// its output under `Dense`, bit for bit (the named opt-out).
     Dense,
     /// Merge and shift on the device (the default): per level call and chunk of whole
     /// parents the four launches of `tetraleaf_kernels::plane_wave::m2l` (the `device` module
@@ -333,10 +330,9 @@ impl fmt::Display for OperatorKind {
 /// [The near rule](super#the-near-rule-c69), [`FmmBuilder::near_rule`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum NearRuleChoice {
-    /// No near rule (the default until Phase 6 T11): M2P and P2L for every W and X pair,
-    /// the plan of `Plan::new`.
+    /// No near rule: M2P and P2L for every W and X pair, the plan of `Plan::new`.
     Off,
-    /// The default since Phase 6 T11 (decision 7 of docs/phase6/README.md). The crossovers
+    /// The default (Phase 6 T11, decision 7 of docs/phase6/README.md). The crossovers
     /// of the FMM's [`CostModel`] ([`Fmm::cost_model`]): a W pair converts
     /// where its source leaf holds fewer than N_W = α_M2P / α_P2P sources, an X pair where
     /// its target leaf holds fewer than N_X = α_P2L / α_P2P targets
@@ -422,17 +418,12 @@ pub enum KindTiming {
     /// Metal, which adds enqueue time to the evaluation.
     ///
     /// **Not a breakdown on Metal.** There the windows of neighbouring calls overlap and
-    /// misattribute the device's time between calls (Phase 4S T5, the M3 Max, f32, the
-    /// uniform cube at N = 10⁵, p = 8): M2L 0.25 ms against 6.15 ms with `Synchronous`
-    /// and L2P 4.67 ms against 0.37 ms (medians of ten); in every evaluation the call
-    /// windows of some stage added up to more than that stage's own window, and their sum
-    /// ranged from 0.71 to 1.59 of the evaluation's wall time. Use `Synchronous` there.
+    /// misattribute the device's time between calls: the call windows of a stage can add up
+    /// to more than the stage's own window (measured at Phase 4S T5). Use `Synchronous` there.
     ///
-    /// **A breakdown on CUDA** (one stream, events in order; Phase 4S T5, locust's H100,
-    /// the same cube in f32 and f64): the call windows of every stage added up to less
-    /// than its own window in every evaluation (f32 downward 1.64 ms of calls in a 1.65 ms
-    /// span), and per kind they lie at or below the `Synchronous` times, which carry a sync
-    /// each (f32 M2L 1.48 ms against 1.56 ms, P2P 0.31 against 0.33 ms; medians of ten).
+    /// **A breakdown on CUDA** (one stream, events in order): the call windows of every stage
+    /// add up to less than its own window, and per kind they lie at or below the
+    /// `Synchronous` times, which carry a sync each (measured at Phase 4S T5).
     Device,
 }
 

@@ -36,7 +36,7 @@ user: "Skip the M6". No M6 times in CH4.6a2; the PR asks to sign off the accepta
   `RUSTFFT_VERSION`), `operator.rs` (`phi_step_on`), `fmm.rs` (`HelmholtzFmmBuilder::phi_step`),
   `operator_diagonal.rs` (`DiagonalCosts`, the model, `DIAGONAL_COSTS_{X86,NEON}`).
 - `spikes/fft-plans/examples/times.rs` (`times <variant> <grid> [p,…]`), its results per machine.
-- `tools/helmholtz/ch4-3b2c-runs.sh` (the launch helpers), `tools/helmholtz/common.py`.
+- `tools/helmholtz/tasks/ch4-3b2c-runs.sh` (the launch helpers), `tools/helmholtz/common.py`.
 
 ## Changes
 - **tetraleaf-validate** (a measurement crate; no library, no Laplace path):
@@ -54,8 +54,8 @@ user: "Skip the M6". No M6 times in CH4.6a2; the PR asks to sign off the accepta
     machine's (rustfft's version and `rustfft_cpu_features()` on this rank; "product" alone
     without the feature), and a column "φ" in "Diagonal M2L" (the level's step as run).
   - `tetraleaf-validate/CLAUDE.md`: a paragraph for CH4.6a2.
-- **Report scripts**: `tools/helmholtz/ch4-6a2-runs.sh` (the stages below) and
-  `tools/helmholtz/ch4-6a2-tables.py` on `common.py` (the level tables, the smooth-grid price,
+- **Report scripts**: `tools/helmholtz/tasks/ch4-6a2-runs.sh` (the stages below) and
+  `tools/helmholtz/tasks/ch4-6a2-tables.py` on `common.py` (the level tables, the smooth-grid price,
   the time rule's question).
 - **CI**: one line in `run-tests-rustfft`: `cargo clippy -p tetraleaf-validate --all-targets
   --features rustfft -- -D warnings`, so that the harness with the feature keeps building; root

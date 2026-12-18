@@ -74,6 +74,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
+use crate::common::degree_of;
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::leaf::{MAX_DEGREE, coefficients};
@@ -547,16 +548,6 @@ pub fn m2l<T: DeviceFloat>(
 }
 
 // --- One output slot of each step ------------------------------------------------------
-
-/// The degree n of slot k (n² ≤ k < (n + 1)²).
-#[cube]
-fn degree_of(k: usize) -> usize {
-    let mut n = 0usize;
-    while (n + 1) * (n + 1) <= k {
-        n += 1;
-    }
-    n
-}
 
 /// Slot (n, m) of the z-rotation T(R_z(−φ)) of the vector at `x[x0..]`, or with
 /// `inverse` of T(R_z(φ)), the factors C₁, S₁, … at `factors[f0..]`: x at slot 0;

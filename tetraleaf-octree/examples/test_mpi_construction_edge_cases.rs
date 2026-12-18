@@ -7,18 +7,33 @@
 //! compared every tree key for key with a private copy of the Phase 5 construction,
 //! removed with T3.)
 
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use mpi::{topology::SimpleCommunicator, traits::Communicator};
-use rand::RngExt;
+use rand::{RngExt, SeedableRng};
+use rand_chacha::ChaCha8Rng;
 use rlst::distributed_tools::array_tools::gather_to_all;
 use std::collections::HashSet;
 use tetraleaf_octree::{
     Octree, OctreeOptions,
-    constants::DEEPEST_LEVEL,
+    constants::{DEEPEST_LEVEL, LEVEL_SIZE},
     morton,
     octree::{KeyType, is_complete_linear_and_balanced},
-    tools::{generate_random_keys, seeded_rng},
 };
+
+/// A seeded ChaCha8 stream (the library's test generator, `src/tools.rs`).
+fn seeded_rng(seed: usize) -> ChaCha8Rng {
+    ChaCha8Rng::seed_from_u64(seed as u64)
+}
+
+/// `nkeys` distinct finest-level keys (the library's test generator, `src/tools.rs`).
+fn generate_random_keys<R: rand::Rng>(nkeys: usize, rng: &mut R) -> Vec<morton::MortonKey> {
+    let xindices = rand::seq::index::sample(rng, LEVEL_SIZE as usize, nkeys);
+    let yindices = rand::seq::index::sample(rng, LEVEL_SIZE as usize, nkeys);
+    let zindices = rand::seq::index::sample(rng, LEVEL_SIZE as usize, nkeys);
+    izip!(xindices.iter(), yindices.iter(), zindices.iter())
+        .map(|(x, y, z)| morton::from_index_and_level([x, y, z], DEEPEST_LEVEL as usize))
+        .collect()
+}
 
 /// Build a tree and check the invariants every construction must satisfy.
 fn check_tree<'c, C: mpi::traits::CommunicatorCollectives>(

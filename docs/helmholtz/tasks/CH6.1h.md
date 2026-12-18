@@ -61,7 +61,7 @@ of CH6.1e's large cases, so `M2l`, the roadmap's "M2L alone", is built and measu
   `fmm-exec/tests/helmholtz_fmm.rs` (`check_resolving_degree`),
   `fmm-tables/tests/helmholtz/` (the M2M and L2L tests against `rcr`).
 - `fmm-validate/src/helmholtz_accuracy.rs` and the example (`--split`, as the pattern of a
-  setting per exponential-M2L run), `tools/helmholtz/ch6-1g-runs.sh`, `ch6-1g-tables.py`.
+  setting per exponential-M2L run), `tools/helmholtz/tasks/ch6-1g-runs.sh`, `ch6-1g-tables.py`.
 
 ## Changes
 
@@ -87,7 +87,7 @@ nd-fmm-tables and the Helmholtz operator of nd-fmm-exec only).
 3. **nd-fmm-validate**: `helmholtz_accuracy::Case::plane_wave_raise`, `Row::plane_wave_raise`,
    the example's `--raise level|leaves|m2l,…` (each exponential-M2L run at each form, the
    column "M2L" ending `/leaves` or `/m2l` where named), as `--split`.
-4. **tools**: `tools/helmholtz/ch6-1h-runs.sh` (CH6.1g's 26 cases, `--m2l rotation,planewave
+4. **tools**: `tools/helmholtz/tasks/ch6-1h-runs.sh` (CH6.1g's 26 cases, `--m2l rotation,planewave
    --raise level,leaves,m2l`, the order reversed in the second launch), `ch6-1h-tables.py`.
 5. Docs: fmm-tables/CLAUDE.md, fmm-exec/CLAUDE.md, fmm-validate/CLAUDE.md, the module docs;
    the report `fmm-validate/results/helmholtz-ch6-1h.md`.
@@ -120,7 +120,7 @@ nd-fmm-tables and the Helmholtz operator of nd-fmm-exec only).
 
 ## Machine runs
 
-Kathleen, one node 1 × 40 (exclusive), `tools/helmholtz/ch6-1h-runs.sh` through `run.sbatch`:
+Kathleen, one node 1 × 40 (exclusive), `tools/helmholtz/tasks/ch6-1h-runs.sh` through `run.sbatch`:
 CH6.1e's 26 cases at 10⁻⁷ and 10⁻⁸, Rotation, PlaneWave under `Level` and under `M2l`, each
 case forward and reversed; the errors, the evaluation, the M2L per level and the rest.
 Decides the acceptance on the large cases, the form (the faster where both hold) and the

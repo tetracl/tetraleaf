@@ -28,7 +28,7 @@ standard library only. With constraint 1 (the HA preamble): no product code chan
   formatter of its own); a generic `tables(path)` ({heading: [row dicts]}) in fourteen scripts in
   six variants; `number`/`num` (float or a fallback) in eight, `gmean` in two, inline geometric
   means in several more.
-- `tools/helmholtz/ch4-8b-tables.py`: `table_cells`, `boxes_run` (`helmholtz_boxes`' first run
+- `tools/helmholtz/tasks/ch4-8b-tables.py`: `table_cells`, `boxes_run` (`helmholtz_boxes`' first run
   row), `compare_rows` (`helmholtz_fmm3d compare`'s rows of ours and its "Build" table), `bold`,
   the inline geometric means of `cost`, its `selftest`.
 - The harness outputs as archived: `helmholtz_boxes` (`~/projects/fmm-archive/kathleen/runs/ch4-8b/
@@ -51,7 +51,7 @@ Scripts and documents only; no crate, manifest or product code.
   row of `helmholtz_fmm3d compare`'s first table, ours and FMM3D's variants, with the cells as
   printed); `selftest()`, run as `python3 tools/helmholtz/common.py selftest`. Python 3.9
   standard library.
-- `tools/helmholtz/ch4-8b-tables.py`: imports `common` (by its own directory, so `python3 -I`
+- `tools/helmholtz/tasks/ch4-8b-tables.py`: imports `common` (by its own directory, so `python3 -I`
   works) in place of its `table_cells`, `boxes_run`, `compare_rows`, `bold` and inline geometric
   means; a local `ours(path)` keeps our compare rows by ε; its `ratios`, `case_key`, tables, usage
   text and selftest stay (the selftest also runs `common.selftest()`).

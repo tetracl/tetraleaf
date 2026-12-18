@@ -25,19 +25,16 @@ on them, live outside this crate.
 | `src/constants.rs` | `DEEPEST_LEVEL = 16`, `NLEVELS`, `LEVEL_SIZE`, bit masks/displacements, the 26 `DIRECTIONS`, and the X/Y/Z encode/decode lookup tables. |
 | `src/geometry.rs` | `PhysicalBox` and physical/reference coordinate transforms. |
 | `src/octree.rs` | Public `Octree`, `OctreeOptions`, `PartitionWeight`, `KeyType`, `LeafLocation`, `LookupError`, `LookupBatchError`, `compute_global_bounding_box`, `points_to_morton`, `is_complete_linear_and_balanced`; re-exports `PartitionMap`. |
-| `src/octree/implementation.rs` | Private module with the distributed machinery: input validation, the key routing by weight that linearizes the input keys without a sort, the replicated coarse tree (capped at `max_level`), built by weight from the root, with the nearest-boundary cut and the partition bounds (ranges may be empty), redistribution, refinement, distributed balancing by routing the closure along the partition bounds, the blocks' leaf flags, the locally essential key set (the map's top-tree keys and the push), the second cut's helpers (the weights scaled to integers, gathered, and the leaves moved; Phase 5S T7), neighbour maps, and the leaf-lookup helpers. Since Helmholtz CHA.8 the file is the module root (imports, re-exports) and the code is in `src/octree/implementation/`: `routing.rs` (the key routing), `coarse.rs` (the coarse tree, redistribution, the local tree), `partition.rs` (the cuts and the partition bounds), `balance.rs`, `checks.rs` (linearity, completeness, the deepest level), `lookup.rs` (input validation, leaf lookup), `essential.rs` (the leaf flags, the locally essential key set), `neighbours.rs`, and `test.rs` (the unit tests). |
+| `src/octree/implementation.rs` | Private distributed machinery; module root of `implementation/`: `routing`, `coarse` (coarse tree, redistribution), `partition` (cuts), `balance`, `checks`, `lookup`, `essential` (leaf flags, locally essential keys), `neighbours`, `test`. |
 | `src/octree/partition_map.rs` | Public `PartitionMap` (Phase 5S T3): every coarse block, the cut and a leaf bit per block, replicated on every rank; the owner, sharers and kind of any key without communication; its unit tests against brute force. |
-| `src/tools.rs` | `seeded_rng` (ChaCha8) and `generate_random_keys`. |
-| `src/types.rs` | Placeholder module (doc comment only). |
+| `src/tools.rs` | `#[cfg(test)]`: `seeded_rng` (ChaCha8) and `generate_random_keys` for the unit tests. |
 | `src/vtk.rs` | Dependency-free ASCII VTK/PVTU writer: serial `write_vtu` and collective `write_pvtu`. |
 | `tests/` | `mpi_edge_cases.rs` (one-rank construction regression), `vtk.rs` (serial VTK writer tests against the public `tetraleaf_octree::vtk` API). |
-| `examples/test_mpi_*.rs` | Executable, assertion-based MPI integration tests. |
-| `find_examples.py` | Legacy shell-script generator driven by `//?` comments. It is **not** the current example runner; ignore it unless asked to work on it. |
+| `examples/test_mpi_*.rs` | Executable, assertion-based MPI integration tests; each that needs random keys defines its own `seeded_rng` (and `generate_random_keys` where used) at the top of the file, a copy of `src/tools.rs`. |
 
 ## Features
 
-`strict` denies warnings and unused crate dependencies; `battleship` is an empty
-placeholder and does **not** enable MPI.
+`strict` denies warnings and unused crate dependencies.
 
 ## Crate checks
 
@@ -225,8 +222,9 @@ way around a failing debug assertion.
   can lower it. `points_to_morton` reads with checks: the unchecked reads it had were 1–9 %
   faster in that function alone, about 1–2 ms per 10⁷ points (docs/helmholtz/tasks/CHA.2.md),
   and were given up for a crate without `unsafe` (the user, 2026-11-19).
-- Add deterministic unit tests next to serial helpers, using
+- Add deterministic unit tests next to serial helpers, using the test-only
   `tools::seeded_rng` / `tools::generate_random_keys` where randomness helps.
-  Exercise distributed behaviour in `examples/test_mpi_*.rs`, covering rank
-  boundaries, empty ranks, and ghost/neighbour consistency.
-- `_test_sphere.vtk` is an existing tracked file; other VTK output stays out of commits.
+  Exercise distributed behaviour in `examples/test_mpi_*.rs` (each with its own copy of the
+  generator, as `tools` is test-only), covering rank boundaries, empty ranks, and
+  ghost/neighbour consistency.
+- VTK output stays out of commits.
