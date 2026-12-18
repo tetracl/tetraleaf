@@ -49,7 +49,7 @@
 //! `HelmholtzTuning::pruning_spacing` turns the clause on (the default since Helmholtz group D, D-3:
 //! within ε on CH2.3c's 1,128 cases and trees of 2 and 4 points per leaf but one, W1 with 2 points per
 //! leaf at κD = 1000 and the constant density, whose miss is the same bits with the clause off and with
-//! pruning off; the evaluation 0.78× at 10⁶, W3 at κD = 1000 and 10⁻⁸ 0.29×) or off.
+//! pruning off; the evaluation 0.797× at 10⁶, W3 at κD = 1000 and 10⁻⁸ 0.339×) or off.
 //!
 //! θ_D is [`DEFAULT_PRUNING_THRESHOLD`] by default since Helmholtz CH2.3c, which calibrated it on
 //! the FMM's errors (tetraleaf-validate/results/helmholtz-ch2-3c.md): [`Pruning::default`] is

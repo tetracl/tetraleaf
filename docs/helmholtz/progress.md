@@ -10174,7 +10174,7 @@ request, using this template:
     per leaf, κD = 1000, constant density misses (∇φ 1.26 ε, box 597 ε) with or without pruning: CH2.3i.
   - The halved waves err as the full waves to three digits; priced at the halved count Auto moved levels to waves that ran
     slower (1.037×), so the rules price the full count; then 0.955–0.988× build plus one evaluation where waves run.
-  - `Predicted` is `Chosen`'s plan in one build (bit for bit on the checks), but its 1.8–4 % evaluation gain is spent on the
+  - `Predicted` is `Chosen`'s plan in one build (bit for bit on the checks), but its 2.0–4.1 % evaluation gain is spent on the
     probe (build 1.5–2.2 %): 0.995–1.003× `Before`.
   - Yukawa's own cost model held out 0.068 against the complex path's 0.746 (x86).
   - `helmholtz_accuracy` dropped `--pruning-spacing`, `--wave-halving` and `--wave-sources` (parsed, never applied): the first

@@ -14,7 +14,7 @@ node), tables `tools/helmholtz/tasks/group-d-tables.py` (`errors`, `halve`, `tim
 | CH2.3g, pruning by the spacing | D-3: within ε on CH2.3c's 1,128 cases and sparse trees, boxes within 100 ε | one tree misses (W1 at 2 points per leaf, κD = 1000, constant density), the same bits with the clause off and with pruning off | **on**; the evaluation 0.797× (W1, W3 at 10⁶, κD 300 and 1000) |
 | CH2.1d3d, the waves halved | D-4: errors within 1.01× of the full waves', no time above 1.02× beyond the spread | errors the full waves' to three digits; build plus one evaluation 0.955× and 0.985× (Kathleen, 10⁵ and 10⁶), 0.984× and 0.988× (NEON) on the cases with waves | **on** (host; priced at the full count, decision 8) |
 | CH2.1d3c3, the V rule predicted | D-5: build plus one evaluation ≤ 0.98× `Before`'s | 1.002× and 1.009× (Kathleen), 0.997× and 0.995× (NEON); `Chosen` 1.09× and 1.20× | **`Before` stays**; `Predicted` an opt-in, `Chosen`'s plan in one build |
-| CHA.7d4, Yukawa's cost model | D-6 | (§7) | (§7) |
+| CHA.7d4, Yukawa's cost model | D-6: held out below the complex path's | x86 0.068 against 0.746; AVX2's P2P 0.010 against 0.263; NEON (§8) | **Yukawa's own constants** per class (`helmholtz_costs_for`); B23's Rotation pair 800 + 4.29 q³ (x86) |
 
 ## 2. Machines and runs
 
@@ -89,7 +89,18 @@ Time (stage `time-prune`, Kathleen 693689): the evaluation **0.797×** (geometri
 and 1000, three ε), build plus one evaluation 0.902×, the largest 0.997×; W3 at κD = 1000 0.528× (10⁻⁶) and 0.339× (10⁻⁸),
 where the far field below the spacing's kernel was computed for nothing (A15).
 
+Complex k prunes by the same rule at κ = Im k; its accuracy with the clause on is that of `deg-c` and `norm` (§3, §4), which ran
+it (`CANDIDATES`): within ε and the bound on every class. The miss's evidence (the M6, `helmholtz_boxes` and
+`helmholtz_accuracy`, W1 at 10⁵ with 2 points per leaf, κD = 1000, the constant density): with the clause, with the first clause
+alone, and with pruning off, the same row, 5 levels pruned by both clauses (none with pruning off), degrees 0×2, 15×2, 17,
+32×2, 26, 27, at 10⁻⁶ §9.1's φ 5.62·10⁻¹⁰, ∇φ 2.70·10⁻⁷, the worst boxes 1.20 ε and 596.67 ε; at 10⁻⁸ φ 5.40·10⁻¹¹, ∇φ 1.26·10⁻⁸
+(the levels the clauses prune hold no V pair the unpruned FMM computes above P2P's floor there).
+
 ## 6. CH2.1d3d: the waves halved
+
+The tables' check (`halved_yukawa_waves_are_the_full_ones`) bounds the halved level against the full one after L2P at 10⁻³ of the
+quadrature's stated error (the largest 3·10⁻¹⁰), not at 4 u per pair as the plan wrote: the full waves' own sums at small κ
+cancel to 10⁻¹³–10⁻¹¹ of a local's largest coefficient, so a coefficient bound measured their rounding, not the fold.
 
 Errors (stage `halve`, `--wave-halving off` and `on`, CH2.1b's 114 cases and the sweep's trees, Kathleen 693689 and locust):
 on every class the halved waves' errors are the full waves' to the printed three digits (186 runs each; the worst ratio
@@ -120,7 +131,10 @@ host's default (a device backend keeps the full waves, which its kernels read). 
 operator choose per level, and builds the one plan priced by that choice. On the M6's checks it gives `Chosen`'s choice and
 output bit for bit on all 12 cases (`check_yukawa_v_predicted`). The choice the plan's own shapes give differs from the
 prediction on 0 of 186 cases on AVX-512 and 2 of 186 on NEON (W4's sphere at κD = 1000, 10⁻⁶, level 5; at κD = 10, 10⁻⁸,
-level 4), where the operator runs the predicted choice (as `Chosen` runs its first plan's).
+level 4), where the operator runs the predicted choice (as `Chosen` runs its first plan's). Errors at a fixed M2L per level: `Predicted`'s
+time runs give `Chosen`'s errors (the largest ratio 1.0 over 186 cases on each machine, where both run the same choice), the worst
+φ 0.113 ε and ∇φ 0.237 ε (Kathleen), 0.116 ε and 0.264 ε (NEON), within ε; `NEAR_ERROR_BOUND` holds as for `Chosen`
+(`check_yukawa_v_chosen`), whose plan it is.
 
 Time (stage `time-pred`, CH2.1b's 114 cases and CH2.1d3b's sweep, `before`, `chosen`, `predicted`; ratios over `Before`):
 
@@ -165,7 +179,13 @@ Yukawa's V rule's Rotation per pair (B23: 1700 + 4.2 q³ ns, the intercept 44 % 
 levels of the same runs (q = 17–24) as a + b q³ with a at most the complex path's 800, scaled to the V costs' units by the old
 constants' own total over the same levels (1.130, so that the V rule's P2P comparison keeps its calibration): **800 + 4.29 q³**
 (the intercept at its bound; free, 1,073 in these units). The same price within 1 % at q = 17–24, 0.78× at q = 8; held out 1.13 %
-against the old constants' 1.23 % (D-6). NEON's (270 + 1.46 q³) already has its intercept below the complex path's.
+against the old constants' 1.23 % (D-6). NEON's (270 + 1.46 q³) already has its intercept below the complex path's. AVX2 held out:
+its P2P (its one own constant) 0.010 against the complex path's AVX2 constant's 0.263.
+
+Neither change has a time run on the final code: Yukawa's cost model moves only the work-weighted cut's partition, the assigned
+`Global` locals' rows and the pool's thread count (never a bit), and the Rotation pair moves Yukawa's V crossovers on x86 at low
+degrees (0.78× the price at q = 8, the same at q = 17–24; the review measured the old split's effect neutral, 0.992×). Stated, not
+timed: the group's campaigns ran before both.
 
 ## 9. The calibrations made under the old defaults
 

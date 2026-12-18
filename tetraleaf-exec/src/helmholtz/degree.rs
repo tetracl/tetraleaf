@@ -107,7 +107,7 @@
 //! gradients drops both ([`PotentialDegrees::Plateau`], [`DegreeRule::for_outputs`]): Yukawa on the
 //! plateau at ε, complex k at Re(k) a and ε. Without gradients φ stays within 0.19 ε (§9.1's samples) and
 //! 16.4 ε (worst box) on CH2.3d2's worst trees, CH2.1b's cases, CH5.4b2's ends and CH5.1b's grid on AVX-512,
-//! AVX2 and NEON, the evaluation 0.85× the terms' on W1 and W3 at 10⁶.
+//! AVX2 and NEON, the evaluation 0.867× the terms' on W1 and W3 at 10⁶.
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That

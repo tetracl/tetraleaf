@@ -17,8 +17,8 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 1 | CH2.3h Yukawa's plateau (and complex k's) when no gradients are asked | **done** (D-1 the plateau, D-2 the field-norm part; defaults 291c8754) | 43c1e30f, 291c8754 |
 | 2 | CH2.3g Pruning by the points' spacing | **done** (D-3, decision 9: on by default) | bf1934af, 291c8754 |
 | 3 | CH2.1d3d The waves' halving on Yukawa | **done** (D-4: on, the host; priced at the full count, decision 8) | feac66e4, e9d0b073, 291c8754 |
-| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | **done** (D-5: `Before` stays, `Predicted` an opt-in; B23's refit x86 800 + 4.29 q³) | 70d5b883, ca. 13:50 commit |
-| 5 | CHA.7d4 Yukawa's cost model constants | x86 and AVX2 **done** (held out 0.068 against 0.746); NEON next (locust queue) | scaffold, x86/AVX2 commit |
+| 4 | CH2.1d3c3 The V rule on Yukawa priced by the M2L run, in one plan (and Yukawa's Rotation refit) | **done** (D-5: `Before` stays, `Predicted` an opt-in; B23's refit x86 800 + 4.29 q³) | 70d5b883, bb394068 |
+| 5 | CHA.7d4 Yukawa's cost model constants | x86 and AVX2 **done** (held out 0.068 against 0.746); NEON next (locust queue) | 7b1f00e4, bb394068 |
 
 The code of 1–4 first (each its own commits, tests first), then one accuracy campaign and one timing campaign per
 machine for 1–4, then the fits of 4 (Rotation) and 5 on the final code, then their held-out verification.
