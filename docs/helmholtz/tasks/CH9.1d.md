@@ -175,12 +175,17 @@ about 15 h (tier 6's closed rows out).
   their matches and timed builds at D1 (10⁻⁵ and 10⁻⁷'s matches added), keeping the node rows' lines.
   The multi-node rows 693684 (4 nodes `small`, after group D's 693680) done 12:46–12:55, every step passed (archived
   `nodes2`, `nodes4`; one node's from `t1a` and, for W3 at 10⁶ and kD = 200, `t1b`).
+  Steps `b` + `c` 693712 done 10:58–13:54 (b 4,877 s, 446 launches; c 5,661 s, 70): exit 0 but FMM3D's own failures at
+  10⁻³, `cross-m18-250-default-1e-3` and `cross-m21-750-fastker-1e-3` (`ier = 8`, the plane-wave workspace, as CH9.1a2a's
+  coarse eps) and `cross-m21-1000-fastker-1e-3` (killed out of memory; the job's OOM state): those FMM3D cells are missing,
+  ours ran on every row and ε (all-target ℓ2 within ε everywhere; the worst boxes beyond D1 up to 212 ε, M21 at kD = 1000
+  and 10⁻⁸ ∇φ, reported, not gated).
 - CH9.1d2: next, after group D merges. Note (fmm-8a, 2026-12-18): on `main` `helmholtz_accuracy` ignores the shared flags
   its loop does not copy (`--wave-sources`, group D's new ones) until group D's 4d27b913 merges; d2's CH6.1i runs through
   `helmholtz_accuracy` after that merge.
 
 ## Pending runs
-- Kathleen, `singlenode`, archived as each ends: `b` + `c` (693712, from 10:58), `t1b` + `d` + `e` (submitted 11:12),
+- Kathleen, `singlenode`, archived as each ends: `t1b` + `d` + `e` (submitted 11:12),
   `t1a-levels` (submitted 11:20, queued behind them by the cap of 2). Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
 - locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
