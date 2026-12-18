@@ -3,7 +3,7 @@
 
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
-use crate::common::{CUBES, SplitMix64, Worst, gradient_error, magnitudes, potential_error};
+use crate::common::{CUBES, Draws, SplitMix64, Worst, gradient_error, magnitudes, potential_error};
 
 /// Tolerance of `p2p::<f32>` against `direct_sum`, relative to the sum of term
 /// magnitudes.

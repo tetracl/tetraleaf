@@ -42,8 +42,8 @@ use tetraleaf_ref::p2p as reference;
 use tetraleaf_simd::P2pKernel;
 
 use crate::common::{
-    LEVELS, SplitMix64, dyadic_domain, grid_points, key_radius, neighbours, norm, p2p_terms, sub,
-    touches,
+    Draws, LEVELS, SplitMix64, dyadic_domain, grid_points, key_radius, neighbours, norm, p2p_terms,
+    sub, touches,
 };
 
 /// Points per box.

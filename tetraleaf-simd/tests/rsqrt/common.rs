@@ -136,32 +136,24 @@ impl MaxError {
     }
 }
 
-/// SplitMix64, seeded.
-pub struct Rng(pub u64);
+pub use tetraleaf_test_support::SplitMix64;
 
-impl Rng {
-    /// The next 64 random bits.
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    /// Uniform in [0, 1).
-    pub fn unit(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 * 2f64.powi(-53)
-    }
-
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+pub trait Draws {
     /// Log-uniform on the kernel domain [2⁻¹⁰⁸, 2⁷), rounded to `T`.
-    pub fn domain<T: SimdScalar>(&mut self) -> T {
-        T::from_f64((115.0 * self.unit() - 108.0).exp2())
-    }
+    fn domain<T: SimdScalar>(&mut self) -> T;
 
     /// Uniform in [1, 4), rounded to `T`.
-    pub fn period<T: SimdScalar>(&mut self) -> T {
-        let x = T::from_f64(1.0 + 3.0 * self.unit());
+    fn period<T: SimdScalar>(&mut self) -> T;
+}
+
+impl Draws for SplitMix64 {
+    fn domain<T: SimdScalar>(&mut self) -> T {
+        T::from_f64((115.0 * self.uniform() - 108.0).exp2())
+    }
+
+    fn period<T: SimdScalar>(&mut self) -> T {
+        let x = T::from_f64(1.0 + 3.0 * self.uniform());
         if x < T::from_f64(4.0) { x } else { T::one() }
     }
 }

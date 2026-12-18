@@ -3,7 +3,7 @@
 use tetraleaf_math::harmonics::{irregular, regular};
 use tetraleaf_math::{Layout, RealScalar};
 
-use crate::common::{SplitMix64, complex_at, norm};
+use crate::common::{Draws, SplitMix64, complex_at, norm};
 
 fn evaluate<T: RealScalar>(
     p: usize,

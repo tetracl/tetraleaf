@@ -91,7 +91,7 @@ fn keys(points: &[[f64; 3]]) -> Vec<u64> {
 }
 
 /// The sources and targets of the "graded corner blob" scenario of
-/// `tests/mpi_regressions.rs` on rank 0.
+/// `tests/mpi_regressions/` on rank 0.
 fn graded_corner_blob() -> Vec<u64> {
     let cloud: Vec<[f64; 3]> = (0..48)
         .map(|j| {

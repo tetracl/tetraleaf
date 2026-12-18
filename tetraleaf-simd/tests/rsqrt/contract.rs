@@ -5,7 +5,9 @@
 
 use tetraleaf_simd::Isa;
 
-use crate::common::{BATCH, DOMAIN_MAX, DOMAIN_MIN, MaxError, Precision, Rng, bits, isas, rsqrt};
+use crate::common::{
+    BATCH, DOMAIN_MAX, DOMAIN_MIN, Draws, MaxError, Precision, SplitMix64, bits, isas, rsqrt,
+};
 
 /// Every `stride`-th f32 in [1, 4), from 1.
 fn f32_period(test: &str, stride: usize) {
@@ -45,7 +47,7 @@ fn f32_contract_exhaustive() {
 /// `n` seeded log-uniform samples of the kernel domain.
 fn f64_sampled(test: &str, n: usize) {
     for isa in isas::<f64>(test) {
-        let mut rng = Rng(0x0005_eed0_f64d_0a1e);
+        let mut rng = SplitMix64::new(0x0005_eed0_f64d_0a1e);
         let mut max = MaxError::default();
         let mut remaining = n;
         let mut x = Vec::with_capacity(BATCH);

@@ -8,8 +8,8 @@
 use tetraleaf_simd::SimdScalar;
 
 use crate::common::{
-    Oracle, Outputs, Precision, Problem, Rng, Worst, assert_within, bits, kernels, run,
-    run_reference, seeded,
+    Draws, Oracle, Outputs, Precision, Problem, SplitMix64, Worst, assert_within, bits, kernels,
+    run, run_reference, seeded,
 };
 
 /// Checks the outputs of `evaluate` on `problem`, for each available ISA, potential
@@ -107,7 +107,7 @@ fn duplicated_sources_f64() {
 /// ŷ = fl(2 − (1 − u_T)) = fl(1 + u_T) = 1 (a tie, to even), so ŷ equals u_t and
 /// the pair is skipped. Other sources and targets are random.
 fn mapped_neighbour<T: Precision>(test: &str) {
-    let mut rng = Rng(0x0a9e_d001);
+    let mut rng = SplitMix64::new(0x0a9e_d001);
     let n = 11;
     let mut targets: Vec<[T; 3]> = (0..n).map(|_| rng.point()).collect();
     let (a, b) = (targets[3][1], targets[3][2]);
@@ -119,12 +119,8 @@ fn mapped_neighbour<T: Precision>(test: &str) {
     let sources: Vec<[T; 3]> = u_s.iter().map(|p| [two + p[0], p[1], p[2]]).collect();
     assert!(u_s[6][0] != -T::one() && sources[6] == targets[3]);
     let problem = Problem {
-        charges: (0..n)
-            .map(|_| T::from_f64(rng.uniform(-1.0, 1.0)))
-            .collect(),
-        potential: (0..n)
-            .map(|_| T::from_f64(rng.uniform(-1.0, 1.0)))
-            .collect(),
+        charges: (0..n).map(|_| T::from_f64(rng.range(-1.0, 1.0))).collect(),
+        potential: (0..n).map(|_| T::from_f64(rng.range(-1.0, 1.0))).collect(),
         gradient: (0..n).map(|_| rng.point()).collect(),
         sources,
         targets,

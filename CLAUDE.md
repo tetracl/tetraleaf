@@ -2,12 +2,13 @@
 
 Fast multipole methods in Rust. Workspace crates: tetraleaf-octree (distributed octree),
 tetraleaf-plan, the tetraleaf-* transfer-operator crates, tetraleaf-node (buffers shared by
-a node's ranks; Helmholtz CH8.0a), and tetraleaf-bench (the one-command benchmark; Phase 4S
-T6). Each crate has its own CLAUDE.md for crate-specific
-rules; everything here applies to all of them. The project was nd-project/fmm with crates
-nd-fmm-* and nd-octree in directories fmm-* and octree/ until 2026-11-21; the records
-(progress log, task plans, reports, reviews, phase briefs) keep those names
-(docs/design/workspace-structure.md, "The tetraleaf rename").
+a node's ranks; Helmholtz CH8.0a), tetraleaf-bench (the one-command benchmark; Phase 4S
+T6), and tetraleaf-test-support (the generator, point sets and error norm the tests share;
+no dependencies, a dev-dependency of any crate; Helmholtz CHA.4). Each crate has its own
+CLAUDE.md for crate-specific rules; everything here applies to all of them. The project
+was nd-project/fmm with crates nd-fmm-* and nd-octree in directories fmm-* and octree/
+until 2026-11-21; the records (progress log, task plans, reports, reviews, phase briefs)
+keep those names (docs/design/workspace-structure.md, "The tetraleaf rename").
 
 ## Source of truth
 - docs/CONVENTIONS.md defines every basis function, phase, storage layout and scaling.
@@ -102,8 +103,8 @@ Slash commands in `.claude/skills/`, for the Helmholtz work:
   every public function stays safe; all other crates, tetraleaf-exec included, are free
   of `unsafe` but for the one exception below (docs/design/simd-p2p.md §5.4). The
   compiler enforces it (Helmholtz CHA.2): `[lints.rust] unsafe_code = "forbid"` in the
-  `Cargo.toml` of tetraleaf-octree, tetraleaf-math, -ref, -tables, -exec, -validate and -bench,
-  `"deny"` in tetraleaf-plan's and tetraleaf-node's, every target of the package. The exceptions, each
+  `Cargo.toml` of tetraleaf-octree, tetraleaf-math, -ref, -tables, -exec, -validate, -bench and
+  -test-support, `"deny"` in tetraleaf-plan's and tetraleaf-node's, every target of the package. The exceptions, each
   `#[allow(unsafe_code)]` in its file with its reason: the counting allocator of
   `tetraleaf-plan/examples/plan_build_cost.rs`, and `tetraleaf-node/src/window.rs`. A new crate free of `unsafe`
   gets the `forbid` table; an exception in a `forbid` crate means moving it to `deny`.

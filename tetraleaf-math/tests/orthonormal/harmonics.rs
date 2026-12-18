@@ -6,7 +6,7 @@ use tetraleaf_math::harmonics::regular;
 use tetraleaf_math::orthonormal::{DerivativeScratch, harmonics, harmonics_derivatives};
 use tetraleaf_math::{Layout, RealScalar};
 
-use crate::common::{SplitMix64, norm};
+use crate::common::{Draws, SplitMix64, norm};
 use crate::support::normalisation;
 
 fn eval(p: usize, x: [f64; 3]) -> Vec<f64> {

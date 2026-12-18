@@ -37,7 +37,7 @@ use tetraleaf_tables::geometry::m2l_offsets;
 use tetraleaf_tables::rotation::{self as host, Operator, ShiftTables};
 
 use super::{Real, assert_same, download, t, uniform, unit, w};
-use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
 
 /// The V-list offsets of `tetraleaf_tables::geometry::m2l_offsets`.
 const OFFSETS: usize = 316;
@@ -214,7 +214,7 @@ struct VView {
 impl VView {
     /// A view of `rows`, each a list of offsets ascending, sources among `nsources`
     /// (at least 316) distinct within a row: a random rotation of the sources by offset.
-    fn new(rng: &mut Rng, rows: &[Vec<u16>], nsources: usize) -> Self {
+    fn new(rng: &mut SplitMix64, rows: &[Vec<u16>], nsources: usize) -> Self {
         let rows: Vec<Vec<(u16, u32)>> = rows
             .iter()
             .map(|row| {
@@ -253,7 +253,7 @@ impl VView {
     }
 
     /// `nrows` rows (every seventh empty), each offset with probability 1 in `sparsity`.
-    fn random(rng: &mut Rng, nrows: usize, sparsity: usize) -> Self {
+    fn random(rng: &mut SplitMix64, nrows: usize, sparsity: usize) -> Self {
         let rows: Vec<Vec<u16>> = (0..nrows)
             .map(|r| {
                 if r % 7 == 6 {
@@ -359,7 +359,7 @@ struct Call<'a, T: Real> {
 }
 
 impl<'a, T: Real> Call<'a, T> {
-    fn new(rng: &mut Rng, tables: &'a HostTables<T>, view: VView) -> Self {
+    fn new(rng: &mut SplitMix64, tables: &'a HostTables<T>, view: VView) -> Self {
         let p = tables.p();
         let nc = (p + 1) * (p + 1);
         let multipoles = uniform::<T>(rng, view.nsources * nc);
@@ -547,7 +547,7 @@ impl<'a, T: Real> Call<'a, T> {
 /// Random V views at degree p.
 fn check_random<T: Real>(device: &mut Device, p: usize) {
     let tables = HostTables::<T>::new(p);
-    let mut rng = Rng::new(0x7_a100 + p as u64);
+    let mut rng = SplitMix64::new(0x7_a100 + p as u64);
     let view = VView::random(&mut rng, 12, 6);
     Call::new(&mut rng, &tables, view).check(device, "random rows");
 }
@@ -572,7 +572,7 @@ fn check_special<T: Real>(device: &mut Device, p: usize) {
     let mut rows: Vec<Vec<u16>> = special.iter().map(|&d| vec![d]).collect();
     rows.push(special.clone());
     rows.push(Vec::new());
-    let mut rng = Rng::new(0x7_a200 + p as u64);
+    let mut rng = SplitMix64::new(0x7_a200 + p as u64);
     let view = VView::new(&mut rng, &rows, OFFSETS + rows.len());
     let name = format!("{} special offsets", special.len());
     Call::new(&mut rng, &tables, view).check(device, &name);
@@ -601,7 +601,7 @@ fn rotation_special_offsets(device: &mut Device) {
 /// A view without pairs launches nothing, and a layout the device cannot run is refused.
 fn rotation_empty_and_refused(device: &mut Device) {
     let tables = HostTables::<f32>::new(3);
-    let mut rng = Rng::new(0x7_a300);
+    let mut rng = SplitMix64::new(0x7_a300);
     let view = VView::new(&mut rng, &[Vec::new(), Vec::new()], OFFSETS);
     let call = Call::new(&mut rng, &tables, view);
     for layout in layouts(device, 3) {

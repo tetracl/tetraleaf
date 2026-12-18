@@ -44,7 +44,8 @@ use tetraleaf_tables::geometry::octant_direction;
 use tetraleaf_tables::{L2lTables, M2mTables, MatrixSet};
 
 use crate::common::{
-    Kind, SplitMix64, absolute_frame, degree_error, dyadic_domain, len, random_coefficients, terms,
+    Draws, Kind, SplitMix64, absolute_frame, degree_error, dyadic_domain, len, random_coefficients,
+    terms,
 };
 
 /// The precisions of these tests.

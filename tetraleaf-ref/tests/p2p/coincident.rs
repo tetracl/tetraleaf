@@ -5,8 +5,8 @@
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
 use crate::common::{
-    CUBES, SplitMix64, Worst, bits, dd_reference, gradient_bits, gradient_error, magnitudes, naive,
-    potential_error,
+    CUBES, Draws, SplitMix64, Worst, bits, dd_reference, gradient_bits, gradient_error, magnitudes,
+    naive, potential_error,
 };
 
 /// Tolerance of `direct_sum` against the double-double reference, relative to the sum

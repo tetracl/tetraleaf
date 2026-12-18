@@ -5,7 +5,7 @@
 use tetraleaf_ref::p2p::{direct_sum, p2p};
 
 use crate::common::{
-    CUBES, Set, SplitMix64, Worst, bits, gradient_bits, gradient_error, magnitudes, naive,
+    CUBES, Draws, Set, SplitMix64, Worst, bits, gradient_bits, gradient_error, magnitudes, naive,
     potential_error,
 };
 

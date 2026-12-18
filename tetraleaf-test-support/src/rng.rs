@@ -1,14 +1,14 @@
 //! A seeded pseudo-random generator.
 
 /// SplitMix64: a small, fast, seeded pseudo-random generator (Steele, Lea and Flood,
-/// 2014), the same algorithm as the generators of the `tetraleaf-math` and `tetraleaf-ref`
-/// tests, so this crate needs no `rand` dependency.
+/// 2014), the generator of the tetraleaf tests (re-exported as
+/// `tetraleaf_validate::SplitMix64`), so no test needs a `rand` dependency.
 ///
 /// The sequence depends only on the seed, so every distribution and sweep built on it
 /// is deterministic. It is not a cryptographic generator.
 ///
 /// ```
-/// use tetraleaf_validate::SplitMix64;
+/// use tetraleaf_test_support::SplitMix64;
 ///
 /// let mut a = SplitMix64::new(7);
 /// let mut b = SplitMix64::new(7);

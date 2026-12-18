@@ -9,7 +9,7 @@ use tetraleaf_math::orthonormal::rotation::{
 };
 use tetraleaf_math::rotation::{block_range, blocks_len, euler_zyz};
 
-use crate::common::SplitMix64;
+use crate::common::{Draws, SplitMix64};
 use crate::support::{max_abs_diff, orthonormal_block, square_mul};
 
 /// The octree's polar angles and two generic ones, as the fixture's.

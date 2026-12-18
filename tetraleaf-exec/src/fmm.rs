@@ -492,6 +492,19 @@ use crate::pipeline::{
 use crate::tables::{M2lStrategy, NodeContext, StrategyChoice, Tables};
 use crate::threading::{REQUIRED_MPI_THREADING, ThreadingReport};
 
+mod options;
+mod report;
+
+pub use options::{
+    Backend, DeviceGather, DeviceGemm, DeviceLeafLayout, DeviceP2pLayout, DevicePlaneWave,
+    DevicePlaneWaveLayout, DeviceReduction, KindTiming, NearRuleChoice, OperatorKind, OutputPass,
+    UnknownBackend,
+};
+pub use report::{
+    BuildTimings, DeviceStage, DeviceStageTimings, ExchangeSizes, ExchangeTraffic, KindTime,
+    KindTimings, ListSizes, MAX_LEVELS, NearRuleReport, Placement, StageTimings,
+};
+
 /// The largest degree p that [`FmmBuilder::build`] accepts: CONVENTIONS §3.9 covers M2L
 /// up to p = 20 in f64, and the plane-wave quadratures (`M2lStrategy::PlaneWave`,
 /// CONVENTIONS §3.14) reach the same degree.
@@ -574,361 +587,6 @@ pub const DEFAULT_TUNING_BUDGET: Duration = Duration::from_secs(10);
 
 /// The deepest level of a Morton key.
 const DEEPEST: usize = DEEPEST_LEVEL as usize;
-
-/// Where the operators of an FMM run (Phase 4; docs/design/device-path.md §3.3). Text
-/// form, for command lines: `host`, `cpu`, `metal`, `cuda`.
-///
-/// The enum exists without the `gpu` feature, so that a host-only build names a device
-/// backend and refuses it with [`SettingsError::BackendNotCompiled`] rather than failing
-/// to compile. The device path is the `device` module (feature `gpu`).
-///
-/// ```
-/// use tetraleaf_exec::fmm::Backend;
-///
-/// assert_eq!(Backend::default(), Backend::Host);
-/// assert_eq!("metal".parse(), Ok(Backend::Metal));
-/// assert_eq!(Backend::Cpu.to_string(), "cpu");
-/// assert!(Backend::Host.is_compiled());
-/// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Backend {
-    /// The host path: [`LaplaceOperator`] on the calling thread or the `Fmm`'s pool.
-    #[default]
-    Host,
-    /// The CubeCL CPU runtime (feature `cpu`): f32 and f64, the correctness backend.
-    Cpu,
-    /// Metal, wgpu with the MSL compiler (feature `metal`): f32 only.
-    Metal,
-    /// CUDA (feature `cuda`): f32 and f64; type-checked in CI, run by hand on an H100
-    /// (Phase 4S).
-    Cuda,
-}
-
-impl Backend {
-    /// Every backend, in report order.
-    pub const ALL: [Self; 4] = [Self::Host, Self::Cpu, Self::Metal, Self::Cuda];
-
-    /// The text form: `host`, `cpu`, `metal` or `cuda`.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Host => "host",
-            Self::Cpu => "cpu",
-            Self::Metal => "metal",
-            Self::Cuda => "cuda",
-        }
-    }
-
-    /// True for every backend but [`Host`](Self::Host).
-    pub fn is_device(self) -> bool {
-        self != Self::Host
-    }
-
-    /// True if this build can run the backend: always for [`Host`](Self::Host), and for
-    /// a device backend if its cargo feature is enabled.
-    pub fn is_compiled(self) -> bool {
-        match self {
-            Self::Host => true,
-            Self::Cpu => cfg!(feature = "cpu"),
-            Self::Metal => cfg!(feature = "metal"),
-            Self::Cuda => cfg!(feature = "cuda"),
-        }
-    }
-}
-
-impl fmt::Display for Backend {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
-    }
-}
-
-/// The layout of the device P2P kernel ([`FmmBuilder::device_p2p_layout`]; Phase 4 T6,
-/// docs/design/device-path.md §6.2): the parallel mapping of the near field onto a
-/// device, with the same formulation, order and results within the P2P contract in each.
-/// Every layout gives the same bits from evaluation to evaluation. Ignored by
-/// [`Backend::Host`].
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DeviceP2pLayout {
-    /// By backend: the CPU layout on the CPU runtime, the cube layout of 64 units on
-    /// Metal and CUDA.
-    #[default]
-    Auto,
-    /// One cube of this many units per target leaf, sources staged through shared
-    /// memory in tiles of as many sources (on the CPU runtime correctness only, at most
-    /// one unit per core).
-    Cube(u32),
-    /// One plane per target leaf and this many planes per cube, each plane staging its
-    /// own tile: for small leaves. Needs a device with one plane size.
-    Plane(u32),
-    /// Targets in vector lanes of the host's width, one unit per core, each a contiguous
-    /// range of target leaves: the layout of the CPU runtime, whose units per cube
-    /// `threads(n)` caps.
-    Cpu,
-}
-
-/// The layout of the device leaf operators P2M, L2P, P2L and M2P
-/// ([`FmmBuilder::device_leaf_layout`]; Phase 4 T7, docs/design/device-path.md §6.3): the
-/// parallel mapping of the boxes and target leaves of a level onto a device, with the same
-/// arithmetic and order, and so results within the leaf-operator bounds, in each. Every
-/// layout gives the same bits from evaluation to evaluation. Ignored by [`Backend::Host`].
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DeviceLeafLayout {
-    /// By backend: the CPU layout on the CPU runtime; on Metal and CUDA the cube layout of
-    /// 64 units with tiles of 32 points, fewer where the shared memory holds fewer at p.
-    #[default]
-    Auto,
-    /// One cube of `units` units per box (P2M, P2L: coefficient owners, the harmonics of
-    /// `tile` points at a time staged in shared memory) or per target leaf (L2P, M2P: one
-    /// unit per target point). On the CPU runtime correctness only, at most one unit per
-    /// core.
-    Cube {
-        /// Units per cube, at least 1.
-        units: u32,
-        /// Points per tile of P2M and P2L, from 1 to `units`.
-        tile: u32,
-    },
-    /// One unit per core, each a contiguous range of boxes or target leaves, no shared
-    /// memory: the layout of the CPU runtime, whose units per cube `threads(n)` caps.
-    Cpu,
-}
-
-/// The GEMM of the device translations M2M, L2L and dense M2L ([`FmmBuilder::device_gemm`];
-/// Phase 4 T8 and T9, docs/design/device-path.md §6.4, §6.5). Every choice adds each
-/// target's products in row order and gives the same bits from evaluation to evaluation.
-/// Ignored by [`Backend::Host`].
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DeviceGemm {
-    /// The default: for M2M and L2L the rule of the design, the library matmul (CMMA,
-    /// named explicitly) in f32 at p ≥ 8 on a GPU where it accepts the level's shape and
-    /// keeps f32 inputs, the hand-written kernel otherwise; for M2L the hand-written
-    /// kernel. Decided per level call at build and reported.
-    ///
-    /// M2L departs from the design's rule (decided after Phase 4 T9): its library GEMM
-    /// needs one shape per launch, so it pads each run of offsets to the run's widest
-    /// batch, and on the M3 Max only 44–66% of the padded columns were useful on the C3.2
-    /// cube and the Plummer sphere; there the hand-written kernel was faster on every
-    /// level the library took (for example 3.5 ms against 5.5 ms on the cube's level 4 at
-    /// p = 8). [`Library`](Self::Library) keeps the library M2L selectable.
-    #[default]
-    Auto,
-    /// The design's rule for every translation, M2L included: the library matmul in f32
-    /// at p ≥ 8 on a GPU where it accepts the level's shape and keeps f32 inputs, the
-    /// hand-written kernel otherwise.
-    Library,
-    /// The hand-written kernel everywhere, in the backend's layout.
-    HandWritten,
-    /// The shared-memory-tiled hand-written kernel everywhere (Phase 6 T7, C6.1), in the
-    /// backend's shared layout (`tetraleaf_kernels::translate::GemmLayout::shared_for`): the
-    /// same accumulation order, so the bits of [`HandWritten`](Self::HandWritten). Where
-    /// no step of it fits the device's shared memory, the backend's hand-written layout.
-    Shared,
-}
-
-/// How the device's hand-written GEMM of M2M, L2L and dense M2L gets its input columns
-/// ([`FmmBuilder::device_gather`]; Phase 6 T7, C6.1): a gather launch into a scratch the
-/// GEMM reads, or the GEMM reading the multipoles or locals itself through the batch's
-/// source indices. Both read the same values in the same order, so they give the same bits;
-/// the library GEMM always gathers. Ignored by [`Backend::Host`].
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DeviceGather {
-    /// The static rule by backend, precision and p, or the tuner's choice under
-    /// [`DeviceGemm::Auto`] with a tuning cache (`tune::static_gather`).
-    #[default]
-    Auto,
-    /// A gather launch per chunk (Phase 4's structure, device-path.md §6.4).
-    Separate,
-    /// The gather fused into the GEMM's loads: one launch fewer per chunk.
-    Fused,
-}
-
-/// How the device's reduction of M2M and dense M2L finds a chunk's entries
-/// ([`FmmBuilder::device_reduction`]; Phase 6 T7, C6.1). Both add the same products in the
-/// same order, so they give the same bits. Ignored by [`Backend::Host`].
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DeviceReduction {
-    /// Over the rows each chunk touches, from their first entry in it (listed at build):
-    /// every entry once per level call, whatever the chunks.
-    #[default]
-    ByChunk,
-    /// Over every row and its every entry once per chunk (Phase 4's reduction, kept for
-    /// measurement and as the trusted counterpart).
-    Walk,
-}
-
-/// How a device runs M2L under [`M2lStrategy::PlaneWave`]
-/// ([`FmmBuilder::device_plane_wave`]; Helmholtz CH7.5b, docs/helmholtz/tasks/CH7.5b.md):
-/// as `Dense`, with the dense tables the device path builds or loads (Phase 6 T13), or by
-/// merge and shift on the device (`tetraleaf_kernels::plane_wave`, CONVENTIONS §3.14), which
-/// approximates M2L as the host's `PlaneWave` does. Merge and shift is the default since
-/// Helmholtz CH7.5c (docs/helmholtz/tasks/CH7.5c.md, signed off 2026-11-06: M2L 0.15–0.38×
-/// the dense M2L's time on the H100, 0.40–0.51× on Metal at f32 p = 8 with its 1 GB budget;
-/// tetraleaf-validate/results/helmholtz-ch7-5c.md). Ignored by [`Backend::Host`], by every other
-/// strategy and with M2L on the host fallback. It applies to a named `PlaneWave` and, since
-/// Helmholtz CH7.5e, to the device's [`M2lStrategy::Auto`] where its static rule resolves to
-/// `PlaneWave` (CUDA, f64 p = 6–20 and f32 p = 6–10; `tune::static_strategy`).
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DevicePlaneWave {
-    /// "PlaneWave, run as dense on the device": the device's output under `PlaneWave` is
-    /// its output under `Dense`, bit for bit (the default until Helmholtz CH7.5c; the named
-    /// opt-out since).
-    Dense,
-    /// Merge and shift on the device (the default): per level call and chunk of whole
-    /// parents the four launches of `tetraleaf_kernels::plane_wave::m2l` (the `device` module
-    /// docs, "Plane-wave M2L on the device").
-    #[default]
-    Kernels,
-}
-
-/// The layout of the device's plane-wave launches under [`DevicePlaneWave::Kernels`]
-/// ([`FmmBuilder::device_plane_wave_layout`]; Helmholtz CH7.5c,
-/// docs/helmholtz/tasks/CH7.5c.md). Every layout runs each item's chain in the same order,
-/// so every layout gives the same bits. Ignored by [`Backend::Host`] and wherever
-/// [`DevicePlaneWave::Kernels`] does not apply.
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DevicePlaneWaveLayout {
-    /// By backend and p (Helmholtz CH7.5c, measured; `DevicePlaneWaveLayout::resolve`,
-    /// feature `gpu`): the CPU layout on the CPU runtime; on Metal one cube of
-    /// `tetraleaf_kernels::plane_wave::GPU_UNITS` (128) units per item; on CUDA 128 units to
-    /// p = 12 and 256 from p = 13.
-    #[default]
-    Auto,
-    /// One cube of `units` units per item, striding over its outputs, with shared memory
-    /// for the outgoing and local steps; refused at build where the device allows fewer
-    /// units per cube or has less shared memory than the layout needs at p. On the CPU
-    /// runtime correctness only.
-    Cube {
-        /// Units per cube, at least 1.
-        units: u32,
-    },
-}
-
-/// Where the output pass of an evaluation runs ([`FmmBuilder::output_pass`]; Phase 4S T9,
-/// decision 12): the pass that turns the leaf-ordered, leaf-scaled target output into φ
-/// and ∇φ in the caller's order, dividing by 4π r_t and 4π r_t² in f64 and rounding once
-/// to `T` (CONVENTIONS §3.1, §3.13, "Output"). Both passes give the same bits; the
-/// [module documentation](self#the-output-pass-phase-4s-t9) describes them.
-///
-/// The enum exists without the `gpu` feature, as [`Backend`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum OutputPass {
-    /// The default: on the device where the backend is a device with f64 arithmetic (the
-    /// CPU runtime, CUDA), on the host otherwise (the host path, Metal).
-    #[default]
-    Auto,
-    /// On the host, on every backend: the host pass, which a device backend runs on the
-    /// downloaded leaf-ordered output.
-    Host,
-    /// On the device: [`FmmBuilder::build`] refuses it on the host backend and on a device
-    /// without f64 arithmetic (Metal) with [`SettingsError::OutputPassUnsupported`].
-    Device,
-}
-
-/// The error of parsing a [`Backend`] from text it does not name.
-#[derive(Clone, Debug, Error, PartialEq, Eq)]
-#[error("`{text}` is not a backend; expected `host`, `cpu`, `metal` or `cuda`")]
-pub struct UnknownBackend {
-    /// The text that was parsed.
-    pub text: String,
-}
-
-/// Parses the [`Display`](fmt::Display) form, whether or not the backend is compiled in.
-impl FromStr for Backend {
-    type Err = UnknownBackend;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|backend| backend.name() == s)
-            .ok_or_else(|| UnknownBackend { text: s.to_owned() })
-    }
-}
-
-/// One operator kind, for the placement of the device path and for reports
-/// (docs/design/device-path.md §7.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum OperatorKind {
-    /// P2M.
-    P2m,
-    /// M2M, both passes.
-    M2m,
-    /// M2L.
-    M2l,
-    /// P2L.
-    P2l,
-    /// L2L.
-    L2l,
-    /// L2P.
-    L2p,
-    /// M2P.
-    M2p,
-    /// P2P.
-    P2p,
-}
-
-impl OperatorKind {
-    /// Every kind, in the order of the operator interface.
-    pub const ALL: [Self; 8] = [
-        Self::P2m,
-        Self::M2m,
-        Self::M2l,
-        Self::P2l,
-        Self::L2l,
-        Self::L2p,
-        Self::M2p,
-        Self::P2p,
-    ];
-
-    /// The name: `P2M`, `M2M`, …
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::P2m => "P2M",
-            Self::M2m => "M2M",
-            Self::M2l => "M2L",
-            Self::P2l => "P2L",
-            Self::L2l => "L2L",
-            Self::L2p => "L2P",
-            Self::M2p => "M2P",
-            Self::P2p => "P2P",
-        }
-    }
-}
-
-impl fmt::Display for OperatorKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.name())
-    }
-}
-
-/// Where an operator kind runs ([`Fmm::placement`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Placement {
-    /// On the host: the host path, or the host fallback of a device backend.
-    Host,
-    /// On the device, by a kernel of `tetraleaf-kernels`.
-    Device,
-}
-
-impl fmt::Display for Placement {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Host => "host",
-            Self::Device => "device",
-        })
-    }
-}
 
 /// A setting of [`FmmBuilder`] that [`FmmBuilder::build`] rejects.
 #[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
@@ -1019,66 +677,7 @@ pub enum SettingsError {
     NearCrossover,
 }
 
-/// Which W and X pairs between two leaves run as near pairs, by P2P (Phase 6 T12, C6.9;
-/// [The near rule](self#the-near-rule-c69), [`FmmBuilder::near_rule`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum NearRuleChoice {
-    /// No near rule (the default until Phase 6 T11): M2P and P2L for every W and X pair,
-    /// the plan of `Plan::new`.
-    Off,
-    /// The default since Phase 6 T11 (decision 7 of docs/phase6/README.md). The crossovers
-    /// of the FMM's [`CostModel`] ([`Fmm::cost_model`]): a W pair converts
-    /// where its source leaf holds fewer than N_W = α_M2P / α_P2P sources, an X pair where
-    /// its target leaf holds fewer than N_X = α_P2L / α_P2P targets
-    /// ([`CostModel::near_crossovers`]; docs/design/optimisation.md §8a.2).
-    #[default]
-    CostModel,
-    /// Named crossovers, for tests and sweeps: a W pair converts where its source leaf
-    /// holds fewer than `w` sources, an X pair where its target leaf holds fewer than `x`
-    /// targets. `f64::INFINITY` converts every such pair, 0 none.
-    Crossovers {
-        /// N_W, in source points.
-        w: f64,
-        /// N_X, in target points.
-        x: f64,
-    },
-}
-
-impl NearRuleChoice {
-    /// The crossovers [N_W, N_X] of the rule under `model`, or `None` when it is off.
-    pub fn crossovers(self, model: &CostModel) -> Option<[f64; 2]> {
-        match self {
-            Self::Off => None,
-            Self::CostModel => Some(model.near_crossovers()),
-            Self::Crossovers { w, x } => Some([w, x]),
-        }
-    }
-}
-
-impl fmt::Display for NearRuleChoice {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Off => f.write_str("off"),
-            Self::CostModel => f.write_str("cost model"),
-            Self::Crossovers { w, x } => write!(f, "crossovers W {w}, X {x}"),
-        }
-    }
-}
-
 pub use tetraleaf_plan::near::NearPairs;
-
-/// The near rule of an [`Fmm`] and what it converted on this rank ([`Fmm::near_rule`];
-/// Phase 6 T12).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NearRuleReport {
-    /// The setting ([`FmmBuilder::near_rule`]).
-    pub choice: NearRuleChoice,
-    /// The crossovers [N_W, N_X] the plan was built with, in points; `None` when off.
-    pub crossovers: Option<[f64; 2]>,
-    /// The W and X pairs between leaves of this rank's plan, and those converted (all
-    /// zero when off).
-    pub pairs: NearPairs,
-}
 
 /// Which of the two point sets a point belongs to, for error messages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2783,397 +2382,6 @@ fn near_plan<C: CommunicatorCollectives>(
     .map_err(FmmError::Plan)
 }
 
-/// The wall time of each step of [`FmmBuilder::build`] on this rank, for reports only.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct BuildTimings {
-    /// Steps 1–3: validation and the domain.
-    pub domain: Duration,
-    /// `Octree::new`, with the keys of the points.
-    pub octree: Duration,
-    /// `Plan::new`; with the near rule (Phase 6 T12, [`FmmBuilder::near_rule`]) also the
-    /// points per leaf, the W rows' ghost leaves' source counts and the plan with the rule
-    /// (collective).
-    pub plan: Duration,
-    /// The second cut (Phase 5S T7, [`FmmBuilder::work_cut`]): the points per leaf and
-    /// the ghost leaves' source counts (collective), the work per block, the
-    /// repartition of the octree (collective) and the second `Plan::new` (with the near
-    /// rule, its counts and the plan with the rule again); zero without it.
-    pub cut: Duration,
-    /// Steps 5 and 6 (Phase 5 T6): the two redistributions of the points to the ranks
-    /// that own their leaves (sources and targets: `Redistribution::new` and the forward
-    /// of the coordinates, collective, with the wait for other ranks), the radii of the
-    /// local leaves and the output order.
-    pub redistribute: Duration,
-    /// Building or loading the tables.
-    pub tables: Duration,
-    /// The operator and `Evaluator::new` (stores and exchanges: since Phase 5S T5 the
-    /// upward reduction's per level and the replicated top's, with the all-reduce and
-    /// all-gathers that choose R; no part of its own).
-    pub evaluator: Duration,
-    /// Step 8: the leaf-scaled coordinates.
-    pub load: Duration,
-    /// With a device backend: opening the device, the tuning (Phase 4 T12; with
-    /// [`FmmBuilder::tuning_cache`]), the device operator (its tables and uploads) and the
-    /// upload of the points; zero on the host.
-    pub device: Duration,
-}
-
-impl BuildTimings {
-    /// The sum of all steps.
-    pub fn total(&self) -> Duration {
-        self.domain
-            + self.octree
-            + self.plan
-            + self.cut
-            + self.redistribute
-            + self.tables
-            + self.evaluator
-            + self.load
-            + self.device
-    }
-}
-
-/// The wall time of each stage of one [`Fmm::evaluate`] on this rank, for reports only.
-///
-/// The six evaluator stages are those of `tetraleaf_plan::evaluator`; the collective ones
-/// include the time spent waiting for other ranks.
-///
-/// With a device backend each stage is timed on the host as it is called, which
-/// measures the time to *enqueue* its launches, not their run time: the device's work
-/// shows in [`output`](Self::output), which contains the evaluation's one waiting
-/// download (docs/design/device-path.md §8.3). Two ways to time the device's work:
-/// - [`device`](Self::device): with [`FmmBuilder::device_timestamps`], where the device
-///   times on itself (Metal, CUDA), the span of each stage on the device, from one timing
-///   window per stage, without a sync;
-/// - [`FmmBuilder::synchronous_stages`] waits for the device after every stage, so that
-///   each stage is timed whole on the host, at the cost of a sync per stage (the only
-///   way on the CPU runtime).
-///
-/// Host-fallback calls wait for the device themselves (their downloads).
-///
-/// With [`FmmBuilder::kind_timings`] (Phase 4S T5), [`kinds`](Self::kinds) holds the time
-/// of every level call by operator kind and level ([`KindTimings`]), and
-/// [`remainder`](Self::remainder) what the stages spent outside the level calls.
-///
-/// With [`FmmBuilder::overlap`] (Phase 5 T9) the evaluator runs two overlapped stages in
-/// place of stages 1–5, and the five fields are their parts, so that the two paths compare
-/// and [`total`](Self::total) is still the wall time: [`upward_local`](Self::upward_local),
-/// [`upward_global`](Self::upward_global) and [`downward`](Self::downward) the same work as
-/// in the blocking path (level calls, the reduction, the all-gather of the replicated top
-/// and their events), and
-/// [`exchange_sources`](Self::exchange_sources) and
-/// [`exchange_multipoles`](Self::exchange_multipoles) the rest of each overlapped stage:
-/// packing, posting, the `test` calls, the waits, unpacking and the exchanges' events.
-/// [`overlap`](Self::overlap) has the times of the exchanges themselves: from post to
-/// completion, the exposed wait and the `test` calls, the wait per level and the
-/// all-gather of the top ([`OverlapTimes`], docs/design/distributed-fmm.md §8.6).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct StageTimings {
-    /// Moving the charges to the ranks that own their sources, into leaf order: the
-    /// forward of the sources' `Redistribution` (every rank: point to point along its
-    /// routes since Phase 5S T8, one all-to-all-v before, with the wait for other ranks;
-    /// Phase 5 T6, docs/design/distributed-fmm.md §4.4).
-    pub forward_charges: Duration,
-    /// Writing the charges, in leaf order, into the host's source chunks (on a device only
-    /// with P2M, P2L or P2P on the host fallback), on the `Fmm`'s pool when it has one
-    /// (Phase 4S T9); with a device backend also zeroing the device stores and uploading
-    /// and scattering the charges.
-    pub load: Duration,
-    /// Stage 1: the source exchange (collective). With overlap, the time of the first
-    /// overlapped stage outside the level calls of stage 2.
-    pub exchange_sources: Duration,
-    /// Stage 2: P2M and the local M2M. With overlap, their level calls.
-    pub upward_local: Duration,
-    /// Stage 3: the upward reduction and the global M2M of the owned `Global` boxes, then
-    /// the all-gather of the replicated top (collective; Phase 5S T5). With overlap, the
-    /// same, inside the second overlapped stage. [`reduction`](Self::reduction) and
-    /// [`replicated_top`](Self::replicated_top) are parts of it.
-    pub upward_global: Duration,
-    /// The part of [`upward_global`](Self::upward_global) spent in the upward reduction
-    /// (Phase 5S T6; docs/design/scale-out.md §4.2): summed over the reduction levels,
-    /// from the level's `SendReduction` event to the end of its `ReceivedReduction`, so
-    /// the events (on a device the gather and download of the multipoles sent and the
-    /// upload and scatter of the children received), the exchange of the level and the
-    /// wait for other ranks; with overlap the posting of the level's sends and the wait
-    /// for it. Zero on one rank, where no level is a reduction level. Not added to
-    /// [`total`](Self::total).
-    pub reduction: Duration,
-    /// The part of [`upward_global`](Self::upward_global) spent on the replicated top
-    /// (Phase 5S T6; docs/design/scale-out.md §4.3): its all-gather (collective, with the
-    /// wait for other ranks; with overlap [`OverlapTimes::top_gather`]) and the
-    /// `ReceivedTop` event (on a device the upload and scatter of the top). Not added to
-    /// [`total`](Self::total).
-    pub replicated_top: Duration,
-    /// Stage 4: the multipole exchange (collective). With overlap, the time of the second
-    /// overlapped stage outside stages 3 and 5.
-    pub exchange_multipoles: Duration,
-    /// Stage 5: L2L, M2L and P2L. With overlap, their level calls.
-    pub downward: Duration,
-    /// Stage 6: L2P, M2P and P2P.
-    pub evaluate_leaves: Duration,
-    /// The output pass: scaling the target output of the targets this rank owns, in leaf
-    /// order, on the host or on the device ([`OutputPass`]; Phase 4S T9), and with a device
-    /// backend downloading it ([`download`](Self::download)).
-    pub output: Duration,
-    /// Moving the output back to the ranks and the order the caller passed the targets in:
-    /// the backward of the targets' `Redistribution` (every rank: point to point along
-    /// its routes, with the wait for other ranks) and the copy into the [`Output`] (Phase 5 T6,
-    /// docs/design/distributed-fmm.md §4.4).
-    pub backward_output: Duration,
-    /// With a device backend: the part of [`output`](Self::output) spent in
-    /// `read_output`, the evaluation's one download and its sync, by the host clock
-    /// (Phase 4S T9). It is the evaluation's one wait for the device, so in a default
-    /// evaluation it also holds the device work still queued. Zero on the host.
-    /// `output` less `download` is the host's part of the output pass.
-    pub download: Duration,
-    /// With a device backend that times on the device: the device time of each stage
-    /// with device work ([`FmmBuilder::device_timestamps`]); `None` otherwise.
-    pub device: Option<DeviceStageTimings>,
-    /// The time of every level call by operator kind and level
-    /// ([`FmmBuilder::kind_timings`], [`KindTiming`]); `None` with [`KindTiming::Off`],
-    /// and with [`KindTiming::Device`] for an evaluation in which a window was not timed
-    /// on the device.
-    pub kinds: Option<KindTimings>,
-    /// With [`FmmBuilder::overlap`], the times of the overlapped exchanges
-    /// ([`OverlapTimes`]: per exchange from post to completion, the exposed wait and the
-    /// `test` calls; the wait per level; the all-gather of the top); `None` in a blocking
-    /// evaluation.
-    pub overlap: Option<OverlapTimes>,
-}
-
-impl StageTimings {
-    /// The sum of all stages.
-    pub fn total(&self) -> Duration {
-        self.forward_charges
-            + self.load
-            + self.exchange_sources
-            + self.upward_local
-            + self.upward_global
-            + self.exchange_multipoles
-            + self.downward
-            + self.evaluate_leaves
-            + self.output
-            + self.backward_output
-    }
-
-    /// [`total`](Self::total) less [`KindTimings::total`], at least zero: the time outside
-    /// the level calls (moving and loading the charges, the exchanges, the download, the
-    /// scaling and the move of the output, and on a device the enqueueing between calls).
-    /// `None` without [`kinds`](Self::kinds). With [`KindTiming::Device`] it subtracts device time from
-    /// host time, so it is the host's time beyond the device work, not a stage.
-    pub fn remainder(&self) -> Option<Duration> {
-        self.kinds
-            .map(|kinds| self.total().saturating_sub(kinds.total()))
-    }
-}
-
-/// How [`Fmm::evaluate`] times its level calls by operator kind
-/// ([`FmmBuilder::kind_timings`], [`StageTimings::kinds`]; Phase 4S T5), for reports only.
-///
-/// Every level call passes through one place, the operator of the evaluator, which in a
-/// mode other than `Off` times each call whose view has an entry and adds its time to its
-/// kind and level ([`KindTimings`]); a call with an empty view does nothing, and is neither
-/// timed nor counted. An evaluation makes at most 148 such calls (eight kinds, levels 0 to
-/// 16, M2M in two passes): 14 on the uniform level-4 tree of the C3.2 gate, 3–119 on the
-/// trees of `tests/mpi_exec.rs`. In every mode the output is the same bit for bit: no
-/// call or launch moves, and no kind changes where it runs.
-///
-/// The modes compose with [`FmmBuilder::synchronous_stages`] and
-/// [`FmmBuilder::device_timestamps`]: each adds its own syncs or windows, and none implies
-/// another.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum KindTiming {
-    /// No timing: the default. The evaluation adds no timer, sync or window; each level
-    /// call checks the mode and is delegated.
-    #[default]
-    Off,
-    /// Every call timed by the host clock on the calling thread, one `Instant::now` pair
-    /// per call, the only cost on the host path. There the call is synchronous already
-    /// (with threads, the rayon pool joins before it returns), so its time is its whole
-    /// run; on the C3.2 tree at p = 6 and one thread the kinds add up to 0.9999 of the
-    /// stages that call them.
-    ///
-    /// On a device backend `Fmm` syncs the device after every call (on the device or the
-    /// host fallback), and once after the charge upload so that the first call starts on
-    /// an idle device: one sync per call plus one per evaluation, besides the evaluation's
-    /// own (and those of `synchronous_stages`, if set). A call's time is then the wall
-    /// time of its device work, its enqueueing and one sync; the sum over the kinds
-    /// exceeds what an evaluation without the syncs spends by about the sync cost times
-    /// the calls. Report-only, never the default; on the CPU runtime the only mode, and on
-    /// Metal the one whose kinds are a breakdown.
-    Synchronous,
-    /// Every call of a kind on the device timed by the device itself: one timing window
-    /// per call (`tetraleaf_kernels::Device::open_window`), with no sync, read after the
-    /// evaluation's download. Device time only: no launch, enqueue or sync time. A kind on
-    /// the host fallback is timed by the host clock, and so includes the wait of its first
-    /// download for the device work queued before it.
-    ///
-    /// Only where the device times on itself (Metal with timestamp queries, CUDA by
-    /// events): [`FmmBuilder::build`] refuses it on the host and on the CPU runtime with
-    /// [`SettingsError::KindTimingUnsupported`]. Each window flushes the queued work on
-    /// Metal, which adds enqueue time to the evaluation.
-    ///
-    /// **Not a breakdown on Metal.** There the windows of neighbouring calls overlap and
-    /// misattribute the device's time between calls (Phase 4S T5, the M3 Max, f32, the
-    /// uniform cube at N = 10⁵, p = 8): M2L 0.25 ms against 6.15 ms with `Synchronous`
-    /// and L2P 4.67 ms against 0.37 ms (medians of ten); in every evaluation the call
-    /// windows of some stage added up to more than that stage's own window, and their sum
-    /// ranged from 0.71 to 1.59 of the evaluation's wall time. Use `Synchronous` there.
-    ///
-    /// **A breakdown on CUDA** (one stream, events in order; Phase 4S T5, locust's H100,
-    /// the same cube in f32 and f64): the call windows of every stage added up to less
-    /// than its own window in every evaluation (f32 downward 1.64 ms of calls in a 1.65 ms
-    /// span), and per kind they lie at or below the `Synchronous` times, which carry a sync
-    /// each (f32 M2L 1.48 ms against 1.56 ms, P2P 0.31 against 0.33 ms; medians of ten).
-    Device,
-}
-
-impl fmt::Display for KindTiming {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Off => "off",
-            Self::Synchronous => "synchronous, a sync after each call on a device",
-            Self::Device => "device timestamps, one window per device call",
-        })
-    }
-}
-
-/// The most levels of a tree: levels 0 to 16, the deepest level of a Morton key.
-pub const MAX_LEVELS: usize = DEEPEST + 1;
-
-/// The level calls of one operator kind in one [`Fmm::evaluate`] ([`KindTimings`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KindTime {
-    /// Where the kind ran ([`Fmm::placement`]); with [`KindTiming::Device`], a kind on
-    /// the device has device times, one on the host host times.
-    pub placement: Placement,
-    /// The level calls with an entry in their view; for M2M both passes.
-    pub calls: usize,
-    /// The time of each level's calls, by level (of the targets; of the parents for M2M,
-    /// of the children for L2L); zero for a level without a call.
-    pub levels: [Duration; MAX_LEVELS],
-}
-
-impl KindTime {
-    /// The time over every level.
-    pub fn total(&self) -> Duration {
-        self.levels.iter().sum()
-    }
-}
-
-/// The time of every level call of one [`Fmm::evaluate`] by operator kind and level
-/// ([`FmmBuilder::kind_timings`], Phase 4S T5), for reports only. What a time measures is
-/// the mode's ([`KindTiming`]); a kind without a call has zero calls and zero time.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KindTimings {
-    /// The mode that measured the times; never [`KindTiming::Off`].
-    pub mode: KindTiming,
-    /// By kind, in [`OperatorKind::ALL`] order.
-    pub(crate) kinds: [KindTime; 8],
-}
-
-impl KindTimings {
-    /// The calls of `kind`.
-    pub fn get(&self, kind: OperatorKind) -> &KindTime {
-        &self.kinds[kind as usize]
-    }
-
-    /// Every kind with its calls, in [`OperatorKind::ALL`] order.
-    pub fn iter(&self) -> impl Iterator<Item = (OperatorKind, &KindTime)> {
-        OperatorKind::ALL.into_iter().zip(&self.kinds)
-    }
-
-    /// The sum over every kind.
-    pub fn total(&self) -> Duration {
-        self.kinds.iter().map(KindTime::total).sum()
-    }
-}
-
-/// A stage of [`Fmm::evaluate`] that runs device work, timed by one timing window
-/// ([`DeviceStageTimings`]). The exchanges have no window: on one rank they move nothing,
-/// on several the device's part of them is a few transfers and launches (Phase 5 T8),
-/// and the download of the multipoles sent falls in [`UpwardGlobal`](Self::UpwardGlobal).
-/// With
-/// [`FmmBuilder::overlap`] the first overlapped stage falls in
-/// [`UpwardLocal`](Self::UpwardLocal) and the second in [`Downward`](Self::Downward),
-/// which then spans the global M2M too ([Overlap](self#overlap-c52)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum DeviceStage {
-    /// Zeroing the device stores (at the evaluator's `reset`), uploading and scattering
-    /// the charges.
-    Load,
-    /// Stage 2: P2M and the local M2M.
-    UpwardLocal,
-    /// Stage 3: the global M2M.
-    UpwardGlobal,
-    /// Stage 5: L2L, M2L and P2L.
-    Downward,
-    /// Stage 6: L2P, M2P and P2P.
-    EvaluateLeaves,
-}
-
-impl DeviceStage {
-    /// Every stage, in evaluation order.
-    pub const ALL: [Self; 5] = [
-        Self::Load,
-        Self::UpwardLocal,
-        Self::UpwardGlobal,
-        Self::Downward,
-        Self::EvaluateLeaves,
-    ];
-}
-
-/// The device time of each [`DeviceStage`] of one [`Fmm::evaluate`], from the device's
-/// own timestamps, for reports only (docs/design/device-path.md §8.3): one timing window
-/// per stage, opened before its first launch and closed after its last, with no sync;
-/// the times are read after the evaluation's one download. A window spans the device
-/// work of its stage from the start of its first pass to the end of its last; the device
-/// may run passes of neighbouring stages concurrently (Metal does), so the spans can
-/// overlap and their sum can exceed the evaluation's wall time. A stage without device
-/// work times zero.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct DeviceStageTimings {
-    /// [`DeviceStage::Load`].
-    pub load: Duration,
-    /// [`DeviceStage::UpwardLocal`].
-    pub upward_local: Duration,
-    /// [`DeviceStage::UpwardGlobal`].
-    pub upward_global: Duration,
-    /// [`DeviceStage::Downward`].
-    pub downward: Duration,
-    /// [`DeviceStage::EvaluateLeaves`].
-    pub evaluate_leaves: Duration,
-}
-
-impl DeviceStageTimings {
-    /// The time of `stage`.
-    pub fn get(&self, stage: DeviceStage) -> Duration {
-        match stage {
-            DeviceStage::Load => self.load,
-            DeviceStage::UpwardLocal => self.upward_local,
-            DeviceStage::UpwardGlobal => self.upward_global,
-            DeviceStage::Downward => self.downward,
-            DeviceStage::EvaluateLeaves => self.evaluate_leaves,
-        }
-    }
-
-    /// Sets the time of `stage`.
-    pub fn set(&mut self, stage: DeviceStage, time: Duration) {
-        *match stage {
-            DeviceStage::Load => &mut self.load,
-            DeviceStage::UpwardLocal => &mut self.upward_local,
-            DeviceStage::UpwardGlobal => &mut self.upward_global,
-            DeviceStage::Downward => &mut self.downward,
-            DeviceStage::EvaluateLeaves => &mut self.evaluate_leaves,
-        } = time;
-    }
-
-    /// The sum of all stages.
-    pub fn total(&self) -> Duration {
-        DeviceStage::ALL.iter().map(|&stage| self.get(stage)).sum()
-    }
-}
-
 /// The result of one [`Fmm::evaluate`] or [`Fmm::evaluate_into`], in the caller's target
 /// order on this rank.
 #[derive(Clone, Debug, PartialEq)]
@@ -3230,97 +2438,6 @@ impl<T> OutputMany<T> {
         let n = self.ntargets();
         self.gradient.as_ref().map(|g| &g[v * n..(v + 1) * n])
     }
-}
-
-/// The number of entries of each interaction list over all levels, on this rank.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ListSizes {
-    /// U-list pairs: the near list without each leaf itself.
-    pub u: usize,
-    /// V-list pairs (M2L).
-    pub v: usize,
-    /// W-list pairs (M2P).
-    pub w: usize,
-    /// X-list pairs (P2L).
-    pub x: usize,
-}
-
-/// What the evaluator's exchanges move on this rank per evaluation, in points and boxes
-/// ([`Fmm::exchange_sizes`], Phase 5 T8; docs/design/distributed-fmm.md §7.2): the sizes
-/// behind the device path's transfers on several ranks. Every count is zero on one rank.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ExchangeSizes {
-    /// The source points of the ghost leaves, which the source exchange receives (G_s).
-    pub ghost_sources: usize,
-    /// The source points of the local leaves it sends, a leaf sent to two ranks twice.
-    pub sent_sources: usize,
-    /// The local leaves it sends, each once: the leaves whose charges a device
-    /// evaluation writes into the host store.
-    pub sent_leaves: usize,
-    /// Per level, the boxes the upward reduction of the level sends to the owners of their
-    /// parents (S^red_l; Phase 5S T6, docs/design/scale-out.md §4.5): own blocks and owned
-    /// `Global` boxes, each to one rank; zero on the levels that are not reduction levels.
-    pub sent_reduction: Vec<usize>,
-    /// Per level, the children of this rank's owned `Global` boxes that the upward
-    /// reduction of the level receives (R^red_l; Phase 5S T6).
-    pub received_reduction: Vec<usize>,
-    /// This rank's boxes of the replicated top, which its all-gather sends (B_o; Phase 5S
-    /// T5, before it the coarse blocks of the coarse gather); none on one rank.
-    pub sent_top: usize,
-    /// The other ranks' boxes of the replicated top that the all-gather writes on this
-    /// rank (B_r): those it holds but neither computes nor receives through the upward
-    /// reduction.
-    pub received_top: usize,
-    /// Per level, the boxes the multipole exchange sends (S_l), a box sent to two ranks
-    /// twice.
-    pub sent_boxes: Vec<usize>,
-    /// Per level, the ghost boxes it receives (R_l).
-    pub received_boxes: Vec<usize>,
-}
-
-/// What the evaluator's exchanges send and receive on this rank per evaluation, in
-/// messages and values ([`Fmm::exchange_traffic`], Phase 5 T9): the input to an estimate
-/// of the exchanges at a network's bandwidth and latency (docs/design/distributed-fmm.md
-/// §8.2). A value is `size_of::<T>()` bytes. Every count is zero on one rank.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ExchangeTraffic {
-    /// The source exchange: one message per neighbour with values, four values per point.
-    pub sources: Traffic,
-    /// The upward reduction of each level (Phase 5S T5; docs/design/scale-out.md §4.2):
-    /// one message per neighbour with values; zero on the levels that are not reduction
-    /// levels (level 0 and those below the deepest coarse block).
-    pub reduction: Vec<Traffic>,
-    /// The multipole exchange of each level: one message per neighbour with values.
-    pub multipoles: Vec<Traffic>,
-    /// The ranks the multipole exchange receives from, over every level, each once,
-    /// ascending.
-    pub multipole_neighbours: Vec<usize>,
-    /// Per level, the ranks the multipole exchange of the level sends a message to, at any
-    /// stage, ascending (Phase 5S T5; under the forwarding tree a rank may get one message
-    /// per stage, which [`multipoles`](Self::multipoles) counts).
-    pub multipole_destinations: Vec<Vec<usize>>,
-    /// The most ranks the multipole exchange sends one box's multipole to, on any level
-    /// and at any stage (Phase 5S T5): below the replicated top, a top-tree box goes to
-    /// fewer ranks than [`top_threshold`](Self::top_threshold), a box inside a block has no
-    /// such bound; under the forwarding tree (Phase 5S T8s) at most its fan-out.
-    pub multipole_fan_out: usize,
-    /// The stages of the multipole exchange this rank takes part in, the most over the
-    /// levels (Phase 5S T8s): 1 under the direct exchange, 1 + the last stage of its
-    /// messages under the forwarding tree; 0 without any message.
-    pub multipole_depth: usize,
-    /// The chunks this rank forwards over every level: copies of multipoles it received
-    /// and resends along the forwarding tree (Phase 5S T8s); 0 under the direct exchange.
-    pub multipole_forwarded: usize,
-    /// The readers a top-tree box needs to be in the replicated top
-    /// (`tetraleaf_plan::exchange::TopExchange::threshold`; Phase 5S T5), the same on every
-    /// rank.
-    pub top_threshold: usize,
-    /// The values of this rank's boxes of the replicated top, which its all-gather sends
-    /// to every other rank (Phase 5S T5; docs/design/scale-out.md §4.3); none on one rank.
-    pub top_sent: usize,
-    /// The values of the other ranks' boxes of the replicated top, which the all-gather
-    /// delivers to this rank, whether or not it holds them.
-    pub top_received: usize,
 }
 
 /// A built FMM; see the [module documentation](self).
@@ -4632,32 +3749,28 @@ fn full_locals<T: Copy + Default>(locals: &LevelBuffers<T>, index: &BoxIndex) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tetraleaf_test_support::SplitMix64;
 
-    /// SplitMix64, for test data.
-    struct Rng(u64);
-
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-            let mut z = self.0;
-            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-            z ^ (z >> 31)
-        }
-
-        fn below(&mut self, n: usize) -> usize {
-            (self.next() % n as u64) as usize
-        }
-
+    /// The draws of these tests on the shared generator (Helmholtz CHA.4: the copy they had).
+    trait Draws {
+        fn below(&mut self, n: usize) -> usize;
         /// Uniform in [−1, 1).
+        fn value(&mut self) -> f64;
+    }
+
+    impl Draws for SplitMix64 {
+        fn below(&mut self, n: usize) -> usize {
+            (self.next_u64() % n as u64) as usize
+        }
+
         fn value(&mut self) -> f64 {
-            (self.next() >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+            (self.next_u64() >> 11) as f64 / (1u64 << 52) as f64 - 1.0
         }
     }
 
     /// The points of `n` points in `nleaves` local leaves, in leaf order: random leaves,
     /// leaf 1 empty.
-    fn random_ranges(rng: &mut Rng, n: usize, nleaves: usize) -> LeafRanges {
+    fn random_ranges(rng: &mut SplitMix64, n: usize, nleaves: usize) -> LeafRanges {
         let mut counts = vec![0; nleaves];
         for _ in 0..n {
             let j = rng.below(nleaves - 1);
@@ -4690,7 +3803,7 @@ mod tests {
     /// three vectors.
     #[test]
     fn the_charge_load_is_bit_identical_at_any_thread_count() {
-        let mut rng = Rng(1);
+        let mut rng = SplitMix64::new(1);
         let (n, nleaves) = (20_000, 700);
         let sources = random_ranges(&mut rng, n, nleaves);
         for m in [1, 3] {
@@ -4734,7 +3847,7 @@ mod tests {
     /// `packed[i m + v] = charges[v][i]`, into a buffer of another length.
     #[test]
     fn the_charges_are_packed_point_major() {
-        let mut rng = Rng(3);
+        let mut rng = SplitMix64::new(3);
         let (m, n) = (5, 3001);
         let vectors: Vec<Vec<f32>> = (0..m)
             .map(|_| (0..n).map(|_| rng.value() as f32).collect())
@@ -4767,7 +3880,7 @@ mod tests {
     }
 
     fn output_passes<T: SimdScalar + Default>() {
-        let mut rng = Rng(2);
+        let mut rng = SplitMix64::new(2);
         let (n, nleaves) = (20_000, 700);
         let targets = random_ranges(&mut rng, n, nleaves);
         // Radii of levels 0 to 16 of domains of any size.

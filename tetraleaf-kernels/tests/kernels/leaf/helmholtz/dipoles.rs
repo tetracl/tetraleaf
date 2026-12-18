@@ -41,7 +41,7 @@ use tetraleaf_ref::helmholtz::{Level, Workspace};
 
 use super::far::{Key, box_levels, frame_of, half_level, targets_on, x_list};
 use super::{C, Cx, U, expansions, kernel_level, level_of, paths, points, reference, uniform};
-use crate::common::{Rng, assert_bits, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_bits, assert_same_or_split, fma_may_split, tests_on};
 
 /// The operator of a case.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,7 +75,7 @@ struct Case {
 }
 
 impl Case {
-    fn leaf(rng: &mut Rng, kind: HelmholtzLeafKind, key: Key, n: usize) -> Leaf {
+    fn leaf(rng: &mut SplitMix64, kind: HelmholtzLeafKind, key: Key, n: usize) -> Leaf {
         let w = kind.charge_columns();
         Leaf {
             key,
@@ -86,7 +86,13 @@ impl Case {
     }
 
     /// P2M: a box per leaf of `counts` points, and a box without a leaf after the first.
-    fn p2m(rng: &mut Rng, kind: HelmholtzLeafKind, p: usize, q: usize, counts: &[usize]) -> Self {
+    fn p2m(
+        rng: &mut SplitMix64,
+        kind: HelmholtzLeafKind,
+        p: usize,
+        q: usize,
+        counts: &[usize],
+    ) -> Self {
         let leaves: Vec<Leaf> = counts
             .iter()
             .map(|&n| Self::leaf(rng, kind, (0, [0; 3]), n))
@@ -111,7 +117,7 @@ impl Case {
 
     /// P2L: CH7.3b's X lists on `level` (leaves of 9, 0, 30 and 1 points), and a row without
     /// entries.
-    fn p2l(rng: &mut Rng, kind: HelmholtzLeafKind, p: usize, q: usize, level: u32) -> Self {
+    fn p2l(rng: &mut SplitMix64, kind: HelmholtzLeafKind, p: usize, q: usize, level: u32) -> Self {
         let mut boxes = vec![[0, 0, 0]];
         let mut leaves = Vec::new();
         let mut rows = Vec::new();
@@ -570,7 +576,7 @@ fn dipole_paths() -> Vec<HelmholtzLeafKind> {
 
 /// Dipole P2M against the reference on every path, degree and layout, alone and with charges.
 fn dipole_p2m_against_the_reference(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7321);
+    let mut rng = SplitMix64::new(0x7e57_7321);
     let mut worst = [0.0f64; 2];
     for p in [0, 1, 8, 20, 30, 45, 62] {
         for kind in dipole_paths() {
@@ -590,7 +596,7 @@ fn dipole_p2m_against_the_reference(device: &mut Device) {
 
 /// Dipole P2L against the reference on every path, degree, level and layout.
 fn dipole_p2l_against_the_reference(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7322);
+    let mut rng = SplitMix64::new(0x7e57_7322);
     let mut worst = [0.0f64; 2];
     for level in [2, 9, 16] {
         for p in [0, 1, 8, 20, 30, 45, 62] {
@@ -615,7 +621,7 @@ fn dipole_p2l_against_the_reference(device: &mut Device) {
 
 /// The large degrees: p = 120, 245 and 300 at k̂ = 62, 125 and 150 in the points' units.
 fn dipole_large_degrees(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7323);
+    let mut rng = SplitMix64::new(0x7e57_7323);
     // [operator][source kind]: P2M, P2L; dipoles, charges and dipoles.
     let mut worst = [[0.0f64; 2]; 2];
     for (p, k) in [(120, 62.0), (245, 125.0), (300, 150.0)] {
@@ -656,7 +662,7 @@ fn dipole_large_degrees(device: &mut Device) {
 /// The order, Yukawa's columns, splits, repeats, the stride, the layouts and adding, bit for bit
 /// (or under `fma_may_split` across kernels).
 fn dipole_identities(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7324);
+    let mut rng = SplitMix64::new(0x7e57_7324);
     let p = 10;
     let fused = fma_may_split(device.backend());
     let both = SourceKind::ChargesAndDipoles;
@@ -855,7 +861,7 @@ fn assert_panics<R>(caught: std::thread::Result<R>, expected: &str, what: &str) 
 
 /// Empty calls launch nothing; the refusals and panics.
 fn dipole_empty_and_refusals(device: &mut Device) {
-    let mut rng = Rng::new(0x7e57_7325);
+    let mut rng = SplitMix64::new(0x7e57_7325);
     let p = 4;
     let both = SourceKind::ChargesAndDipoles;
     let kind = HelmholtzLeafKind::Complex {

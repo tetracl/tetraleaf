@@ -8,7 +8,7 @@ use tetraleaf_kernels::view::{
 };
 use tetraleaf_kernels::{CPU_MAX_UNITS, Device};
 
-use crate::common::{Rng, tests_on};
+use crate::common::{Draws, SplitMix64, tests_on};
 
 /// The six arrays of a grouped view: row offsets, sources, groups, batch offsets,
 /// batch targets, batch sources.
@@ -16,7 +16,7 @@ type Arrays = (Vec<u32>, Vec<u32>, Vec<u16>, Vec<u32>, Vec<u32>, Vec<u32>);
 
 /// A random grouped view of `nrows` targets, `nsources` sources and `ngroups` groups:
 /// each target takes each group with probability one half, with a random source.
-fn grouped(rng: &mut Rng, nrows: usize, nsources: usize, ngroups: usize) -> Arrays {
+fn grouped(rng: &mut SplitMix64, nrows: usize, nsources: usize, ngroups: usize) -> Arrays {
     let mut rows: Vec<Vec<(u32, u16)>> = vec![Vec::new(); nrows];
     for row in rows.iter_mut() {
         for g in 0..ngroups {
@@ -58,7 +58,7 @@ fn grouped(rng: &mut Rng, nrows: usize, nsources: usize, ngroups: usize) -> Arra
 /// An `IndexView` and a `GroupedView` come back as uploaded, also empty ones, and the
 /// row-to-batch map points at the entry of the same pair in the batch of its group.
 fn views_round_trip(device: &mut Device) {
-    let mut rng = Rng::new(0x5ee5);
+    let mut rng = SplitMix64::new(0x5ee5);
     for (nrows, nsources, ngroups) in [(0, 0, 8), (1, 1, 8), (37, 50, 8), (64, 100, 316)] {
         let (row_offsets, sources, groups, batch_offsets, batch_targets, batch_sources) =
             grouped(&mut rng, nrows, nsources, ngroups);
@@ -106,7 +106,7 @@ fn views_round_trip(device: &mut Device) {
 
 /// Box and leaf coordinates come back as uploaded, the extremes of each level included.
 fn coordinates_round_trip(device: &mut Device) {
-    let mut rng = Rng::new(0xc00d);
+    let mut rng = SplitMix64::new(0xc00d);
     let levels: Vec<Vec<[u32; 3]>> = (0..=MAX_LEVEL)
         .map(|l| {
             let top = (1u32 << l) - 1;

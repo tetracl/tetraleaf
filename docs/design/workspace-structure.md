@@ -157,7 +157,7 @@ the end of Phase 3 it provides:
     child octant), with local and global M2M views.
 
   The per-key list rule of the original `InteractionManager` is kept (private, in
-  `interaction_manager`), and its brute-force oracle in `tests/mpi_regressions.rs` is
+  `interaction_manager`), and its brute-force oracle in `tests/mpi_regressions/` is
   the specification. The tree must be built with `with_ghost_children(true)`.
 - **`plan::Plan::new(&octree)`** builds the index and the lists of every level
   without communication, then agrees on the level count and on validity (missing
@@ -315,6 +315,22 @@ its own `[workspace.dependencies]` (the product crates by path, the CubeCL pins 
 green-kernels and pulp) and green-kernels' `[patch]`, built by hand from `spikes/` into
 `target/spikes` (`spikes/README.md`). The root excludes `spikes/`, so its checks, its lock file
 and its dependency table hold the product crates alone (review 2026-11-12, K3 and U1).
+
+*As changed at Helmholtz CHA.4 (2026-12-18, group H; record `docs/helmholtz/tasks/group-h.md`):*
+the new crate `tetraleaf-test-support/` (package `tetraleaf-test-support`, library
+`tetraleaf_test_support`, `publish = false`, `unsafe_code = "forbid"`), a member and a default
+member, holds the scaffolding the tests copied: the generator `SplitMix64`, the point sets
+`points::{cube, plummer}` (with `PLUMMER_TRUNCATION` and the direction draw `in_unit_ball`) and
+`relative_l2` on `&[f64]`. It has no dependencies at all, so every crate of the workspace may
+dev-depend on it, tetraleaf-math and the other crates below tetraleaf-validate included (through
+`[workspace.dependencies]`; tetraleaf-octree, which declares its own, would by path: it has no copy today). The generator and
+the point sets moved from tetraleaf-validate, which depends on the crate and re-exports them at their
+old paths (`tetraleaf_validate::SplitMix64`, `tetraleaf_validate::points::{cube, plummer,
+PLUMMER_TRUNCATION}`), so every draw stays bit for bit; the tests' copies were replaced only where
+their values stay bit for bit (a copy with another float map, or the constant used as a hash,
+stays). The error measures of `metrics` (with `ErrorAccumulator`) and the machine facts stay in
+tetraleaf-validate, and tetraleaf-bench keeps its dependency on tetraleaf-validate: it needs
+`Workload`, `Oracle`, `Distribution` and `Precision` too (the plan's decision 2).
 
 ### 3.1 Public surface per crate
 
@@ -493,7 +509,7 @@ and its dependency table hold the product crates alone (review 2026-11-12, K3 an
     `tests/tune_common` on CUDA in f32 and f64, ignored, behind `cuda`, run by hand on
     locust in their own MPI-initialising executable; the CUDA blocks of the ignored gates
     (`tests/accuracy.rs`, `tests/adaptive.rs`, `tests/device_fmm.rs`); `tests/kind_common`
-    (T5), the kind-timing checks shared by `tests/mpi_exec.rs` and the Metal and CUDA
+    (T5), the kind-timing checks shared by `tests/mpi_exec/` and the Metal and CUDA
     executables.
 - Phase 5 (T6, T8, T9; [distributed-fmm.md](distributed-fmm.md) §4, §7, §8): `build` and
   `evaluate` keep their signatures and run on any number of ranks, each rank passing any
@@ -515,7 +531,7 @@ and its dependency table hold the product crates alone (review 2026-11-12, K3 an
   - overlap (T9): `FmmBuilder::overlap` (off by default) and `Fmm::set_overlap`, bit for
     bit the blocking path; `StageTimings::overlap` (`OverlapTimes`, re-exported with
     `ExchangeTimes` and `Traffic`); `Fmm::exchange_traffic` (`ExchangeTraffic`);
-  - tests: every `tests/mpi_exec.rs` scenario on every rank count against the one-rank
+  - tests: every `tests/mpi_exec/` scenario on every rank count against the one-rank
     `Fmm` (T6), the shadow check of the hook (`tests/shadow/`, T7), the device repeats on
     several ranks (T8), every scenario overlapped (T9); the ignored gates
     `tests/multi_rank.rs` (C5.1 host, T6) and `tests/device_ranks.rs` (C5.1 device, T8);
@@ -537,7 +553,7 @@ and its dependency table hold the product crates alone (review 2026-11-12, K3 an
     re-exported from `nd-fmm-plan`);
   - tests: `tests/invariance.rs` (rank-count invariance, T2, its own MPI executable in
     `run-tests-mpi`), the scenarios **work-weighted cut** and **multipole routing** of
-    `tests/mpi_exec.rs`; overlap stays off by default (T9, phase5s-kathleen.md §7).
+    `tests/mpi_exec/`; overlap stays off by default (T9, phase5s-kathleen.md §7).
 - Phase 6 ([optimisation.md](optimisation.md); `fmm-validate/results/phase6*.md`):
   `M2lStrategy::Batched` (T2; `FmmBuilder::m2l_mul_add`, `MulAdd`) and
   `M2lStrategy::PlaneWave` (T13; `cost::M2lUnit`); several charge vectors (T5:
@@ -570,7 +586,7 @@ and its dependency table hold the product crates alone (review 2026-11-12, K3 an
   and `plan_build_cost`.
 - Phase 5 ([distributed-fmm.md](distributed-fmm.md)):
   - T2: `index_fmm` and the example `test_index_fmm` removed with their registration;
-    the recording operator of `tests/mpi_regressions.rs` keeps the call order, the
+    the recording operator of `tests/mpi_regressions/` keeps the call order, the
     groupings and every pair once (12 scenarios, as before);
   - T5: `redistribute::{Redistribution, RedistributionError}` (`new`, `nsent`,
     `nreceived`, `counts`, `origins`, `max_per_item`, `forward(_into)`,
@@ -872,7 +888,7 @@ How Phase 3 closed the two gaps of the original crate:
 
 Both are general, not Laplace-specific, and are checked with `IndexFmm` on 1, 2 and 4
 ranks, with counts of one and with seeded variable counts. *Since Phase 5 T2* the index
-FMM is gone: the recording operator of `tests/mpi_regressions.rs` checks the topology, and
+FMM is gone: the recording operator of `tests/mpi_regressions/` checks the topology, and
 the Laplace FMM against one rank and the direct sum checks the values.
 
 Phases 0 to 2 depend on none of this, because they never touch a tree.

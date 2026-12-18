@@ -133,8 +133,8 @@ use tetraleaf_exec::helmholtz::rules::{
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalTimes, FormChoice,
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
-    LevelM2l, M2lOverride, NodeTables, Output, OverrideError, OverrideM2l, Pruning, TableStores,
-    TransferBuild, VNear, Wavenumber, WxNear,
+    HelmholtzTuning, LevelM2l, M2lOverride, NodeTables, Output, OverrideError, OverrideM2l,
+    Pruning, TableStores, TransferBuild, VNear, Wavenumber, WxNear,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 use tetraleaf_node::Node;
@@ -1275,11 +1275,14 @@ fn check_diagonal(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
     };
     let mut mixed = 0;
     let mut taken = 0;
+    // The tables per rank named: `check_diagonal_times` reads each rank's own build of the form's
+    // tables (`default_builder` names no node tables since group H; per node, `helmholtz_node`).
+    let per_rank = |t: HelmholtzTuning| t.node_tables(NodeTables::PerRank);
     for (setting, base) in [
-        ("Rotation", builder(scenario)),
+        ("Rotation", builder(scenario).tune(per_rank)),
         (
             "Auto",
-            default_builder(scenario).tune(|t| t.near_v(VNear::Off)),
+            default_builder(scenario).tune(|t| per_rank(t).near_v(VNear::Off)),
         ),
     ] {
         let (fmm, plain) = run(&base, &inputs, kind, comm);
@@ -2472,7 +2475,9 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         .gradients(scenario.gradients)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
         .tune(|t| t.translations_everywhere(true));
-    for (setting, plain) in [("the defaults", defaults), ("Rotation", builder(scenario))] {
+    // Rotation with the tables per rank named (`default_builder` names no node tables since group H).
+    let rotation = builder(scenario).tune(|t| t.node_tables(NodeTables::PerRank));
+    for (setting, plain) in [("the defaults", defaults), ("Rotation", rotation)] {
         let name = &format!("{}, the table store, {setting}", scenario.name);
         let (fmm, expected) = run(&plain, &inputs, kind, comm);
         let parts = fmm.report().table_build().built();
@@ -2805,7 +2810,11 @@ fn check_m2l_store(scenario: &Scenario, comm: &SimpleCommunicator) {
         let at = |k: (f64, f64)| {
             let mut scenario = scenario.clone();
             scenario.k = k;
-            default_builder(&scenario).m2l(m2l)
+            // The tables per rank named: each rank's store holds its own parts
+            // (`default_builder` names no node tables since group H).
+            default_builder(&scenario)
+                .m2l(m2l)
+                .tune(|t| t.node_tables(NodeTables::PerRank))
         };
         let plain = at(scenario.k);
         let (fmm, expected) = run(&plain, &inputs, kind, comm);

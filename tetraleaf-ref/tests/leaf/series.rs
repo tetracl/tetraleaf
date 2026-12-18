@@ -4,7 +4,7 @@
 use tetraleaf_ref::{Frame, Workspace, leaf};
 
 use crate::common::{
-    P_MAX, Reference, SQRT3, SplitMix64, Target, Worst, frames, legendre_series, len, place,
+    Draws, P_MAX, Reference, SQRT3, SplitMix64, Target, Worst, frames, legendre_series, len, place,
 };
 
 /// Potential tolerance, relative to the sum of term magnitudes of the series.

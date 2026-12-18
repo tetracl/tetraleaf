@@ -42,7 +42,7 @@ use tetraleaf_tables::helmholtz::range::{m2l_limit, translation_limit};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables};
 use tetraleaf_tables::parts::Serial;
 
-use crate::common::{Rng, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
 
 /// The contract's constant (the plan).
 const C: f64 = 10.0;
@@ -434,7 +434,13 @@ fn upload_view(
 /// The rows of a level call: M2M's parents with their children (box 8t + o, octant o), L2L's
 /// children with their parent (box c / 8, octant c mod 8), M2L's targets with random offsets
 /// (the first row all 316) at sources from `first`. Adaptive: some entries and rows dropped.
-fn rows_of(op: Op, level: usize, adaptive: bool, rng: &mut Rng, first: u32) -> (Rows, usize) {
+fn rows_of(
+    op: Op,
+    level: usize,
+    adaptive: bool,
+    rng: &mut SplitMix64,
+    first: u32,
+) -> (Rows, usize) {
     let boxes = 1usize << (3 * level);
     match op {
         Op::M2m => {
@@ -481,7 +487,7 @@ fn rows_of(op: Op, level: usize, adaptive: bool, rng: &mut Rng, first: u32) -> (
     }
 }
 
-fn values(rng: &mut Rng, n: usize) -> Vec<f64> {
+fn values(rng: &mut SplitMix64, n: usize) -> Vec<f64> {
     (0..n)
         .map(|_| (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0)
         .collect()
@@ -624,7 +630,7 @@ fn run_cases(
     seed: u64,
 ) -> Result<f64, KernelError> {
     let mut worst = 0.0f64;
-    let mut rng = Rng::new(seed);
+    let mut rng = SplitMix64::new(seed);
     for &level in levels {
         let call = Call::new(tables, op, level);
         let p = call.p_in.max(call.p_out);
@@ -861,7 +867,7 @@ fn at_the_range(device: &mut Device) {
 /// The identities: two launches, a split by rows, vector v against one vector, other units.
 fn identities(device: &mut Device) {
     let split = fma_may_split(device.backend());
-    let mut rng = Rng::new(99);
+    let mut rng = SplitMix64::new(99);
     for (name, k, planes) in [
         ("complex k", Complex::new(10.0, 1.0), 2),
         ("real k", Complex::new(10.0, 0.0), 2),
@@ -970,7 +976,7 @@ fn refusals(device: &mut Device) {
     );
     let call = Call::new(&tables, Op::M2m, 2);
     let kind = call.kind(2);
-    let mut rng = Rng::new(5);
+    let mut rng = SplitMix64::new(5);
     let (rows, bound) = rows_of(Op::M2m, 2, false, &mut rng, 0);
     let in_box = kind.in_planes() * Layout::new(call.q_in).len();
     let out_box = kind.out_planes() * Layout::new(call.q_out).len();

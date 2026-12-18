@@ -29,7 +29,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
     scratch_shape_without_tables,
 };
 
-use super::common::Rng;
+use super::common::{Signed, SplitMix64};
 
 const LEVELS: usize = 5;
 
@@ -1031,14 +1031,14 @@ fn pair(level: usize, d: usize) -> (MortonKey, MortonKey) {
 }
 
 /// n points inside `key`, away from its faces by a tenth of its half-width.
-fn points_in(key: MortonKey, n: usize, rng: &mut Rng) -> Vec<[f64; 3]> {
+fn points_in(key: MortonKey, n: usize, rng: &mut SplitMix64) -> Vec<[f64; 3]> {
     let domain = domain();
     let (c, r) = (
         geometry::centre(key, &domain),
         radius(morton::level(key) as usize, &domain),
     );
     (0..n)
-        .map(|_| core::array::from_fn(|i| c[i] + 0.9 * r * rng.next()))
+        .map(|_| core::array::from_fn(|i| c[i] + 0.9 * r * rng.signed()))
         .collect()
 }
 
@@ -1049,15 +1049,15 @@ fn source_chunk(
     m: usize,
     leaf: MortonKey,
     points: &[[f64; 3]],
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
 ) -> Vec<f64> {
     let n = points.len();
     let planes: Vec<[Vec<f64>; 2]> = (0..m)
         .map(|_| {
-            let re = (0..n).map(|_| rng.next()).collect();
+            let re = (0..n).map(|_| rng.signed()).collect();
             let im = match kind {
                 ChargeKind::Real => vec![0.0; n],
-                ChargeKind::Complex => (0..n).map(|_| rng.next()).collect(),
+                ChargeKind::Complex => (0..n).map(|_| rng.signed()).collect(),
             };
             [re, im]
         })
@@ -1106,7 +1106,7 @@ fn the_pair_body_against_rotation_within_the_bound() {
         let stored = diagonal
             .diagonal_classes(level)
             .expect("level 2 is diagonal");
-        let mut rng = Rng(11);
+        let mut rng = SplitMix64::new(11);
         let (mut worst, mut taken) = (0.0f64, 0);
         let n = 24;
         for d in 0..M2L_OFFSET_COUNT {

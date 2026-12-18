@@ -15,7 +15,7 @@ use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
 
-use super::common::{C, Rng, exact, output_of, relative_l2};
+use super::common::{C, Signed, SplitMix64, exact, output_of, relative_l2};
 
 const KINDS: [WavenumberKind; 3] = [
     WavenumberKind::Real,
@@ -42,13 +42,13 @@ fn leaf_box() -> (Domain, MortonKey) {
 
 /// The m charge vectors of `kind` at n sources, as planes: (Re q, Im q) per vector, Im q
 /// zero for real charges.
-fn charge_planes(kind: ChargeKind, m: usize, n: usize, rng: &mut Rng) -> Vec<[Vec<f64>; 2]> {
+fn charge_planes(kind: ChargeKind, m: usize, n: usize, rng: &mut SplitMix64) -> Vec<[Vec<f64>; 2]> {
     (0..m)
         .map(|_| {
-            let re = (0..n).map(|_| rng.next()).collect();
+            let re = (0..n).map(|_| rng.signed()).collect();
             let im = match kind {
                 ChargeKind::Real => vec![0.0; n],
-                ChargeKind::Complex => (0..n).map(|_| rng.next()).collect(),
+                ChargeKind::Complex => (0..n).map(|_| rng.signed()).collect(),
             };
             [re, im]
         })
@@ -93,11 +93,11 @@ fn source_chunk(
 }
 
 /// n points inside the leaf, absolute.
-fn leaf_points(domain: &Domain, key: MortonKey, n: usize, rng: &mut Rng) -> Vec<[f64; 3]> {
+fn leaf_points(domain: &Domain, key: MortonKey, n: usize, rng: &mut SplitMix64) -> Vec<[f64; 3]> {
     let c = geometry::centre(key, domain);
     let r = geometry::radius(morton::level(key) as usize, domain);
     (0..n)
-        .map(|_| core::array::from_fn(|a| c[a] + 0.999 * r * rng.next()))
+        .map(|_| core::array::from_fn(|a| c[a] + 0.999 * r * rng.signed()))
         .collect()
 }
 
@@ -107,13 +107,13 @@ fn far_points(
     key: MortonKey,
     n: usize,
     distance: f64,
-    rng: &mut Rng,
+    rng: &mut SplitMix64,
 ) -> Vec<[f64; 3]> {
     let c = geometry::centre(key, domain);
     let a = 3f64.sqrt() * geometry::radius(morton::level(key) as usize, domain);
     (0..n)
         .map(|_| {
-            let d: [f64; 3] = core::array::from_fn(|_| rng.next());
+            let d: [f64; 3] = core::array::from_fn(|_| rng.signed());
             let norm = d.iter().map(|x| x * x).sum::<f64>().sqrt();
             core::array::from_fn(|i| c[i] + distance * a * d[i] / norm)
         })
@@ -298,7 +298,7 @@ fn p2m_is_the_reference_bit_for_bit() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, m, p) = (23, 3, 9);
-    let mut rng = Rng(11);
+    let mut rng = SplitMix64::new(11);
     let points = leaf_points(&domain, key, n, &mut rng);
     let mut scratch = LeafScratch::new(12);
     let mut ws = Workspace::new(p);
@@ -358,7 +358,7 @@ fn the_batched_p2m_is_the_reference_to_rounding() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, m, p) = (37, 3, 11);
-    let mut rng = Rng(41);
+    let mut rng = SplitMix64::new(41);
     let points = leaf_points(&domain, key, n, &mut rng);
     let mut scratch = LeafScratch::with_vectors(14, m);
     for kind in KINDS {
@@ -415,7 +415,7 @@ fn the_batched_l2p_is_the_reference_to_rounding() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, m, p) = (37, 3, 11);
-    let mut rng = Rng(43);
+    let mut rng = SplitMix64::new(43);
     let points = leaf_points(&domain, key, n, &mut rng);
     let mut scratch = LeafScratch::with_vectors(14, m);
     for kind in KINDS {
@@ -425,7 +425,7 @@ fn the_batched_l2p_is_the_reference_to_rounding() {
             let planes = charge_planes(charges, m, n, &mut rng);
             let chunk = source_chunk(&d, &domain, key, &points, &planes);
             let u = &chunk[..3 * n];
-            let locals: Vec<f64> = (0..d.local_size(p)).map(|_| rng.next()).collect();
+            let locals: Vec<f64> = (0..d.local_size(p)).map(|_| rng.signed()).collect();
             for gradients in [false, true] {
                 let what = format!("{kind:?} {charges:?}, gradients {gradients}");
                 let len = n * d.target_output_point_size(gradients);
@@ -500,7 +500,7 @@ fn operators_accumulate() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, m, p) = (13, 2, 7);
-    let mut rng = Rng(31);
+    let mut rng = SplitMix64::new(31);
     let points = leaf_points(&domain, key, n, &mut rng);
     let mut scratch = LeafScratch::new(p);
     let close = |a: &[f64], b: &[f64], what: &str| {
@@ -515,7 +515,7 @@ fn operators_accumulate() {
             let what = format!("{kind:?} {charges:?}");
             let planes = charge_planes(charges, m, n, &mut rng);
             let chunk = source_chunk(&d, &domain, key, &points, &planes);
-            let start: Vec<f64> = (0..d.multipole_size(p)).map(|_| rng.next()).collect();
+            let start: Vec<f64> = (0..d.multipole_size(p)).map(|_| rng.signed()).collect();
             let mut fresh = vec![0.0; start.len()];
             d.p2m(&k, r, p, &chunk, n, &mut scratch, &mut fresh);
             let mut added = start.clone();
@@ -527,10 +527,10 @@ fn operators_accumulate() {
                 close(&added, &sum, &format!("{what}: P2M"));
             }
 
-            let locals: Vec<f64> = (0..d.local_size(p)).map(|_| rng.next()).collect();
+            let locals: Vec<f64> = (0..d.local_size(p)).map(|_| rng.signed()).collect();
             let u = &chunk[..3 * n];
             let len = n * d.target_output_point_size(true);
-            let start: Vec<f64> = (0..len).map(|_| rng.next()).collect();
+            let start: Vec<f64> = (0..len).map(|_| rng.signed()).collect();
             let mut fresh = vec![0.0; len];
             d.l2p(&k, r, p, &locals, u, &mut scratch, &mut fresh, true);
             let mut added = start.clone();
@@ -546,7 +546,7 @@ fn yukawa_complex_vectors_are_two_real_vectors() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, m, p) = (17, 2, 8);
-    let mut rng = Rng(5);
+    let mut rng = SplitMix64::new(5);
     let points = leaf_points(&domain, key, n, &mut rng);
     let k = wavenumber(WavenumberKind::Yukawa, 30.0);
     let complex = Densities::new(WavenumberKind::Yukawa, ChargeKind::Complex, m);
@@ -579,7 +579,7 @@ fn yukawa_complex_vectors_are_two_real_vectors() {
     real.p2m_kernel(&k, r, p, &real_chunk, n, &mut scratch, &mut b);
     assert_eq!(a, b);
 
-    let locals: Vec<f64> = (0..complex.local_size(p)).map(|_| rng.next()).collect();
+    let locals: Vec<f64> = (0..complex.local_size(p)).map(|_| rng.signed()).collect();
     let u = &chunk[..3 * n];
     for gradients in [false, true] {
         let size = n * complex.target_output_point_size(gradients);
@@ -605,7 +605,7 @@ fn l2p_is_the_reference_bit_for_bit() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, m, p) = (19, 3, 9);
-    let mut rng = Rng(23);
+    let mut rng = SplitMix64::new(23);
     let points = leaf_points(&domain, key, n, &mut rng);
     let u: Vec<[f64; 3]> = points
         .iter()
@@ -621,7 +621,7 @@ fn l2p_is_the_reference_bit_for_bit() {
         let (level, frame) = leaf_level(&k, r);
         for charges in CHARGES {
             let d = Densities::new(kind, charges, m);
-            let locals: Vec<f64> = (0..d.local_size(p)).map(|_| rng.next()).collect();
+            let locals: Vec<f64> = (0..d.local_size(p)).map(|_| rng.signed()).collect();
             let mut output = vec![0.0; n * d.target_output_point_size(true)];
             d.l2p(&k, r, p, &locals, &flat, &mut scratch, &mut output, true);
             let mut plain = vec![0.0; n * d.target_output_point_size(false)];
@@ -693,7 +693,7 @@ fn p2m_end_to_end_against_the_direct_sum() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(3, &domain);
     let (n, nt, m) = (40, 30, 2);
-    let mut rng = Rng(7);
+    let mut rng = SplitMix64::new(7);
     let points = leaf_points(&domain, key, n, &mut rng);
     let targets = far_points(&domain, key, nt, 4.0, &mut rng);
     let target_u: Vec<[f64; 3]> = targets
@@ -806,7 +806,7 @@ fn l2p_end_to_end_against_the_direct_sum() {
     let r = geometry::radius(3, &domain);
     let c = geometry::centre(key, &domain);
     let (ns, nt, m) = (30, 40, 2);
-    let mut rng = Rng(13);
+    let mut rng = SplitMix64::new(13);
     let sources = far_points(&domain, key, ns, 4.0, &mut rng);
     let source_u: Vec<[f64; 3]> = sources
         .iter()
@@ -915,8 +915,8 @@ fn l2p_end_to_end_against_the_direct_sum() {
 }
 
 /// The moments of n sources of `kind` as planes (Re d, Im d), Im d zero for real moments.
-fn moment_planes(kind: ChargeKind, n: usize, rng: &mut Rng) -> [Vec<[f64; 3]>; 2] {
-    let mut triple = || -> [f64; 3] { core::array::from_fn(|_| rng.next() - 0.5) };
+fn moment_planes(kind: ChargeKind, n: usize, rng: &mut SplitMix64) -> [Vec<[f64; 3]>; 2] {
+    let mut triple = || -> [f64; 3] { core::array::from_fn(|_| rng.signed() - 0.5) };
     let re: Vec<[f64; 3]> = (0..n).map(|_| triple()).collect();
     let im = match kind {
         ChargeKind::Real => vec![[0.0; 3]; n],
@@ -1009,7 +1009,7 @@ fn dipole_chunk_indices() {
 /// moments as `T::from_f64(d / r)` at the chunk's indices.
 #[test]
 fn dipole_strengths_in() {
-    let mut rng = Rng(41);
+    let mut rng = SplitMix64::new(41);
     let n = 7;
     let radius = 0.375;
     for charges in CHARGES {
@@ -1046,7 +1046,7 @@ fn dipole_strengths_in() {
 /// `check_sources`' refusals, in its order.
 #[test]
 fn dipole_sources_checked() {
-    let mut rng = Rng(43);
+    let mut rng = SplitMix64::new(43);
     let n = 4;
     let planes = charge_planes(ChargeKind::Complex, 1, n, &mut rng);
     let moments = moment_planes(ChargeKind::Complex, n, &mut rng);
@@ -1121,7 +1121,7 @@ fn dipoles_with_two_vectors_panic() {
 fn dipole_p2m_is_the_reference_bit_for_bit() {
     let (domain, key) = leaf_box();
     let r = geometry::radius(morton::level(key) as usize, &domain);
-    let mut rng = Rng(47);
+    let mut rng = SplitMix64::new(47);
     let (n, p) = (6, 5);
     let points = leaf_points(&domain, key, n, &mut rng);
     for kind in KINDS {

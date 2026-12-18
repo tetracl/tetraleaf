@@ -192,6 +192,12 @@ fn diagonal_scenario() -> Scenario {
     }
 }
 
+/// The shared `builder` (Rotation on `default_builder`) with the tables per rank named: each case here
+/// builds it per rank and per node (`default_builder` names no node tables since group H).
+fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
+    helmholtz_common::builder(scenario).tune(|t| t.node_tables(NodeTables::PerRank))
+}
+
 /// The library's defaults for `scenario` (its wavenumber, tolerance, charges, gradients and domain),
 /// with what reads the machine class named, so that the levels are the same on every machine: 32
 /// points per leaf (AVX-512's default leaves left this cube two levels at 80 ranks on Kathleen, job
@@ -995,7 +1001,9 @@ fn check_diagonal_wiring(scenario: &Scenario, comm: &SimpleCommunicator) {
         drop(fmm);
         got
     };
-    let (rank_share, rank_tables, per, rank_union) = wiring(base.clone());
+    // Per rank named (`default_builder` names no node tables since group H).
+    let (rank_share, rank_tables, per, rank_union) =
+        wiring(base.clone().tune(|t| t.node_tables(NodeTables::PerRank)));
     let (node_share, node_tables, _, node_union) =
         wiring(base.clone().tune(|t| t.node_tables(NodeTables::PerNode)));
     let (_, _, _, per_rank_union) = wiring(

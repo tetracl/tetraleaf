@@ -25,7 +25,7 @@ use tetraleaf_exec::operator::{Isa, IsaUnavailable, P2pChoice, SimdScalar};
 use tetraleaf_octree::{MortonKey, PhysicalBox, morton};
 use tetraleaf_plan::operator::{FmmSizes, PairOperator};
 
-use super::common::Rng;
+use super::common::{Signed, SplitMix64};
 
 fn domain() -> Domain {
     Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap()
@@ -36,20 +36,20 @@ fn key(index: [usize; 3], level: usize) -> MortonKey {
 }
 
 /// n points inside `key`, away from its faces by a twentieth of its half-width.
-fn points_in(key: MortonKey, n: usize, rng: &mut Rng) -> Vec<[f64; 3]> {
+fn points_in(key: MortonKey, n: usize, rng: &mut SplitMix64) -> Vec<[f64; 3]> {
     let domain = domain();
     let (c, r) = (
         geometry::centre(key, &domain),
         radius(morton::level(key) as usize, &domain),
     );
     (0..n)
-        .map(|_| core::array::from_fn(|i| c[i] + 0.95 * r * rng.next()))
+        .map(|_| core::array::from_fn(|i| c[i] + 0.95 * r * rng.signed()))
         .collect()
 }
 
 /// A charge part: a sign and a magnitude in [0.1, 1].
-fn part(rng: &mut Rng) -> f64 {
-    let x = rng.next();
+fn part(rng: &mut SplitMix64) -> f64 {
+    let x = rng.signed();
     x.signum() * (0.1 + 0.9 * x.abs())
 }
 
@@ -62,7 +62,7 @@ struct Leaf {
 }
 
 impl Leaf {
-    fn new(key: MortonKey, n: usize, kind: ChargeKind, m: usize, rng: &mut Rng) -> Self {
+    fn new(key: MortonKey, n: usize, kind: ChargeKind, m: usize, rng: &mut SplitMix64) -> Self {
         let points = points_in(key, n, rng);
         let q = (0..m)
             .map(|_| {
@@ -118,7 +118,7 @@ struct Problem {
 
 impl Problem {
     fn new(k: Wavenumber, kind: ChargeKind, m: usize, gradients: bool, seed: u64) -> Self {
-        let mut rng = Rng(seed);
+        let mut rng = SplitMix64::new(seed);
         // The level-3 leaf [0.375, 0.5] × [0.125, 0.25]²; the level-2 box [0.5, 0.75] ×
         // [0, 0.25]² shares its face x = 0.5.
         let target = key([3, 1, 1], 3);

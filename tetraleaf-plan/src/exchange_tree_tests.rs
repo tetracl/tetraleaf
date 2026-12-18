@@ -3,21 +3,16 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{Edge, level_trees, split};
+use tetraleaf_test_support::SplitMix64;
 
-/// A small deterministic generator (SplitMix64).
-struct Rng(u64);
+/// The draws of these tests beyond the shared [`SplitMix64`]'s.
+trait Draws {
+    fn below(&mut self, n: usize) -> usize;
+}
 
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
+impl Draws for SplitMix64 {
     fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
+        (self.next_u64() % n as u64) as usize
     }
 }
 
@@ -126,7 +121,7 @@ fn check_tree(
 
 #[test]
 fn trees_on_random_readers() {
-    let mut rng = Rng(7);
+    let mut rng = SplitMix64::new(7);
     for case in 0..200 {
         let nranks = 2 + rng.below(300);
         let per_node = 1 + rng.below(50);

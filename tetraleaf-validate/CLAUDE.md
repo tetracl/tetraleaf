@@ -10,7 +10,8 @@ added, in the task record that added it and in its report under `results/` (Lapl
 `git show 340c8665:tetraleaf-validate/CLAUDE.md`.
 
 ## Map
-- Shared: `points`, `metrics`, `SplitMix64` (no `rand`), `bench` (timing helpers, the machine line),
+- Shared: `points`, `metrics`, `SplitMix64` (no `rand`; it and `points::{cube, plummer}` are
+  tetraleaf-test-support's, re-exported, Helmholtz CHA.4), `bench` (timing helpers, the machine line),
   `node_memory` (the resident memory per node, Helmholtz CH8.0d).
 - Laplace: `accuracy` (single translations), `fmm_accuracy` (the complete FMM), `calibration` (p and
   the leaf size), `p2p_kernels`, `p2p_device` and `device_fmm` (both feature `gpu`), `peaks`
@@ -25,7 +26,9 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `p2p_fmm`, `p2p_kernels`, `scaling`, `node_tables`, `collectives`, `dipole_cost`,
   `helmholtz_accuracy`, `helmholtz_boxes` (one rank), `helmholtz_calibrate`, `helmholtz_fmm3d`, and the
   device examples (feature `gpu`, one rank): `device_fallback`, `leaf_kernels`, `translation_kernels`,
-  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`.
+  `m2l_kernels`, `rotation_kernels`, `autotune`, `device_fmm`, `gemm_variants`, `layout_sweep`; their
+  shared helpers (`time`, `warm_up`, `relative_l2`, the GEMM spike's figures) in the module
+  `device_examples` (feature `gpu`, Helmholtz CHA.4).
 - MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`, `helmholtz_table_build`,
   `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
   `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`.

@@ -42,8 +42,6 @@
 //! Metal needs a process with GPU access (outside the macOS sandbox); on locust
 //! `--features cuda --device cuda`. It initialises MPI and runs on one rank.
 
-use std::time::Instant;
-
 use mpi::Threading;
 use tetraleaf_exec::fmm::FmmBuilder;
 use tetraleaf_exec::tables::M2lStrategy;
@@ -57,7 +55,8 @@ use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
 use tetraleaf_tables::{L2lTables, M2lTables, M2mTables, TableCache};
 use tetraleaf_validate::SplitMix64;
-use tetraleaf_validate::bench::{cores, cpu_model, median_time_per_call, target, toolchain};
+use tetraleaf_validate::bench::{cores, cpu_model, target, toolchain};
+use tetraleaf_validate::device_examples::{time, warm_up};
 use tetraleaf_validate::fmm_accuracy::{Config, Distribution, Problem};
 use tetraleaf_validate::peaks::{self, Peaks};
 
@@ -630,32 +629,6 @@ fn measure<T: Value>(
         });
     }
     rows
-}
-
-/// Runs `run` once and syncs (compilation excluded), then times it: the median per call.
-fn time(device: &mut Device, mut run: impl FnMut(&mut Device)) -> f64 {
-    run(device);
-    device.sync().unwrap();
-    median_time_per_call(|calls| {
-        let start = Instant::now();
-        for _ in 0..calls {
-            run(device);
-        }
-        device.sync().unwrap();
-        start.elapsed()
-    })
-}
-
-/// Half a second of other device work.
-fn warm_up(device: &mut Device) {
-    let mut buffer = device.alloc::<f32>(1 << 22).unwrap();
-    let start = Instant::now();
-    while start.elapsed().as_secs_f64() < 0.5 {
-        for _ in 0..16 {
-            tetraleaf_kernels::movement::zero(device, buffer.as_slice_mut()).unwrap();
-        }
-        device.sync().unwrap();
-    }
 }
 
 /// The peak of the device in the precision of T, GFLOP/s, if known.

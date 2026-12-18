@@ -1,6 +1,6 @@
 //! The device path against the host path (Phase 4 T5, C4.1; T6, C4.2; T7, C4.3; T8, C4.4;
 //! T9, C4.5; T10, C4.6), shared by
-//! `tests/mpi_exec.rs` (the CPU runtime), `tests/device_metal.rs` (Metal, ignored) and
+//! `tests/mpi_exec/` (the CPU runtime), `tests/device_metal.rs` (Metal, ignored) and
 //! `tests/device_cuda.rs` (CUDA, ignored; Phase 4S T4).
 //!
 //! [`check_backend`] builds an `Fmm` on a device backend at one thread twice, and checks,
@@ -73,7 +73,7 @@
 //!   `device_timestamps(true)` (its five stage windows around the call windows).
 //!
 //! The device's `PlaneWave` (Helmholtz CH7.5b; [`check_plane_waves`], called by
-//! `tests/mpi_exec.rs`'s plane-wave check and the Metal, CUDA and several-rank executables):
+//! `tests/mpi_exec/`'s plane-wave check and the Metal, CUDA and several-rank executables):
 //! with `DevicePlaneWave::Dense` the device runs it as `Dense`, `Dense`'s bits; by default
 //! (`DevicePlaneWave::Kernels` since Helmholtz CH7.5c) merge and shift on the device within the FMM bounds of the host's `PlaneWave` (the
 //! output and every level's multipoles and locals), run to run, a second build and one
@@ -116,6 +116,7 @@ use tetraleaf_plan::lists::GroupedCsr;
 use tetraleaf_plan::operator::UpwardPass;
 use tetraleaf_plan::plan::Plan;
 use tetraleaf_tables::cache::Stored;
+use tetraleaf_test_support::SplitMix64;
 
 /// The largest differences of the default placement from the host path (relative L2):
 /// of the output (φ, ∇φ), and per level of the multipoles and the locals, with the
@@ -1094,13 +1095,9 @@ pub fn check_three_vectors<T: Stored + SimdScalar + Equivalence + Default>(
     backend: Backend,
     comm: &SimpleCommunicator,
 ) -> usize {
-    let mut state = 0x7105_0000u64 + comm.rank() as u64;
+    let mut rng = SplitMix64::new(0x7105_0000u64 + comm.rank() as u64);
     let mut random = || {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        let z = z ^ (z >> 31);
+        let z = rng.next_u64();
         T::from_f64((z >> 11) as f64 / (1u64 << 52) as f64 - 1.0)
     };
     let vectors: Vec<Vec<T>> = std::iter::once(charges.to_vec())
@@ -2117,14 +2114,8 @@ pub fn dipole_scenario<T: Stored + SimdScalar + Equivalence + Default>(
     backend: Backend,
     comm: &SimpleCommunicator,
 ) {
-    let mut state = 0xd1b0_de01_u64;
-    let mut next = move || {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
-    };
+    let mut rng = SplitMix64::new(0xd1b0_de01);
+    let mut next = move || rng.uniform();
     let points: Vec<[f64; 3]> = (0..n).map(|_| [next(), next(), next()]).collect();
     let charges: Vec<T> = (0..n).map(|_| T::from_f64(2.0 * next() - 1.0)).collect();
     let dipoles: Vec<[T; 3]> = (0..n)

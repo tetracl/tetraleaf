@@ -2,14 +2,14 @@
 
 use tetraleaf_simd::{Isa, sincos::sincos_slice};
 
-use crate::common::{Precision, Rng, bits, isas, sincos};
+use crate::common::{Draws, Precision, SplitMix64, bits, isas, sincos};
 use crate::contract::special_inputs;
 
 /// Sampled values per test and precision.
 const SAMPLES: usize = 20_000;
 
 /// A sample of the domain, negated every third draw.
-fn signed_sample<T: Precision>(rng: &mut Rng) -> T {
+fn signed_sample<T: Precision>(rng: &mut SplitMix64) -> T {
     let x: T = rng.domain();
     if rng.next_u64().is_multiple_of(3) {
         -x
@@ -23,7 +23,7 @@ fn signed_sample<T: Precision>(rng: &mut Rng) -> T {
 /// domain of both signs and on the special inputs of `contract` (the reduction's
 /// boundaries, the multiples of π, the domain end, with neighbours).
 fn same_bits_on_every_isa<T: Precision>(test: &str) {
-    let mut rng = Rng(0xb175_51c0);
+    let mut rng = SplitMix64::new(0xb175_51c0);
     let mut theta: Vec<T> = (0..SAMPLES).map(|_| signed_sample(&mut rng)).collect();
     theta.extend([T::zero(), -T::zero(), T::from_f64(1024.0)]);
     theta.extend(special_inputs::<T>());
@@ -60,7 +60,7 @@ fn same_bits_on_every_isa_f64() {
 /// A value's results depend neither on its lane nor on the slice length: every value of
 /// slices of every length 0..=3W, with zeros among them, equals its results alone.
 fn lane_independence<T: Precision>(test: &str) {
-    let mut rng = Rng(0x1a7e_51c0);
+    let mut rng = SplitMix64::new(0x1a7e_51c0);
     for isa in isas::<T>(test) {
         let w = isa.lanes::<T>();
         for len in 0..=3 * w {

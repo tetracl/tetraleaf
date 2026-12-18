@@ -35,7 +35,7 @@ use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, CubeTransforms};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
 
-use super::common::Rng;
+use super::common::{Signed, SplitMix64};
 
 const LEVELS: usize = 5;
 
@@ -89,13 +89,13 @@ fn pair(level: usize, d: usize) -> (MortonKey, MortonKey) {
 /// Every offset of levels 2–4 through `a` and `b` from the same multipoles: the largest
 /// relative L2 of a's local against b's, and whether every local was the same bit for bit.
 fn compare(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f64>) -> (f64, bool) {
-    let mut rng = Rng(5);
+    let mut rng = SplitMix64::new(5);
     let (mut worst, mut same) = (0.0f64, true);
     for level in 2..LEVELS {
-        let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.next()).collect();
+        let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.signed()).collect();
         for d in 0..M2L_OFFSET_COUNT {
             let (source, target) = pair(level, d);
-            let start: Vec<f64> = (0..a.local_size(level)).map(|_| rng.next()).collect();
+            let start: Vec<f64> = (0..a.local_size(level)).map(|_| rng.signed()).collect();
             let (mut x, mut y) = (start.clone(), start.clone());
             a.m2l(source, target, d, &multipole, &mut x);
             b.m2l(source, target, d, &multipole, &mut y);
@@ -116,10 +116,10 @@ fn compare(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f64>) -> (f
 /// As [`compare`] with every local started at zero (Yukawa under strong damping, where the M2L
 /// adds e^{−κ(|t| − 2a)} times its input: a start of order one would swamp it).
 fn compare_from_zero(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f64>) -> f64 {
-    let mut rng = Rng(5);
+    let mut rng = SplitMix64::new(5);
     let mut worst = 0.0f64;
     for level in 2..LEVELS {
-        let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.next()).collect();
+        let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.signed()).collect();
         for d in 0..M2L_OFFSET_COUNT {
             let (source, target) = pair(level, d);
             let (mut x, mut y) = (
@@ -185,11 +185,11 @@ fn yukawa_under_strong_damping() {
 /// Every offset of `level` through `a` and `b` from the same multipoles: whether every
 /// local was the same bit for bit.
 fn same_on(a: &mut HelmholtzOperator<f64>, b: &mut HelmholtzOperator<f64>, level: usize) -> bool {
-    let mut rng = Rng(5 + level as u64);
-    let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.next()).collect();
+    let mut rng = SplitMix64::new(5 + level as u64);
+    let multipole: Vec<f64> = (0..a.multipole_size(level)).map(|_| rng.signed()).collect();
     (0..M2L_OFFSET_COUNT).all(|d| {
         let (source, target) = pair(level, d);
-        let start: Vec<f64> = (0..a.local_size(level)).map(|_| rng.next()).collect();
+        let start: Vec<f64> = (0..a.local_size(level)).map(|_| rng.signed()).collect();
         let (mut x, mut y) = (start.clone(), start);
         a.m2l(source, target, d, &multipole, &mut x);
         b.m2l(source, target, d, &multipole, &mut y);
