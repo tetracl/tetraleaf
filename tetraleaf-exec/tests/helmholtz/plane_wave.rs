@@ -15,8 +15,8 @@ use tetraleaf_exec::helmholtz::rules::{
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Densities, FieldNorm, HelmholtzM2l,
-    HelmholtzOperator, LevelShape, LevelTolerances, PlaneWaveCounts, PlaneWavePrecision,
-    PlaneWaveRaise, PlaneWaveSplit, Unbuilt, Wavenumber, YukawaM2lCosts,
+    HelmholtzOperator, LevelShape, LevelTolerances, OperatorError, PlaneWaveCounts,
+    PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Unbuilt, Wavenumber, Width, YukawaM2lCosts,
 };
 use tetraleaf_exec::operator::P2pChoice;
 use tetraleaf_math::{Complex, Layout};
@@ -323,9 +323,16 @@ fn yukawas_auto_waves_by_the_model() {
     let pruned = build(HelmholtzM2l::Auto, 1e-6, Some(FREE_WAVES)).with_pruned_levels(3);
     assert!((0..3).all(|l| pruned.yukawa_wave_choice(l).is_none()));
     assert!(pruned.yukawa_wave_choice(3).is_some_and(|c| c.taken));
-    // f32: no waves.
+    // f32: no waves, at degrees within f32's range (Helmholtz CH7.7: 22 on level 5 is refused, the
+    // M2L tables as stored in f32 stop at 17 there).
     let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
-    let single = HelmholtzOperator::<f32>::new(k, densities, &domain(), &degrees, false, 8)
+    let refused = HelmholtzOperator::<f32>::new(k, densities, &domain(), &degrees, false, 8).err();
+    assert!(
+        matches!(refused, Some(OperatorError::Range(e)) if e.width == Width::F32),
+        "{refused:?}"
+    );
+    let narrow: Vec<usize> = degrees.iter().map(|&d| d.min(17)).collect();
+    let single = HelmholtzOperator::<f32>::new(k, densities, &domain(), &narrow, false, 8)
         .unwrap()
         .with_plane_wave_tolerance(Some(1e-6))
         .with_yukawa_m2l_costs(Some(FREE_WAVES))
@@ -1532,9 +1539,15 @@ fn auto_waves_by_the_machine_class_and_the_damping() {
         .with_plane_wave_tolerance(Some(1e-6))
         .with_m2l(HelmholtzM2l::PlaneWave, 0);
     assert_eq!(named.m2l_on(2), HelmholtzM2l::PlaneWave);
-    // f32: none.
+    // f32: none, at degrees within f32's range (Helmholtz CH7.7: CH2.3b's degree 22 is refused).
     let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
-    let single = HelmholtzOperator::<f32>::new(k, densities, &domain(), &DEGREES, false, 8)
+    let refused = HelmholtzOperator::<f32>::new(k, densities, &domain(), &DEGREES, false, 8).err();
+    assert!(
+        matches!(refused, Some(OperatorError::Range(e)) if e.width == Width::F32),
+        "{refused:?}"
+    );
+    let narrow: Vec<usize> = DEGREES.iter().map(|&d| d.min(17)).collect();
+    let single = HelmholtzOperator::<f32>::new(k, densities, &domain(), &narrow, false, 8)
         .unwrap()
         .with_plane_wave_tolerance(Some(1e-6))
         .with_m2l_plane_wave_min_degree(Some(0))

@@ -57,15 +57,16 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
 - Laplace's dipoles: P2P runs kernels of its own (the charge kernels unchanged), per source leaf its
   charges first, then its moments staged as ŷ and r̂ d̂, never r⁻⁵; P2M and P2L take comptime flags
   with the charge path's operations unchanged; dipoles with one vector (asserted).
-- The Helmholtz P2P (`helmholtz_p2p`): GPU layouts only (`Cpu` refused), f64 only (f32 refused,
+- The Helmholtz P2P (`helmholtz_p2p`): GPU layouts only (`Cpu` refused), f32 and f64 (f32 since
   CH7.7), CubeCL's `sin`, `cos`, `exp`; dipoles a kernel of their own, per entry the charges then the
   moments. Do not change the formulation or the order without a sign-off.
 - The Helmholtz leaf operators (`helmholtz_leaf`): `tetraleaf_math`'s routines restated in the kernel,
-  the degree a run-time scalar within comptime `CAPACITIES` (refused above 510), `Cube` only, f64
-  only; dipoles per entry after the charges. Do not change the arithmetic or the order without a sign-off.
+  the degree a run-time scalar within comptime `CAPACITIES` (refused above 510), `Cube` only, f32 and
+  f64 (CH7.7: f32's τ and rescale, as `tetraleaf_math`'s); dipoles per entry after the charges. Do not
+  change the arithmetic or the order without a sign-off.
 - `helmholtz_rcr`, `helmholtz_diagonal`, `helmholtz_plane_wave` restate tetraleaf-tables' steps on the
-  tables' own values handed over by tetraleaf-exec (no `tetraleaf-tables` dependency): `Cube` only, f64
-  only, refused where shared memory does not fit (`rcr_max_degree`, `helmholtz_plane_wave_max_degree`).
+  tables' own values handed over by tetraleaf-exec (no `tetraleaf-tables` dependency): `Cube` only, f32 and
+  f64, refused where shared memory does not fit (`rcr_max_degree`, `helmholtz_plane_wave_max_degree`).
   Do not change the order of a step without a sign-off.
 - The diagonal form's GEMM: `fma` with k ascending; its scatter adds into distinct boxes; every GEMM
   launch checks its descriptors against the operands, and a pairs view panics on transfers that lack
@@ -93,7 +94,9 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
 - Timing windows wrap `profile_start`/`profile_end`; a window without a launch gives `None` on every
   backend; a window not timed on the device counts two syncs. Never call CubeCL's `profile` closure form,
   autotune or throughput measurement.
-- Generic over `DeviceFloat` (f32, f64) and comptime parameters; the backend is a run-time value
+- Generic over `DeviceFloat` (f32, f64) and comptime parameters; a kernel's float scalar is `F`, formed in
+  f64 on the host and rounded once (`DeviceFloat::round_from`), never an `f64` argument (MSL has no double:
+  Metal refused the Helmholtz kernels until CH7.7); the backend is a run-time value
   (`BackendKind`, `Device`), never an `R: Runtime` parameter. Every kernel runs on every runtime,
   layouts per backend from `DeviceInfo`. No allocation per launch; buffers are allocated at build.
 - `unsafe` only for CubeCL launches (`launch_unchecked`) and buffer views (`BufferArg::from_raw_parts`),

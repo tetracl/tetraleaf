@@ -6,7 +6,8 @@
 //! values across with [`cast`] or [`cast_ref`]. No other module compares `TypeId`s or downcasts a
 //! scalar-generic value (`tetraleaf-exec/CLAUDE.md`). A sealed precision trait would replace this
 //! with methods on the scalar, at the cost of rebinding every Helmholtz item from `SimdScalar` to
-//! it; the f32 device work (Helmholtz CH7.7) is where that may pay.
+//! it. Helmholtz CH7.7 (the f32 device path) kept this module: the device operator is generic over
+//! `DeviceScalar` and needed only two two-arm dispatches here (the driver and the device's opening).
 
 use std::any::{Any, TypeId};
 

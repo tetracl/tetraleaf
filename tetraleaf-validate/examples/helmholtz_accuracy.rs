@@ -704,7 +704,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft|fftw,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|raised,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--yukawa c,c₂] [--complex …]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--precision f64|f32] [--backend host|cuda|metal] [--yukawa c,c₂] [--complex …]; \
              got {args:?}"
         );
         std::process::exit(2);

@@ -88,7 +88,8 @@ was added and what was measured, in the task record that added it (Laplace: `doc
 - `helmholtz::range` states the f64 limits of the RCR tables (the translations' power factor, the M2L's
   recursion) and `check` refuses a tree's degrees before any table is built, from k̂₀, the degrees and
   the levels alone (constraint 9). Keep it in step with `HelmholtzTables::build`'s parts; `Shift::new`'s
-  finiteness assert is the net under it. f32 ranges are not checked here (CH7.7).
+  finiteness assert is the net under it. f32 tables (the f64 rounded): `check_for` with `Width::F32` also
+  holds every stored M2L coefficient (and M2M's and L2L's) to f32's largest value (CH7.7).
 
 ### Order of operations and bits
 - Builds are deterministic: the same inputs give bit-identical tables and cache files. The crate runs no

@@ -308,8 +308,10 @@ pub const DEFAULT_C_LEAF: f64 = 4.0;
 /// ([`HelmholtzFmmError::F32Tolerance`]). Measured on W1 at 3·10⁴ points (real k at kD 10, 100 and
 /// 500, complex k at 100 + i and 100 + 10i, Yukawa at κD 1 and 30, the constant density at the
 /// high-frequency and complex corners): every case within ε at 10⁻³ and 10⁻⁴, φ and ∇φ at the
-/// samples, f32's errors within 0.95–2.9× f64's; at 10⁻⁵ the constant density under complex k
-/// misses (∇φ 1.4·10⁻⁵), at 10⁻⁶ Yukawa's degrees leave f32's range
+/// samples (f32's errors 0.99–1.05× f64's on real k and Yukawa at κD = 1, up to 12× under complex k,
+/// where f32's own floor, about 6·10⁻⁷ in φ and 1.5·10⁻⁵ in ∇φ at the constant density, lies above
+/// f64's error); at 10⁻⁵ the constant density under complex k misses (∇φ 1.4·10⁻⁵), at 10⁻⁶ Yukawa's
+/// degrees leave f32's range
 /// (tetraleaf-validate/results/helmholtz-ch7-7.md). Degrees named per level have no tolerance
 /// and are checked by the range alone.
 pub const F32_MIN_TOLERANCE: f64 = 1e-4;
