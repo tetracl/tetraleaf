@@ -34,6 +34,10 @@
 #               rules` (today's default), `build` and `decided`, one setting per launch, three rounds in rotated order.
 #   leaves <b>  CH4.7c's A11 (NEON): W1 and W2 at kD = 250, 500 and 1000 at 10⁻⁶ at 1 × T and 4 × T/4, `--leaf-size 128`
 #               against 256, three rounds, A B B A.
+#   cache <b>   CHA.7d5 (NEON): W1 at kD = 250, 350 and 400 at 10⁻⁶ at T × 1, held out from CHA.7d3's fit set, where the
+#               diagonal levels' signatures per node cross about 1.7 × 10⁶ values, under CHA.7d3's settings
+#               (tools/helmholtz/cha-7d3-runs.sh: `--work --evaluations 3 --m2l auto-pw --diagonal auto` and its
+#               DEFAULTS), each launch's output `ver-w1-<kD>.r<T>.md` for tools/helmholtz/cha-7d3-fit.py; two rounds.
 # P2P (an extra `--p2p` value of every `--settings defaults` launch, e.g. avx2: the AVX2 class on Kathleen),
 # MACHINE (K, L or M; from Slurm, /data/ucahtbe or neither), TIMEOUT per launch (default 1800 s), DRY_RUN (print the
 # launches only), GATE=1 (wait for a quiet machine before each launch; QUIET in % of a core, default 50), as
@@ -191,6 +195,16 @@ done
 CAMPAIGN_LARGE=("w1@100 $node 1e-6" "w1@100 $full 1e-6" "w3@100 $node 1e-6" "w3@100 $full 1e-6")
 
 case $stage in
+cache)
+    b=$1
+    for round in 1 2; do
+        for kd in 250 350 400; do
+            run "ver-w1-$kd.r$cores-round$round" "$b" "${cores}x1" - --workload w1 --kd "$kd" --eps 1e-6 \
+                --work --evaluations 3 --m2l auto-pw --diagonal auto --near-v cost --near-wx cost \
+                --diagonal-build interpolated --pruning default --node-tables auto
+        done
+    done
+    ;;
 campaign)
     b=$1
     for round in 1 2 3; do

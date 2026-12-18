@@ -4,6 +4,7 @@
 
     python3 tools/helmholtz/group-c-tables.py drift <out-dir>…
     python3 tools/helmholtz/group-c-tables.py ab <out-dir>…
+    python3 tools/helmholtz/group-c-tables.py cache <fit files…> -- <held-out files…>
     python3 tools/helmholtz/group-c-tables.py selftest
 
 drift: per case (ε, layout) and round, the evaluation seconds of each run in its launch (the harness's
@@ -15,6 +16,12 @@ example held more than half its peak), node 0's share. Then per case the medians
 ab: per case (`<workload>-<kD>-<ε>-<split>`, `-form` for `--form-choice build`) the medians over the launches of
 side a (`main`) and b (the branch): build and evaluation seconds, the build's parts PARTS (the "Build" table, the
 slowest rank's), b ÷ a of the build, and whether every launch's checksum is the same on both sides.
+
+cache (CHA.7d5): tools/helmholtz/cha-7d3-fit.py's M2L group (NEON's files only) fitted on the fit files under each
+candidate of the diagonal family, CHA.7d3's q step at K = 90 (today's constants) and the cache term at its best K on the
+fit set, both under time weights and under case weights (CASES); per candidate the M2L diagonal part's measure
+Σ |modelled − measured| / Σ measured on the fit set and on the held-out files, and each held-out file's M2L modelled
+over measured.
 
 Python 3.9 standard library only.
 """
@@ -126,6 +133,43 @@ def ab(dirs):
             )
 
 
+def _fit_module(cases):
+    """tools/helmholtz/cha-7d3-fit.py as a module, its CASES set."""
+    import importlib.util
+    import os
+
+    os.environ["CASES"] = "1" if cases else "0"
+    path = Path(__file__).resolve().parent / "cha-7d3-fit.py"
+    spec = importlib.util.spec_from_file_location(f"cha_7d3_fit_{int(cases)}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def cache(fit_files, held_files):
+    print("| weights | candidate | K | fit set: diagonal part | held out: diagonal part | held out per file: M2L modelled / measured |")
+    print("| --- | --- | ---: | ---: | ---: | --- |")
+    for cases in (False, True):
+        fit = _fit_module(cases)
+        rows = [r for r in fit.rows_of(fit_files) if r.group == "M2L"]
+        held = [r for r in fit.rows_of(held_files) if r.group == "M2L"]
+        diagonal = [r for r in rows if r.part() == "M2L diagonal"]
+        candidates = [("diagonal_step", 90.0)]
+        ks = fit.grid(diagonal, "diagonal_cache")
+        best = min(ks, key=lambda k: fit.fit_terms_on(rows, diagonal, [("diagonal_cache", k)])[1])
+        candidates.append(("diagonal_cache", best))
+        for variant, k in candidates:
+            terms = [(variant, k)]
+            params, m_fit = fit.fit_terms_on(rows, diagonal, terms)
+            m_held = fit.measure([r for r in held if r.part() == "M2L diagonal"], params, terms)
+            per = {}
+            for r in held:
+                y, f = per.get(r.name, (0.0, 0.0))
+                per[r.name] = (y + r.y, f + fit.base.model(params, r.features(terms)))
+            files = ", ".join(f"{n} {f / y:.3f}" for n, (y, f) in sorted(per.items()))
+            print(f"| {'cases' if cases else 'time'} | {variant} | {k:.6g} | {m_fit:.3f} | {m_held:.3f} | {files} |")
+
+
 def selftest():
     import tempfile
 
@@ -154,6 +198,10 @@ def main(argv):
         drift(argv[2:])
     elif stage == "ab":
         ab(argv[2:])
+    elif stage == "cache":
+        rest = argv[2:]
+        cut = rest.index("--")
+        cache(rest[:cut], rest[cut + 1 :])
     else:
         print(f"unknown stage {stage}", file=sys.stderr)
         return 2
