@@ -10222,6 +10222,60 @@ request, using this template:
   correctness run; locust held 14:09–14:35 for D9 (after CHA.22, before group D's fit).
 - **Follow-ups:** CHA.19a (the plane-wave modules' shared half), off the lanes.
 
+## 2026-12-18: Group F (CHA.12, CH4.0f, CH4.2d, CH4.9c) tetraleaf-simd: one entry-point set, rows, the diagonal form's and Laplace's leaf kernels
+- **Done** (`/next-task group-f`, the Mac lane): CHA.12 (the eleven entry-point macros once, `arch/entries.rs`; every entry point
+  `main`'s instruction for instruction, `tools/entry_points.py`), CH4.0f (`MatrixKernel::accumulate_rows`, `Execution::row_blocks`,
+  `BatchedRows`), CH4.2d (`DiagonalKernel`: the conversions' product on the ISAs; tetraleaf-tables on tetraleaf-simd), CH4.9c
+  (`LeafKernel`: Laplace's P2M and L2P over a leaf's points as lanes, under `P2pChoice`). Record `docs/helmholtz/tasks/group-f.md`,
+  report `tetraleaf-validate/results/helmholtz-group-f.md`.
+- **Findings:**
+  - The row split is bit for bit but neutral (Kathleen 1 × 40, locust 1 × 72; finer slices too): `Off` the default. Auto's two
+    AVX-512 misses at 10⁻³ (2.12×, 1.27× the per-level best) are its term's choice of Batched on a 64-box level (CH4.0m).
+  - The diagonal form's product kernel cuts the conversions on AVX-512 (S → F 0.50–0.93×, F → R 0.53–0.90×), less on NEON; the pair
+    kernel loses to the scalar loop on short runs (0.84–1.21×), so the level call keeps the loop.
+  - Laplace's P2M 3–4× faster on AVX-512 (0.25–0.38×), 0.73–0.90× on NEON; L2P, the reference's bits per lane, 0.82–0.87× on NEON
+    but 1.01–1.07× on AVX-512 (CH4.9d); the evaluation 0.88–0.99× (Kathleen), 0.97–1.01× (locust).
+  - CI caught the scaling smoke's bit-for-bit check of the reference against the scalar ISA (the P2M sums): now to rounding.
+- **Checks:** the M6: fmt, Clippy (crates, x86_64 cross for simd), docs, `cargo deny`, `repo-checks.py`, the entry-point diffs,
+  simd's tests in debug and release, tables' and exec's diagonal and leaf tests, the Helmholtz FMM executables at one rank
+  (opt-level 1), CI's set and `--workspace` at opt-level 1, the C3.2, C3.3 and dipole gates in release; CI on #421 (x86_64 and
+  arm64 simd, MPI at 2 and 4 ranks). D9: Kathleen host every row faster (−0.9 to −20.6 %), locust host within the spread or
+  faster, CUDA within it but one row (+0.50 ms, spread 0.17; equal kinds-timed evaluation; its repeat not run). Self-review (a
+  subagent): its two coverage points and the smoke's margin fixed.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–12; the decision table's row "Group F".
+- **Laplace:** tetraleaf-simd's existing entry points unchanged; new bits in Laplace's P2M on every `P2pChoice` but `Reference`
+  (within the contract, the same on every ISA), L2P and `Reference` bit for bit `main`'s; times by D9 above.
+- **Follow-ups:** CH4.0m (Auto's Batched term on AVX-512), CH4.9d (L2P's lanes on AVX-512), both off the list.
+
+## 2026-12-18: CH7.7 Helmholtz on the device in f32 and on Metal
+- **Done** (`/next-task CH7.7`, the locust lane's last task): the Helmholtz family in f32, host and device. The accuracy
+  harness in f32 (`Case::precision`, `--precision`; `helmholtz_accuracy --backend`); RCR's f32 range checked before the
+  build (`range::check_for`, `Width`); f32's floor `F32_MIN_TOLERANCE` = 10⁻⁴ (`HelmholtzFmmError::F32Tolerance`); the
+  Helmholtz kernels in f32 (their f64 scalar arguments now the working type, rounded once on the host,
+  `DeviceFloat::round_from`; the leaf kernels' f32 thresholds); the device operator generic over `DeviceScalar`, f32 on
+  CUDA and Metal, f64 on Metal `PrecisionUnsupported` (`DevicePrecision` removed); CONVENTIONS §3.15 "Range (f32)",
+  `CONVENTION_VERSION` 6, the fixtures regenerated (headers only). Record `docs/helmholtz/tasks/CH7.7.md`, report
+  `tetraleaf-validate/results/helmholtz-ch7-7.md`.
+- **Findings:**
+  - The host f32 FMM, never run before, meets ε at 10⁻³ and 10⁻⁴ on real k (kD 10–500), complex k, Yukawa and the
+    constant density; at 10⁻⁵ the constant density under complex k misses (∇φ 1.43·10⁻⁵), at 10⁻⁶ Yukawa at κD = 30
+    returned NaN (degrees 19–20 at s < 1), which the range check now refuses.
+  - The f32 M2L tables overflow from q = 18 at s < 1 (CH2.3b's probe, exactly), 32 at k̂₂ = 3 + 0.5i; M2M's and L2L's
+    f32 limit is f64's. The P2P phase bound and M9's underflow need no refusal (measured; argued in the report).
+  - The diagonal form in f32 is within 1.007× Rotation's, a named `PlaneWave` within 1.063×.
+  - Metal refused every Helmholtz kernel's MSL (`double` from the f64 scalar arguments); fixed, the device f32 FMM on
+    Metal is within 1.02× the host f32 FMM's errors, at 1, 2 and 4 ranks.
+- **Checks:** see the PR (the M6: fmt, Clippy with every feature set, the crates' tests at opt-level 1, `helmholtz_fmm`
+  and `helmholtz_device` at 2 and 4 ranks, Metal's `helmholtz_device` at 1, 2 and 4, the fixtures' generators and
+  checks, `check_3_15.py`, `crosscheck_scipy.py`, `repo-checks.py`; dps31: the CUDA kernels' suite, exec with `cuda` and
+  its ignored gates, `helmholtz_device` at 1, 2, 4, validate's `device_fmm`). `mpi_exec` with `cuda` fails on a Laplace
+  debug assertion (`device/calls.rs:331`) that `main` at dae85a58 fails identically: pre-existing, reported.
+- **Decisions:** the record's 1–15, taken as recommended (standing rule, 2026-12-17); among them the floor 10⁻⁴, the
+  version bump, the kernels' f32 checks against f64, the precision module kept (C17).
+- **Laplace:** untouched: `DeviceFloat` gains `LaunchArg<RuntimeArg = Self>`, `round_from` and `widen`, which Laplace's
+  kernels do not call; no Laplace kernel, path or output changes (the crates' Laplace tests unchanged and passing).
+- **Follow-ups:** none.
+
 ## 2026-12-18: Group D (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4) Yukawa on the host
 - **Done** (`/next-task group-d`, the Kathleen lane; the merged groups of 2026-12-17): `PotentialDegrees` and
   `DegreeRule::for_outputs`, the default without gradients the plateau and complex k's term `CH2_3H_COMPLEX` (CH2.3h, A23);

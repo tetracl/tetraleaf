@@ -1,6 +1,6 @@
 # Conventions
 
-`CONVENTION_VERSION = 5` .
+`CONVENTION_VERSION = 6` .
 
 This file is the single source of truth for basis functions, phases, storage and
 scaling in the `tetraleaf-*` crates. Code cites it as `CONVENTIONS §3.x`. Any change to
@@ -209,7 +209,7 @@ D^n(Q_1 Q_2) = D^n(Q_1)\, D^n(Q_2)
 
 ## 3.10 Versioning
 
-`CONVENTION_VERSION = 5`. Any change to §3.1–§3.8, §3.11, §3.12 or §3.15 bumps it,
+`CONVENTION_VERSION = 6`. Any change to §3.1–§3.8, §3.11, §3.12 or §3.15 bumps it,
 which invalidates committed fixtures and cached operator tables. §3.12 is included because
 cached tables depend on its geometry, layout and class rule. §3.15's subsection
 "Exponential M2L" is excluded, as §3.14 is (below).
@@ -235,6 +235,11 @@ cached tables depend on its geometry, layout and class rule. §3.15's subsection
   "Level units", "Storage" and "Inputs and outputs" name the moments. No existing quantity
   of §3.1–§3.15 changed; the fixtures were regenerated with the new version (their headers
   only) and cached tables are rebuilt. f32 stays reserved.
+- Version 6 (Helmholtz CH7.7): §3.15 "Precision and range" states f32's ranges ("Range
+  (f32)": the M2L coefficients' limit, M2M's and L2L's, the stored double factorial, the
+  tolerance), so f32 is no longer reserved. No existing quantity of §3.1–§3.15 changed; the
+  fixtures were regenerated with the new version (their headers only) and cached tables are
+  rebuilt.
 
 §3.13 is not included, and a change to it does not bump `CONVENTION_VERSION`: it
 describes in-memory data only (chunk layouts, leaf-scaled values, relative frames), and
@@ -1937,9 +1942,9 @@ L̂ₙᵐ  += sⁿ iⁿ Σᵢⱼ wᵢ (2π/N_φ) Yₙᵐ(ŝᵢⱼ) G(ŝᵢⱼ)  
 
 ### Precision and range
 
-f64 only. f32 is reserved: decision D3 (signed off 2026-11-06, CH0.6; amended 2026-12-12)
-sets its scope, and the task that adds it (CH7.7 at the earliest) states its ranges here,
-with a version bump. Tested so far, by the spikes:
+f64, and f32 within the ranges and the tolerance below ("Range (f32)", Helmholtz CH7.7;
+decision D3, signed off 2026-11-06 at CH0.6, read again at CH7.7). Tested so far, by the
+spikes:
 
 - rotation blocks to n = 1000 (S1);
 - coaxial coefficients to p = 371 and k a = 300, real, complex and imaginary k (S2);
@@ -1971,6 +1976,24 @@ CH2.3b):
 
 No degree of the degree rule reaches either limit on a tree of the octree's depth (16) for
 κD ≥ 10⁻².
+
+**Range (f32)** (Helmholtz CH7.7). f32 tables are the f64 tables rounded entry by entry, and
+f32 expansions hold the same stored quantities rounded:
+
+- **The M2L coefficients** Ê_{n′n} times the M2L's factor (4π ik e^{2β − Im(k)|t|}; Yukawa
+  4πκ e^{2β − κ|t|}) must stay below f32's largest value, 3.4·10³⁸, in each real and imaginary
+  part. When s < 1 they do up to q_l = 17 (2 q_l = 34; the same at k̂ = 10⁻⁶i, 0.01i and 0.3);
+  at s = 1 further (q_l = 31 at k̂ = 3 + 0.5i). The builder refuses a tree beyond, before any
+  table, with the f32 width (`tetraleaf_tables::helmholtz::range::check_for`).
+- **M2M and L2L**: their coefficients stay of order one where the power scales' factor is
+  large (Ê is of order s_c^{q_l} there), so their f32 limit is f64's above.
+- **The stored low-frequency quantities** carry 1/(2n + 1)!!, which leaves f32's normal range
+  (1.2·10⁻³⁸) from n = 28. Not refused: on an M2L level of s < 1 the first item keeps
+  n ≤ 17, and elsewhere such a term carries at most (√3/4)^28 ≈ 6·10⁻¹¹ of a sum, below f32's
+  rounding.
+- **The tolerance**: an f32 FMM takes ε ≥ 10⁻⁴ (`F32_MIN_TOLERANCE`; refused below). At 10⁻³
+  and 10⁻⁴ it met ε on real, complex and imaginary k with both densities of record; at 10⁻⁵ the
+  constant density under complex k did not (tetraleaf-validate/results/helmholtz-ch7-7.md).
 
 ### Inputs and outputs
 

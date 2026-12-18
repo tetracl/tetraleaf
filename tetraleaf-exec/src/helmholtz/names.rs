@@ -15,9 +15,9 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use super::{
-    DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l, HelmholtzPhiStep,
-    NodeTables, PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear, VRaisedPrice, WorkPerThread,
-    WxNear, YukawaVPrice,
+    BatchedRows, DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l,
+    HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear,
+    VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
 };
 
 /// The error of parsing a Helmholtz setting from text it does not name.
@@ -221,6 +221,37 @@ impl FromStr for NodeTables {
             "rank" => Ok(Self::PerRank),
             "node" => Ok(Self::PerNode),
             _ => unknown("node tables setting", s, "`auto`, `rank` or `node`"),
+        }
+    }
+}
+
+/// Prints `auto`, `off` or the number of slices.
+impl fmt::Display for BatchedRows {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Auto => f.write_str("auto"),
+            Self::Off => f.write_str("off"),
+            Self::Slices(slices) => write!(f, "{slices}"),
+        }
+    }
+}
+
+/// Parses the [`Display`](fmt::Display) form: `auto`, `off` or a number of slices ≥ 1.
+impl FromStr for BatchedRows {
+    type Err = UnknownSetting;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "auto" => Ok(Self::Auto),
+            "off" => Ok(Self::Off),
+            _ => match s.parse::<usize>() {
+                Ok(slices) if slices >= 1 => Ok(Self::Slices(slices)),
+                _ => unknown(
+                    "Batched row split",
+                    s,
+                    "`auto`, `off` or a number of slices ≥ 1",
+                ),
+            },
         }
     }
 }

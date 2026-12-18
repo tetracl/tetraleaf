@@ -193,7 +193,10 @@
 //! fewer blocks than threads ([`batched_block_targets`]; or a width named by
 //! [`with_m2l_block_targets`](HelmholtzOperator::with_m2l_block_targets)), so that every thread
 //! has a block: a split of the execution only, since the call is the pair chain bit for bit
-//! at every width. The term cannot read the thread count (Batched's bits are not Rotation's).
+//! at every width. Under [`BatchedRows::Auto`] (Helmholtz CH4.0f; opt-in, measured neutral) such a
+//! level keeps full blocks of [`M2L_BLOCK_TARGETS`] and cuts each into row slices instead
+//! ([`batched_row_slices`]; `MatrixKernel::accumulate_rows`): each (block, slice) a task, every
+//! element the same chain, so again no bit moves. The term cannot read the thread count (Batched's bits are not Rotation's).
 //!
 //! By default (Helmholtz CH6.2h, decision D8, signed off 2026-11-08;
 //! [`with_auto_plane_wave`](HelmholtzOperator::with_auto_plane_wave) turns it off) Auto takes
@@ -605,7 +608,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
 };
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{Quadrature, RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::range;
-pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit};
+pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit, Width};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use tetraleaf_tables::helmholtz::{
     DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables, TableChoice,
@@ -1243,6 +1246,62 @@ pub fn batched_block_targets(rows: usize, threads: usize) -> usize {
         .clamp(M2L_MIN_BLOCK_TARGETS, M2L_BLOCK_TARGETS)
 }
 
+/// How Batched's level call splits a level of few blocks over the pool (Helmholtz CH4.0f;
+/// module documentation, "M2L"). The output is the same bit for bit under every setting. `Off`
+/// is the default: group F's campaign measured the row slices neutral (Kathleen 1 × 40, locust
+/// 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md), so the others are measurement
+/// settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BatchedRows {
+    /// Blocks of [`M2L_BLOCK_TARGETS`] cut into [`batched_row_slices`] row slices where a
+    /// level has fewer such blocks than the pool has threads; elsewhere CH4.0's blocks
+    /// ([`batched_block_targets`]).
+    Auto,
+    /// CH4.0's blocks on every level: narrower blocks, no row slices.
+    #[default]
+    Off,
+    /// Every Batched level call cut into this many row slices (at most one per row, at least
+    /// one), also serially, with the blocks' width as under `Off`: for the tests.
+    Slices(usize),
+}
+
+/// The rows of a group of Batched's row slices (Helmholtz CH4.0f): a slice holds whole groups
+/// but the last, which takes the rest. 32, the rows of the widest row block of the column
+/// kernel (AVX-512 in f64, 4 vectors of 8; 64 in f32), so that a slice keeps whole blocks.
+pub const M2L_ROW_GROUP: usize = 32;
+
+/// The row slices of a Batched level call of `boxes` targets on `threads` threads with
+/// matrices of order n under [`BatchedRows::Auto`] (Helmholtz CH4.0f): with B = ⌈boxes /
+/// [`M2L_BLOCK_TARGETS`]⌉ blocks, 1 (no split) on one thread or where B ≥ threads, else
+/// ⌈threads / B⌉ within 1 to ⌊n / [`M2L_ROW_GROUP`]⌋, so that each thread gets a task and each
+/// slice whole groups. An execution split: no bit depends on it (constraint 9).
+pub fn batched_row_slices(boxes: usize, threads: usize, n: usize) -> usize {
+    let blocks = boxes.div_ceil(M2L_BLOCK_TARGETS).max(1);
+    if threads <= 1 || blocks >= threads {
+        return 1;
+    }
+    threads.div_ceil(blocks).min(n / M2L_ROW_GROUP).max(1)
+}
+
+/// The cuts of `slices` row slices of n rows (Helmholtz CH4.0f): from 0 to n, ascending, at
+/// multiples of [`M2L_ROW_GROUP`] where n holds a group per slice (the groups shared as
+/// evenly as their count allows), else at every ⌈n / slices⌉ rows.
+pub fn batched_row_cuts(n: usize, slices: usize) -> Vec<usize> {
+    let slices = slices.clamp(1, n.max(1));
+    let groups = n / M2L_ROW_GROUP;
+    let mut cuts: Vec<usize> = if groups >= slices {
+        (0..slices)
+            .map(|s| s * groups / slices * M2L_ROW_GROUP)
+            .collect()
+    } else {
+        let step = n.div_ceil(slices);
+        (0..slices).map(|s| (s * step).min(n)).collect()
+    };
+    cuts.push(n);
+    cuts.dedup();
+    cuts
+}
+
 /// The default byte budget of the dense or class M2L tables of one rank, 1 GiB.
 pub const DEFAULT_DENSE_BUDGET: usize = 1 << 30;
 
@@ -1574,6 +1633,8 @@ struct Kernel<T: SimdScalar> {
     min_columns: Option<Vec<f64>>,
     /// The width of Batched's blocks if named, else `None` for [`batched_block_targets`].
     block_targets: Option<usize>,
+    /// How Batched's level call splits a level of few blocks (Helmholtz CH4.0f).
+    batched_rows: BatchedRows,
     /// The batched M2L's multiply–add mode if named, else `None` (the setting's default).
     mul_add: Option<MulAdd>,
     /// The dense M2L tables of the levels that have them, under [`HelmholtzM2l::Dense`].
@@ -1661,6 +1722,9 @@ struct Scratch<T: SimdScalar> {
     widened: Vec<T>,
     /// The batched M2L's packing buffer and column lists (sized for the batched levels).
     columns: Columns<T>,
+    /// The batched M2L's column indices of the imaginary planes, in its level call by rows
+    /// (Helmholtz CH4.0f; sized as the column lists).
+    imaginary_columns: Vec<usize>,
     /// The exponential M2L's buffers, under [`HelmholtzM2l::PlaneWave`].
     plane: Option<PlaneScratch<T>>,
     /// The diagonal M2L's buffers, where a level takes it (Helmholtz CH4.2b1).
@@ -1798,6 +1862,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             shapes: None,
             min_columns: None,
             block_targets: None,
+            batched_rows: BatchedRows::Off,
             mul_add: None,
             dense: None,
             classes: None,
@@ -2184,6 +2249,19 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// ([`with_m2l_block_targets`](Self::with_m2l_block_targets)).
     pub fn m2l_block_targets(&self) -> Option<usize> {
         self.kernel.block_targets
+    }
+
+    /// Splits Batched's level calls by rows on the levels of few blocks under `rows` (default
+    /// [`BatchedRows::Off`]; Helmholtz CH4.0f; module documentation, "M2L"). The output is
+    /// the same bit for bit under every setting.
+    pub fn with_batched_rows(mut self, rows: BatchedRows) -> Self {
+        self.kernel.batched_rows = rows;
+        self
+    }
+
+    /// How Batched's level calls split by rows ([`with_batched_rows`](Self::with_batched_rows)).
+    pub fn batched_rows(&self) -> BatchedRows {
+        self.kernel.batched_rows
     }
 
     /// Lets [`HelmholtzM2l::Auto`] take the exponential M2L (Helmholtz CH6.2h, D8; module
@@ -4378,11 +4456,13 @@ impl<T: SimdScalar> Scratch<T> {
                 sources: Vec::with_capacity(pairs),
                 targets: Vec::with_capacity(pairs),
             },
+            imaginary_columns: Vec::with_capacity(pairs),
             plane: kernel.plane_waves.as_ref().map(PlaneScratch::new),
             diagonal: DiagonalScratch::new(
                 &kernel.diagonal,
                 &kernel.diagonal_settings,
                 kernel.densities.vectors(),
+                kernel.matrix.isa(),
             ),
         }
     }
@@ -4773,7 +4853,12 @@ impl<T: SimdScalar> Kernel<T> {
                         .is_none_or(|levels| levels.get(l).is_none_or(Option::is_none))
             })
             .collect();
-        range::check(self.tables.k_hat(0), degrees, &m2l_levels)
+        range::check_for(
+            range::Width::of::<T>(),
+            self.tables.k_hat(0),
+            degrees,
+            &m2l_levels,
+        )
     }
 
     /// Whether `level` is pruned (module documentation, "Pruning").
@@ -5996,11 +6081,31 @@ impl<T: SimdScalar + Equivalence + Default> FmmOperator for HelmholtzOperator<T>
                         (Some(pool), false) => pool.current_num_threads(),
                         _ => 1,
                     };
+                    let boxes = batch.locals.len();
                     let width = self
                         .kernel
                         .block_targets
-                        .unwrap_or_else(|| batched_block_targets(batch.locals.len(), threads));
-                    batched.m2l(&mut self.execution, batch, width, |s| &mut s.columns)
+                        .unwrap_or_else(|| batched_block_targets(boxes, threads));
+                    let n = batched.n(level);
+                    // The row slices (Helmholtz CH4.0f): full blocks cut by rows on a level of
+                    // fewer blocks than threads, which changes no bit either.
+                    let (slices, width) = match self.kernel.batched_rows {
+                        BatchedRows::Off => (1, width),
+                        BatchedRows::Slices(slices) => (slices.clamp(1, n.max(1)), width),
+                        BatchedRows::Auto if self.kernel.block_targets.is_some() => (1, width),
+                        BatchedRows::Auto => match batched_row_slices(boxes, threads, n) {
+                            1 => (1, width),
+                            slices => (slices, M2L_BLOCK_TARGETS),
+                        },
+                    };
+                    if slices > 1 {
+                        let cuts = batched_row_cuts(n, slices);
+                        batched.m2l_rows(&mut self.execution, batch, width, &cuts, |s| {
+                            (&mut s.columns, &mut s.imaginary_columns)
+                        });
+                    } else {
+                        batched.m2l(&mut self.execution, batch, width, |s| &mut s.columns)
+                    }
                 }
                 None if self.m2l_on(level) == HelmholtzM2l::Rotation => {
                     // A level with no V pair on any rank took no M2L tables (Helmholtz CH4.7a).

@@ -1241,6 +1241,19 @@ impl<T: SimdScalar> Output<T> {
 }
 
 impl<T> Output<T> {
+    /// The same output with every value mapped by `f`, in place of its kind (Helmholtz CH7.7:
+    /// an f32 output widened to f64 for an oracle in f64).
+    pub fn map<U>(self, f: impl Fn(T) -> U) -> Output<U> {
+        Output {
+            vectors: self.vectors,
+            planes: self.planes,
+            potential: self.potential.into_iter().map(&f).collect(),
+            gradient: self
+                .gradient
+                .map(|g| g.into_iter().map(|v| v.map(&f)).collect()),
+        }
+    }
+
     /// The number of charge vectors m.
     pub fn vectors(&self) -> usize {
         self.vectors

@@ -96,7 +96,8 @@ Twelve decisions:
    merged by its session once every CI job is green; a PR with questions waits for the answer.
 5. **HR**: CHR.3 leaves HR.G under D7 and is CH4.6b's.
 6. **D10**: the device transform as a GEMM; CH0.5 a bounded measurement.
-7. **D3 on the device**: f64 only at H7's close; f32 and Metal refused at build; CH7.7 the follow-up.
+7. **D3 on the device**: f64 only at H7's close; f32 and Metal refused at build; CH7.7 the follow-up (done 2026-12-18:
+   f32 on CUDA and Metal at ε ≥ 10⁻⁴).
 8. **H7.G's *Needs***: CH7.5e, then CH7.5d, leave them if not merged by the night of Wednesday
    2026-12-16.
 9. **CH9.1**: split into CH9.1a–c, the matrix in tiers within about 12 hours per machine; CH7.6 is its
@@ -312,7 +313,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D0 | Draft 0.8 of the proposal as the plan of record | as written; later changes by sign-off | review of draft 0.7 | every task | signed off 2026-10-26: as written |
 | D1 | Target kD range and tolerances | for example kD ≤ 500 at 10⁻³ to 10⁻⁸ (proposal §12) | – | CH0.8b, CH3.0 | signed off 2026-10-31: kD ≤ 500 at 10⁻³ to 10⁻⁸, as recommended |
 | D2 | Placement: modules in the layer crates (A) or separate crates (B) | A (§6.1) | – | CH1.2 | signed off 2026-10-29: A, modules in the layer crates, as recommended |
-| D3 | f32 scope | f64 only until H7; then f32 for low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds stable classes | CH0.6 | CH7.1 | signed off 2026-11-06 (CH0.6, question 1; the user: "i agree with the recommendations"): as recommended, high-frequency levels may run the diagonal form in f32 at ε ≥ 10⁻⁴ for real k and weak damping, each class by the bound in u = 2⁻²⁴ with C_T = 0.18 and θ = 1/2, failing classes on RCR; f64 below 10⁻⁴ and for η ≈ 1; CH7.1 settles the f32 RCR and the low-frequency levels. Amended 2026-12-12 (the plan to H9.G, decision 7; the user: "The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6"): at H7's close the Helmholtz device path is f64 only, on CUDA and the CPU runtime; f32 and Metal are refused at build; the f32 contracts are CH7.7, off the list; proposal §6.5 and §12 amended. H7 closed so on 2026-12-16 (`gates/H7.md`, the user: "Close, all off (Recommended)"): the device path f64 only on CUDA and the CPU runtime; D3's f32 half open in CH7.7, off the list |
+| D3 | f32 scope | f64 only until H7; then f32 for low-frequency configurations that pass an accuracy contract; high-frequency levels in f32 only if S6 finds stable classes | CH0.6 | CH7.1 | signed off 2026-11-06 (CH0.6, question 1; the user: "i agree with the recommendations"): as recommended, high-frequency levels may run the diagonal form in f32 at ε ≥ 10⁻⁴ for real k and weak damping, each class by the bound in u = 2⁻²⁴ with C_T = 0.18 and θ = 1/2, failing classes on RCR; f64 below 10⁻⁴ and for η ≈ 1; CH7.1 settles the f32 RCR and the low-frequency levels. Amended 2026-12-12 (the plan to H9.G, decision 7; the user: "The proposal looks good. All decisions as recommended, apart from the M6 timed run. All timed runs should be outside the M6"): at H7's close the Helmholtz device path is f64 only, on CUDA and the CPU runtime; f32 and Metal are refused at build; the f32 contracts are CH7.7, off the list; proposal §6.5 and §12 amended. H7 closed so on 2026-12-16 (`gates/H7.md`, the user: "Close, all off (Recommended)"): the device path f64 only on CUDA and the CPU runtime; D3's f32 half open in CH7.7, off the list. Read again at CH7.7 (2026-12-18; the standing rule of 2026-12-17, as recommended): f32 at ε ≥ 10⁻⁴ on the host and the device (CUDA, Metal), every regime measured, the high-frequency levels by the form's f32 bound or RCR; below 10⁻⁴ refused (`helmholtz-ch7-7.md`) |
 | D4 | Yukawa: its own operator type, or the wavenumber kind as a type parameter | one `HelmholtzOperator<T, K>` if CH2.1 shows no cost to the complex path | CH2.1b | CH2.2 | signed off 2026-11-28 (CH2.1b, question 1; the user on #274: "Q1 and Q2 as recommended"): one operator, the kind a field resolved at build (`HelmholtzOperator<T>`), read per level call or leaf body; the complex path's time unchanged within spread (`tetraleaf-validate/results/helmholtz-ch2-1b.md` §5); proposal §5.5, §6.3 and §12 amended |
 | D5 | Source types of the first release | real and complex charges, potentials and gradients; dipoles once C6.4 exists for Laplace (note: Laplace dipoles were merged in Phase 6 T8 and T8d, so the condition is met) | – | CH1.1 | signed off 2026-10-29: charges now, dipoles later; §3.15 fixes real and complex charges with potentials and gradients, and dipoles get a later, separate task; that task is CH9.0, added at the H1 gate (the user, 2026-11-19, on #230: "Add CH9.0 (Recommended)"). Done at CH9.0 (CONVENTIONS version 5, §3.15); proposal §10 and §12 amended at the H9 gate (the user, 2026-12-17: "1-4 as recommended") |
 | D6 | Order of H4 and H6 | H6 first | H3.G | CH6.1, CH4.1 | signed off 2026-11-02 (H3 gate, question 2): "i agree with the recommendations", H6 first, as recommended; on the gate report's reason (§3.3): the calibrated degrees cut the low-frequency share of the far field at kD = 500 to about half (an estimate), and the FMM is slowest against FMM3D on low-frequency trees at tight ε, which H6 targets |
@@ -326,6 +327,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | D14 | Ownership and schedule of Phase HR | – | – | – | closed (RLST 0.11.0 and 0.12.0) |
 | CH4.7b2d1 | The pool's work cap per machine class, and where the pool is built | the plan's readings (`docs/helmholtz/tasks/CH4.7b2d1.md`) | CH4.7b2d1 | CH4.7b2b | taken as recommended 2026-12-18 (lane rules, #405; no question to the user): CH4.7b2d split into d1 and d2; x86 8 ms per thread the default (adopted, 0.893), AVX2 and NEON keep the points cap (their 4 ms failed, 1.26 and 1.34), no re-reading after the data; the points cap's pool from step 2 kept unless the work cap's count differs by more than an eighth (a late pool crowds one NUMA node; report §4) |
 | Group C | CH4.7b2c–d2, CHA.13a, CHA.7d5, CH4.3f, CH4.7b2b, CH4.7c's choices | the plan's readings (`docs/helmholtz/tasks/group-c.md`, decisions 1–12) | group C | CH4.3g, CH4.7d, CH4.7e, CH8.10 | taken as recommended 2026-12-18 (the standing rule; no question to the user): the `counted` slice; the builder's count seeds the operator; no far field at depth ≤ 1; the drift's reading and no library change; one build path; the form choice priced without its counted quadrature; CHA.13a's two measures; CH4.7b2b's three candidates (`Matrices` the default on AVX-512, AVX2, NEON); A9 and A11 considered; the price per source a rank computes an opt-in, not the default (constraints 2 and 9; a departure from CH4.3f's "or read from the rank's share") |
+| Group F | CHA.12, CH4.0f, CH4.2d, CH4.9c's choices | the plan's readings (`docs/helmholtz/tasks/group-f.md`, decisions 1–12) | group F | CH4.0m, CH4.9d | taken as recommended 2026-12-18 (the standing rule; no question to the user): the entry points in `arch/entries.rs`; tetraleaf-tables on tetraleaf-simd; the diagonal module's `SimdScalar`; P2M's 16 fixed partials (new Laplace bits, constraint 1's checks run); the row split's allocation (moot under `Off`); then by the measurements: `BatchedRows::Off` the default, the pairs by the scalar loop, CH4.0f's two AVX-512 misses to CH4.0m, the one CUDA D9 row beyond `main`'s spread left without its repeat (equal kinds-timed evaluation; no changed code on that path) |
 | Group I | CHA.9, CHA.10's choices | the plan's readings (`docs/helmholtz/tasks/group-i.md`, decisions 1–19) | group I | CHA.9b, CH7.7 | taken as recommended 2026-12-18 (the standing rule; no question to the user): rustdoc of public items only; CLAUDE.md 40 kB and 400 characters a line; the precision module, not a sealed trait (CH7.7's Also); `workspace-structure.md` as built at its head; one-offs in `tools/helmholtz/tasks/`, finished sweeps in `records.sh`; octree on the workspace with itertools 0.16; `strict` kept; `from_key_types` removed; `run-mpi-tests.sh` refuses lists inside the tree unless under `target/` or ignored (not "outside `target/`", which refuses CI's); the device graph's licences stated, not checked; `ComplexDegrees::default()` the builder's; `D11_C_LEAF`; D9 on locust and Kathleen for the Laplace code touched; the repository checks a job of their own |
 | Group D | CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4's choices | the plan's decision rules D-1 to D-6 (`docs/helmholtz/tasks/group-d.md`) | group D | CH2.3i | taken as recommended 2026-12-18 (the standing rule; no question to the user): D-1 the plateau without gradients (Yukawa and complex k); D-2 complex k's term without the ramp; D-3 the spacing clause on (decision 9: the one miss is the defaults', not the clause's); D-4 the halving on the host, priced at the full count (decision 8); D-5 `Before` stays, `Predicted` an opt-in; D-6 Yukawa's cost model per class and Rotation's pair 800 + 4.29 q³ (x86); the user's split of the time stages over Kathleen jobs (relayed by fmm-8a) superseded by the rerun, the NEON ε cut not needed (decisions 6, 7) |
 
@@ -743,18 +745,15 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 - [x] **CH4.0e The comparison under the default, and H4's expected gain.** CH3.6's matrix beside
   `hfmm3d`; H4 inside D1 bounded at 14–31 % of W1 at kD = 500. Report `tetraleaf-validate/results/helmholtz-ch4-0e.md`. Signed off on
   #220 (2026-11-16): H4 after CH4.0h and CH4.0i; block budget 512 MiB.
-- [ ] **CH4.0f Batched's split across the matrix's rows.** Added on 2026-11-12 at CH4.0
-  (report §4, §8): with CH4.0's split by blocks, Batched on levels of 64–5,000 boxes at 40–72
-  threads is still 1.1–5× Rotation's level time (0.2–2 ms per level, up to 1.28× of the
-  per-level best on ms-scale evaluations), because narrower blocks read each table for fewer
-  columns. Split a block's column-kernel calls across the threads by rows of the n × n table
-  (each thread a slice of the local's coefficients for every column), so that a level of few
-  blocks keeps its columns per read; every element keeps its chain. *Done when:* the level call
-  the pair chain bit for bit at every split and thread count; on CH6.2h's matrix at 1 × 40 and
-  1 × 72 the levels of 64–5,000 boxes within 1.10 of Rotation's level time or Rotation's, the
-  evaluation within 1.10 of the per-level best. It needs a row-slice entry point of
-  `tetraleaf_simd::MatrixKernel` (Laplace's crate: constraint 1, bit for bit and D9 on the three
-  machines). *Needs:* CH4.0. *Machines:* Kathleen, locust (the M6 with the user's go-ahead).
+- [x] **CH4.0f Batched's split across the matrix's rows.** `MatrixKernel::accumulate_rows`, `BatchedRows` (bit for bit at every
+  split and thread count), measured neutral on Kathleen and locust: `Off` the default, `Auto` opt-in; Auto's evaluation within
+  1.10 of the per-level best but two AVX-512 cases at 10⁻³ (the term's choice: CH4.0m). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
+- [ ] **CH4.0m Auto's Batched term on 64-box levels on AVX-512.** Added at group F (its report §1): on Kathleen at 1 × 40 Auto takes
+  Batched (fused) on level 2 of W1 kD = 30 (p = 12) and W3 kD = 10 (p = 7) at 10⁻³, 8.7 and 1.3 ms against Rotation's 1.8 and
+  0.6 ms, the evaluation 2.12× and 1.27× the per-level best; no row split helps. *Done when:* the term's m* on AVX-512 (or its
+  columns estimate on a level of one block) refit so these cases run within 1.10 of the per-level best, CH6.2h's matrix and the
+  defaults' errors unchanged elsewhere, a function of the machine class and the level alone (constraint 9). *Needs:* none.
+  *Machines:* Kathleen. Off the list.
 - [ ] **CH4.0g Empty boxes in Laplace's trees.** Added on 2026-11-13 at CH4.0c (the user, on
   #214: "Yes. Please."). Laplace's leaves come from the points alone, so an empty leaf is the
   empty sibling of a split box or a split of the 2:1 balance: probably rare on the uniform
@@ -821,12 +820,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   `docs/helmholtz/tasks/CH4.2c1.md`. Signed off on #240.
 - [x] **CH4.2c2 The interpolated build in the operator, and W1's tables timed.** Tables 4–6×
   faster. Report `tetraleaf-validate/results/helmholtz-ch4-2c2.md`. Signed off on #241: `Interpolated` the default build.
-- [ ] **CH4.2d Dispatched kernels for the diagonal pair and the conversions.** (Added at
-  CH4.2b2, its question 3, signed off 2026-11-20; off the list, kept off at CH4.5, its question 2, signed off 2026-11-24.) *Done when:*
-  the pair and the conversions' column kernel on `tetraleaf-simd`'s ISAs, bit for bit or within
-  rounding of the scalar path as the crate's rules say (constraint 1); the diagonal levels'
-  call timed against CH4.2b2's (pairs 50–80 %, conversions 24–49 % of its thread time).
-  *Needs:* CH4.2b2. *Machines:* Kathleen, locust.
+- [x] **CH4.2d Dispatched kernels for the diagonal pair and the conversions.** `tetraleaf_simd::DiagonalKernel` (product, pair;
+  bit for bit the scalar chains); the conversions by the product (AVX-512 S → F 0.50–0.93×, F → R 0.53–0.90×; NEON 0.78–1.10×),
+  the pairs by the scalar loop (the kernel 0.84–1.21×, measured). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
 - CH4.3 The per-(level, class) rule, calibrated. Split on 2026-11-20 into CH4.3a–CH4.3e.
 - [x] **CH4.3a The bound's constants in the full FMM.** C_T (0.15 direct, 0.23 interpolated) and
   θ = 1/2 hold, margin 16 at 10⁻⁸. Report `tetraleaf-validate/results/helmholtz-ch4-3a.md`. Signed off on #242 (2026-11-20).
@@ -1063,22 +1059,13 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   peak, and an AVX-512 kernel would save at most 2.9 % of an evaluation; no ISA kernel, the question
   closed (question 1, signed off 2026-11-28, the user on #272: "Q1 as recommended"). Report
   `tetraleaf-validate/results/helmholtz-ch4-9b2.md`, record `docs/helmholtz/tasks/CH4.9b2.md`.
-- [ ] **CH4.9c Laplace's P2M and L2P by SIMD kernels.** Added on 2026-11-26 (the user: "Please add it
-  to the roadmap"); off the priority list. A Laplace task: constraint 1 binds in full. Measured on
-  Kathleen (job 673084, the cube at N = 10⁷, f64, the library's defaults, gradients, `scaling --kinds`
-  at 1 × 40 and 40 × 1; outputs `~/projects/fmm-archive/kathleen/runs/laplace-kinds/`): P2M + L2P
-  19 % of the compute at p = 3, 34–35 % at p = 8, 39–42 % at p = 12 and 36–40 % at p = 18, 1.4–7.1×
-  the P2P from p = 8 on, L2P 1.5–2.3× P2M; they run `tetraleaf_ref::leaf::{p2m_many, l2p_many}`
-  per point (`LaplaceOperator::{p2m, l2p}`). *Done when:* P2M (charges and dipoles) and L2P (with
-  gradients) kernels in `tetraleaf-simd` on the P2P's ISAs, vectorised over a leaf's points and
-  sharing CH4.9a–b's design where it fits, run under `P2pChoice` (`Reference` the per-point calls,
-  the trusted path); within a contract per leaf against `tetraleaf_ref::leaf` in f64 and f32; the
-  FMM's errors within the C3.2 and C3.3 gates; every bit-identity check of `mpi_exec`,
-  `invariance` and `multi_rank` (threads, overlap, ranks, several vectors) holding for the new
-  kernel; Laplace's outputs on `Reference` unchanged bit for bit; on the default kernel new bits
-  only with the user's sign-off (constraint 1), and the Laplace fixtures kept; the device path
-  unchanged; D9's benchmarks before and after on the M6 (with the user's go-ahead), locust and
-  Kathleen. *Needs:* CH4.9b (the design shared). *Machines:* Kathleen, locust, the M6.
+- [x] **CH4.9c Laplace's P2M and L2P by SIMD kernels.** `tetraleaf_simd::LeafKernel` under `P2pChoice` (`Reference` unchanged): L2P
+  the reference's bits, P2M new bits within its contract (taken as recommended); P2M 0.25–0.38× (Kathleen), 0.73–0.90× (locust),
+  the evaluation 0.88–1.01×; D9 passes (one CUDA row repeat not run). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
+- [ ] **CH4.9d L2P's lanes on AVX-512.** Added at group F (its report §3): `LeafKernel::l2p` runs 1.01–1.07× the scalar reference on
+  Kathleen (0.82–0.87× on locust), while P2M gains 3–4×. *Done when:* the cause measured (the lane-major buffers' traffic, the
+  divisions of the recurrence, the contraction's broadcasts) and L2P below the reference's time on AVX-512, its bits the
+  reference's. *Needs:* none. *Machines:* Kathleen. Off the list.
 - [x] **H4.G Gate.** `/milestone-gate H4`. Report `docs/helmholtz/gates/H4.md`, reviews
   `docs/reviews/2026-11-24-H4.md` and `docs/reviews/2026-11-25-H4.md`. The first run (#258, 2026-11-24)
   kept H4 open for CH4.8; the second (#262, 2026-11-25) found the condition met on both machine
@@ -1198,12 +1185,11 @@ Condensed at the gate (2026-12-16); the lines in full in `git show 225bcd35:docs
 - [x] **CH7.6 Device performance against FMM3D at matched accuracy.** #385, `helmholtz-ch7-6.md`: 18 rows × 3 ε on locust,
   the host ÷ FMM3D 0.33 at 4 × 18; the device (1 × 72) evaluation ÷ FMM3D's 0.21 (build + evaluation 1.87, mostly the
   one-rank build: review 2026-12-16, B39), its evaluation 1.18× the host's 1 × 72, the per-call regions its cost (CH7.8).
-- [ ] **CH7.7 Helmholtz on the device in f32 and on Metal.** Added on 2026-12-12 by the plan to H9.G (decision 7), off
-  the priority list and not in H7.G's *Needs*. *Done when:* the f32 items of CH7.1 (review 2026-11-12, M9: the degrees
-  f32 supports; the f32 RCR tables of CH2.3b's probe; M30; M34) and of CH7.2 (A7, M17: the phase bound at c_leaf = 4)
-  settled as accuracy contracts or refusals; f32 on CUDA and on Metal within them, or refused; D3 read again. *Needs:*
-  CH7.1, CH7.2, CH7.3. *Machines:* locust, the M6 (Metal). Also (group I, decision 3): whether a sealed precision trait
-  replaces `tetraleaf-exec`'s private `precision` module (review 2026-12-14, C17) once f32 device paths exist.
+- [x] **CH7.7 Helmholtz on the device in f32 and on Metal.** Report `tetraleaf-validate/results/helmholtz-ch7-7.md`,
+  record `tasks/CH7.7.md`: f32 at ε ≥ 10⁻⁴ (`F32_MIN_TOLERANCE`, refused below) on the host and the device (CUDA, Metal),
+  RCR's f32 range refused before the build (M2L q ≤ 17 at s < 1), the P2P phase and M9 settled by measurement; D3 read
+  again, CONVENTIONS §3.15 "Range (f32)" (version 6); the precision module kept (C17). Decisions as recommended (standing
+  rule, 2026-12-17).
 - [x] **CH7.8 The Helmholtz expansions resident on the device.** Group B (report `helmholtz-group-b.md` §2–4): per-level
   device buffers, every exchange mirrored, a host mirror only where a host call has work; the evaluation 0.560× `main`'s on
   CUDA (27 cases), bit for bit, transfers GBs → MBs, GPU memory +≤ 2.4 GB; Alsos: no signature store for the device's
@@ -1672,12 +1658,8 @@ item is removed only where the task names it.
   named precisions with the V rule run where a level lies outside the quadrature's tables, which
   panicked on `main` (#233's question 1; the user, 2026-11-19: "Accept as recommended"). H4's
   diagonal-form choice per level goes in the same place.
-- [ ] **CHA.12 One entry-point macro set in tetraleaf-simd.** Review 2026-11-19, L5. The eleven
-  macros that `arch/avx2.rs`, `avx512.rs` and `neon.rs` each define after their `Simd` impls
-  (about 670 lines each, about 140 differing) once in `arch/mod.rs`, taking the token, the
-  `target_feature` literal and the block constants. *Done when:* every kernel bit for bit on
-  both architectures (CI's x86_64 and arm64 jobs); D9's protocol on the three machines
-  (code placement). *Machines:* locust, Kathleen.
+- [x] **CHA.12 One entry-point macro set in tetraleaf-simd.** `arch/entries.rs` (`isa_entries!`), every entry point `main`'s
+  instruction for instruction (`tetraleaf-simd/tools/entry_points.py`); D9 on Kathleen and locust. Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
 - [x] **CHA.13 The machine-class constants in one place.** Review 2026-11-24, C8; 2026-12-03, C8, L10; 2026-12-14, L13.
   Record `docs/helmholtz/tasks/CHA.13.md`. `helmholtz/machine.rs`: one `MachineClass::of(isa)` and one table per class
   for every class-chosen constant, partitions pinned (`tests/helmholtz/machine.rs`), every output bit for bit `main`'s;

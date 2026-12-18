@@ -32,10 +32,11 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   leaf kernels also through tetraleaf-simd and `tetraleaf_tables::helmholtz::leaf`. Do not re-derive
   one here.
 - The host FMM's leaf operators are tetraleaf-ref's, called per leaf (a decision, review 2026-11-19, C4):
-  Laplace's four (`leaf::*_many`, `leaf::*_dipoles` in `operator.rs`) and Helmholtz's charge P2L and M2P
-  (`helmholtz/operator.rs`). There is no second trusted path below them, and a change to the oracle's leaf
+  Laplace's P2L and M2P (`leaf::*_many`, `leaf::p2l_dipoles` in `operator.rs`) and Helmholtz's charge P2L and
+  M2P (`helmholtz/operator.rs`). There is no second trusted path below them, and a change to the oracle's leaf
   arithmetic moves the FMM's times. Batched leaf kernels only where a profile showed it: the Helmholtz P2M
-  and L2P and the dipoles' P2M and P2L, in `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3).
+  and L2P and the dipoles' P2M and P2L, in `tetraleaf_tables::helmholtz::leaf` (CH4.9a2b, CH4.9b2, CH9.0c3);
+  Laplace's P2M and L2P by `tetraleaf_simd::LeafKernel` (CH4.9c), `P2pChoice::Reference` the reference.
 - Geometry comes from integer keys: tables by `morton::child_index` and V-list offset, frames between
   boxes from `geometry::relative_frame`. Never form a shift as a difference of floating-point centres
   in library code.
@@ -46,8 +47,8 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   operator and sized at construction or from the plan (the waves, RCR and diagonal buffers; the one
   exception, the diagonal signature buffer, grows once in a level call only where nothing sized it).
 - The precision dispatch (f32/f64 by `TypeId`) lives in one crate-private module, `src/precision.rs`; no
-  other `TypeId` chain or downcast on the scalar (review 2026-12-14, C17; f32 device work, CH7.7, may
-  replace it by a sealed trait).
+  other `TypeId` chain or downcast on the scalar (review 2026-12-14, C17; kept at CH7.7, whose f32 device
+  path needed two two-arm dispatches, `device::driver` and `open_device`, not a sealed trait).
 - No `unsafe` (`forbid` in `Cargo.toml`), no atomics, no global pool, no direct `cubecl` dependency.
 - Determinism, the crate's central guarantee: every output is the same bits at every thread count,
   overlap setting, chunk width, buffer bound and split setting, from run to run, and on P ranks the
@@ -182,9 +183,11 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   a chunk is a one-vector charge chunk's; with `SourceType::Charges` (the default)
   `evaluate_sources(HelmholtzSources::charges(c))` is `evaluate(&[c])` bit for bit, and a charge path's
   output keeps its bits.
-- The approximate M2Ls (the exponential M2L, the diagonal form) are f64 only (f32 for the form at
-  ε ≥ 10⁻⁴, D3), and their FMM errors stay within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of
-  Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
+- f32 (CH7.7): ε ≥ `F32_MIN_TOLERANCE` (10⁻⁴), refused below in step 1 (`F32Tolerance`); the RCR tables'
+  f32 range checked before the build (`range::check_for` with the scalar's width); `check_f32` holds the
+  f32 FMM to the direct sum. Auto takes no waves in f32; a named `PlaneWave` runs (within 1.06× Rotation's,
+  CH7.7). The diagonal form in f32 at ε_form ≥ 10⁻⁴ (D3). The approximate M2Ls' FMM errors stay
+  within `PLANE_WAVE_RATIO` and `DIAGONAL_RATIO` (1.1) of Rotation's. A converted near pair (V, W, X) is exact: within `NEAR_ERROR_BOUND` of the rules off.
 - `HelmholtzFmmBuilder` holds the user's settings alone (the problem, the resources, the M2L); every
   other setting is a setter of the hidden `HelmholtzTuning` (`builder.tune(|t| …)`, CHA.5c), read in the
   build as `self.tuning.<field>`; `doc(hidden)` is the convention, not a feature (CHA.5g).
@@ -253,7 +256,7 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - Cost model per level and kind (CHA.7d1–d3), cut (CHA.7e2): `check_level_counts`, `check_work_cut`.
 - Routing (CHA.7b), top cap (CH8.1b), buffers (CH8.8): `check_routing`, `check_top_cap`, `check_multipole_buffers`.
 - Assigned `Global` locals (CH8.6b, CH8.7), local windows (CH8.1d): `check_global_locals`, `check_level_memory`.
-- Dense, Classes, Batched, Auto (CH3.2a–d, CH4.0): "M2L"; `check_tables`, `check_auto`.
+- Dense, Classes, Batched, Auto (CH3.2a–d, CH4.0; rows CH4.0f): "M2L"; `check_tables`, `check_auto`, `check_batched_term`.
 - Exponential M2L (CH6.1d–h, CH6.2a–i): "M2L"; `tests/helmholtz/plane_wave.rs`, `check_plane_wave`.
 - Waves only where V pairs (CH8.5, CH4.7b1a, CH4.7b2c): `check_wave_tables`, `check_v_free_after_plan`.
 - Pool caps (CH4.7a, CH4.7b2d1): `check_thread_cap`, `check_work_cap`, `check_early_pool`.
@@ -362,9 +365,11 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   `/verify`'s device check; `--features cuda` also repeats `tests/mpi_exec/` and runs `helmholtz_device`.
 
 ### The Helmholtz device path (`helmholtz::device`; CH7.2a–c, CH7.3d, CH7.1b, CH7.1c, CH7.4b, CH7.5d2)
-- f64 only, on CUDA: f32 with a device backend and Metal are refused in step 1
-  (`HelmholtzFmmError::DevicePrecision`), `pair_calls` with a device (`DevicePairCalls`), and a device on
-  some ranks only in step 2 (`BackendDiffers`); the f32 contracts are CH7.7's.
+- f64 and f32 on CUDA, f32 on Metal (CH7.7; the operator generic over `DeviceScalar`): f64 on Metal is
+  refused in step 1 (`SettingsError::PrecisionUnsupported`, as Laplace's), `pair_calls` with a device
+  (`DevicePairCalls`), and a device on some ranks only in step 2 (`BackendDiffers`). f32 keeps the host's
+  contract (`F32_MIN_TOLERANCE`, the f32 range); `helmholtz_device`'s f32 cases run on CUDA and Metal,
+  Metal's only checks.
 - A kind runs on the device only where its kernel exists; every other kind is the wrapped
   `HelmholtzOperator`'s on the same data, so with every kind on the host (`host_fallback`) the output is
   the host FMM's bit for bit (`tests/helmholtz_device.rs` at 1, 2 and 4 ranks).

@@ -88,7 +88,8 @@ was added and what was measured, in the task record that added it (Laplace: `doc
 - `helmholtz::range` states the f64 limits of the RCR tables (the translations' power factor, the M2L's
   recursion) and `check` refuses a tree's degrees before any table is built, from k̂₀, the degrees and
   the levels alone (constraint 9). Keep it in step with `HelmholtzTables::build`'s parts; `Shift::new`'s
-  finiteness assert is the net under it. f32 ranges are not checked here (CH7.7).
+  finiteness assert is the net under it. f32 tables (the f64 rounded): `check_for` with `Width::F32` also
+  holds every stored M2L coefficient (and M2M's and L2L's) to f32's largest value (CH7.7).
 
 ### Order of operations and bits
 - Builds are deterministic: the same inputs give bit-identical tables and cache files. The crate runs no
@@ -101,9 +102,11 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   sum; they define `WaveKernel`'s chains (keep the two in step); everything else rounds products and sums
   apart (an x86_64 build without `fma` makes `mul_add` a library call). The Helmholtz exponential M2L,
   the diagonal form and the leaf operators use none.
-- The diagonal form's products are one column kernel (`gemm_acc`: each element its chain over the inner
-  index ascending), so a box's bits never depend on its batch, position, `BLOCK_BOXES` or `RING_BLOCK`:
-  no `mul_add`, no reassociation, no sum across boxes. Its level driver (`m2l_level`) fixes the order of
+- The diagonal form's products are one column kernel (`tetraleaf_simd::DiagonalKernel::product`, Helmholtz
+  CH4.2d; the tests' `gemm_acc` restates its chain: each element its chain over the inner index ascending),
+  so a box's bits never depend on its batch, position, `BLOCK_BOXES`, `RING_BLOCK` or the ISA: no `mul_add`,
+  no reassociation, no sum across boxes. `pair_with` runs the pair through `DiagonalKernel::pair`;
+  `pair`, the scalar loop, is its oracle (`tests/helmholtz/diagonal_isa.rs`) and tetraleaf-exec's level call (faster on short runs, group F). Its level driver (`m2l_level`) fixes the order of
   each target's pairs, and tetraleaf-exec's threaded level call keeps it. The leaf operators: `LeafP2m`
   sums the lanes pairwise in a fixed order, so a leaf's multipole depends on its points and charges in
   their order alone; in `LeafL2p` no lane reads another, so a target's outputs depend on its offset and
@@ -225,7 +228,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   chains; for the device arrays (`arrays_match_the_steps`) tetraleaf-kernels' checks, root CLAUDE.md).
 
 ## Allowed dependencies
-tetraleaf-math, tetraleaf-ref, num-traits, thiserror (the cache's errors); dev-dependencies: proptest,
+tetraleaf-math, tetraleaf-ref, num-traits, thiserror (the cache's errors), tetraleaf-simd (the diagonal form's
+kernels, Helmholtz CH4.2d; so its `Conversions` and `pair_with` take `SimdScalar`); dev-dependencies: proptest,
 tetraleaf-test-support (the tests' generator, Helmholtz CHA.4).
 Not allowed: MPI, tetraleaf-octree, tetraleaf-plan or CubeCL; rlst (foreseen for C6.2's SVD
 compression, dropped at Phase 6 T1; if it comes, without its `mpi` feature, so that the tests still

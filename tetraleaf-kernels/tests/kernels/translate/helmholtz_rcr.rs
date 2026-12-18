@@ -21,7 +21,7 @@
 //!   two launches; a view split into two launches by rows; vector v of three against the
 //!   one-vector launch; other units per cube (7, or the device's most); on complex k, real k
 //!   (one and two planes) and Yukawa.
-//! - **Refusals and panics**: f32, a degree above every capacity, a degree above the device's
+//! - **Refusals and panics**: a degree above every capacity, a degree above the device's
 //!   shared memory, mismatched lengths, a selector past the tables, an input past its start, no
 //!   vector, a stride below the step's degree, more groups in the view than in the tables.
 //!
@@ -983,7 +983,8 @@ fn refusals(device: &mut Device) {
     let initial = values(&mut rng, rows.len() * out_box);
     let layout = RcrLayout::default_for(device.info(), 8);
 
-    // f32.
+    // f32 (Helmholtz CH7.7, refused before it): M2M with the tables rounded to f32 runs and agrees
+    // with f64's within C (p + 1) u of f32 relative to the largest output (C = 10).
     let re32: Vec<f32> = call.re.iter().map(|&x| x as f32).collect();
     let im32: Vec<f32> = call.im.iter().map(|&x| x as f32).collect();
     let blocks32: Vec<f32> = call.blocks.iter().map(|&x| x as f32).collect();
@@ -1025,10 +1026,40 @@ fn refusals(device: &mut Device) {
         first_input: 0,
         input: input32.as_slice(),
     };
-    assert!(matches!(
-        helmholtz_rcr(device, layout, &inputs32, out32.as_slice_mut()),
-        Err(KernelError::UnsupportedPrecision { .. })
-    ));
+    helmholtz_rcr(device, layout, &inputs32, out32.as_slice_mut()).unwrap();
+    let mut got32 = vec![0.0f32; initial.len()];
+    device.download(out32.as_slice(), &mut got32).unwrap();
+    let tables64 = HelmholtzRcrTables::upload(device, &call.arrays()).unwrap();
+    let input64 = device.upload(&input).unwrap();
+    let mut out64 = device.upload(&initial).unwrap();
+    let inputs64 = HelmholtzRcrInputs {
+        plan: &plan,
+        view: &view,
+        tables: &tables64,
+        kind,
+        vectors: 1,
+        input_degree: call.q_in,
+        output_degree: call.q_out,
+        first_input: 0,
+        input: input64.as_slice(),
+    };
+    helmholtz_rcr(device, layout, &inputs64, out64.as_slice_mut()).unwrap();
+    let mut got64 = vec![0.0f64; initial.len()];
+    device.download(out64.as_slice(), &mut got64).unwrap();
+    let scale = got64.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    let worst = got32
+        .iter()
+        .zip(&got64)
+        .fold(0.0f64, |m, (a, b)| m.max((f64::from(*a) - b).abs()));
+    let limit = 10.0 * (call.q_in.max(call.q_out) + 1) as f64 * f64::from(f32::EPSILON);
+    assert!(
+        scale > 0.0 && worst <= limit * scale,
+        "M2M in f32: {worst:e} from f64 of {scale:e}"
+    );
+    println!(
+        "  M2M in f32: {:.2e} of the largest output from f64's (bound {limit:.1e})",
+        worst / scale
+    );
 
     // A degree above every capacity, and one above the device's shared memory.
     let largest = CAPACITIES[CAPACITIES.len() - 1];

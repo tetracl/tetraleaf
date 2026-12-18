@@ -222,3 +222,18 @@ timed: the group's campaigns ran before both.
 - **CH2.1d3d's halving**: no rule reads the halved count (decision 8); Yukawa's cost model is refitted on the halved runs (§8).
 
 ## 10. Checks
+
+On the final tree (merged with main at 087d8095, CHA.19 and CHA.22), unless named:
+
+- **The M6** (correctness only; tests at opt-level 1, `target/opt1`): `cargo fmt --all -- --check`; Clippy `-D warnings` of
+  tetraleaf-tables, -exec and -validate (all targets) and of exec with `--features cuda`; rustdoc `-D warnings` of exec and
+  validate; exec's lib and `tests/helmholtz` (196 passed, 1 ignored); validate's tests; tetraleaf-tables' tests (before the
+  merge with CHA.19, unchanged since); the Helmholtz MPI executables `helmholtz_fmm`, `_m2l`, `_near`, `_yukawa`, `_node`,
+  `_device` at 1, 2 and 4 ranks (18 passed, `run-mpi-tests.sh`); `.github/scripts/repo-checks.py`; `group-d-tables.py selftest`.
+- **Kathleen** (2-node `small` jobs, tree 1cc87693: the code but NEON's constants, which no x86 class reads, and the merge with
+  CHA.19/CHA.22): `check.sbatch root strict` (693749, node-c11b-[040-041], every step passed, 46 min), `mpi.sbatch 1 2 4 8`
+  (693750, the same nodes, passed, 59 min), exec with `--features cpu` before CHA.19 removed it: Clippy, the `device_` operator
+  tests, `helmholtz_device` (693751, node-c11a-[077,080], passed).
+- **dps31** (`/verify`'s device check, CUDA on the RTX A4000, correctness only): DPS31_RESULT
+- **CI** on the PR: every job green or skipped on each push (the last before this merge 47decd9f's).
+

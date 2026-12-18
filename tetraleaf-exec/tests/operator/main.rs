@@ -28,6 +28,7 @@ mod device_translate;
 mod dipoles;
 mod generic;
 mod leaf;
+mod leaf_kernel;
 mod p2p_choice;
 mod panics;
 mod precision;

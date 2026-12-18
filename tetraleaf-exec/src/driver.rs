@@ -168,6 +168,10 @@ pub(crate) struct Columns<T> {
     pub(crate) targets: Vec<usize>,
 }
 
+/// One task of [`Execution::row_blocks`]: the box index of its block's first chunk, its rows,
+/// and those rows of each of the block's columns.
+type RowTask<'a, T> = (usize, Range<usize>, Vec<&'a mut [T]>);
+
 /// Where the level calls run, and the scratch sets they use (operator module
 /// documentation, "Threads" and "Scratch").
 #[derive(Debug)]
@@ -262,6 +266,63 @@ impl<S: Send> Execution<S> {
                 let scratch = self.first();
                 for (i, block) in output.as_mut_slice().chunks_mut(size).enumerate() {
                     body(base + i * targets, block, scratch);
+                }
+            }
+        }
+    }
+
+    /// Runs `body(first, rows, columns, scratch)` for every block of `targets` consecutive
+    /// chunks of `output` (as [`blocks`](Self::blocks)) and every row slice `rows` between
+    /// consecutive `cuts` (Helmholtz CH4.0f): the block's values are columns of `n` (each chunk
+    /// a whole number of them), and `columns[c]` holds rows `rows` of the block's column c. The
+    /// tasks (block, slice) run in order on the calling thread, or in the pool; tasks of one
+    /// block write disjoint rows of its columns. `cuts` is ascending from 0 to `n`.
+    pub(crate) fn row_blocks<T: Send, F>(
+        &mut self,
+        mut output: LevelSliceMut<'_, T>,
+        targets: usize,
+        n: usize,
+        cuts: &[usize],
+        body: F,
+    ) where
+        F: Fn(usize, Range<usize>, &mut [&mut [T]], &mut S) + Sync,
+    {
+        debug_assert!(
+            cuts.first() == Some(&0) && cuts.last() == Some(&n),
+            "cuts {cuts:?}"
+        );
+        let (size, base) = (output.size() * targets, output.first());
+        let slices = cuts.len() - 1;
+        let mut tasks: Vec<RowTask<'_, T>> = Vec::new();
+        for (i, block) in output.as_mut_slice().chunks_mut(size).enumerate() {
+            let first = tasks.len();
+            for range in cuts.windows(2) {
+                let columns = Vec::with_capacity(block.len() / n);
+                tasks.push((base + i * targets, range[0]..range[1], columns));
+            }
+            for column in block.chunks_exact_mut(n) {
+                let mut rest = column;
+                for (s, range) in cuts.windows(2).enumerate() {
+                    let (slice, after) = rest.split_at_mut(range[1] - range[0]);
+                    tasks[first + s].2.push(slice);
+                    rest = after;
+                }
+            }
+            debug_assert_eq!(tasks.len(), first + slices);
+        }
+        match (&self.pool, self.serial) {
+            (Some(pool), false) => {
+                let sets = &self.scratch;
+                pool.install(|| {
+                    tasks.par_iter_mut().for_each(|(first, rows, columns)| {
+                        with_scratch(sets, |s| body(*first, rows.clone(), columns, s))
+                    });
+                });
+            }
+            _ => {
+                let scratch = self.first();
+                for (first, rows, columns) in &mut tasks {
+                    body(*first, rows.clone(), columns, scratch);
                 }
             }
         }

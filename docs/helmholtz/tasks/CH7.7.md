@@ -1,0 +1,188 @@
+# CH7.7 Helmholtz on the device in f32 and on Metal
+
+Started 2026-12-18 on `tbetcke/h-ch7-7` (the locust lane, its last task; a lone task under the merged groups' rules).
+Roadmap: "CH7.7 Helmholtz on the device in f32 and on Metal" (added on 2026-12-12 by the plan to H9.G, decision 7; off the
+priority list). Proposal: §10 has no CH7.7 row (CH7.7 grew from CH7.1's and CH7.2's f32 Alsos, which are §10 CH7.1 and
+CH7.2): §6.5 "Precision", decision D3 (§12), risk R9; CONVENTIONS §3.15 "Precision and range" reserves f32 for this task.
+Part of #147 (H7).
+
+## Goal
+Settle the Helmholtz family's f32: its ranges and accuracy contracts on the host first (the host FMM has never run in f32
+end to end; CONVENTIONS §3.15 reserves f32 to this task), refusals where they fail, then the device path in f32 on CUDA and
+on Metal within those contracts, or refused; D3 read again.
+
+## Acceptance (the roadmap's *Done when*, verbatim)
+"the f32 items of CH7.1 (review 2026-11-12, M9: the degrees f32 supports; the f32 RCR tables of CH2.3b's probe; M30; M34)
+and of CH7.2 (A7, M17: the phase bound at c_leaf = 4) settled as accuracy contracts or refusals; f32 on CUDA and on Metal
+within them, or refused; D3 read again." Also (group I, decision 3): "whether a sealed precision trait replaces
+`tetraleaf-exec`'s private `precision` module (review 2026-12-14, C17) once f32 device paths exist."
+
+The items, from the reviews and CH7.1's and CH7.2's lines (`git show 225bcd35:docs/helmholtz/roadmap.md`):
+1. **M9**: §3.15 absorbs no double factorial, so stored ĵ_n-type quantities carry 1/(2n + 1)!!, ≈ 10⁻⁴¹ at n = 30, below
+   f32's normal range (1.18·10⁻³⁸); the degrees f32 supports stated and refused beyond.
+2. **CH2.3b's probe**: the f32 RCR tables (the f64 tables rounded, unchecked) overflow silently from M2L degree 18 on level
+   2 (2q = 36) at k̂₂ = 10⁻⁶i, 0.01i and 0.3; `plane_wave::auto_waves_by_the_machine_class_and_the_damping` builds such an
+   f32 operator (degree 22, never applied): refuse before the build, as `range` refuses f64's.
+3. **M30**: the diagonal form's f32 identity tests do not take the `Far` placement at 2E (it measures 2.27 E per pair).
+4. **M34** (its f32 part, the H7 review): ε_l reaches ε/250 at kD = 500 under complex k's term, so complex k's levels in
+   f32 ask for ε_l far below D3's 10⁻⁴.
+5. **A7/M17**: P2P's phase in f32 at c_leaf = 4 with V pairs as near pairs: Re(k̂) r ≤ 176, the kernels' contract
+   (32 + 12|k̂|r) u ≈ 1.3·10⁻⁴ per term, above D3's 10⁻⁴.
+6. **f32 on CUDA and Metal** within the contracts, or refused.
+7. **D3 read again** (proposal §12, §6.5, §1.3).
+8. **C17** (the Also): the precision module or a sealed trait.
+
+## Read first
+- Proposal §2 (constraints 1, 2, 8, 9), §3.6 "f32", §6.5, §12 D3, R9; CONVENTIONS §3.9, §3.15 "Precision and range",
+  §3.10 (the version bump).
+- `tetraleaf-tables/src/helmholtz/range.rs` (the f64 range), `tetraleaf-math`'s `coaxial::m2l_in_range`.
+- `tetraleaf-exec/src/helmholtz/{fmm.rs (open_device, check_range in build), operator.rs (check_range), operator_diagonal.rs
+  (DIAGONAL_F32_MIN_TOLERANCE)}`, `tetraleaf-exec/src/precision.rs`, `helmholtz/device/*` (concrete in f64).
+- `tetraleaf-kernels/src/{common.rs (require_f64), helmholtz_*.rs}` and their tests (`tests/kernels/`).
+- `tetraleaf-validate/src/helmholtz_accuracy.rs` (`Case`, `run_output`: f64 only), `helmholtz_flags.rs`.
+
+## Changes
+Stages, each its own commits:
+- **A. The harness in f32** (`tetraleaf-validate`): `Case::precision` (`F64` in both constructors), `--precision f64|f32`
+  in `helmholtz_flags`; `run_output` builds `HelmholtzFmm<T>` for the named T (points, charges, moments rounded once to T;
+  the output widened to f64 for the oracle). The column "M2L" of an f32 row ends with `/f32`.
+- **B. The host's f32 range and contract** (`tetraleaf-tables` `range`, `tetraleaf-exec` `helmholtz`): `range::check`
+  and its limits per precision (f32's largest finite value for the RCR tables' translations and M2L recursion, item 2;
+  the stored double factorial's underflow below f32's smallest normal value, item 1); `HelmholtzOperator::check_range`
+  per `T`; the builder refuses before any table what the contract refuses (the tolerance below the floor, the M2L
+  choices that fail in f32), with a `HelmholtzFmmError` variant per refusal, agreed in step 1. The approximate M2Ls in f32
+  (the waves; the diagonal form's f32 rule exists, D3) by the probe's data.
+- **C. The device in f32**: the kernels' `require_f64` lifted per kernel for f32 once its f32 test holds its contract on
+  CUDA (dps31) and Metal (the M6); `HelmholtzDevice` generic over the scalar; `open_device` accepts f32 on CUDA and Metal
+  within B's contract (Metal refuses f64 as Laplace's does, `PrecisionUnsupported`); a kind whose kernel fails f32 stays on
+  the host operator (its fallback), named.
+- **D. The record**: CONVENTIONS §3.15 "Precision and range" states f32's ranges, `CONVENTION_VERSION` 5 → 6 (the
+  fixtures' headers regenerated by `tools/fixtures/`; the convention rules of root `CLAUDE.md`, taken as recommended);
+  proposal §6.5, §12 D3, R9 amended inline with Appendix A's line; the crates' `CLAUDE.md`; the report
+  `tetraleaf-validate/results/helmholtz-ch7-7.md`.
+- Public API: `HelmholtzFmmError` gains f32 refusals; `DevicePrecision` narrows to what stays refused; `tetraleaf-tables`'
+  `range` gains a precision argument. No `tetraleaf-plan` change; no Laplace path changes (the kernels' Laplace code is
+  untouched; `require_f64` only guards Helmholtz kernels).
+- Transfers (rule 9): the device's residency is CH7.8's, unchanged; f32 halves every buffer and transfer of the f64 path
+  (the same values per level call and per evaluation, 4 bytes each); no new movement.
+
+## Tests that prove it
+- `tetraleaf-tables`: `range::check` in f32 refuses CH2.3b's probe cases (level 2, k̂₂ = 10⁻⁶i, 0.01i, 0.3, q = 18) and
+  passes q = 17; the double factorial's limit at the degree where 1/(2n + 1)!! leaves f32's normal range; f64 unchanged
+  (its tests as they are).
+- `tetraleaf-exec` host: the f32 FMM against the f64 direct sum within ε (φ and ∇φ, relative L2 at the samples) on the
+  contract's corners (real k low and high frequency, complex k, Yukawa; ε 10⁻³ and the floor), at 2 threads and P ranks
+  bit for bit against one rank (constraint 2); the refusals at their edges (each a build that fails on every rank, before
+  any table). In `helmholtz_fmm` (the core's errors) or a new small check in the family that fits.
+- `tetraleaf-kernels`: each Helmholtz kernel's f32 test against `tetraleaf_ref` in f64 at its contract in u = 2⁻²⁴ (the
+  f64 contract's form), on CUDA and Metal; the diagonal identity tests in f32 at the uniform placement at 2E and `Far` at
+  the measured 2.33E′ bound named (item 3).
+- `tetraleaf-exec` device: `helmholtz_device` in f32 on CUDA (dps31) and Metal (the M6): against the host f32 FMM of the
+  same settings, errors against the direct sum within the reading below, P ranks bit for bit the one-rank device FMM; the
+  refusals that stay.
+
+## Readings, stated before the runs (rule 8)
+- **The host f32 contract.** Measure: relative L2 of φ and of ∇φ at the samples against the f64 direct sum (the harness's
+  default measure), at `Case::defaults` with `--precision f32`. A configuration is *within target* when both errors are
+  ≤ ε, no margin. The probe's grid (stage B's runs): W1 at Re kD 10, 100, 500 (real k), complex k Re kD 100 with Im kD 1
+  and 10, Yukawa κD 1 and 30 (`--kd 0 --kim`), each at ε 10⁻³ and 10⁻⁴, random density, and the constant density at the
+  high-frequency and complex corners (the worst the record names, CH4.3c3; rule 3). A regime (real low frequency, real high
+  frequency, complex, Yukawa) × ε that fails anywhere is refused at that ε; one that passes everywhere is the contract.
+- **The f32 floor** (added after the probe at 10⁻³ and 10⁻⁴, before these runs): the probe's grid at 10⁻⁵ and 10⁻⁶
+  (`ch7-7-runs.sh floor`); the floor is the smallest of 10⁻⁴, 10⁻⁵, 10⁻⁶ at which every regime is within target, and a
+  tolerance below it is refused in f32 (D3's 10⁻⁴ if 10⁻⁵ fails anywhere).
+- **The approximate M2Ls in f32.** The waves and the diagonal form within `PLANE_WAVE_RATIO`/`DIAGONAL_RATIO` (1.1) of
+  Rotation's f32 error on the same case, else that form is refused in f32 (Auto takes no waves in f32, and the named
+  `PlaneWave` refuses f32).
+- **The device f32.** Errors ≤ ε and ≤ 2× the host f32 FMM's on the same case (the device's rounding is its own; f64's
+  0.1 % does not carry to f32's u), on CUDA and Metal; a kernel whose f32 test fails its contract keeps its kind on the
+  host in f32.
+
+## Checks
+`/verify` with this plan: fmt, Clippy (workspace, `metal`, `cuda`), docs, the crates' tests; `cargo test --workspace` at
+opt-level 1 and the MPI list at 2 and 4 ranks (dps31: the lane's heavy checks; the M6 keeps the crates touched);
+`/verify`'s device check: dps31 CUDA (kernels' suite with the ignored, exec with `cuda`, `helmholtz_device` and `mpi_exec`
+at 1, 2, 4 ranks), the M6 Metal (kernels' and exec's ignored device tests, outside the sandbox); fixtures regenerated
+and their tests; `repo-checks.py`; `cargo deny` unchanged (no manifest change planned).
+
+## Machine runs
+- The M6: the probe's accuracy runs (correctness only, no timing), Metal's tests.
+- dps31: CUDA f32 correctness (kernels, exec, `helmholtz_device`), the workspace checks.
+- locust: none planned (no timing: f32's times are not a decision here). Constraint 1's D9: not needed if no Laplace path
+  changes (the plan changes none); if one does, D9 on locust through the ledger.
+
+## Constraints and risks
+- Constraint 1: Laplace untouched (its kernels and paths); f64's Helmholtz outputs bit for bit (the f64 range check
+  unchanged; every f64 test as it is).
+- Constraint 2: f32 keeps determinism (threads, ranks) as f64 does.
+- Constraint 8: precision is a capability: Metal refuses f64 by `PrecisionUnsupported`, never a cast.
+- Constraint 9: the refusals read only agreed inputs (k, ε, the degrees, the levels).
+- Risks: the subnormal flush on Metal (and CUDA's `ftz`) on the stored low-frequency coefficients (item 1); Metal's
+  `sin`/`cos` accuracy at arguments to 176 rad (item 5); Metal's 32 KiB of shared memory against the leaf and diagonal
+  kernels' tiles; usage held back (the coordinator, 2026-12-18): lean subagents.
+
+## Members and checkpoints
+- A (the harness in f32): done, `faa2394b`.
+- B (the host's f32 range and floor): done, `609d011f`. Runs on the M6 (accuracy only), raw outputs in
+  `~/projects/fmm-archive/m6/ch7-7/{probe,floor,forms}` (`ch7-7-runs.sh probe|floor|forms|refusal`, W1 at N = 3·10⁴,
+  one rank, one thread, `--settings defaults`):
+  - probe (10⁻³, 10⁻⁴): every case within ε, φ and ∇φ; f32 ÷ f64 0.99–1.05 on real k and Yukawa at κD = 1, up to
+    11.8 under complex k (f32's floor, about 6·10⁻⁷ in φ, 1.5·10⁻⁵ in ∇φ at the constant density).
+  - floor: 10⁻⁵ misses on the constant density under complex k (∇φ 1.43·10⁻⁵); 10⁻⁶ NaN on Yukawa κD = 30 (degrees
+    19–20 at s < 1), refused by the new range check ("level 4's M2L tables leave f32's range at degree 20").
+  - forms: named PlaneWave in f32 1.00–1.06× Rotation's f32; the diagonal form in f32 1.00–1.01× Rotation's with the
+    form off; complex k's levels take no f32 diagonal level (ε_l < 10⁻⁴, M34).
+  - `helmholtz_fmm` at one rank (opt-level 1, 40.7 s): `check_f32` on six scenarios and the refusals pass.
+- C (the device in f32): done, `601fd075`, `aa113d3e`, `46…` (the f32 cases' names). The kernels' f64 scalar arguments
+  put `double` into Metal's MSL ("Validation Error" on `helmholtz_tiled_kernel_f_f32`): every float scalar is now `F`,
+  rounded once on the host (`DeviceFloat::round_from`), the leaf kernels' τ and rescale f32's. `HelmholtzDevice<T:
+  DeviceScalar>`; `open_device` takes f32 on CUDA and Metal, f64 on Metal `PrecisionUnsupported`. Metal (the M6):
+  `helmholtz_device`'s seven f32 cases pass at 1, 2 and 4 ranks, every kind on the device, errors within 1.02× the host
+  f32 FMM's, device − host ≤ 6.5·10⁻⁷. CUDA: dps31's run (Pending runs).
+- D (the record): CONVENTIONS §3.15 "Range (f32)", version 6, the fixtures regenerated; proposal §1.3, §3.6, §6.5, §8,
+  §12 amended with Appendix A's line; the crates' CLAUDE.md; the report; the roadmap's line and D3.
+
+## Decisions taken as recommended (standing rule, 2026-12-17)
+1. Scope: the host's f32 contract first (stages A, B), then the device (C), in one PR (recommended over refusing f32 on
+   the device outright: the kernels are generic and the guard is one line each; over splitting: no sign-off or run holds a
+   part).
+2. The reading of "within target" and the grid above, before the runs.
+3. f32's floor: 10⁻⁴ (`F32_MIN_TOLERANCE`, refused below it in step 1), by the reading (10⁻⁵ fails on one regime).
+4. f32's range (item 2): the M2L coefficients as stored in f32 checked before the build (q ≤ 17 at s < 1, CH2.3b's probe
+   exactly; 31 at k̂₂ = 3 + 0.5i); the translations' f32 limit measured equal to f64's (coefficients of order one), so
+   their check adds nothing in practice but stays (a superset at q_{l+1}).
+5. M9 (item 1): stated, not refused: on an M2L level of s < 1 the f32 range keeps q ≤ 17, so 1/(2q + 1)!! ≥ 4.5·10⁻²⁰
+   stays normal; elsewhere a flushed coefficient carries a term below (√3/4)^28 ≈ 6·10⁻¹¹ of the sum, under f32's u.
+6. The waves in f32: Auto takes none (as before), a named `PlaneWave` is not refused (within 1.06× Rotation's).
+7. A7/M17 (item 5): the phase bound (32 + 12|k̂|r) u is per term; the FMM at kD = 500 with V pairs as near pairs
+   measured within ε at 10⁻⁴ (4.7·10⁻⁶; f64 4.5·10⁻⁶): f32's contract is the FMM's at ε ≥ 10⁻⁴, the bound not a refusal.
+8. M34 (item 4): settled by the form's f32 rule (`DIAGONAL_F32_MIN_TOLERANCE` on ε_l): complex k's levels stay on RCR in
+   f32, measured within ε.
+9. M30 (item 3): no f32 test of the form reads 2E at any placement: the kernels' f32 checks compare the f32 chain with
+   f64's in f32's u, and the FMM's f32 errors are held to ε.
+10. The kernels' f32 tests: each Helmholtz kernel family's f32 refusal became a small f32-against-f64 check (P2P,
+    dipole P2P, P2M and L2P, P2L and M2P, S → F, the waves' M2L; CUDA), and every kernel's f32 accuracy in situ is
+    `helmholtz_device`'s f32 cases (CUDA and Metal) against the host f32 FMM and the direct sum (recommended over
+    making the 9,600 lines of f64-typed kernel tests generic; the Helmholtz kernel suites stay CUDA-only, so Metal's
+    coverage is the FMM-level check).
+11. f64 on Metal: refused by Laplace's `SettingsError::PrecisionUnsupported`; `HelmholtzFmmError::DevicePrecision`
+    removed (its one use).
+12. The device's f32 reading: errors ≤ the scenario's bound and ≤ 2× the host f32 FMM's (`F32_ERROR_FACTOR`).
+13. C17: the precision module kept (two two-arm dispatches; a sealed trait rebinds every item for no gain).
+14. CONVENTIONS: "Range (f32)" with `CONVENTION_VERSION` 6 (the convention text asks for the bump), the fixtures
+    regenerated by their generators (headers only).
+15. The harness: `--precision` a shared flag (`Case::precision`), `--backend` `helmholtz_accuracy`'s own (as
+    `helmholtz_fmm3d`'s).
+
+## Pending runs
+None. Done (dps31, CUDA): the kernels' suite with the ignored (133), exec with `cuda` and its ignored gates, validate's
+`device_fmm`, `helmholtz_device` at 1, 2 and 4 ranks (the f32 cases: every kind on the device, errors within 1.04× the host
+f32 FMM's). `mpi_exec` with `cuda` fails on a Laplace debug assertion that `main` (dae85a58) fails identically on dps31
+(pre-existing, reported to fmm-8a). The runs were:
+- dps31 (CUDA), PR #422 draft until it reports: the first pass (`/local/betcke/logs/ch7-7-dps31.log`, steps in
+  `/local/betcke/logs/ch7-7/`; the tree before the self-review fixes) for exec's ignored gates; then a second pass on the
+  final tree (kernels' CUDA suite, exec with `cuda`, `helmholtz_device` and `mpi_exec` at 1, 2, 4, validate's
+  `device_fmm`). Decides: the acceptance item "f32 on CUDA" and the report's §4.2.
+
+## Open questions
+None (every question takes the recommended option).

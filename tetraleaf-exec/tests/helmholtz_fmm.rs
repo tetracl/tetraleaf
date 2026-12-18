@@ -63,16 +63,16 @@ use mpi::traits::{Communicator, CommunicatorCollectives, Group};
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{FmmError, MultipoleRouting, OperatorKind, SettingsError};
 use tetraleaf_exec::helmholtz::rules::{
-    DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON,
-    HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86, WX_COSTS_X86, capped_threads,
-    default_max_points_per_leaf, helmholtz_costs, pruned_levels_by_spacing, table_build_costs,
-    work_capped_threads,
+    DEFAULT_C_LEAF, DEFAULT_PRUNING_THRESHOLD, F32_MIN_TOLERANCE, HELMHOLTZ_COSTS_AVX2,
+    HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_X86,
+    WX_COSTS_X86, capped_threads, default_max_points_per_leaf, helmholtz_costs,
+    pruned_levels_by_spacing, table_build_costs, work_capped_threads,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DensityError, DiagonalCosts, DiagonalTolerance,
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzFmmError, HelmholtzM2l,
     LevelM2l, MultipoleBuffers, NodeTables, OperatorError, Output, PointsPerThread, Pruning,
-    RangeLimit, Regime, TopBytes, TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind,
+    RangeLimit, Regime, TopBytes, TopCap, VNear, VRaisedPrice, Wavenumber, WavenumberKind, Width,
     WorkPerThread, WxNear,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
@@ -202,6 +202,76 @@ fn check_errors(comm: &SimpleCommunicator) {
         assert_eq!(fmm.degrees()[2], max);
         assert!(fmm.degrees().len() > 3, "rank {rank}: a tree to level 3");
     }
+    // f32 (Helmholtz CH7.7): the M2L tables in f32 stop at q = 17 on level 2 at κD = 0.08 (CH2.3b's
+    // probe; f64's limit above 80), refused before any table with the f32 width; 17 builds, and
+    // f64 builds 18.
+    let deep_in = |degree: usize, f32: bool| {
+        let mut degrees = vec![6; 17];
+        degrees[..2].fill(0);
+        degrees[2] = degree;
+        let builder = HelmholtzFmmBuilder::new(
+            Wavenumber::new(0.0, 0.08).unwrap(),
+            Degrees::PerLevel(degrees),
+        )
+        .max_points_per_leaf(8);
+        if f32 {
+            builder
+                .build::<f32, _>(&inputs.sources, &inputs.targets, comm)
+                .map(|fmm| fmm.degrees()[2])
+        } else {
+            builder
+                .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+                .map(|fmm| fmm.degrees()[2])
+        }
+    };
+    match deep_in(18, true) {
+        Err(HelmholtzFmmError::Operator(OperatorError::Range(error))) => {
+            assert_eq!(
+                (
+                    error.level,
+                    error.limit,
+                    error.degree,
+                    error.max_degree,
+                    error.width
+                ),
+                (2, RangeLimit::M2l, 18, Some(17), Width::F32),
+                "rank {rank}: {error}"
+            );
+        }
+        other => panic!("rank {rank}: f32 at degree 18: {:?}", other.err()),
+    }
+    assert_eq!(deep_in(17, true).ok(), Some(17), "rank {rank}: f32 at 17");
+    assert_eq!(deep_in(18, false).ok(), Some(18), "rank {rank}: f64 at 18");
+    // f32's tolerance floor (Helmholtz CH7.7): below `F32_MIN_TOLERANCE` refused in step 1, on
+    // every rank; at it, and f64 below it, the build goes on.
+    let at = |epsilon: f64, f32: bool| {
+        let builder = builder(&Scenario {
+            degrees: Degrees::Tolerance(epsilon),
+            ..scenario.clone()
+        });
+        if f32 {
+            builder
+                .build::<f32, _>(&inputs.sources, &inputs.targets, comm)
+                .err()
+        } else {
+            builder
+                .build::<f64, _>(&inputs.sources, &inputs.targets, comm)
+                .err()
+        }
+    };
+    let below = F32_MIN_TOLERANCE / 10.0;
+    assert!(
+        matches!(at(below, true), Some(HelmholtzFmmError::F32Tolerance(e)) if e == below),
+        "rank {rank}: f32 at {below:e}"
+    );
+    assert!(
+        at(F32_MIN_TOLERANCE, true).is_none(),
+        "rank {rank}: f32 at the floor"
+    );
+    assert!(
+        at(below, false).is_none(),
+        "rank {rank}: f64 below the floor"
+    );
 
     // A V crossover below 0 or not a number (CH4.0d2).
     for n in [-1.0, f64::NAN] {
@@ -602,6 +672,39 @@ fn check_defaults(scenario: &Scenario, comm: &SimpleCommunicator) {
     drop(fmm);
     assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
     check_one_rank(name, &defaults, &inputs, kind, &output, comm);
+}
+
+/// The FMM in f32 under the library's defaults (Helmholtz CH7.7; docs/helmholtz/tasks/CH7.7.md):
+/// within the scenario's bound against the f64 direct sum (φ and ∇φ, relative L2 at every target),
+/// 2 threads and the one-rank FMM bit for bit (constraint 2), the f64 FMM's errors printed beside.
+fn check_f32(scenario: &Scenario, comm: &SimpleCommunicator) {
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let name = &format!("{}, f32", scenario.name);
+    let shipped = shipped_builder(scenario);
+    let (fmm, output) = run_in::<f32>(&shipped, &inputs, kind, comm);
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    let degrees = fmm.degrees().to_vec();
+    drop(fmm);
+    let (_, output64) = run(&shipped, &inputs, kind, comm);
+    let (phi64, grad64) = errors(scenario, &inputs, &output64, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: degrees {degrees:?}: φ {phi:.2e}, ∇φ {grad:.2e} (f64 {phi64:.2e}, {grad64:.2e})"
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e}, bound {:.1e}",
+        scenario.bound
+    );
+    let two = shipped.clone().threads(2).tune(|t| {
+        t.points_per_thread(PointsPerThread::Off)
+            .work_per_thread(WorkPerThread::Off)
+    });
+    let (_, threaded) = run_in::<f32>(&two, &inputs, kind, comm);
+    assert_same(&format!("{name}: 2 threads"), &threaded, &output, comm);
+    check_one_rank_in::<f32>(name, &shipped, &inputs, kind, &output, comm);
 }
 
 /// Complex k with strong damping (Helmholtz CH5.1a): the cube at kD = 30 + 300i, ε = 10⁻⁶, which
@@ -2090,6 +2193,30 @@ fn helmholtz_fmm() {
     // The library's defaults (CH4.0d3): a tolerance and named degrees.
     check_defaults(&sphere_scenario(), &comm);
     check_defaults(&scenarios()[2], &comm);
+    // f32 (Helmholtz CH7.7): real k (the sphere; the clusters at p = 8, real charges), complex k
+    // (rank 0 empty), Yukawa, and real and complex k at f32's floor.
+    let floor = |scenario: Scenario, name| Scenario {
+        name,
+        degrees: Degrees::Tolerance(F32_MIN_TOLERANCE),
+        bound: ERROR_FACTOR * F32_MIN_TOLERANCE,
+        ..scenario
+    };
+    for scenario in [
+        sphere_scenario(),
+        scenarios().swap_remove(2),
+        scenarios().swap_remove(0),
+        yukawa_scenarios().swap_remove(0),
+        floor(
+            sphere_scenario(),
+            "sphere, kD = 30, ε = 1e-4, complex charges, gradients",
+        ),
+        floor(
+            scenarios().swap_remove(0),
+            "cube, kD = 20 + 2i, ε = 1e-4, complex charges, gradients, rank 0 empty",
+        ),
+    ] {
+        check_f32(&scenario, &comm);
+    }
     // `check`'s guarantees under the library's defaults, only the tree named (review 2026-12-08,
     // T10; group H): complex k with rank 0 empty (real k's are `check_defaults`').
     check_shipped(&scenarios()[0], &comm);

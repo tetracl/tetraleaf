@@ -29,7 +29,7 @@
 //!   plus the initial values; GEMM cubes of 1, 2 and 4 units a side (on a GPU also 8 and 16)
 //!   against each other. The GEMM alone against a host loop: the unit test of the module.
 //! - **A box below the first box**: S → F reads zeros for it, F → R writes nothing.
-//! - **Refusals and panics**: f32, a layout the device cannot run, a scratch of another degree
+//! - **Refusals and panics**: a layout the device cannot run, a scratch of another degree
 //!   or too few columns, a box past the expansions, a short or misstrided slice (signatures,
 //!   accumulators, locals), an offset not diagonal, a slot past its bound, a pairs view against
 //!   transfers that lack one of its classes, rows past the view, a repeated F → R box (debug
@@ -1426,7 +1426,8 @@ fn refusals(device: &mut Device) {
     let layout = DiagonalLayout::default_for(device.info());
     let len = 2 * (p + 1) * (p + 1);
 
-    // f32.
+    // f32 (Helmholtz CH7.7, refused before it): S → F of one fixed expansion in f32 runs and agrees
+    // with f64's within 10 (p + 1)² u of f32, relative to the largest sample.
     let map: Vec<_> = conversions.azimuth_map().collect();
     let legendre32: Vec<f32> = conversions
         .legendre_values()
@@ -1457,21 +1458,59 @@ fn refusals(device: &mut Device) {
         stride_degree: p,
         first_box: 0,
     };
-    let input32 = device.upload(&vec![0.0f32; len]).unwrap();
+    let fixed: Vec<f64> = (0..len)
+        .map(|i| (1.0 + (i % 7) as f64) / (1.0 + (i % (len / 2)) as f64))
+        .collect();
+    let narrow: Vec<f32> = fixed.iter().map(|&x| x as f32).collect();
+    let input32 = device.upload(&narrow).unwrap();
     let mut signatures32 = device.alloc::<f32>(2 * samples).unwrap();
-    assert!(matches!(
-        diagonal_s2f(
-            device,
-            layout,
-            &conversions32,
-            &columns,
-            input32.as_slice(),
-            &mut scratch32,
-            signatures32.as_slice_mut(),
-            stride
-        ),
-        Err(KernelError::UnsupportedPrecision { .. })
-    ));
+    diagonal_s2f(
+        device,
+        layout,
+        &conversions32,
+        &columns,
+        input32.as_slice(),
+        &mut scratch32,
+        signatures32.as_slice_mut(),
+        stride,
+    )
+    .unwrap();
+    let mut got32 = vec![0.0f32; 2 * samples];
+    device
+        .download(signatures32.as_slice(), &mut got32)
+        .unwrap();
+    let input64 = device.upload(&fixed).unwrap();
+    let mut scratch64 = DiagonalScratch::new(device, &device_conversions, 1).unwrap();
+    let mut signatures64 = device.alloc::<f64>(2 * samples).unwrap();
+    diagonal_s2f(
+        device,
+        layout,
+        &device_conversions,
+        &columns,
+        input64.as_slice(),
+        &mut scratch64,
+        signatures64.as_slice_mut(),
+        stride,
+    )
+    .unwrap();
+    let mut got64 = vec![0.0f64; 2 * samples];
+    device
+        .download(signatures64.as_slice(), &mut got64)
+        .unwrap();
+    let scale = got64.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    let worst = got32
+        .iter()
+        .zip(&got64)
+        .fold(0.0f64, |m, (a, b)| m.max((f64::from(*a) - b).abs()));
+    let bound = 10.0 * ((p + 1) * (p + 1)) as f64 * f64::from(f32::EPSILON);
+    assert!(
+        scale > 0.0 && worst <= bound * scale,
+        "S → F in f32: {worst:e} from f64 of {scale:e}"
+    );
+    println!(
+        "  S → F in f32: {:.2e} of the largest sample from f64's (bound {bound:.1e})",
+        worst / scale
+    );
 
     // A layout the device cannot run.
     let input = device.upload(&vec![0.0; len]).unwrap();

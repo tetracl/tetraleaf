@@ -20,7 +20,7 @@
 //!   position, the charges' launch and then the moments'), Yukawa's columns each the one-column
 //!   launch, splits, repeats, the stride, the layouts, adding into initial values within
 //!   2 (N + 1) u (|initial| + |from zero|) per value (N the terms added);
-//! - the refusals (f32, a cube of no units, p = 511, a tile beyond the shared memory) and panics
+//! - the refusals (a cube of no units, p = 511, a tile beyond the shared memory) and panics
 //!   (dipoles with three vectors, a short store).
 //!
 //! Every test prints the device and its worst ratios to the contracts.
@@ -33,7 +33,7 @@ use tetraleaf_kernels::helmholtz_leaf::{
 };
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
-use tetraleaf_kernels::{Device, KernelError, SourceKind};
+use tetraleaf_kernels::{Device, DeviceFloat, KernelError, SourceKind};
 use tetraleaf_math::radial::{bessel_j, hankel_h, modified_i, modified_k};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace};
@@ -971,30 +971,68 @@ fn dipole_empty_and_refusals(device: &mut Device) {
             &format!("{:?}: dipoles with three vectors", case.op),
         );
     }
-    // f32: refused by both.
+    // f32 (Helmholtz CH7.7, refused before it): the dipoles' P2M and P2L of one point run in f32
+    // and agree with f64's within C (p + 1) u of f32 relative to the largest value (C = 10).
+    let wide = small_dipoles::<f64>(device, layout, kind, both, p);
+    let narrow = small_dipoles::<f32>(device, layout, kind, both, p);
+    let bound = 10.0 * (p + 1) as f64 * f64::from(f32::EPSILON);
+    for (what, (a, b)) in ["p2m", "p2l"]
+        .into_iter()
+        .zip([(&narrow.0, &wide.0), (&narrow.1, &wide.1)])
+    {
+        let scale = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let worst = a
+            .iter()
+            .zip(b.iter())
+            .fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+        assert!(
+            scale > 0.0 && worst <= bound * scale,
+            "{what} with dipoles: f32 {worst:e} from f64 of {scale:e}"
+        );
+        println!(
+            "  {what} with dipoles in f32: {:.2e} of the largest value from f64's (bound {bound:.1e})",
+            worst / scale
+        );
+    }
+    println!("dipole refusals: held");
+}
+
+/// The dipoles' P2M and P2L (with `sources`) of one point at degree `p` in `T` (Helmholtz CH7.7),
+/// downloaded in f64: the small calls of [`dipole_empty_and_refusals`].
+fn small_dipoles<T: DeviceFloat>(
+    device: &mut Device,
+    layout: LeafLayout,
+    kind: HelmholtzLeafKind,
+    sources: SourceKind,
+    p: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let round = |values: &[f64]| values.iter().map(|&x| T::round_from(x)).collect::<Vec<T>>();
+    let zero = T::round_from(0.0);
     let boxes = BoxCoordinates::upload(device, &[vec![[0, 0, 0]], vec![[0, 0, 0]]]).unwrap();
     let leaves = LeafCoordinates::upload(device, &[(0, [0, 0, 0])]).unwrap();
     let offsets = PointOffsets::upload(device, &[0, 1]).unwrap();
     let view = IndexView::upload(device, &[0, 1], &[0], 1).unwrap();
     let points = device
-        .upload(&[0.1f32, 0.2, 0.3, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])
+        .upload(&round(&[
+            0.1, 0.2, 0.3, 1.0, 0.5, 0.25, -0.5, 0.5, 0.75, 0.5, -0.25,
+        ]))
         .unwrap();
-    let mut out = device.upload(&[0.0f32; 2 * 25]).unwrap();
+    let n = (p + 1) * (p + 1);
+    let mut multipole = device
+        .upload(&vec![zero; kind.multipole_planes() * n])
+        .unwrap();
     let inputs = HelmholtzP2mInputs {
         view: &view,
         source_offsets: &offsets,
         sources: points.as_slice(),
-        source_kind: both,
+        source_kind: sources,
         kind,
         level: kernel_level(kind),
         degree: p,
         stride_degree: p,
     };
-    let refused = helmholtz_p2m(device, layout, &inputs, out.as_slice_mut());
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "p2m: f32: {refused:?}"
-    );
+    helmholtz_p2m(device, layout, &inputs, multipole.as_slice_mut()).unwrap();
+    let mut local = device.upload(&vec![zero; kind.local_planes() * n]).unwrap();
     let inputs = HelmholtzP2lInputs {
         view: &view,
         box_level: 1,
@@ -1003,18 +1041,21 @@ fn dipole_empty_and_refusals(device: &mut Device) {
         leaves: &leaves,
         source_offsets: &offsets,
         sources: points.as_slice(),
-        source_kind: both,
+        source_kind: sources,
         kind,
         level: half_level(kind).1,
         degree: p,
         stride_degree: p,
     };
-    let refused = helmholtz_p2l(device, layout, &inputs, out.as_slice_mut());
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "p2l: f32: {refused:?}"
+    helmholtz_p2l(device, layout, &inputs, local.as_slice_mut()).unwrap();
+    let mut got = (
+        vec![zero; kind.multipole_planes() * n],
+        vec![zero; kind.local_planes() * n],
     );
-    println!("dipole refusals: held");
+    device.download(multipole.as_slice(), &mut got.0).unwrap();
+    device.download(local.as_slice(), &mut got.1).unwrap();
+    let widen = |values: Vec<T>| values.into_iter().map(DeviceFloat::widen).collect();
+    (widen(got.0), widen(got.1))
 }
 
 tests_on!(

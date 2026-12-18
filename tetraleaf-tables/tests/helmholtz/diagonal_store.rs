@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use tetraleaf_math::{Complex, RealScalar};
+use tetraleaf_simd::SimdScalar;
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 use tetraleaf_tables::helmholtz::diagonal::{
     CLASS_COUNT, ConversionScratch, Conversions, DiagonalM2l, TransferBuild,
@@ -168,7 +169,7 @@ fn every_input_is_in_the_key() {
 }
 
 /// The conversions' applications: S → F of a batch, then F → R of those signatures, as bits.
-fn applications<T: RealScalar>(conversions: &Conversions<T>) -> Vec<u64> {
+fn applications<T: SimdScalar>(conversions: &Conversions<T>) -> Vec<u64> {
     let len = conversions.expansion_len();
     let boxes = 3;
     let multipoles: Vec<T> = (0..boxes * len)
@@ -187,7 +188,7 @@ fn applications<T: RealScalar>(conversions: &Conversions<T>) -> Vec<u64> {
         .collect()
 }
 
-fn check_conversions<T: RealScalar>() {
+fn check_conversions<T: SimdScalar>() {
     let store = TableStore::<T>::unbounded();
     let cases = [(6, 1.0), (6, 0.375), (9, 1.0)];
     for (p, scale) in cases {
