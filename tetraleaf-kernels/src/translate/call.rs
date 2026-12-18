@@ -7,6 +7,9 @@ use super::kernels::{
     reduce_kernel,
 };
 use super::*;
+// Named by an intra-doc link only.
+#[cfg(doc)]
+use super::plan::Chunk;
 
 /// The input and output of a level call: in different buffers (M2L: multipoles to
 /// locals), or at disjoint ranges of one buffer (M2M and L2L: one level of the multipoles
