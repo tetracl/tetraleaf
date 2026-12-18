@@ -157,15 +157,21 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   the suspicion (CH4.3f); job 4 runs the cube and the sphere at 2 × 20.
 - Kathleen job 693840 (22:37–22:50), p = 6 at 2 × 20 (one rank per socket): the cube 119.6 against 118.2 ms (off's spread
   4.5: within), build 0.85×; the sphere 0.624×, build 0.60×. The 1 × 40 cube row is placement of one rank over two sockets.
+- locust (22:50–23:36, GATE=1, quiet: others ≤ 5 % in every gate line; `main` 9390844a against the branch 90fffafb; outputs
+  `~/projects/fmm-archive/locust/group-g/`): CH4.0k W1 kD = 500 at 1 × 72: the branch 0.20/0.19/0.17 of one core (`main`
+  0.55/0.49/0.32: `main` misses ≤ 0.5 at 10⁻³), the plan 1.48 → 0.23 s, routes 0.36 → 0.11, counts 0.34 → 0.17, octree
+  0.34 → 0.19 (CHA.14); checksums equal. CH4.0g at 1 × 72: the sphere's evaluation 0.82/0.62/0.77× (p = 3/6/8), build 0.57×;
+  the clusters 0.96–1.00×; the cube 0.991/1.000/0.991× (within the spread: decision 2 confirmed on one socket), build
+  0.89–0.90×. D9 host: the build column 1.50–1.61 s → 0.43–0.50 s on every row (passes); the evaluation's f64 rows
+  1.4–2.1 % slower (Batched auto/off, Dense, Rotation, PlaneWave; several apart), f32 rows within or faster (Classes,
+  Rotation −0.7/−1.7 %); every error equal. The plans are `main`'s (the cube: nothing left out; the threaded plan bit for
+  bit), so D9's protocol: the failing rows repeated, then both sides at `-align-loops=64`.
 
 ## Pending runs
-- Kathleen job 693844 (`small`, 2 nodes, 2 h 30, c11b-004/013 excluded; submitted 22:47): D9 (decision 5),
-  `tools/helmholtz/tasks/cha-7c-d9.sh /scratch/scratch/ucahtbe/fmm/src/main . /scratch/scratch/ucahtbe/fmm/runs/group-g/k-d9`,
-  A `main` 9390844a, B the branch fe36686a (the rule on by default); evaluation by `cha-7c-d9.py`, the build by
-  `group-g-tables.py d9build`.
-- locust (held from 22:50, detached, log `/data/ucahtbe/logs/group-g-l1.log`): `GATE=1 TREES="/data/ucahtbe/fmm/main-g ."
-  group-g-runs.sh /data/ucahtbe/runs/group-g/l1 build empty-time` (CH4.0k at 1 × 72, CH4.0g on one socket), then
-  `GATE=1 cha-7c-d9.sh /data/ucahtbe/fmm/main-g . /data/ucahtbe/runs/group-g/l-d9` (D9 host); branch at 90fffafb.
+- Kathleen job 693844 (`small`, 2 nodes; pending since 22:47): D9 host, A `main` 9390844a, B fe36686a.
+- locust (queued behind group E's D9 and CH9.1d's trace, ~00:25): D9's repeat of the failing f64 rows
+  (`PARTS="auto off dense rotation" PRECISION=f64`), then both sides at `RUSTFLAGS="-C llvm-args=-align-loops=64"` in their own
+  target directories.
 
 ## Follow-ups (for the roadmap at the record step)
 - CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d, 2026-12-18: the build at p = 8 2.75× p = 12's on Kathleen 4 × 10, the
