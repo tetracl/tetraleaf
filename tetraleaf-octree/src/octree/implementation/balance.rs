@@ -4,8 +4,11 @@
 
 use super::{
     CommunicatorCollectives, DEEPEST_LEVEL, HashSet, Itertools, LEVEL_MASK, MortonKey,
-    deepest_level, morton, owner_rank_for_key, rank_counts, sparse_all_to_allv,
+    deepest_level, morton, rank_counts, sparse_all_to_allv,
 };
+// Read by `balance`'s debug assertion alone.
+#[cfg(debug_assertions)]
+use super::owner_rank_for_key;
 // Named by intra-doc links only.
 #[cfg(doc)]
 use super::tree_bins;
