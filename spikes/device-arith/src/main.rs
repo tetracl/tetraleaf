@@ -4,25 +4,25 @@
 //! ```text
 //! OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 \
 //!     VECLIB_MAXIMUM_THREADS=1 RAYON_NUM_THREADS=1 \
-//!     cargo run --release -p tetraleaf-spike-device-arith --features cpu,metal -- \
-//!     [--backends metal,cuda,cpu] [--sections primitives,compiler,domain,p2p,cpu-p2p,leafops,dipoles] [--quick]
+//!     cargo run --release -p tetraleaf-spike-device-arith --features metal -- \
+//!     [--backends metal,cuda] [--sections primitives,compiler,domain,p2p,leafops,dipoles] [--quick]
 //! ```
 //!
 //! Metal needs a process with GPU access (outside the macOS sandbox). CUDA runs on locust
-//! (Phase 4S T3): `--no-default-features --features cuda -- --backends cuda`; with
+//! (Phase 4S T3): `--features cuda -- --backends cuda`; with
 //! `CUBECL_CUDA_DUMP_PTX=<dir>` the PTX of each kernel variant lands in a subdirectory
-//! named after it (`backend::keep_ptx`). Timings are reported, never asserted.
+//! named after it (`backend::keep_ptx`). Timings are reported, never asserted. The section
+//! `cpu-p2p` (a CPU-shaped P2P on the CubeCL CPU runtime against tetraleaf-simd) and the
+//! backend `cpu` were removed with that runtime in Helmholtz CHA.19 (REPORT.md keeps their
+//! results).
 
 use std::time::Instant;
 
-use tetraleaf_simd::P2pKernel;
 use tetraleaf_spike_device_arith::backend::{Backend, describe, keep_ptx, supports_f64};
 use tetraleaf_spike_device_arith::real::Real;
-use tetraleaf_spike_device_arith::{
-    compiler, cpu_p2p, dipoles, domain, leafops, p2p, pairs, primitives,
-};
+use tetraleaf_spike_device_arith::{compiler, dipoles, domain, leafops, p2p, pairs, primitives};
 use tetraleaf_validate::bench::{cores, cpu_model, performance_cores, target, toolchain};
-use tetraleaf_validate::p2p_kernels::{Form, Kernel, W1_SEED, W1_TARGETS, check, oracles, passes, w1};
+use tetraleaf_validate::p2p_kernels::passes;
 
 /// The sizes of a run.
 struct Sizes {
@@ -32,8 +32,6 @@ struct Sizes {
     term_pairs: usize,
     leaf_sizes: Vec<usize>,
     rate_leaves: usize,
-    cpu_cells: Vec<usize>,
-    cpu_leaves: usize,
     harmonic_points: usize,
 }
 
@@ -46,8 +44,6 @@ impl Sizes {
             term_pairs: 1_000_000,
             leaf_sizes: vec![8, 32, 64, 128],
             rate_leaves: 4096,
-            cpu_cells: W1_TARGETS.to_vec(),
-            cpu_leaves: 768,
             harmonic_points: 1000,
         }
     }
@@ -60,8 +56,6 @@ impl Sizes {
             term_pairs: 20_000,
             leaf_sizes: vec![32],
             rate_leaves: 1024,
-            cpu_cells: vec![24],
-            cpu_leaves: 96,
             harmonic_points: 100,
         }
     }
@@ -81,7 +75,6 @@ fn parse() -> Options {
             "compiler",
             "domain",
             "p2p",
-            "cpu-p2p",
             "leafops",
             "dipoles",
         ]
@@ -349,7 +342,7 @@ fn p2p_for<T: Real>(client: &cubecl::prelude::Client, backend: Backend, sizes: &
             if pass { "pass" } else { "**FAIL**" }
         );
     }
-    if backend.is_gpu() {
+    {
         println!(
             "\nQuick throughput, Gpairs/s ({} target leaves per launch, one unit per target, 64 per cube, \
              launches queued between syncs, compilation excluded, median of 15 batches of at least 20 ms):\n",
@@ -391,129 +384,6 @@ fn p2p_for<T: Real>(client: &cubecl::prelude::Client, backend: Backend, sizes: &
     ok
 }
 
-/// One cell of the CPU-runtime comparison: (seconds per launch at 1 and 12 units, and of
-/// `tetraleaf-simd` at 1 and 12 threads), or `None` if the direct-sum check failed.
-fn cpu_cell<T: Real>(
-    client: &cubecl::prelude::Client,
-    n_t: usize,
-    gradients: bool,
-    leaves: usize,
-    identical: &mut (usize, usize),
-) -> Option<[f64; 4]> {
-    let pool = w1::<T>(n_t, W1_SEED);
-    let oracles = oracles(&pool);
-    let checked = &pool[..oracles.len()];
-    let reference = check(
-        &Kernel::<T>::Reference,
-        checked,
-        &oracles,
-        Form::Gathered,
-        gradients,
-    );
-    let acc = cpu_p2p::accuracy_on(client, checked, &oracles, gradients, 1);
-    let acc12 = cpu_p2p::accuracy_on(client, checked, &oracles, gradients, 12);
-    if !passes::<T>(acc, reference) || !passes::<T>(acc12, reference) {
-        println!(
-            "| {} | {} | {n_t} | check FAILED: {:.2e} (reference {:.2e}); row not timed | | | | | | |",
-            T::NAME,
-            if gradients { "φ, ∇φ" } else { "φ" },
-            acc.max().max(acc12.max()),
-            reference.max()
-        );
-        return None;
-    }
-    let (same, total) =
-        cpu_p2p::identical_to_simd(client, P2pKernel::<T>::detect(), checked, gradients);
-    eprintln!("    bit-identical to tetraleaf-simd: {same} of {total}");
-    identical.0 += same;
-    identical.1 += total;
-    let device = cpu_p2p::upload(client, &pool);
-    let kernel = P2pKernel::<T>::detect();
-    Some([
-        cpu_p2p::time_launch::<T>(client, &device, leaves, gradients, 1),
-        cpu_p2p::time_launch::<T>(client, &device, leaves, gradients, 12),
-        cpu_p2p::time_simd(kernel, &pool, leaves, gradients, 1),
-        cpu_p2p::time_simd(kernel, &pool, leaves, gradients, 12),
-    ])
-}
-
-fn cpu_p2p_for<T: Real>(
-    client: &cubecl::prelude::Client,
-    sizes: &Sizes,
-    ratios: &mut Vec<(f64, f64)>,
-) -> bool {
-    let mut ok = true;
-    let (n, k) = cpu_p2p::layout::<T>();
-    let pairs = p2p::domain_pairs::<T>(sizes.term_pairs, n * k, 9);
-    let e = cpu_p2p::pair_errors(client, &pairs);
-    println!(
-        "{}: N = {n}, K = {k}; pair terms over the kernel domain ({} pairs): φ {} u_T, ∇φ {} u_T.\n",
-        T::NAME,
-        e.pairs,
-        u(e.potential),
-        u(e.gradient)
-    );
-    let mut identical = (0, 0);
-    println!(
-        "| precision | output | n_t | CPU runtime 1 unit (Gpairs/s) | tetraleaf-simd 1 thread | ratio (time) | CPU runtime 12 units | tetraleaf-simd 12 threads | ratio (time) |"
-    );
-    println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for gradients in [false, true] {
-        for &n_t in &sizes.cpu_cells {
-            eprintln!("  {} n_t = {n_t} gradients = {gradients}", T::NAME);
-            let Some([c1, c12, s1, s12]) =
-                cpu_cell::<T>(client, n_t, gradients, sizes.cpu_leaves, &mut identical)
-            else {
-                ok = false;
-                continue;
-            };
-            let pairs = (sizes.cpu_leaves * n_t * 27 * n_t) as f64;
-            ratios.push((c1 / s1, c12 / s12));
-            println!(
-                "| {} | {} | {n_t} | {:.3} | {:.3} | {:.2} | {:.3} | {:.3} | {:.2} |",
-                T::NAME,
-                if gradients { "φ, ∇φ" } else { "φ" },
-                pairs / c1 / 1e9,
-                pairs / s1 / 1e9,
-                c1 / s1,
-                pairs / c12 / 1e9,
-                pairs / s12 / 1e9,
-                c12 / s12
-            );
-        }
-    }
-    println!(
-        "\n{}: outputs bit-identical to `tetraleaf-simd` ({}) on the checked sets of every cell: {} of {}.\n",
-        T::NAME,
-        P2pKernel::<T>::detect().isa(),
-        identical.0,
-        identical.1
-    );
-    ok
-}
-
-fn overheads(client: &cubecl::prelude::Client) {
-    let pool = w1::<f32>(64, W1_SEED);
-    let device = cpu_p2p::upload(client, &pool);
-    println!("| launch | units | queued (µs per launch) | launch + sync (µs) |");
-    println!("| --- | --- | --- | --- |");
-    for (label, leaves) in [
-        ("empty (no leaves)", 0),
-        ("one target leaf, n_t = 64, f32 φ", 1),
-    ] {
-        for units in [1, 12] {
-            let queued = cpu_p2p::time_launch::<f32>(client, &device, leaves, false, units);
-            let latency = cpu_p2p::launch_latency::<f32>(client, &device, leaves, units);
-            println!(
-                "| {label} | {units} | {:.1} | {:.1} |",
-                queued * 1e6,
-                latency * 1e6
-            );
-        }
-    }
-    println!();
-}
-
 fn leafops_for<T: Real>(client: &cubecl::prelude::Client, backend: Backend, sizes: &Sizes) {
     for p in [8, 20] {
         for irregular in [false, true] {
@@ -549,10 +419,6 @@ fn leafops_for<T: Real>(client: &cubecl::prelude::Client, backend: Backend, size
         g.equals_fused,
         u(g.vs_apply)
     );
-}
-
-fn geomean(v: &[f64]) -> f64 {
-    (v.iter().map(|x| x.ln()).sum::<f64>() / v.len() as f64).exp()
 }
 
 fn main() {
@@ -625,42 +491,12 @@ fn main() {
                 failures.push(format!("{} f64: P2P sum check", b.name()));
             }
         }
-        if has("cpu-p2p") && b == Backend::Cpu {
-            section("CPU-shaped P2P on the CPU runtime against tetraleaf-simd");
-            println!(
-                "W1 gathered, {} target leaves per launch (the 64-set pool cycled); 1 unit against `P2pKernel::detect()` ({}) \
-                 on one thread, 12 units against it on 12 rayon threads; kernel compilation excluded; median of 15 \
-                 batches of at least 20 ms. Ratio = CPU-runtime time / tetraleaf-simd time.\n",
-                o.sizes.cpu_leaves,
-                P2pKernel::<f32>::detect().isa()
-            );
-            let mut ratios = Vec::new();
-            let ok32 = cpu_p2p_for::<f32>(client, &o.sizes, &mut ratios);
-            let ok64 = cpu_p2p_for::<f64>(client, &o.sizes, &mut ratios);
-            if !(ok32 && ok64) {
-                failures.push("cpu f32/f64: CPU-shaped P2P direct-sum check".into());
-            }
-            if !ratios.is_empty() {
-                let one: Vec<f64> = ratios.iter().map(|r| r.0).collect();
-                let all: Vec<f64> = ratios.iter().map(|r| r.1).collect();
-                println!(
-                    "Geometric mean over {} cells: one thread {:.3}, all performance cores {:.3}. Rule: at most 1.5 sets a \
-                     CPU-runtime target; above 1.5 the CPU runtime stays correctness-only.\n",
-                    ratios.len(),
-                    geomean(&one),
-                    geomean(&all)
-                );
-            }
-            println!("Per-launch overhead (f32, φ):\n");
-            overheads(client);
-        }
         if has("dipoles") {
             section(&format!(
                 "The coincident-pair rule of the dipole P2P (Phase 6 T8d): {}",
                 b.name()
             ));
             let kind = match b {
-                Backend::Cpu => tetraleaf_kernels::BackendKind::Cpu,
                 Backend::Metal => tetraleaf_kernels::BackendKind::Metal,
                 Backend::Cuda => tetraleaf_kernels::BackendKind::Cuda,
             };

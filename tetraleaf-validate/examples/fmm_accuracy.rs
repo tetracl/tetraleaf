@@ -18,7 +18,7 @@
 //! threads (default 1), `--p2p k` the P2P kernel (`auto`, the default, `reference` or an
 //! ISA: `scalar`, `neon`, `avx2`; `tetraleaf_exec::operator::P2pChoice`), `--backend b`
 //! where the operators run (`host`, the default, or with the feature of that backend
-//! `cpu`, `metal` or `cuda`; Phase 4 T11; on several ranks since Phase 5 T8) and one
+//! `metal` or `cuda`; Phase 4 T11; on several ranks since Phase 5 T8) and one
 //! BLAS thread:
 //!
 //! ```text
@@ -85,7 +85,7 @@ fn arguments() -> Arguments {
         eprintln!(
             "usage: fmm_accuracy [--distribution cube|sphere|plummer|clusters|all] \
              [--threads n] [--p2p auto|reference|{}] [--backend {}], n >= 1; a device \
-             backend needs its feature (--features cpu, metal or cuda); got {args:?}",
+             backend needs its feature (--features metal or cuda); got {args:?}",
             isas.join("|"),
             Backend::ALL
                 .iter()

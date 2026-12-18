@@ -24,21 +24,22 @@
 //! and p (the C3.3 rule). Every case is measured and printed before the gates are checked.
 //!
 //! With every kind on the device (Phase 6 T8d): with a device feature each case is repeated
-//! on the device backends compiled in, the CPU runtime in f64, Metal in f32 and CUDA in
-//! both, every kind on the device (the default placement), and checked against the host run
+//! on the device backends compiled in, Metal in f32 and CUDA in both (the CPU runtime in
+//! f64 until Helmholtz CHA.19), every kind on the device (the default placement), and checked against the host run
 //! of the same case with the device-against-host bounds of docs/phase4/README.md ("Accuracy
 //! measures", FMM): the device's error within 0.1% (f64) and 5% (f32) of the host's, and
 //! the device's φ within 1e-12 (f64) and 1e-5 (f32) of the host's (relative L2 over every
 //! target, reduced over the ranks, the root mean square over the vectors). The device runs
-//! with as many threads as the machine has cores (the CPU runtime's units per cube).
+//! with as many threads as the machine has cores (the pool of the host-fallback kinds; the
+//! CPU runtime's units per cube until Helmholtz CHA.19).
 //!
 //! Its own executable, because it initialises MPI; ignored, because it needs release mode:
 //!
 //! ```text
 //! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --release --test dipoles -- --ignored --nocapture
 //! mpirun -n 2 target/release/deps/dipoles-<hash> --ignored --nocapture   # and -n 4
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test dipoles -- \
-//!     --ignored --nocapture                                               # and metal, cuda
+//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release --test dipoles -- \
+//!     --ignored --nocapture                                     # on locust or dps31; and metal
 //! ```
 
 use mpi::Threading;
@@ -172,13 +173,10 @@ struct Case {
     reference: f64,
 }
 
-/// The device backends compiled in that run the gate in `precision` (Phase 6 T8d): the CPU
-/// runtime in f64, Metal in f32, CUDA in both.
+/// The device backends compiled in that run the gate in `precision` (Phase 6 T8d): Metal in
+/// f32, CUDA in both.
 fn device_backends(precision: &str) -> Vec<Backend> {
     let mut backends = Vec::new();
-    if precision == "f64" && Backend::Cpu.is_compiled() {
-        backends.push(Backend::Cpu);
-    }
     if precision == "f32" && Backend::Metal.is_compiled() {
         backends.push(Backend::Metal);
     }

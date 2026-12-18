@@ -589,7 +589,7 @@ pub fn reusable_outputs(comm: &SimpleCommunicator) {
 }
 
 /// [`reusable_outputs`] in `T`: on the host at one and four threads and, if compiled in,
-/// on the CPU runtime with the output pass on the device and on the host; gradients off
+/// on CUDA with the output pass on the device and on the host; gradients off
 /// and on.
 fn reusable_outputs_in<T: Stored + SimdScalar + Equivalence + Default>(comm: &SimpleCommunicator) {
     let rank = comm.rank();
@@ -607,10 +607,10 @@ fn reusable_outputs_in<T: Stored + SimdScalar + Equivalence + Default>(comm: &Si
         ("host, one thread", FmmBuilder::<T>::new(4).threads(1)),
         ("host, four threads", FmmBuilder::<T>::new(4).threads(4)),
     ];
-    if comm.size() == 1 && Backend::Cpu.is_compiled() {
-        let cpu = FmmBuilder::<T>::new(4).backend(Backend::Cpu);
-        builds.push(("CPU runtime, device pass", cpu.clone()));
-        builds.push(("CPU runtime, host pass", cpu.output_pass(OutputPass::Host)));
+    if comm.size() == 1 && Backend::Cuda.is_compiled() {
+        let cuda = FmmBuilder::<T>::new(4).backend(Backend::Cuda);
+        builds.push(("CUDA, device pass", cuda.clone()));
+        builds.push(("CUDA, host pass", cuda.output_pass(OutputPass::Host)));
     }
     let mut checked = 0;
     for (name, builder) in builds {

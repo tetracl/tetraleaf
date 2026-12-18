@@ -17,14 +17,6 @@ pub enum GemmLayout {
         /// Columns per unit, at least 1.
         per_unit: u32,
     },
-    /// One cube of one unit per core, each a contiguous range of tiles of `per_unit`
-    /// columns, the rows in blocks of `block`.
-    Cpu {
-        /// Rows per block, at least 1.
-        block: u32,
-        /// Columns per tile, at least 1.
-        per_unit: u32,
-    },
     /// The shared-memory-tiled kernel (Phase 6 T7; module documentation, "The
     /// shared-memory GEMM"): one cube per tile of `columns · per_unit` columns, `rows ×
     /// columns` units; per step of `depth` k the cube stages the table's `depth` columns
@@ -43,9 +35,7 @@ pub enum GemmLayout {
 }
 
 impl GemmLayout {
-    /// The default layout of a device for tables of order n: [`Cpu`](Self::Cpu) on the
-    /// CPU runtime with blocks of [`CPU_GEMM_BLOCK`] rows (at most n) and
-    /// [`GEMM_COLUMNS_PER_UNIT`] columns; on Metal [`Cube`](Self::Cube) with up to
+    /// The default layout of a device for tables of order n: on Metal [`Cube`](Self::Cube) with up to
     /// [`GPU_GEMM_ROWS`] units along the rows (the next power of two at or above n, if
     /// smaller), [`GPU_GEMM_UNITS`] units in all and [`GEMM_COLUMNS_PER_UNIT`] columns per
     /// unit (design §6.5); on CUDA [`Cube`](Self::Cube) with the power of two at or above
@@ -56,10 +46,6 @@ impl GemmLayout {
     pub fn default_for(info: &DeviceInfo, n: usize) -> Self {
         let max_units = info.max_units_per_cube.max(1);
         match info.backend {
-            BackendKind::Cpu => Self::Cpu {
-                block: CPU_GEMM_BLOCK.min(n.max(1) as u32),
-                per_unit: GEMM_COLUMNS_PER_UNIT,
-            },
             BackendKind::Metal => {
                 let units = GPU_GEMM_UNITS.min(max_units);
                 let rows = GPU_GEMM_ROWS
@@ -88,8 +74,7 @@ impl GemmLayout {
         }
     }
 
-    /// The columns of one tile: `columns · per_unit` for the cube layout, `per_unit` for
-    /// the CPU layout.
+    /// The columns of one tile: `columns · per_unit`.
     pub fn tile(self) -> usize {
         match self {
             Self::Cube {
@@ -98,34 +83,23 @@ impl GemmLayout {
             | Self::Shared {
                 columns, per_unit, ..
             } => columns as usize * per_unit as usize,
-            Self::Cpu { per_unit, .. } => per_unit as usize,
         }
     }
 
     /// The default shared-memory layout of a device for tables of order n (Phase 6 T7): on
     /// a GPU [`SHARED_GEMM_UNITS`] units, the rows the power of two at or above n /
     /// [`SHARED_GEMM_ROWS_PER_UNIT`] (16 to [`SHARED_GEMM_MAX_ROWS`], at most the units),
-    /// [`SHARED_GEMM_COLUMNS_PER_UNIT`] columns per unit; on the CPU runtime, where it runs
-    /// for correctness only, one unit of [`SHARED_GEMM_COLUMNS_PER_UNIT`] columns: the CPU
-    /// runtime's `sync_cube` is a yielding spin barrier, and with several ranks on a node a
-    /// cube of several units waits on descheduled threads (measured at Phase 6 T7; the
-    /// kernel tests name multi-unit layouts themselves);
-    /// each with the deepest step of [`SHARED_GEMM_DEPTH`] or less that fits the device's
+    /// [`SHARED_GEMM_COLUMNS_PER_UNIT`] columns per unit; with the deepest step of [`SHARED_GEMM_DEPTH`] or less that fits the device's
     /// shared memory in `precision`. `None` if no step fits.
     pub fn shared_for(info: &DeviceInfo, n: usize, precision: Precision) -> Option<Self> {
         let max_units = info.max_units_per_cube.max(1);
-        let (rows, units) = if info.backend.is_gpu() {
-            let units = SHARED_GEMM_UNITS.min(max_units);
-            let rows = (n
-                .max(1)
-                .div_ceil(SHARED_GEMM_ROWS_PER_UNIT)
-                .next_power_of_two() as u32)
-                .clamp(16, SHARED_GEMM_MAX_ROWS)
-                .min(units);
-            (rows, units)
-        } else {
-            (1, 1)
-        };
+        let units = SHARED_GEMM_UNITS.min(max_units);
+        let rows = (n
+            .max(1)
+            .div_ceil(SHARED_GEMM_ROWS_PER_UNIT)
+            .next_power_of_two() as u32)
+            .clamp(16, SHARED_GEMM_MAX_ROWS)
+            .min(units);
         let mut depth = SHARED_GEMM_DEPTH;
         loop {
             let layout = Self::Shared {
@@ -223,19 +197,12 @@ impl GemmLayout {
                 Ok(())
             }
             Self::Shared { depth: 0, .. } => refuse("a zero parameter".into()),
-            Self::Cpu { block, per_unit } => {
-                if block == 0 || per_unit == 0 {
-                    refuse("a zero parameter".into())
-                } else {
-                    Ok(())
-                }
-            }
         }
     }
 }
 
 impl fmt::Display for GemmLayout {
-    /// `cube(32 x 2 units, 4 columns per unit)` or `cpu(blocks of 8 rows, 4 columns)`.
+    /// `cube(32 x 2 units, 4 columns per unit)` or `shared(…)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::Cube {
@@ -246,9 +213,6 @@ impl fmt::Display for GemmLayout {
                 f,
                 "cube({rows} x {columns} units, {per_unit} columns per unit)"
             ),
-            Self::Cpu { block, per_unit } => {
-                write!(f, "cpu(blocks of {block} rows, {per_unit} columns)")
-            }
             Self::Shared {
                 rows,
                 columns,

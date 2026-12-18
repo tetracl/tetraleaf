@@ -1729,23 +1729,17 @@ item is removed only where the task names it.
   (Kathleen 691339) and the whole MPI list at 1–80 (691338, 85 of 85); `mpi.sbatch` and `correctness.sbatch`'s `mpi` build
   at CI's opt-level 1 into `target/opt1`, RUN_TIMEOUT 900 s kept (slowest launch 250.5 s), `mpi.sbatch` 1 h 30; the gate
   run submits the part `mpi` alone in `test` (about 41 min). Record: `docs/helmholtz/tasks/CHA.18.md`.
-- [ ] **CHA.19 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
-  should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
-  has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
-  0.11.4 changed (fma split by LLVM's AArch64 vectorizer, a 100× compile of one `Cpu`-layout kernel). *Done when:* the
-  feature `cpu` (of `tetraleaf-kernels`, `-exec`, `-validate`, `-bench` and the spikes), `BackendKind::Cpu` and
-  `Backend::Cpu`, every `Cpu` layout (P2P's vector kernels, the leaf operators', the GEMM's, rotation's, the plane waves')
-  with its tests, CH7.5f's `fma_may_split` bounds and the CPU-runtime modes of the harnesses removed, and the
-  `tracel-llvm` bundle out of the build; the device tests and gates run on CUDA (locust, dps31 by CHA.17) and Metal (the
-  M6), each with the coverage they had on the CPU runtime named before and after; CI's `run-tests-kernels` keeps its
-  type-checks (`cuda`, `metal` where the runner builds it) and states what runs no device code any more, and the PR asks
-  the user to sign off that loss; constraint 1: Laplace's device outputs on CUDA and Metal bit for bit, D9 on locust;
-  root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
-  sign-off). Also (review 2026-12-14, T13): the per-PR device check that replaces the CPU runtime's (for example dps31 through `tools/dps31/remote.sh`, its result in `/verify`) decided before the runtime goes. *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
-  (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.
-  Also (review 2026-12-16, L16, T13): with the CPU layouts gone, the plane-wave modules' merge, gather and plan validator
-  shared (`plane_wave.rs`, `helmholtz_plane_wave.rs`, ~400 lines); the per-PR device check now also replaces
-  `helmholtz_device` and ~9,000 lines of Helmholtz kernel tests that CI runs only on the CPU runtime.
+- [x] **CHA.19 The CubeCL CPU runtime removed.** The feature `cpu`, `BackendKind::Cpu`/`Backend::Cpu`, every `Cpu` layout,
+  the CPU units cap, `fma_may_split` and the harnesses' CPU modes gone (kernels, exec, validate, bench, the spikes); each
+  CPU-runtime test removed where CUDA ran it, else moved to CUDA; CI type-checks the device code and runs none of it,
+  `/verify`'s device check on dps31 (CUDA) and the M6 (Metal) replacing it; CONVENTIONS §3.13's column gone; the
+  `tracel-llvm` bundle in CUDA builds alone (NVPTX). Sign-offs as recommended (standing rule, 2026-12-17). Report
+  `tetraleaf-validate/results/helmholtz-cha-19.md`, record `docs/helmholtz/tasks/CHA.19.md`.
+- [ ] **CHA.19a The plane-wave device modules' shared half.** Added at CHA.19 (review 2026-12-16, L16; its Also moved here,
+  CHA.19's decision 8). *Done when:* `plane_wave.rs` and `helmholtz_plane_wave.rs` share the merge and gather kernels,
+  `check_csr` and the plan validator (~350–450 lines), every output bit for bit (the kernels' tests on CUDA and Metal,
+  Laplace's device outputs by `tools/helmholtz/tasks/cha-6a-bits.sh`), D9 on locust (constraint 1: Laplace's plane-wave kernels).
+  *Needs:* CHA.19. *Machines:* dps31, locust, the M6. Off the lanes.
 - [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
   "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
   log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other

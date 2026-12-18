@@ -10188,3 +10188,36 @@ request, using this template:
   (13:43–14:08), handed to fmm-lane-locust.
 - **Follow-ups:** CHA.22a (the multi-rank pack and unpack out of place), off the lanes.
 
+## 2026-12-18: CHA.19 The CubeCL CPU runtime removed
+- **Done** (`/next-task CHA.19`, the locust lane after group B): the feature `cpu` (kernels, exec, validate, bench, four
+  spikes), `BackendKind::Cpu`, `Backend::Cpu`, `BackendKind::is_gpu`, every `Cpu` layout (P2P's vector kernels, the leaf
+  operators', the GEMM's, rotation's, the plane waves' with their comptime flag), the CPU units cap, the tuner's CPU
+  candidates, CH7.5f's `fma_may_split` bounds, the harnesses' CPU modes, CI's CPU-runtime runs; CONVENTIONS §3.13's column
+  and `fma` exception; `/verify`'s device check (dps31 CUDA, the M6 Metal); `cha-6a-bits` with `metal`;
+  `Case::machine_class_backend`. Report `tetraleaf-validate/results/helmholtz-cha-19.md`, record
+  `docs/helmholtz/tasks/CHA.19.md`.
+- **Findings:**
+  - Every CPU-runtime kernel test had a CUDA registration already (121 → 0 CPU, 123 → 122 CUDA, 66 → 65 Metal: the units
+    cap's test gone); two CPU sweeps, the movement refusals and the diagonal GEMM's unit test moved to CUDA.
+  - `mpi_exec`'s device repeats, its device errors and tuning on several ranks, `reusable_outputs`' device passes and
+    validate's device smoke moved to CUDA, by hand.
+  - CUDA's first run of tests that had only ever run on the CPU runtime found three: the p = 20 sweep's cubes exceed the
+    A4000's shared memory (skipped and named), `mpi_exec`'s dipole check compared CUDA's PlaneWave with the host's Dense (the
+    strategy now named), validate's Helmholtz smoke compared CUDA's machine class with x86's (the class named).
+  - On the way, group B's regression on x86 CUDA (`helmholtz_device`), fixed first in #417.
+  - The `tracel-llvm` bundle stays in CUDA builds (NVPTX is LLVM's); `cubecl-cpu` stays in `Cargo.lock`, built nowhere.
+- **Checks:** see the PR (the M6: fmt, Clippy workspace and with `metal` and `cuda`, docs, Metal's kernel and exec device
+  tests, the Metal A/B; dps31: the kernels' CUDA suite with the ignored, exec with CUDA, `mpi_exec` and `helmholtz_device`
+  at 1, 2, 4 ranks, validate's smoke, `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4, the CUDA A/B).
+- **Decisions:** the record's 1–14, taken as recommended (standing rule, 2026-12-17); among them CI without device
+  execution (the line's sign-off), the CONVENTIONS text, L16 to CHA.19a.
+- **Self-review** (a subagent): no blocking finding; fixed: the tracel cache kept in CI, `/verify`'s CUDA MPI command at
+  opt-level 1, stale docs, P2P's doubled braces, an assertion kept; recorded: the A/B's plane-wave scope, four unused
+  parameters kept on public signatures, `static_strategy`'s f64 rule without a backend.
+- **Deviations:** the bundle out of every build but CUDA's (decision 13); L16 to CHA.19a (decision 8).
+- **Laplace:** device code loses its CPU arms only; outputs bit for bit on Metal (9 files) and CUDA (18 files), again after
+  merging group I; D9 on locust (host and CUDA, `main` f3d9ad0e against the branch, ten runs): every row within `main`'s
+  spread, errors equal.
+- **Coordination:** #417, CHA.6e (#415), CH4.6b (#416) and group I (#414) merged into the branch; dps31 for every
+  correctness run; locust held 14:09–14:35 for D9 (after CHA.22, before group D's fit).
+- **Follow-ups:** CHA.19a (the plane-wave modules' shared half), off the lanes.

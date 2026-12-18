@@ -16,8 +16,7 @@
 //!   within C u |4π k̂| e Σₙ wₙ Sₙ (|k̂| (((n + 1)² + 2n + 3) |ĥₙ′| + |x| |ĥₙ| + |x| |ĥₙ′|) +
 //!   ((n + 1)³ + n(n + 1) + |x|) tₙ), tₙ = |ĥₙ|/r, summed over the row's entries;
 //! - **bits**: as CH7.3a's (vectors, splits, repeats, the stride, the layouts and the potentials
-//!   with gradients under `fma_may_split`, adding into initial values), empty rows and calls, the
-//!   refusals.
+//!   with gradients, adding into initial values), empty rows and calls, the refusals.
 
 use std::f64::consts::PI;
 
@@ -34,7 +33,7 @@ use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace};
 
 use super::{C, Cx, U, layouts, paths, points, reference, uniform};
-use crate::common::{SplitMix64, assert_bits, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_bits, assert_same, tests_on};
 
 /// A box or leaf: its level and index.
 pub(super) type Key = (u32, [u32; 3]);
@@ -847,11 +846,10 @@ fn far_large_degrees(device: &mut Device) {
 }
 
 /// Several vectors, splits, repeats, the stride, the layouts, the potentials with gradients and
-/// adding, bit for bit (or under `fma_may_split` across kernels).
+/// adding, bit for bit.
 fn far_identities(device: &mut Device) {
     let mut rng = SplitMix64::new(0x7e57_7314);
     let p = 10;
-    let fused = fma_may_split(device.backend());
     let layout = default_layout(device.info(), p);
     for kind in [
         HelmholtzLeafKind::Complex {
@@ -900,7 +898,7 @@ fn far_identities(device: &mut Device) {
             assert_bits("p2l: a call split at every row", &split, &whole);
             for other in layouts(device, p, true) {
                 let got = run_p2l(device, &case, other, &initial, &[]).unwrap();
-                assert_same_or_split(fused, "p2l: the layouts", &got, &whole);
+                assert_same("p2l: the layouts", &got, &whole);
             }
             let zeros = vec![0.0; case.len()];
             let from_zero = run_p2l(device, &case, layout, &zeros, &[]).unwrap();
@@ -990,7 +988,7 @@ fn far_identities(device: &mut Device) {
             assert_bits("m2p: a call split at every row", &split, &whole);
             for other in layouts(device, p, true) {
                 let got = run_m2p(device, &case, other, gradients, &initial, &[]).unwrap();
-                assert_same_or_split(fused, "m2p: the layouts", &got, &whole);
+                assert_same("m2p: the layouts", &got, &whole);
             }
             let zeros = vec![0.0; case.output_len(gradients)];
             let from_zero = run_m2p(device, &case, layout, gradients, &zeros, &[]).unwrap();
@@ -1054,8 +1052,7 @@ fn far_identities(device: &mut Device) {
         for (leaf, (_, t)) in case.leaves.iter().enumerate() {
             let nt = t.len();
             let (a, b) = (case.chunk(leaf, false), case.chunk(leaf, true));
-            assert_same_or_split(
-                fused,
+            assert_same(
                 "m2p: the potentials with gradients",
                 &with[b..b + o * nt],
                 &plain[a..a + o * nt],
@@ -1119,13 +1116,19 @@ fn far_empty_and_refusals(device: &mut Device) {
         "m2p: an empty call launches"
     );
     assert_bits("m2p: an empty call", &got, &initial);
-    // Refusals: the CPU layout and a degree above the largest.
+    // Refusals: a cube of no units and a degree above the largest.
     let case = P2lCase::new(&mut rng, kind, p, p, 9);
     let initial = vec![0.0; case.len()];
-    let refused = run_p2l(device, &case, LeafLayout::Cpu, &initial, &[]);
+    let refused = run_p2l(
+        device,
+        &case,
+        LeafLayout::Cube { units: 0, tile: 0 },
+        &initial,
+        &[],
+    );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "p2l: the CPU layout: {refused:?}"
+        "p2l: a cube of no units: {refused:?}"
     );
     let high = P2lCase::new(&mut rng, kind, 511, 511, 9);
     let initial = vec![0.0; high.len()];
@@ -1136,10 +1139,17 @@ fn far_empty_and_refusals(device: &mut Device) {
     );
     let case = M2pCase::new(&mut rng, kind, (p, p), 9, false);
     let initial = vec![0.0; case.output_len(false)];
-    let refused = run_m2p(device, &case, LeafLayout::Cpu, false, &initial, &[]);
+    let refused = run_m2p(
+        device,
+        &case,
+        LeafLayout::Cube { units: 0, tile: 0 },
+        false,
+        &initial,
+        &[],
+    );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "m2p: the CPU layout: {refused:?}"
+        "m2p: a cube of no units: {refused:?}"
     );
     // q < p panics.
     let short = P2lCase::new(&mut rng, kind, p, p - 1, 9);
@@ -1217,13 +1227,6 @@ fn far_empty_and_refusals(device: &mut Device) {
     );
 }
 
-tests_on!(
-    cpu: p2l_against_the_reference,
-    m2p_against_the_reference,
-    far_large_degrees,
-    far_identities,
-    far_empty_and_refusals,
-);
 tests_on!(
     cuda: p2l_against_the_reference,
     m2p_against_the_reference,

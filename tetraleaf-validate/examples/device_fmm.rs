@@ -45,17 +45,15 @@
 //!     --device metal --tuning-cache DIR --table-cache DIR
 //! ```
 //!
-//! Options: `--device cpu|metal|cuda` (required); `--precision f32|f64` (default f32 on a
-//! GPU, f64 on the CPU runtime); `--degrees p,p,…` (default 3,6,8 in f32, 8,12,18 in
-//! f64); `--leaf-degrees p,p,…` (default 3,8); `--part fmm|leaf|all` (default all);
-//! `--n N` (default 10⁵); `--large N` (the cube's extra size, default 10⁶, 0 for none);
-//! `--threads n`; `--repeats r`; `--tuning-cache DIR` (without it the tuned rows are
-//! left out; each (problem, precision, p) gets the subdirectory
-//! `DIR/<problem>-<N>-<backend>-<precision>-p<pp>`, emptied first, so that every run
-//! tunes); `--table-cache DIR` (the tables are loaded from it, or built and stored). The
-//! CPU runtime is the correctness backend: its timings say nothing about a GPU. Metal
-//! needs a process with GPU access (outside the macOS sandbox). It initialises MPI at
-//! `Threading::Funneled` and runs on one rank.
+//! Options: `--device metal|cuda` (required); `--precision f32|f64` (default f32);
+//! `--degrees p,p,…` (default 3,6,8 in f32, 8,12,18 in f64); `--leaf-degrees p,p,…`
+//! (default 3,8); `--part fmm|leaf|all` (default all); `--n N` (default 10⁵); `--large N`
+//! (the cube's extra size, default 10⁶, 0 for none); `--threads n`; `--repeats r`;
+//! `--tuning-cache DIR` (without it the tuned rows are left out; each (problem,
+//! precision, p) gets the subdirectory `DIR/<problem>-<N>-<backend>-<precision>-p<pp>`,
+//! emptied first, so that every run tunes); `--table-cache DIR` (the tables are loaded
+//! from it, or built and stored). Metal needs a process with GPU access (outside the
+//! macOS sandbox). It initialises MPI at `Threading::Funneled` and runs on one rank.
 //!
 //! The CUDA run: tetraleaf-validate/results/phase4-m3max.md, "The CUDA run". On locust's H100
 //! (Phase 4S, by hand: `tools/gh200/remote.sh`, feature `cuda`), `--device cuda` runs in
@@ -114,7 +112,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: device_fmm --device cpu|metal|cuda [--precision f32|f64] [--degrees p,p,...] \
+            "usage: device_fmm --device metal|cuda [--precision f32|f64] [--degrees p,p,...] \
              [--leaf-degrees p,p,...] [--part fmm|leaf|all] [--n N] [--large N] [--threads n] \
              [--repeats r] [--tuning-cache DIR] [--table-cache DIR]; got {args:?}"
         );
@@ -171,8 +169,7 @@ fn arguments() -> Arguments {
         usage();
     }
     parsed.backend = backend.unwrap_or_else(|| usage());
-    let gpu = parsed.backend != Backend::Cpu;
-    parsed.precision = precision.unwrap_or(if gpu { Precision::F32 } else { Precision::F64 });
+    parsed.precision = precision.unwrap_or(Precision::F32);
     parsed.degrees = degrees.unwrap_or(match parsed.precision {
         Precision::F32 => vec![3, 6, 8],
         Precision::F64 => vec![8, 12, 18],
@@ -246,7 +243,6 @@ fn main() {
         arguments.precision.name(),
         cpu_model(),
         [
-            (arguments.backend != Backend::Cpu).then_some("cpu"),
             (arguments.backend != Backend::Metal).then_some("metal"),
             (arguments.backend != Backend::Cuda).then_some("cuda"),
         ]
@@ -444,12 +440,6 @@ fn print_header(arguments: &Arguments, device: &str, wall: f64) {
         )
     );
     println!("| wall time of every run | {wall:.0} s |");
-    if arguments.backend == Backend::Cpu {
-        println!(
-            "| note | the CubeCL CPU runtime is the correctness backend: its timings say \
-             nothing about a GPU |"
-        );
-    }
 }
 
 /// The host run of `strategy` at `threads`.

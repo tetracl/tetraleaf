@@ -496,7 +496,7 @@ fn header_table(report: &Report) -> String {
         (
             "threads",
             format!(
-                "{}{}; host and host-fallback threads (on the CPU runtime, its units per cube)",
+                "{}{}; host and host-fallback threads",
                 h.threads,
                 if o.threads.is_none() {
                     " (default: every core)"
@@ -1043,7 +1043,7 @@ mod tests {
 | problem | N points uniform in the unit cube [0, 1]^3 (`points::cube`, seed 0xbe9c), sources equal to targets, charges uniform in [-1, 1) from the same generator; gradients on |
 | tree | adaptive; max_level 8; refinement target the default of p and the backend (64; on the host 128 from p = 12, on Metal 128 at p = 6–7 and 256 from p = 8) points per leaf |
 | M2L strategy | auto |
-| threads | 2; host and host-fallback threads (on the CPU runtime, its units per cube) |
+| threads | 2; host and host-fallback threads |
 | timing | 1 warm-up, then 2 timed evaluations; kind timings `sync` in a second build |
 | output | a fresh `Output` per evaluation (`Fmm::evaluate`); output pass `auto` |
 | device translations | GEMM `auto`, gather `auto`, reduction `by-chunk`, chunk budget the device's |

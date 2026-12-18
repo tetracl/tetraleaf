@@ -968,9 +968,9 @@ box expansions   M^0 (n_c values)  M^1  …  M^(m−1)
 
 Every operator gives each vector exactly what it gives one vector, so vector v of every
 chunk and expansion equals the single-vector FMM's on vector v. The output (next but one
-section) is applied to each vector alike. On the CubeCL CPU runtime on AArch64 the device's
-vectors agree with the single-vector device FMM within rounding (100 u_T relative L2 in the
-tests), not bit for bit (the `fma` rule of "Device kernels"; amended at Helmholtz CH7.5f).
+section) is applied to each vector alike, on the device too. (From Helmholtz CH7.5f to CHA.19
+the CubeCL CPU runtime on AArch64 was the exception, within rounding; CHA.19 removed that
+runtime.)
 
 ### Operators in scaled coordinates
 
@@ -1151,13 +1151,10 @@ on the H100 of an NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
 **Arithmetic a device kernel may assume.** The minimum over the backends measured:
 
 - `+`, `−` and `×` are each rounded correctly, as written. +0 and −0 compare equal.
-- An explicit `fma(a, b, c)` rounds once, except on the CubeCL CPU runtime on AArch64 from
-  CubeCL 0.11.1, which optimizes with the host's target machine (amended at Helmholtz CH7.5f).
-  There LLVM may compute an `fma` inside a loop it vectorizes as an in-order reduction with
-  the product rounded first (CubeCL lowers `fma` to `llvm.fmuladd`). Such a result may differ
-  in the last places from a host `mul_add` replica, and two launches of different shapes may
-  differ from each other; the same launch repeated gives the same bits. Where the product is
-  exact, as in ŷ = fma(r̂, u_s, ĉ) below, both roundings agree.
+- An explicit `fma(a, b, c)` rounds once. (The CubeCL CPU runtime on AArch64 from CubeCL
+  0.11.1 was the exception, an `fma` in a loop LLVM vectorized splitting into a rounded product
+  and a sum (amended at Helmholtz CH7.5f); Helmholtz CHA.19 removed that runtime, and with it the
+  exception and the table's CPU-runtime column.)
 - Any a · b ± c whose product has no other use may be fused into an fma. cubecl-opt's
   `InstCombinePass` does this on every backend, with no switch. On CUDA a product with
   other uses may be fused as well: LLVM's NVPTX back end fuses each multiply–add it is
@@ -1174,13 +1171,13 @@ on the H100 of an NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
 - No reassociation of an expression in distinct values was observed. None is relied
   on either way: the rule below holds whether or not the compiler reassociates.
 
-| | CPU runtime (f32, f64) | Metal, wgpu-msl (f32) | CUDA, LLVM NVPTX (f32, f64) |
-| --- | --- | --- | --- |
-| `sqrt`, division, `recip` | correctly rounded | ≤ 1.8, 2.3, 1.3 u_T (measured) | correctly rounded (`sqrt.rn`, `div.rn`, `rcp.rn`) |
-| `inverse_sqrt` | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) | ≤ 1.5 u_T; also what 1 / √x compiles to | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) |
-| contraction | `InstCombinePass`; `fma` lowers to `llvm.fmuladd`: fused on x86; on AArch64 fused unless LLVM vectorizes its loop as an in-order reduction (CubeCL ≥ 0.11.1; Helmholtz CH7.5f) | `InstCombinePass`; no further fusion observed | `InstCombinePass`, and LLVM fuses every remaining multiply–add, products with other uses included |
-| subnormals | kept | flushed in f32 | kept |
-| simplification | cubecl-opt's folds | cubecl-opt's folds and Metal's fast math | cubecl-opt's folds |
+| | Metal, wgpu-msl (f32) | CUDA, LLVM NVPTX (f32, f64) |
+| --- | --- | --- |
+| `sqrt`, division, `recip` | ≤ 1.8, 2.3, 1.3 u_T (measured) | correctly rounded (`sqrt.rn`, `div.rn`, `rcp.rn`) |
+| `inverse_sqrt` | ≤ 1.5 u_T; also what 1 / √x compiles to | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) |
+| contraction | `InstCombinePass`; no further fusion observed | `InstCombinePass`, and LLVM fuses every remaining multiply–add, products with other uses included |
+| subnormals | flushed in f32 | kept |
+| simplification | cubecl-opt's folds and Metal's fast math | cubecl-opt's folds |
 
 **The coincident-pair rule on the device.** r² = 0 exactly when u_t == ŷ, and every
 other r² ≥ 2⁻¹⁰⁶, as in "Fast kernels", if the kernel:

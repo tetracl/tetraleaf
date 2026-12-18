@@ -222,7 +222,7 @@ fn dipole_expansions(device: &mut Device) {
 /// [`dipole_expansions`] at `degrees`.
 pub(super) fn expansions_at<T: Real>(device: &mut Device, degrees: &[usize]) {
     let mut rng = SplitMix64::new(0xd1b0_7002);
-    for layout in layouts(device) {
+    for layout in super::layouts_at::<T>(device, degrees) {
         for &level in &LEVELS {
             for irregular in [false, true] {
                 let name = if irregular { "P2L" } else { "P2M" };
@@ -327,6 +327,5 @@ fn dipole_invariance_and_order(device: &mut Device) {
     each_precision!(device, body);
 }
 
-tests_on!(cpu: dipole_expansions, dipole_invariance_and_order);
 tests_on!(metal: dipole_expansions, dipole_invariance_and_order);
 tests_on!(cuda: dipole_expansions, dipole_invariance_and_order);

@@ -16,7 +16,8 @@
 //! - **The range**: M2M and L2L at the translations' limit of f64's range at k̂₂ = 10⁻⁸
 //!   (`range::translation_limit`), and M2L on level 2 at the largest degree the device takes
 //!   below the M2L tables' limit (`range::m2l_limit`), real k, complex k, Yukawa.
-//! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833):
+//! - **Identities**, bit for bit (on the AArch64 CPU runtime within `SPLIT_ULPS`, cubecl #1833,
+//!   until Helmholtz CHA.19 removed it):
 //!   two launches; a view split into two launches by rows; vector v of three against the
 //!   one-vector launch; other units per cube (7, or the device's most); on complex k, real k
 //!   (one and two planes) and Yukawa.
@@ -42,7 +43,7 @@ use tetraleaf_tables::helmholtz::range::{m2l_limit, translation_limit};
 use tetraleaf_tables::helmholtz::{DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables};
 use tetraleaf_tables::parts::Serial;
 
-use crate::common::{Draws, SplitMix64, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{Draws, SplitMix64, assert_same, tests_on};
 
 /// The contract's constant (the plan).
 const C: f64 = 10.0;
@@ -866,7 +867,6 @@ fn at_the_range(device: &mut Device) {
 
 /// The identities: two launches, a split by rows, vector v against one vector, other units.
 fn identities(device: &mut Device) {
-    let split = fma_may_split(device.backend());
     let mut rng = SplitMix64::new(99);
     for (name, k, planes) in [
         ("complex k", Complex::new(10.0, 1.0), 2),
@@ -908,7 +908,7 @@ fn identities(device: &mut Device) {
             };
             let once = run(device, layout, &rows, &input, &initial, vectors);
             let again = run(device, layout, &rows, &input, &initial, vectors);
-            assert_same_or_split(false, &format!("{what}: two launches"), &again, &once);
+            assert_same(&format!("{what}: two launches"), &again, &once);
 
             // The rows split into two views, each launched into its rows' outputs.
             let h = rows.len() / 2;
@@ -929,7 +929,7 @@ fn identities(device: &mut Device) {
                 &initial[h * out_box..],
                 vectors,
             ));
-            assert_same_or_split(split, &format!("{what}: split by rows"), &halves, &once);
+            assert_same(&format!("{what}: split by rows"), &halves, &once);
 
             // Vector v against the one-vector launch on vector v's expansions.
             for v in 0..vectors {
@@ -946,20 +946,19 @@ fn identities(device: &mut Device) {
                     &pick(&initial, one_stride_out),
                     1,
                 );
-                assert_same_or_split(
-                    split,
+                assert_same(
                     &format!("{what}: vector {v}"),
                     &alone,
                     &pick(&once, one_stride_out),
                 );
             }
 
-            // Other units per cube: 7, or as many as the device allows (4 on CI's CPU runtime).
+            // Other units per cube: 7, or as many as the device allows.
             let units = device.info().max_units_per_cube.min(7);
             let other = RcrLayout::Cube { units };
             if units > 1 && other != layout {
                 let got = run(device, other, &rows, &input, &initial, vectors);
-                assert_same_or_split(split, &format!("{what}: {units} units"), &got, &once);
+                assert_same(&format!("{what}: {units} units"), &got, &once);
             }
         }
     }
@@ -1171,17 +1170,9 @@ fn refusals(device: &mut Device) {
         before,
         "an empty view launches nothing"
     );
-    assert_same_or_split(false, "empty view", &got, &initial);
+    assert_same("empty view", &got, &initial);
 }
 
-tests_on!(
-    cpu: translations_within_the_contract,
-    translations_at_high_degrees,
-    m2l_within_the_contract,
-    at_the_range,
-    identities,
-    refusals,
-);
 tests_on!(
     cuda: translations_within_the_contract,
     translations_at_high_degrees,

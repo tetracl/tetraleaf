@@ -18,8 +18,8 @@ use crate::common::{Draws, SplitMix64, TestFloat, assert_bits, tests_on};
 
 /// The degrees whose column sizes (p + 1)² are tested.
 const DEGREES: [usize; 4] = [0, 3, 8, 20];
-/// Columns of the matrices: at p = 20, 41 columns are 18,081 values, enough for a
-/// CPU-runtime launch of several units.
+/// Columns of the matrices: at p = 20, 41 columns are 18,081 values, enough for a launch
+/// of several cubes.
 const COLUMNS: usize = 41;
 /// Elements before and after every range, which no launch may touch.
 const PAD: usize = 3;
@@ -533,25 +533,6 @@ fn scatter_u32(device: &mut Device) {
 }
 
 tests_on!(
-    cpu: zero_f32,
-    zero_f64,
-    zero_u32,
-    gather_f32,
-    gather_f64,
-    gather_u32,
-    scatter_add_f32,
-    scatter_add_f64,
-    scatter_columns_f32,
-    scatter_columns_f64,
-    scatter_columns_u32,
-    scatter_f32,
-    scatter_f64,
-    scatter_u32,
-    output_gather_f32,
-    output_gather_f64,
-    empty_launches_nothing,
-);
-tests_on!(
     metal: zero_f32,
     zero_u32,
     gather_f32,
@@ -586,7 +567,8 @@ tests_on!(
 
 /// The wrappers refuse what would make a kernel read or write out of bounds, before
 /// launching.
-#[cfg(feature = "cpu")]
+/// On CUDA (ignored, by hand), the CPU runtime's until Helmholtz CHA.19 removed it.
+#[cfg(feature = "cuda")]
 mod refusals {
     use tetraleaf_kernels::BackendKind;
     use tetraleaf_kernels::movement::gather_columns;
@@ -594,10 +576,11 @@ mod refusals {
     use crate::common::run;
 
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "address a matrix of 2 columns")]
     fn gather_refuses_an_index_out_of_range() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "gather_refuses_an_index_out_of_range",
             |device| {
                 let x = device.upload(&[0.0f32; 8]).unwrap();
@@ -609,10 +592,11 @@ mod refusals {
     }
 
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "need 8 values, not 4")]
     fn gather_refuses_a_short_output() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "gather_refuses_a_short_output",
             |device| {
                 let x = device.upload(&[0.0f64; 8]).unwrap();
@@ -624,10 +608,11 @@ mod refusals {
     }
 
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "target 1 at point 3 does not lie in its leaf 0")]
     fn output_order_refuses_a_point_outside_its_leaf() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "output_order_refuses_a_point_outside_its_leaf",
             |device| {
                 let _ = tetraleaf_kernels::movement::OutputOrder::upload(
@@ -642,10 +627,11 @@ mod refusals {
     }
 
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "target 0 at point 1 does not lie in its leaf 2")]
     fn output_order_refuses_a_leaf_out_of_range() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "output_order_refuses_a_leaf_out_of_range",
             |device| {
                 let _ = tetraleaf_kernels::movement::OutputOrder::upload(
@@ -660,10 +646,11 @@ mod refusals {
     }
 
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "gather_output: a store of 2 points of 4 values")]
     fn output_gather_refuses_a_short_store() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "output_gather_refuses_a_short_store",
             |device| {
                 let order = tetraleaf_kernels::movement::OutputOrder::upload(
@@ -689,10 +676,11 @@ mod refusals {
 
     #[cfg(debug_assertions)]
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "index 1 repeats")]
     fn scatter_add_refuses_repeated_indices_in_debug_builds() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "scatter_add_refuses_repeated_indices",
             |device| {
                 let y = device.upload(&[1.0f32; 2]).unwrap();
@@ -711,10 +699,11 @@ mod refusals {
 
     #[cfg(debug_assertions)]
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "scatter_columns: index 2 repeats")]
     fn scatter_columns_refuses_repeated_indices_in_debug_builds() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "scatter_columns_refuses_repeated_indices",
             |device| {
                 let y = device.upload(&[1.0f64; 4]).unwrap();
@@ -732,10 +721,11 @@ mod refusals {
     }
 
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "scatter_columns: indices up to 3 address a matrix of 3 columns")]
     fn scatter_columns_refuses_an_index_out_of_range() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "scatter_columns_refuses_an_index_out_of_range",
             |device| {
                 let y = device.upload(&[1.0f32; 2]).unwrap();
@@ -754,10 +744,11 @@ mod refusals {
 
     #[cfg(debug_assertions)]
     #[test]
+    #[ignore = "CUDA: run by hand on locust"]
     #[should_panic(expected = "index 0 repeats")]
     fn scatter_refuses_repeated_indices_in_debug_builds() {
         run(
-            BackendKind::Cpu,
+            BackendKind::Cuda,
             "scatter_refuses_repeated_indices",
             |device| {
                 let y = device.upload(&[1u32, 2]).unwrap();

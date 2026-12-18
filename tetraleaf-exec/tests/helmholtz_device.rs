@@ -8,7 +8,7 @@
 //!   (`HelmholtzFmmError::BackendDiffers`, several ranks).
 //! - **Every kind on the host** (CH7.2a's placement, by `host_fallback` since CH7.2c, which puts
 //!   P2P on the device by default, and CH7.3d the leaf operators): on each device backend compiled in and
-//!   present (the CPU runtime; CUDA where built with `cuda`, on locust), the device FMM's output
+//!   present (CUDA where built with `cuda`, on locust or dps31), the device FMM's output
 //!   is the host FMM's of the same settings bit for bit, on real k, complex k and Yukawa (the
 //!   one-plane path and complex charges), one and three vectors, with and without gradients, on
 //!   one rank and on P ranks (where also the one-rank device FMM over the union, bit for bit),
@@ -64,15 +64,14 @@
 //! "In release" above means every optimised build (opt-level 1 too); at opt-level 0
 //! (`cfg(tetraleaf_unoptimized)`, Helmholtz CHA.16, CHA.21) those cases are left out.
 //!
-//! Without a device feature only the refusals run. By hand, on the CPU runtime at 1 and 2 ranks
-//! (macOS: `HWLOC_COMPONENTS=-darwin` and the loopback flags of the root `CLAUDE.md`):
+//! Without a device feature only the refusals run (CI). By hand with CUDA, at 1 and 2 ranks, on
+//! locust (`tools/gh200/remote.sh`) or on dps31 for correctness (`tools/dps31/remote.sh`); the
+//! CPU runtime ran it until Helmholtz CHA.19 removed it:
 //!
 //! ```sh
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device
-//! .github/scripts/run-mpi-tests.sh build helmholtz_device   # with MPI_TESTS_FEATURES=cpu
+//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release --test helmholtz_device
+//! .github/scripts/run-mpi-tests.sh build helmholtz_device   # with MPI_TESTS_FEATURES=cuda
 //! ```
-//!
-//! and with CUDA on locust (`tools/gh200/remote.sh`), `--features cpu,cuda`.
 
 use std::time::Instant;
 
@@ -107,7 +106,7 @@ fn device_backends() -> (Vec<Backend>, Vec<String>) {
     )]
     let mut run = Vec::new();
     let mut not_run = Vec::new();
-    for backend in [Backend::Cpu, Backend::Cuda] {
+    for backend in [Backend::Cuda] {
         if !backend.is_compiled() {
             not_run.push(format!("{backend} (not compiled in)"));
             continue;
@@ -139,7 +138,7 @@ fn check_refusals(comm: &SimpleCommunicator) {
             )) if *b == backend
         )
     };
-    for backend in [Backend::Cpu, Backend::Metal, Backend::Cuda] {
+    for backend in [Backend::Metal, Backend::Cuda] {
         // f32: refused on every device backend.
         let error = builder
             .clone()
@@ -290,7 +289,7 @@ fn on_device(fallback: &[OperatorKind]) -> Vec<OperatorKind> {
 ///   only where they ran; the kinds that move the target output at most a download and an upload
 ///   per level whose local leaves hold a target;
 /// - no host call of P2P on the device; of another kind at most one per level (M2M per pass): a level
-///   above its kernels' degree (31 for RCR on a 32 kB CPU runtime) or an M2L family the device does
+///   above its kernels' degree (`rcr_max_degree` for RCR) or an M2L family the device does
 ///   not take;
 /// - one sync per download; on one rank with every kind on the device and no host call, Laplace's
 ///   minimum: one upload, one download, one sync.
@@ -414,7 +413,7 @@ fn check_transfers(
         (
             OperatorKind::ALL.iter().all(|&kind| {
                 // A kind on the device runs a level on the host only above its kernels' degree
-                // (the leaf kernels', the RCR kernels': 31 on a 32 kB CPU runtime) or, for M2L,
+                // (the leaf kernels', the RCR kernels': `rcr_max_degree`) or, for M2L,
                 // under a family the device does not take: at most once per level and pass.
                 let passes = if kind == OperatorKind::M2m { 2 } else { 1 };
                 counters.host_calls[kind as usize] <= passes * nlevels
@@ -1197,7 +1196,8 @@ const PLANE_WAVE_DEVICE_DEGREE: usize = 35;
 
 /// The levels of `fmm` whose M2L is the exponential M2L with V pairs on some rank, with their
 /// degrees (the same on every rank: the levels' M2L is agreed). Every such level's degree is within
-/// the device kernels' (at most 32, the raised degree; the CPU runtime's 32 kB cube takes 35).
+/// the device kernels' (at most 32, the raised degree; a 32 kB cube, the CPU runtime's until Helmholtz CHA.19,
+/// takes 35).
 fn plane_wave_levels(
     fmm: &HelmholtzFmm<'_, f64>,
     comm: &SimpleCommunicator,

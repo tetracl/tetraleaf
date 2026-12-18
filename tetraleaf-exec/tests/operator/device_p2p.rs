@@ -27,7 +27,7 @@
 //! `LaplaceOperator`) on the inputs the host operator forms in T (ŷ = fl(ĉ + r̂ u_s),
 //! d_t = r̂ d̂), the difference relative to the same terms within the tolerances.
 //!
-//! The CPU runtime runs with the `cpu` feature; Metal (f32) with `metal`, ignored, by
+//! Metal (f32) runs with `metal`, ignored, by
 //! hand outside the macOS sandbox; CUDA (f32 and f64) with `cuda`, ignored, by hand on
 //! locust (Phase 4S T4). Each test prints the device and the backends it ran.
 
@@ -480,12 +480,10 @@ fn random_frames<T: Real>(device: &mut Device) -> usize {
 
 /// The layouts the device operator offers on `device`: the default first.
 fn layouts(device: &Device) -> Vec<P2pLayout> {
-    let default = P2pLayout::default_for(device.info());
-    let mut layouts = vec![default];
-    if device.backend() != BackendKind::Cpu {
-        layouts.push(P2pLayout::Plane { planes: 2 });
-    }
-    layouts
+    vec![
+        P2pLayout::default_for(device.info()),
+        P2pLayout::Plane { planes: 2 },
+    ]
 }
 
 /// Every check on the device of `kind`, in f32 and, where it runs, f64.
@@ -529,17 +527,10 @@ fn run(kind: BackendKind) {
         .filter(|&k| k != kind)
         .map(|k| match (k, k.is_compiled()) {
             (_, false) => format!("{k} (not compiled)"),
-            (BackendKind::Cpu, true) => format!("{k} (its own test)"),
             _ => format!("{k} (its own ignored test)"),
         })
         .collect();
     eprintln!("backends run: {kind}; not run: {}", not_run.join(", "));
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-fn device_p2p_equals_the_reference_on_the_cpu_runtime() {
-    run(BackendKind::Cpu);
 }
 
 #[cfg(feature = "metal")]

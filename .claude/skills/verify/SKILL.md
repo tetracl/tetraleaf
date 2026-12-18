@@ -45,8 +45,32 @@ executables (`helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`, `helmholtz_yuka
   `cargo test -p tetraleaf-simd --release -- --ignored --show-output`, and the other
   architecture: `cargo clippy -p tetraleaf-simd --all-targets --target <other> -- -D warnings`
   (`x86_64-apple-darwin` on Apple silicon).
-- **tetraleaf-kernels**: the commands of root `CLAUDE.md` (Clippy with `cpu,metal`, the CUDA
-  check, the CPU-runtime tests; the Metal tests by hand outside the sandbox; CUDA on locust).
+- **tetraleaf-kernels**: the commands of root `CLAUDE.md` (Clippy with `metal` and with
+  `cuda`, the host-side tests; the Metal tests by hand outside the sandbox), and the device
+  check below.
+- **Device check** (Helmholtz CHA.19: since the CubeCL CPU runtime went, no CI job runs device
+  code; this check replaces what CI ran on it). For a branch that changes `tetraleaf-kernels`,
+  the device code of `tetraleaf-exec` (`src/device*`, `src/helmholtz/device/`, `src/tune.rs`,
+  `tests/device*`, `tests/operator/device_*`, `tests/helmholtz_device.rs`, `tests/mpi_exec/device.rs`),
+  `tetraleaf-validate`'s `gpu` code, or a CubeCL pin, run on dps31 (correctness only; check
+  `uptime` and `nvidia-smi` first; on locust when dps31 is down, through the slot ledger), after
+  `tools/dps31/sync.sh`, each as `tools/dps31/remote.sh '<command>'`:
+
+  ```sh
+  cargo test -p tetraleaf-kernels --release --features cuda -- --include-ignored --show-output
+  RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release
+  RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release -- --ignored
+  export CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=target/opt1 RUN_TIMEOUT=900
+  MPI_TESTS_ONLY="helmholtz_device mpi_exec" MPI_TESTS_FEATURES=cuda .github/scripts/run-mpi-tests.sh build target/opt1/mpi-cuda.txt
+  .github/scripts/run-mpi-tests.sh run target/opt1/mpi-cuda.txt 2 4
+  ```
+
+  and Metal's on the development Mac outside the sandbox
+  (`cargo test -p tetraleaf-kernels --release --features metal -- --ignored --show-output`,
+  `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features metal --release -- --ignored`).
+  (`helmholtz_device` at one rank inside the second command.) The PR's checks name each command, the machine and the result; a device check not run is said
+  to be not run, never passed. A change on Laplace's device path also compares its outputs with
+  `main`'s (`tools/helmholtz/tasks/cha-6a-bits.sh`, `BACKEND=cuda` on dps31, `BACKEND=metal` on the Mac).
 - **tetraleaf-octree, tetraleaf-plan, tetraleaf-exec, or code they call**:
   `.github/scripts/run-mpi-tests.sh build <list>`, then `run <list> 2 4`, with section 2's
   `CARGO_PROFILE_DEV_OPT_LEVEL=1` and `CARGO_TARGET_DIR` (as CI's `run-tests-mpi`), on macOS with

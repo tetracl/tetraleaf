@@ -44,11 +44,9 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
   refuses without it (Metal). Never fuse the scaling, multiply by a reciprocal or divide in f32.
 - The column scatter is an assignment (a received −0.0 stays −0.0), its indices distinct per launch
   (checked in debug builds).
-- CPU units: `Device::limit_units(n)` caps the CPU runtime's units per cube (`tetraleaf-exec` passes
-  `threads(n)`, device-path.md §11); every CPU layout honours the cap.
-- P2P: one launch per level call, three layouts of one formulation; every layout adds each target's
-  sources in near-row and point order from the value in the output, so every test runs on every layout
-  (the GPU layouts on the CPU runtime too, for correctness). Frames in integer arithmetic. Do not
+- P2P: one launch per level call, two layouts of one formulation (`Cube`, `Plane`; the CPU runtime's
+  `Cpu` went at Helmholtz CHA.19); every layout adds each target's sources in near-row and point order
+  from the value in the output, so every test runs on every layout. Frames in integer arithmetic. Do not
   change the formulation, tile structure or order without a sign-off; report a faster variant instead.
 - Laplace's leaf operators follow `tetraleaf_math::harmonics` and `tetraleaf_ref::leaf` operation for
   operation, in their order; frames as (u − ĉ) · 2^k, exact; every output's contributions in the
@@ -85,8 +83,7 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
 - Phase 6 T7's options (fused gather, `Reduction::ByChunk`, `GemmLayout::Shared`) each keep one
   accumulator per output, `fma` with k ascending and the reduction's row order (Phase 4's bits). A
   library plan keeps the separate gather; coefficient-major refuses the fused one.
-- `GemmLayout::Shared` on the CPU runtime is one unit (its `sync_cube` is a spin barrier: a multi-unit
-  cube made `mpi_exec` 140× slower); load loops over `UNROLLED_LOADS` (32) per unit stay rolled.
+- `GemmLayout::Shared`: load loops over `UNROLLED_LOADS` (32) per unit stay rolled.
 - Rotation M2L repeats `ShiftTables::apply` step for step, an explicit `fma` per term in the host's
   order (bit for bit a host `mul_add` replica, not `RotationTables::m2l`), on the tables' storage
   unconverted. Do not change the step order or the device table layout without a sign-off.
@@ -94,7 +91,7 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
   bit a host `mul_add` replica of every step; local items' columns distinct (checked), a frame with
   neither incoming block skipped. Do not change the step order or table layout without a sign-off.
 - Timing windows wrap `profile_start`/`profile_end`; a window without a launch gives `None` on every
-  backend; the CPU runtime counts two syncs per window. Never call CubeCL's `profile` closure form,
+  backend; a window not timed on the device counts two syncs. Never call CubeCL's `profile` closure form,
   autotune or throughput measurement.
 - Generic over `DeviceFloat` (f32, f64) and comptime parameters; the backend is a run-time value
   (`BackendKind`, `Device`), never an `R: Runtime` parameter. Every kernel runs on every runtime,
@@ -113,32 +110,31 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
   fuse: write `fma` where the result must be pinned); no compensated summation, no `x − x` or `x + 0.0`
   tricks, nothing on the sign of a zero; bit identity with host loops only where §3.13 rule 6 allows.
 - P2P: ŷ = `fma(r̂, u_s, ĉ)`, `inverse_sqrt` without a Newton step, masking by compare and select.
-- The AArch64 CPU runtime may split an explicit `fma` in a vectorized loop (cubecl #1833): there tests
-  hold kernels to their replicas within `SPLIT_ULPS` (`fma_may_split`, `assert_same_or_split`); a
-  repeated launch stays bit for bit, and x86 and the GPUs keep every identity (CH7.5f).
+- Identities are bit for bit on every backend (`assert_same`; CH7.5f's `fma_may_split` allowance for
+  the AArch64 CPU runtime went with it at Helmholtz CHA.19).
 - Kernel tests build and run without MPI; one `Device` per backend per test process
   (`tests/kernels/common.rs`); few comptime variants per test, column sizes (p + 1)² for p ∈ {0, 3,
   8, 20}.
-- Test budget: `cargo test -p tetraleaf-kernels --features cpu --release` under 2 minutes warm, no
-  default test over 30 s; larger shapes and sweeps `#[ignore]`. Without features it builds and passes
-  in seconds. Each task's test times are in its record.
-- Compile times: `CUBECL_DEBUG_LOG=<file> cargo test -p tetraleaf-kernels --features cpu --release
-  -q`, then `awk -f tetraleaf-kernels/tools/compile_times.awk <file>` (CI's kernels job does both).
+- Test budget: the runtime tests run on CUDA (`--features cuda -- --include-ignored`, dps31 or locust)
+  and Metal (`--features metal -- --ignored`, the M6); no CI job runs them (Helmholtz CHA.19), the
+  per-PR device check is `/verify`'s. Larger shapes and sweeps `#[ignore]`; a sweep skips and names a
+  layout the device refuses at its degree. Without features it builds and passes in seconds.
+- Compile times: `CUBECL_DEBUG_LOG=<file> cargo test -p tetraleaf-kernels --features cuda --release
+  -q`, then `awk -f tetraleaf-kernels/tools/compile_times.awk <file>`.
 - CubeCL features: the workspace entries set `default-features = false`; with `metal` CubeCL's
   `persistence` is on regardless (an empty `target/environment/default.db`, accepted, device-path.md
   §3.4). Never enable `[compilation] cache`; run `cargo tree -p tetraleaf-kernels -e features
   --features <backend>` after any dependency change.
 - Never read an environment variable to choose a backend or device. CubeCL's own variables
-  (`CUBECL_CPU_STACK_MB`, `CUBECL_DEBUG_LOG`) and `cubecl.toml` are documented, not set.
-- Sandbox (macOS): the `cpu` feature's `tracel-llvm` bundle (`~/.cache/tracel/`, `~/Library/Application
-  Support/tracel/`) works sandboxed; Metal fails inside it: build with `cargo build --tests -p
+  (`CUBECL_DEBUG_LOG`) and `cubecl.toml` are documented, not set.
+- Sandbox (macOS): the `cuda` feature's `tracel-llvm` bundle (`~/.cache/tracel/`, `~/Library/Application
+  Support/tracel/`; CubeCL's NVPTX compiler) works sandboxed; Metal fails inside it: build with `cargo build --tests -p
   tetraleaf-kernels --release --features metal`, run the Metal tests outside it, and say so.
 - Before finishing:
   - `cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings` and the same with
-    `--features cpu,metal`;
-  - `cargo check -p tetraleaf-kernels --features cuda`;
-  - `cargo test -p tetraleaf-kernels` and `cargo test -p tetraleaf-kernels --features cpu
-    --release -- --show-output`;
+    `--features metal` and with `--features cuda`;
+  - `cargo test -p tetraleaf-kernels`, and on dps31 or locust `cargo test -p tetraleaf-kernels
+    --release --features cuda -- --include-ignored --show-output`;
   - by hand on the development Mac: `cargo test -p tetraleaf-kernels --release --features metal --
     --ignored --show-output`;
   - `cargo doc -p tetraleaf-kernels --no-deps`.
@@ -146,13 +142,13 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
 ## CUDA (Phase 4S)
 Measurements (device facts, test counts and times, the CUDA defaults' timings): device-path.md §18.
 - Running: outside the sandbox, `tools/gh200/sync.sh`, then `tools/gh200/remote.sh 'cargo test -p
-  tetraleaf-kernels --release --features cpu,cuda -- --ignored --show-output'` (without `--ignored`, the
-  CPU runtime on Grace). dps31 (`tools/dps31/`) runs the same for correctness only, never timings.
-- Clippy with `--features cpu,cuda`. CUDA tests are `#[ignore = "CUDA: run by hand on locust"]`,
+  tetraleaf-kernels --release --features cuda -- --include-ignored --show-output'`. dps31
+  (`tools/dps31/`) runs the same for correctness only, never timings.
+- Clippy with `--features cuda`. CUDA tests are `#[ignore = "CUDA: run by hand on locust"]`,
   registered with `tests_on!(cuda: …)`: Metal's list plus every f64 test and the property tests.
 - `GPU_MAX_CUBES` stays 65,535 on every backend (lifting it on CUDA was slower, Phase 4S T7).
 - CUDA's defaults (`CUDA_CUBE_UNITS`, `CUDA_LEAF_UNITS`, `CUDA_GEMM_*`, `CUDA_SCRATCH_BYTES`) are
-  existing layouts parameterised, tested on every backend; Metal and the CPU runtime keep theirs.
+  existing layouts parameterised, tested on every backend; Metal keeps its own.
 - f32 library GEMM: CUDA registers no CMMA form with f32 operands, so the input-precision guard
   (`registers_cmma`, `src/translate/call.rs`) rejects the TF32 probe and the hand-written kernel runs
   (`docs/design/cubecl-upstream.md` entry 4).
@@ -173,4 +169,4 @@ bit; for plane-wave M2L a host `mul_add` replica of every step bit for bit, and
 `tetraleaf_tables::plane_wave`'s functions and `PlaneWaveTables::m2l` per pair to rounding)
 for the operator kernels, at the canonical frames, levels 2, 9 and 16 of a dyadic
 domain. The Helmholtz kernels: `tetraleaf_ref::helmholtz` and tetraleaf-tables' Helmholtz steps
-within their contracts (C = 10), and host `mul_add` replicas bit for bit (`fma_may_split`).
+within their contracts (C = 10), and host `mul_add` replicas bit for bit.

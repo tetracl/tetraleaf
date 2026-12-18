@@ -7,8 +7,10 @@ scheduler and may be shared with other users. `machine.md` has the measured fact
 
 **Correctness only — never take timings on dps31.** The RTX A4000 runs f64 at about 1/64
 of f32, and the machine may be shared (another user's job ran there at load 53). Use it
-for f64/f32 CUDA correctness tests and x86 CubeCL CPU-runtime checks; every timing run
-stays on locust and Kathleen.
+for f64/f32 CUDA correctness tests (x86 CubeCL CPU-runtime checks until Helmholtz CHA.19
+removed the runtime); every timing run stays on locust and Kathleen. It is the per-PR device
+check of `/verify` since CHA.19: a branch that changes device code runs the device suite
+here (`.claude/skills/verify/SKILL.md`, "Device check").
 
 **Everything lives under `/local/betcke`** (local NVMe, ext4). Nothing goes into
 `/home/betcke`, which is an NFS home directory that is nearly full. `env.sh` points
@@ -95,7 +97,7 @@ On the development Mac, outside the sandbox:
 tools/dps31/sync.sh
 tools/dps31/remote.sh 'uptime; nvidia-smi'
 tools/dps31/remote.sh cargo clippy --workspace --all-targets -- -D warnings
-tools/dps31/remote.sh 'cargo test -p tetraleaf-kernels --release --features cpu,cuda -- --include-ignored --show-output'
+tools/dps31/remote.sh 'cargo test -p tetraleaf-kernels --release --features cuda -- --include-ignored --show-output'
 tools/dps31/remote.sh 'RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release'
 tools/dps31/remote.sh 'RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cuda --release -- --ignored'
 ```

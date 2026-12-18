@@ -11,8 +11,8 @@ $GITHUB_OUTPUT when it is set. The jobs read them:
   With code false every job is skipped; a skipped job counts as passed for the required
   check, so the docs-only pull request merges without a build.
 - kernels: a file of tetraleaf-kernels or of a workspace crate it depends on (normal, dev or
-  build dependencies, read from the manifests), or a shared file. Gates the kernel tests on
-  the CPU runtime: their result depends on nothing else.
+  build dependencies, read from the manifests), or a shared file. Gates the kernels' host-side
+  tests in run-tests-kernels: their result depends on nothing else.
 - simd: the same for tetraleaf-simd. Gates run-tests-simd.
 
 Shared files (every area true): the root manifest and lock file, the toolchain pin, cargo's

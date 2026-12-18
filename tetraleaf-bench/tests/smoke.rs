@@ -1,11 +1,14 @@
 //! The smoke run of the benchmark (Phase 4S T6): the host at N = 2,000, p = 3 in f32 and
-//! f64 with two repeats, and with `--features cpu` the same on the CubeCL CPU runtime,
-//! into a temporary file, read back and checked: a summary row per combination, every
+//! f64 with two repeats, into a temporary file, read back and checked: a summary row per combination, every
 //! one measured, and a kind table whose kinds are non-negative and sum to at most the
 //! mean evaluation of the kind-timed evaluations, with the charge load, the output pass
 //! and the rest ("load", "output", "other"; Phase 4S T9) inside it. It runs twice: with the
 //! default `Fmm::evaluate` and with `--reuse-output` (`Fmm::evaluate_into`), each report's
 //! header naming the call. Timings are read, never asserted beyond that.
+//!
+//! It runs no device backend: the CubeCL CPU runtime, on which it also ran in a build with
+//! that runtime's feature, left the workspace in Helmholtz CHA.19, and a GPU is no backend for
+//! a test that CI runs; the device rows' checks (the download lines) hold for zero rows.
 //!
 //! The kind times of one evaluation are level calls inside its stages, and the stages lie
 //! inside the wall time of `Fmm::evaluate`, so the sum of the kinds is at most that
@@ -54,10 +57,7 @@ fn smoke_run_writes_a_row_and_kinds_per_combination() {
     assert!(provided >= Threading::Funneled, "MPI provides {provided:?}");
     let comm = universe.world();
 
-    let mut backends = vec![Backend::Host];
-    if Backend::Cpu.is_compiled() {
-        backends.push(Backend::Cpu);
-    }
+    let backends = [Backend::Host];
     let names: Vec<&str> = backends.iter().map(|b| b.name()).collect();
     let backend_list = names.join(",");
     // The default, `Fmm::evaluate`, then `--reuse-output`, `Fmm::evaluate_into` (Phase 4S
