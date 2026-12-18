@@ -73,7 +73,6 @@
 
 use mpi::Threading;
 use mpi::collective::SystemOperation;
-use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::*;
 use tetraleaf_exec::device::DataKind;
@@ -82,6 +81,13 @@ use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::RealScalar;
 use tetraleaf_tables::cache::Stored;
 use tetraleaf_test_support::{SplitMix64, relative_l2};
+
+#[allow(
+    dead_code,
+    reason = "shared by the MPI test executables, each using a part"
+)]
+mod ranks_common;
+use ranks_common::{share_rank, union};
 
 mod device_common;
 mod kind_common;
@@ -142,33 +148,6 @@ fn points(name: &str, n: usize) -> Vec<[f64; 3]> {
     }
 }
 
-/// The rank that point `i` is passed on: a seeded hash of i, modulo `size`.
-fn share(i: usize, size: usize) -> usize {
-    (SplitMix64::new(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
-        % size as u64) as usize
-}
-
-/// The values of every rank's `local`, in rank order (an all-gather of the counts and one
-/// of the values).
-fn union<V: Equivalence + Copy + Default>(local: &[V], comm: &SimpleCommunicator) -> Vec<V> {
-    let size = comm.size() as usize;
-    let mut counts = vec![0i32; size];
-    comm.all_gather_into(&(local.len() as i32), &mut counts[..]);
-    let displacements: Vec<i32> = counts
-        .iter()
-        .scan(0, |start, &count| {
-            let first = *start;
-            *start += count;
-            Some(first)
-        })
-        .collect();
-    let total = counts.iter().map(|&n| n as usize).sum();
-    let mut all = vec![V::default(); total];
-    let mut partition = PartitionMut::new(&mut all[..], &counts[..], &displacements[..]);
-    comm.all_gather_varcount_into(local, &mut partition);
-    all
-}
-
 /// An output as f64: φ, and ∇φ flattened.
 fn as_f64<T: RealScalar>(output: &Output<T>) -> (Vec<f64>, Vec<f64>) {
     let f = |v: &[T]| v.iter().map(|&x| RealScalar::to_f64(x)).collect::<Vec<_>>();
@@ -225,7 +204,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
     let mut rng = SplitMix64::new(SEED + 1);
     let all_charges: Vec<T> = (0..n).map(|_| T::from_f64(rng.range(-1.0, 1.0))).collect();
     let mine: Vec<usize> = (0..n)
-        .filter(|&i| share(i, size) == rank as usize)
+        .filter(|&i| share_rank(SHARE_SEED, i, size) == rank as usize)
         .collect();
     let local: Vec<[f64; 3]> = mine.iter().map(|&i| all_points[i]).collect();
     let charges: Vec<T> = mine.iter().map(|&i| all_charges[i]).collect();
@@ -294,10 +273,10 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
     );
     let output = device.evaluate(&charges).expect("the device FMM evaluates");
     let row = transfer_row(&device);
-    let table = union(&row, comm);
+    let table = union(&row, comm).0;
     let (phi, grad) = as_f64(&output);
-    let (phi, grad) = (union(&phi, comm), union(&grad, comm));
-    let order = union(&mine.iter().map(|&i| i as u64).collect::<Vec<u64>>(), comm);
+    let (phi, grad) = (union(&phi, comm).0, union(&grad, comm).0);
+    let order = union(&mine.iter().map(|&i| i as u64).collect::<Vec<u64>>(), comm).0;
     // The one-rank host run of the device's strategy and near pairs (since Phase 6 T11 the
     // host's `Auto` resolves to `Batched` or `PlaneWave`, the device's to `Dense` or
     // `Rotation`, and a named strategy's cost model gives its own crossovers).

@@ -15,13 +15,19 @@ pub mod checks;
 pub mod dipoles;
 pub mod m2l;
 
+// The MPI tests' share and gathers (Helmholtz CHA.4), shared with `multi_rank.rs` and
+// `device_ranks.rs`; re-exported, so the executables' and the submodules' paths stay.
+#[path = "../ranks_common/mod.rs"]
+mod ranks_common;
+
+pub use ranks_common::{share, union, union_points};
+
 use std::f64::consts::PI;
 use std::time::Duration;
 
 use mpi::collective::SystemOperation;
-use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
-use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
+use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::C_LEAF;
 use tetraleaf_exec::helmholtz::{
@@ -145,12 +151,6 @@ pub fn values(n: usize, seed: u64) -> Vec<f64> {
     (0..n).map(|_| 2.0 * rng.uniform() - 1.0).collect()
 }
 
-/// This rank's share of `items`: every `size`-th item from `rank`.
-pub fn share<V: Copy>(items: &[V], comm: &SimpleCommunicator) -> Vec<V> {
-    let (rank, size) = (comm.rank() as usize, comm.size() as usize);
-    items.iter().skip(rank).step_by(size).copied().collect()
-}
-
 /// This rank's share of `items`, with `empty`: on several ranks, rank 0 has none and the
 /// other ranks share every item; otherwise [`share`].
 pub fn share_of<V: Copy>(items: &[V], empty: bool, comm: &SimpleCommunicator) -> Vec<V> {
@@ -167,36 +167,6 @@ pub fn share_of<V: Copy>(items: &[V], empty: bool, comm: &SimpleCommunicator) ->
             .copied()
             .collect()
     }
-}
-
-/// The values of every rank's `local`, in rank order, and the position of this rank's
-/// first value among them.
-pub fn union<V: Equivalence + Copy + Default>(
-    local: &[V],
-    comm: &SimpleCommunicator,
-) -> (Vec<V>, usize) {
-    let size = comm.size() as usize;
-    let mut counts = vec![0i32; size];
-    comm.all_gather_into(&(local.len() as i32), &mut counts[..]);
-    let displacements: Vec<i32> = counts
-        .iter()
-        .scan(0, |start, &count| {
-            let first = *start;
-            *start += count;
-            Some(first)
-        })
-        .collect();
-    let total = counts.iter().map(|&n| n as usize).sum();
-    let mut all = vec![V::default(); total];
-    let mut partition = PartitionMut::new(&mut all[..], &counts[..], &displacements[..]);
-    comm.all_gather_varcount_into(local, &mut partition);
-    (all, displacements[comm.rank() as usize] as usize)
-}
-
-/// The points of every rank in rank order, and the position of this rank's first point.
-pub fn union_points(local: &[[f64; 3]], comm: &SimpleCommunicator) -> (Vec<[f64; 3]>, usize) {
-    let (flat, first) = union(local.as_flattened(), comm);
-    (flat.as_chunks::<3>().0.to_vec(), first / 3)
 }
 
 /// The sum of `x` over every rank.

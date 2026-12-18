@@ -75,7 +75,6 @@ use std::time::Duration;
 
 use mpi::Threading;
 use mpi::collective::SystemOperation;
-use mpi::datatype::PartitionMut;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::*;
 use tetraleaf_exec::fmm::{Fmm, FmmBuilder, NearRuleChoice, Output, OutputMany};
@@ -85,6 +84,13 @@ use tetraleaf_math::RealScalar;
 use tetraleaf_ref::p2p::direct_sum;
 use tetraleaf_tables::cache::Stored;
 use tetraleaf_test_support::SplitMix64;
+
+#[allow(
+    dead_code,
+    reason = "shared by the MPI test executables, each using a part"
+)]
+mod ranks_common;
+use ranks_common::{share_rank, union};
 
 /// The number of points of each problem.
 const N: usize = 100_000;
@@ -183,12 +189,6 @@ impl Below for SplitMix64 {
     fn below(&mut self, n: usize) -> usize {
         (((self.next_u64() >> 32) * n as u64) >> 32) as usize
     }
-}
-
-/// The rank that point `i` is passed on: a seeded hash of i, modulo `size`.
-fn share(i: usize, size: usize) -> usize {
-    (SplitMix64::new(SHARE_SEED ^ (i as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)).next_u64()
-        % size as u64) as usize
 }
 
 /// A point at distance `r` from the origin in a uniform direction (`points::sphere`).
@@ -307,27 +307,6 @@ fn oracle(workload: &Workload, charges: &[Vec<f64>]) -> Oracle {
             )
         })
         .collect()
-}
-
-/// The values of every rank's `local`, in rank order (an all-gather of the counts and one
-/// of the values).
-fn union<V: Equivalence + Copy + Default>(local: &[V], comm: &SimpleCommunicator) -> Vec<V> {
-    let size = comm.size() as usize;
-    let mut counts = vec![0i32; size];
-    comm.all_gather_into(&(local.len() as i32), &mut counts[..]);
-    let displacements: Vec<i32> = counts
-        .iter()
-        .scan(0, |start, &count| {
-            let first = *start;
-            *start += count;
-            Some(first)
-        })
-        .collect();
-    let total = counts.iter().map(|&n| n as usize).sum();
-    let mut all = vec![V::default(); total];
-    let mut partition = PartitionMut::new(&mut all[..], &counts[..], &displacements[..]);
-    comm.all_gather_varcount_into(local, &mut partition);
-    all
 }
 
 /// An output as f64: φ, and ∇φ flattened.
@@ -524,7 +503,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
             sizes.v as u64,
             local_points.len() as u64,
         ];
-        let all = union(&mine, comm);
+        let all = union(&mine, comm).0;
         if rank == 0 {
             let rows: Vec<String> = all
                 .chunks(5)
@@ -556,7 +535,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
     // Every rank's output in rank order: the order of the union.
     let gathered: Vec<(Vec<f64>, Vec<f64>)> = outputs
         .iter()
-        .map(|(phi, grad)| (union(phi, comm), union(grad, comm)))
+        .map(|(phi, grad)| (union(phi, comm).0, union(grad, comm).0))
         .collect();
     drop(fmm);
 
@@ -564,7 +543,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
         let oracle = oracle.expect("rank 0 has the oracle");
         // The points in union order: rank 0's, then rank 1's, …
         let order: Vec<usize> = (0..size)
-            .flat_map(|r| (0..N).filter(move |&i| share(i, size) == r))
+            .flat_map(|r| (0..N).filter(move |&i| share_rank(SHARE_SEED, i, size) == r))
             .collect();
         let mut position = vec![0; N];
         for (u, &i) in order.iter().enumerate() {
@@ -713,7 +692,7 @@ fn equal_to_one_rank_at_the_workload_points() {
     for name in ["cube", "plummer"] {
         let workload = Workload::new(name);
         let mine: Vec<usize> = (0..N)
-            .filter(|&i| share(i, size) == rank as usize)
+            .filter(|&i| share_rank(SHARE_SEED, i, size) == rank as usize)
             .collect();
         let charges32: Vec<Vec<f64>> = workload
             .charges
