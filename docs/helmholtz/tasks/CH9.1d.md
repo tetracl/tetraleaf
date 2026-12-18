@@ -169,15 +169,18 @@ about 15 h (tier 6's closed rows out).
   selftest fixed). Kathleen: build 693679 done (07:24); grid 693682 done 07:24–09:56 (9,142 s; every launch exit 0
   but `v8-w1-500-grid-fastker-1e-3`, killed out of memory, exit 137: like CH9.1a2a's 3·10⁻³, its matches from the
   remaining eps; W1 at kD = 1000 and the plane wave at 1000 imported from CH4.5's grid). Step `a` 693700 done 09:57–10:58
-  (314 launches, every one exit 0; archived `fmm-archive/kathleen/runs/ch9-1d/a`).
+  (314 launches, every one exit 0; archived `fmm-archive/kathleen/runs/ch9-1d/a`). Step `t1a` 693683 done 09:57–11:10 (214
+  launches, exit 0), but its `lv-*` rows matched at the matrix's T3 only: the stage `eps` read each row's ε from the
+  matrix, not EPS (fixed in 9586dd26: `ch9-1-tables.py eps --eps`, passed by `ch9-1-runs.sh`); step `t1a-levels` reruns
+  their matches and timed builds at D1 (10⁻⁵ and 10⁻⁷'s matches added), keeping the node rows' lines.
 - CH9.1d2: next, after group D merges. Note (fmm-8a, 2026-12-18): on `main` `helmholtz_accuracy` ignores the shared flags
   its loop does not copy (`--wave-sources`, group D's new ones) until group D's 4d27b913 merges; d2's CH6.1i runs through
   `helmholtz_accuracy` after that merge.
 
 ## Pending runs
-- Kathleen 693683 (`singlenode`, after 693682): `ch9-1d-runs.sh <R>/runs/ch9-1d t1a`, R = /scratch/scratch/ucahtbe/fmm,
-  tree `src/tbetcke_h-ch9-1d` (binaries built at d0cf1ae0); `GRID_DIR` `<R>/runs/ch9-1d/grid`. Beside it (the second
-  slot, the Kathleen lane's OK): `b` and `c` in one job (submitted 10:59). Then `t1b`, `d`, `e`.
+- Kathleen, `singlenode`, archived as each ends: `b` + `c` (693712, from 10:58), `t1b` + `d` + `e` (submitted 11:12),
+  `t1a-levels` (submitted 11:20, queued behind them by the cap of 2). Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
+  `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
 - Kathleen, 4 nodes `small`, afterany:693680 (group D's): `nodes2 nodes4`.
 - locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
 
