@@ -303,7 +303,8 @@ fn metal_device_path() {
     for gradients in [false, true] {
         let builder = FmmBuilder::<f32>::new(3)
             .gradients(gradients)
-            .max_points_per_leaf(8);
+            .max_points_per_leaf(8)
+            .empty_boxes(false);
         let fmm = builder.build(&adaptive, &adaptive, &comm).unwrap();
         let sizes = fmm.list_sizes();
         assert!(sizes.w > 0 && sizes.x > 0, "W and X lists: {sizes:?}");

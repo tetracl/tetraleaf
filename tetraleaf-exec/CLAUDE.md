@@ -99,7 +99,7 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
 - The defaults (Phase 6 T11, decision 7 of docs/phase6/README.md): `Auto` by p and the precision alone
   on the host (`Batched` below `M2lStrategy::auto_plane_wave_min_p`, `PlaneWave` from it),
   `default_m2l_mul_add(p)`, `NearRuleChoice::CostModel`, `Isa::detect`,
-  `default_max_points_per_leaf(p, backend)`, `CostModel::calibrated`. With the near rule on each
+  `default_max_points_per_leaf(p, backend)`, `CostModel::calibrated`, the empty-box rule (CH4.0g). With the near rule on each
   strategy's cost model gives its own crossovers, so a test comparing two strategies, or the device with
   the host, names the near pairs (`near_as`, `device_common::same_near_pairs`) or turns the rule off,
   and a host reference names the device's resolved strategy. The guarantee is per resolved strategy: a

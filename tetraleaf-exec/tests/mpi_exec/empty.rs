@@ -21,16 +21,16 @@ fn values<T: RealScalar>(output: &Output<T>) -> Vec<f64> {
     values
 }
 
-/// The empty-box rule (Helmholtz CH4.0g) on the scenario's builder, once per scenario and
-/// precision (the first evaluation): `fmm` and `off` the scenario's FMM at one thread and its
-/// output, the rule off. The FMM with the rule (at one thread) gives the rule off's output as
-/// values, −0 and +0 equal; two of its evaluations bit for bit; a second build at the most
-/// threads of `threads`, overlapped, bit for bit; on several ranks the one-rank `Fmm` of the
-/// rule over the union bit for bit (`check_one_rank`); its plan's left-out entries are its
-/// report's (`Plan::empty_boxes`) and none with the rule off. With the feature `gpu`, on each
-/// compiled device backend the device FMM with the rule gives the device FMM without it as
-/// values. The closing line counts the scenarios whose plan left entries out, so that the
-/// check is shown to reach the rule.
+/// The empty-box rule (Helmholtz CH4.0g; on by default since group G) on the scenario's builder,
+/// once per scenario and precision (the first evaluation; `fmm` the scenario's FMM, for its leaf
+/// size, and `_scenario_output` its output): the FMM with the rule and the FMM without it, each
+/// named and at one thread. With the rule the output is the rule off's as values, −0 and +0
+/// equal; two of its evaluations bit for bit; a second build at the most threads of `threads`,
+/// overlapped, bit for bit; on several ranks the one-rank `Fmm` of the rule over the union bit
+/// for bit (`check_one_rank`); the rule off leaves nothing out, and where the rule leaves nothing
+/// out its plan is the rule off's. With the feature `gpu`, on each compiled device backend the
+/// device FMM with the rule gives the device FMM without it as values. The closing line counts
+/// the scenarios whose plan left entries out, so that the check is shown to reach the rule.
 #[allow(
     clippy::too_many_arguments,
     reason = "the check's inputs, and the `Tally` it counts into (CHA.8)"
@@ -40,7 +40,7 @@ pub fn check_empty_boxes<T: Stored + SimdScalar + Equivalence + Default>(
     (sources, targets): (&[[f64; 3]], &[[f64; 3]]),
     charges: &[T],
     fmm: &Fmm<'_, T>,
-    off: &Output<T>,
+    _scenario_output: &Output<T>,
     threads: &[usize],
     comm: &SimpleCommunicator,
     tally: &Tally,
@@ -56,16 +56,28 @@ pub fn check_empty_boxes<T: Stored + SimdScalar + Equivalence + Default>(
     }
     let start = std::time::Instant::now();
     let rank = comm.rank();
+    // The scenario's tree: its leaf size named, since the default depends on the backend.
+    let named = builder
+        .clone()
+        .max_points_per_leaf(fmm.max_points_per_leaf());
+    let mut plain = built(
+        named
+            .clone()
+            .empty_boxes(false)
+            .threads(1)
+            .build(sources, targets, comm),
+        comm,
+    )
+    .expect("the FMM without the empty-box rule builds");
+    let off = &plain
+        .evaluate(charges)
+        .expect("the FMM without the empty-box rule evaluates");
     assert_eq!(
-        fmm.plan().empty_boxes(),
+        plain.plan().empty_boxes(),
         Default::default(),
         "{scenario}: the rule off leaves nothing out"
     );
-    // The scenario's tree: its leaf size named, since the default depends on the backend.
-    let rule = builder
-        .clone()
-        .max_points_per_leaf(fmm.max_points_per_leaf())
-        .empty_boxes(true);
+    let rule = named.empty_boxes(true);
     let mut on = built(rule.clone().threads(1).build(sources, targets, comm), comm)
         .expect("the FMM with the empty-box rule builds");
     let output = on.evaluate(charges).expect("the FMM evaluates");
@@ -112,7 +124,7 @@ pub fn check_empty_boxes<T: Stored + SimdScalar + Equivalence + Default>(
     // the box index instead of twice): every row, index and count.
     if summed == [0; 4] {
         assert!(
-            on.plan() == fmm.plan(),
+            on.plan() == plain.plan(),
             "rank {rank}: {scenario}: nothing left out, but the plan differs from the rule off's"
         );
     }

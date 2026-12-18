@@ -746,6 +746,7 @@ fn errors_per_list_on_clustered_trees() {
                 .threads(THREADS)
                 .near_rule(NearRuleChoice::Off)
                 .max_points_per_leaf(64)
+                .empty_boxes(false)
                 .build(&points, &points, &comm)
                 .expect("the FMM builds");
             let leaves = points_by_leaf(&points, fmm.plan(), fmm.domain());

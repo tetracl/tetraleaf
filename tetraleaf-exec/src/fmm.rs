@@ -35,7 +35,9 @@
 //! 4. Builds one octree from the finest-level keys (`points_to_morton` at level 16) of
 //!    this rank's sources and targets together, with `max_level`, `max_points_per_leaf`
 //!    (`OctreeOptions::with_max_fine_keys`) and the ghost-children layer, and the plan
-//!    of its box index and lists. The octree's partition weighs every key it is passed,
+//!    of its box index and lists, by default with the empty-box rule
+//!    ([`FmmBuilder::empty_boxes`], Helmholtz CH4.0g: the points per leaf and box counted
+//!    first, the plan built once on the octree's box index). The octree's partition weighs every key it is passed,
 //!    so the points (`tetraleaf-octree`'s default since Phase 5 T4; docs/design/distributed-fmm.md
 //!    §3.5). On several ranks with [`FmmBuilder::work_cut`] (the default; Phase 5S T7,
 //!    docs/design/scale-out.md §6) it then cuts the blocks a second time by the modelled
@@ -861,7 +863,7 @@ impl OtherRank for FmmError {
 /// | [`work_cut`](Self::work_cut) | on: the blocks cut again by modelled cost on several ranks |
 /// | [`cost_model`](Self::cost_model) | [`CostModel::calibrated`] for the strategy, precision and p |
 /// | [`near_rule`](Self::near_rule) | [`NearRuleChoice::CostModel`]: W and X pairs below the cost model's crossovers by P2P |
-/// | [`empty_boxes`](Self::empty_boxes) | off: every box's rows, empty or not |
+/// | [`empty_boxes`](Self::empty_boxes) | on: no row reads or writes a box without points |
 ///
 /// For `T = f32`, p > 8 is accepted but lies beyond the useful range (design §4): the
 /// error is then at the f32 floor already.
@@ -946,7 +948,7 @@ impl<T> FmmBuilder<T> {
             work_cut: true,
             cost_model: None,
             near_rule: NearRuleChoice::CostModel,
-            empty_boxes: false,
+            empty_boxes: true,
             multipole_routing: MultipoleRouting::default(),
             #[cfg(feature = "gpu")]
             tuning_hook: crate::tune::TuningHook::default(),
@@ -1340,7 +1342,10 @@ impl<T> FmmBuilder<T> {
     /// P ranks it is the one-rank output of the same rule bit for bit. The plan is then built
     /// once, on the octree's box index, from the points per leaf and box counted where the
     /// points are (one all-to-all-v and the counts' exchange up the tree), with the near rule
-    /// in the same build. Off by default. Every rank must pass the same setting.
+    /// in the same build. On by default since Helmholtz CH4.0g (group G): on a sphere's surface
+    /// the evaluation 0.62–0.83× and the build 0.51–0.60× the rule off's, the cube's plan and
+    /// evaluation the same (tetraleaf-validate/results/helmholtz-group-g.md). Off, every box has
+    /// its rows. Every rank must pass the same setting.
     pub fn empty_boxes(mut self, on: bool) -> Self {
         self.empty_boxes = on;
         self

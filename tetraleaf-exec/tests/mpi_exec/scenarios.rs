@@ -200,6 +200,7 @@ pub fn uniform_tree(comm: &SimpleCommunicator, tally: &Tally) {
     let builder = FmmBuilder::<f64>::new(4)
         .max_level(3)
         .max_points_per_leaf(1)
+        .empty_boxes(false)
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     let sets = (&sources[..], &sources[..]);
     let Some((fmm, output)) =
@@ -784,10 +785,13 @@ fn threads_every_strategy_in<T: Stored + SimdScalar + Equivalence + Default>(
         M2lStrategy::Rotation,
     ] {
         for gradients in [false, true] {
+            // The empty-box rule off (its default since Helmholtz CH4.0g): this tree's W lists
+            // name empty boxes only, and the scenario exists for its W and X lists.
             let builder = FmmBuilder::<T>::new(3)
                 .strategy(strategy)
                 .gradients(gradients)
-                .max_points_per_leaf(8);
+                .max_points_per_leaf(8)
+                .empty_boxes(false);
             // Every P2P kernel with Dense; the strategies do not touch P2P.
             let evaluate = if strategy == M2lStrategy::Dense {
                 evaluate_every_kernel
