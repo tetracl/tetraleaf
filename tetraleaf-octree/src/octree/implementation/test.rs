@@ -5,6 +5,7 @@ use rlst::distributed_tools::sort_to_bins;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::{
+    Octree,
     constants::{DEEPEST_LEVEL, NSIBLINGS},
     morton,
     octree::{
@@ -68,6 +69,24 @@ fn test_ghost_children_option_is_a_noop_on_one_rank() {
         root_only,
         HashMap::from([(morton::root(), KeyType::LocalLeaf)])
     );
+
+    // The neighbour map, built on the first `neighbour_map` call (Helmholtz CHA.14), is
+    // `compute_neighbours` of the held keys, on the tree and on a copy that `repartition`
+    // returns before and after the map was built.
+    let mut rng = seeded_rng(14);
+    let keys = generate_random_keys(500, &mut rng);
+    let options = OctreeOptions::new()
+        .with_max_fine_keys(4)
+        .with_ghost_children(true);
+    let tree = Octree::new(&keys, options, &comm);
+    let expected = compute_neighbours(tree.all_keys());
+    assert!(expected.len() > 1);
+    let copy_before = tree.repartition(&vec![1.0; tree.coarse_tree_leafs().len()], None);
+    assert_eq!(tree.neighbour_map(), &expected);
+    assert!(std::ptr::eq(tree.neighbour_map(), tree.neighbour_map()));
+    let copy_after = tree.repartition(&vec![1.0; tree.coarse_tree_leafs().len()], None);
+    assert_eq!(copy_before.neighbour_map(), &expected);
+    assert_eq!(copy_after.neighbour_map(), &expected);
 }
 
 #[test]
