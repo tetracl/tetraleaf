@@ -14,9 +14,9 @@ The checkpoint of the group (the lane rules, #405/#407): a session after a summa
 
 | # | Member | State | Commits |
 | --- | --- | --- | --- |
-| 1 | CHA.8 (C22) `tetraleaf-plan/src/exchange.rs` into a module per exchange, `LevelExchange::new` taking the send predicate `LocalLevel` repeats | **code done** (the split: `group-h-check.py moves` 176 items, two signatures re-wrapped; C22: `Sends`, `LocalLevel` gone); D9 pending | e6fcc09b, 7b116377 |
-| 2 | CH2.3e The pruned levels' zeros left out of the exchanges | **code done** (plan: `zero_levels`; exec: `exchange_zeros`; harness); Kathleen campaign pending | 219cdac5, cadfb579, 67d8d017 |
-| 3 | CH8.6c The assigned `Global` locals in the overlapped far field | closed by E-1 (record only) | |
+| 1 | CHA.8 (C22) `tetraleaf-plan/src/exchange.rs` into a module per exchange, `LevelExchange::new` taking the send predicate `LocalLevel` repeats | **code done** (the split: `group-h-check.py moves` 176 items, two signatures re-wrapped; C22: `Sends`, `LocalLevel` gone); **done**: D9 passes on Kathleen and locust | e6fcc09b, 7b116377 |
+| 2 | CH2.3e The pruned levels' zeros left out of the exchanges | **code done** (plan: `zero_levels`; exec: `exchange_zeros`; harness); **done**: bits at 1–160 ranks, the evaluation 0.972–1.004× | 219cdac5, cadfb579, 67d8d017 |
+| 3 | CH8.6c The assigned `Global` locals in the overlapped far field | **done**: closed by E-1 (roadmap ticked as closed) | ed2fc414 |
 
 ## Goal
 `exchange.rs` (2,875 lines, six exchanges) as one file per exchange with one per-level exchange for the multipoles, the
@@ -141,14 +141,16 @@ Each `<question>: <option> (recommended; standing rule, 2026-12-17)`.
   `exchange_tree.rs` and the tests files unmoved (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
-- Kathleen 693841 (`small`, 4 nodes, 3.5 h; submitted 2026-12-18 22:40): `tools/helmholtz/tasks/group-e-runs.sh
-  /scratch/scratch/ucahtbe/fmm/runs/group-e/campaign time bits` after the release build; decides CH2.3e's time and bits.
+- Kathleen 693841: **done** (291 s, node-c11b-[006,009,042,048], 23:31–23:35): one checksum per κD over 1 × 40, 40,
+  80 and 160 ranks, old and new; the evaluation 0.979–1.004×, one case (160 ranks, κD = 100) 1.025× and "slower" by the
+  rule, rerun once in 693847 (the same nodes): 0.972×, pass. Raw `~/projects/fmm-archive/kathleen/group-e/`; report §1–§2.
 - Kathleen 693842: **done** (813 s, node-c11a-097; A `src/detached-9390844a`, B 67d8d017): D9 host passes, every row's
   Δ median within A's spread (largest f64 p = 3 +1.50 ms against 3.11, f32 p = 8 +1.06 against 1.65), errors equal on
   every row; raw outputs `~/projects/fmm-archive/kathleen/group-e/d9/`. Draft PR #424.
-- Kathleen 693843 (`singlenode`): `check.sbatch root strict` (`/verify`'s workspace checks); then `mpi.sbatch 1 2 4 8` in
-  the same tree.
-- locust D9 host (`group-a-anchor.sh`, BACKENDS=host, GATE=1): queued in the ledger behind fmm-lane-locust (~02:00–03:00).
+- Kathleen 693843: **done** (2,948 s): `check.sbatch root strict`, every step passed (fmt, Clippy, examples, test, doc,
+  workspace Clippy and tests). Kathleen 693848 `mpi.sbatch 1 2 4 8`: running.
+- locust D9 host: **done** 2026-12-18 23:44–23:53 (PID 952257, `GATE=1`): every row within A's spread, errors equal, no
+  repeat; raw `~/projects/fmm-archive/locust/group-e/d9/`; report §3. Ledger hold removed, the queue messaged.
 - dps31: **done** 2026-12-18 23:20: `helmholtz_device` (CUDA, release, `--include-ignored`) at 1 rank passed (235 s), and
   `helmholtz_device` and `mpi_exec` with `cuda` at 2 and 4 ranks passed (opt-level 1). Its one pruning case (the
   defaults on Yukawa's clusters at κD = 30) prunes level 0 alone, which no exchange moves: the mirrors under a zero level

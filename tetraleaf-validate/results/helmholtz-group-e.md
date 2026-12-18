@@ -105,3 +105,29 @@ multi-rank Laplace paths are the tests' (`mpi_exec`, `invariance`, `mpi_regressi
 | host | f64 | 3 | chr2 | 0.87 | 0.87 | 1.40 | 1.58 | 32.17 | 26.89 | 87.64 | 82.33 |
 | host | f64 | 6 | chr2 | 0.86 | 0.87 | 1.56 | 1.56 | 26.86 | 26.90 | 124.75 | 124.98 |
 | host | f64 | 8 | chr2 | 0.84 | 0.85 | 1.53 | 1.57 | 30.92 | 25.01 | 170.35 | 162.15 |
+
+### locust (NEON): 2026-12-18 23:44–23:53, `GATE=1`, A `main` 9390844a, B f5981b77 (no code change since 67d8d017)
+
+**Every row within A's spread; errors equal on every row; no run repeated (others' peak 4–5 % of a core). Pass.**
+
+### Untimed (the summary's median of 10 evaluations)
+
+| backend | precision | p | part | strategy main | strategy branch | main (ms) | branch (ms) | spread main (ms) | Δ median | ranges | errors equal |
+| --- | --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |
+| host | f32 | 3 | chr2 | Batched | Batched | 25.56, 25.39, 25.00, 25.69, 24.86 | 25.36, 25.39, 25.31, 25.20, 25.63 | 0.84 | -0.03 (-0.1%) | overlap | yes |
+| host | f32 | 6 | chr2 | Batched | Batched | 34.53, 34.41, 34.54, 34.47, 34.59 | 34.62, 34.32, 34.30, 34.46, 34.62 | 0.17 | -0.07 (-0.2%) | overlap | yes |
+| host | f32 | 8 | chr2 | PlaneWave | PlaneWave | 38.16, 38.16, 38.34, 38.46, 38.67 | 38.33, 38.35, 38.23, 38.45, 38.38 | 0.51 | +0.02 (+0.0%) | overlap | yes |
+| host | f64 | 3 | chr2 | Batched | Batched | 48.14, 48.47, 48.28, 47.67, 48.33 | 47.58, 48.14, 47.71, 47.75, 48.11 | 0.80 | -0.53 (-1.1%) | overlap | yes |
+| host | f64 | 6 | chr2 | Batched | Batched | 65.28, 64.92, 64.94, 66.59, 65.15 | 65.10, 65.20, 65.20, 65.54, 65.62 | 1.67 | +0.04 (+0.1%) | overlap | yes |
+| host | f64 | 8 | chr2 | PlaneWave | PlaneWave | 72.35, 71.72, 72.39, 71.17, 72.27 | 71.75, 72.37, 72.61, 71.42, 71.93 | 1.22 | -0.34 (-0.5%) | overlap | yes |
+
+### Kinds timed (`sync`: medians over the runs of the kind table's means)
+
+| backend | precision | p | part | load main | load branch | output main | output branch | other main | other branch | evaluation main | evaluation branch |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| host | f32 | 3 | chr2 | 0.22 | 0.23 | 0.60 | 0.61 | 9.04 | 8.99 | 25.31 | 25.33 |
+| host | f32 | 6 | chr2 | 0.22 | 0.22 | 0.59 | 0.59 | 9.50 | 9.62 | 34.54 | 34.66 |
+| host | f32 | 8 | chr2 | 0.28 | 0.28 | 0.61 | 0.61 | 9.20 | 9.29 | 38.64 | 38.43 |
+| host | f64 | 3 | chr2 | 0.31 | 0.32 | 0.65 | 0.65 | 11.84 | 11.76 | 48.24 | 48.06 |
+| host | f64 | 6 | chr2 | 0.33 | 0.32 | 0.66 | 0.65 | 11.89 | 12.05 | 65.18 | 65.39 |
+| host | f64 | 8 | chr2 | 0.35 | 0.35 | 0.63 | 0.64 | 11.27 | 10.88 | 71.97 | 72.26 |
