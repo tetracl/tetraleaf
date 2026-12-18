@@ -159,6 +159,7 @@ about 15 h (tier 6's closed rows out).
 2. Closed on locust, covered on Kathleen: `m16-350`, `m16-700`, `m22-100`, `m22-500`, `m26-re-30`, `m26-re-100`, `m18-30`,
    `m18-40`, `m18-250`, `m21-750`, `m21-1000` (accuracy only).
 3. Closed on locust, covered on Kathleen (B6): `t1-w1-100`, `t1-w3-30`, `t1-cube-10`, `t1-w2-100`.
+The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relayed by fmm-8a): no row or split added back.
 
 ## Decisions taken as recommended (standing rule, 2026-12-17)
 1. Split into CH9.1d1 and CH9.1d2 (above).
