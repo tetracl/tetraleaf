@@ -53,6 +53,8 @@
 //! | `--work-cut` | `on`, `off` | `work_cut` |
 //! | `--device-kind-sync` | `on`, `off` | `device_kind_sync` |
 //! | `--wave-sources` | `targets`, `ranks` | `rank_wave_sources` |
+//! | `--pruning-spacing` | `on`, `off` | `pruning_spacing` |
+//! | `--wave-halving` | `on`, `off` | `wave_halving` |
 //! | `--top-bytes` | `off` (unbounded), `default` (the library's), `node:<MiB>` | `top_bytes` |
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
@@ -70,7 +72,7 @@
 //! | `--phi-step` | `product`, `rustfft` (with the feature; list) | `phi_step` |
 //! | `--diagonal-costs` | `machine` (the library's), `form`, `rcr` (list) | `diagonal_costs` |
 //! | `--near-costs` | `machine`, `complex` (the complex path's constants of the P2P kernel's class; list) | `v_costs`, `wx_costs` |
-//! | `--yukawa-v` | `before`, `chosen` (list) | `yukawa_v_price` |
+//! | `--yukawa-v` | `before`, `chosen`, `predicted` (list) | `yukawa_v_price` |
 //! | `--raise` | `rule` (the library's), `level`, `leaves`, `m2l` (list) | `plane_wave_raise` |
 //! | `--term` | `on`, `off` (list) | `batched_term` |
 //! | `--block` | `auto`, w ≥ 1 (list) | `m2l_block_targets` |
@@ -94,9 +96,9 @@ use tetraleaf_exec::helmholtz::rules::{v_costs, wx_costs};
 use tetraleaf_exec::helmholtz::{
     BatchedRows, ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts,
     DipolePricing, FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep,
-    MultipoleBuffers, NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread, Pruning,
-    RcrSplit, SourceType, TopBytes, TransferBuild, VAfterPlan, VNear, VRaisedPrice, WorkPerThread,
-    WxNear, YukawaTerm, YukawaVPrice,
+    MultipoleBuffers, NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread,
+    PotentialDegrees, Pruning, RcrSplit, SourceType, TopBytes, TransferBuild, VAfterPlan, VNear,
+    VRaisedPrice, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -186,8 +188,12 @@ pub enum RuleFlag {
     Calibrated,
     /// `s7`: spike S7's per-level degree (`helmholtz_accuracy` alone).
     S7,
-    /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`), or
-    /// the constants `γ,α,β,C,a,b,d[,cap[,margin]]` (without a Yukawa or complex term).
+    /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`,
+    /// `ch5-4b`), a candidate of Helmholtz CH2.3h (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
+    /// `potentials:<name>` (the named rule as a build without gradients reads it,
+    /// `DegreeRule::for_outputs(false)`, for the box measure, which always builds with gradients;
+    /// Helmholtz CH2.3h), or the constants `γ,α,β,C,a,b,d[,cap[,margin]]` (without a Yukawa or complex
+    /// term).
     Rule(DegreeRule),
 }
 
@@ -206,6 +212,20 @@ impl FromStr for RuleFlag {
             "ch4-8b" => named(DegreeRule::CH4_8B),
             "ch2-3d1" => named(DegreeRule::CH2_3D1),
             "ch5-1b" => named(DegreeRule::CH5_1B),
+            "ch5-4b" => named(DegreeRule::CH5_4B),
+            "ch2-3h-plateau" => named(DegreeRule::CH2_3H_PLATEAU),
+            "ch2-3h-fieldnorm" => named(DegreeRule::CH2_3H_FIELD_NORM),
+            "ch2-3h-norm" => named(DegreeRule::CH2_3H_NORM),
+            potentials if potentials.starts_with("potentials:") => {
+                let rule = match &potentials["potentials:".len()..] {
+                    "calibrated" => DegreeRule::CALIBRATED,
+                    name => match name.parse::<Self>()? {
+                        Self::Rule(rule) => rule,
+                        _ => return Err(()),
+                    },
+                };
+                named(rule.for_outputs(false))
+            }
             constants => {
                 let values = constants
                     .split(',')
@@ -224,6 +244,7 @@ impl FromStr for RuleFlag {
                     margin,
                     yukawa: None,
                     complex: ComplexDegrees::RealPart,
+                    potentials: PotentialDegrees::Terms,
                 };
                 match values.as_slice() {
                     v @ [_, _, _, _, _, _, _] => named(rule(v, None, 0)),
@@ -312,6 +333,10 @@ pub struct HarnessFlags {
     pub device_kind_sync: Option<bool>,
     /// `--wave-sources` (`true`: `ranks`; Helmholtz CH4.3f).
     pub rank_wave_sources: Option<bool>,
+    /// `--pruning-spacing` (Helmholtz CH2.3g).
+    pub pruning_spacing: Option<bool>,
+    /// `--wave-halving` (Helmholtz CH2.1d3d).
+    pub wave_halving: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
     pub top_bytes: Option<Option<TopBytes>>,
     /// `--points-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7a).
@@ -599,6 +624,8 @@ impl HarnessFlags {
         "--work-cut",
         "--device-kind-sync",
         "--wave-sources",
+        "--pruning-spacing",
+        "--wave-halving",
         "--top-bytes",
         "--points-per-thread",
         "--form-choice",
@@ -753,6 +780,10 @@ impl HarnessFlags {
                 .map(|l| self.diagonal_tables_by_leader = Some(l))
                 .is_some(),
             "--work-cut" => on_off(value).map(|w| self.work_cut = Some(w)).is_some(),
+            "--pruning-spacing" => on_off(value)
+                .map(|w| self.pruning_spacing = Some(w))
+                .is_some(),
+            "--wave-halving" => on_off(value).map(|w| self.wave_halving = Some(w)).is_some(),
             "--device-kind-sync" => on_off(value)
                 .map(|s| self.device_kind_sync = Some(s))
                 .is_some(),
@@ -1078,6 +1109,12 @@ impl HarnessFlags {
         set(&mut case.work_cut, &self.work_cut);
         set(&mut case.device_kind_sync, &self.device_kind_sync);
         set(&mut case.rank_wave_sources, &self.rank_wave_sources);
+        if let Some(on) = self.pruning_spacing {
+            case.pruning_spacing = Some(on);
+        }
+        if let Some(on) = self.wave_halving {
+            case.wave_halving = Some(on);
+        }
         set(&mut case.top_bytes, &self.top_bytes);
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
@@ -1266,6 +1303,14 @@ mod tests {
                 Box::new(|c| c.rank_wave_sources = true),
             ),
             ("--wave-sources targets", Box::new(|_| {})),
+            (
+                "--pruning-spacing on",
+                Box::new(|c| c.pruning_spacing = Some(true)),
+            ),
+            (
+                "--wave-halving on",
+                Box::new(|c| c.wave_halving = Some(true)),
+            ),
             ("--top-bytes default", Box::new(|c| c.top_bytes = None)),
             (
                 "--points-per-thread default",
@@ -1413,6 +1458,10 @@ mod tests {
                 Box::new(|c| c.yukawa_v_price = Some(YukawaVPrice::Chosen)),
             ),
             (
+                "--yukawa-v predicted",
+                Box::new(|c| c.yukawa_v_price = Some(YukawaVPrice::Predicted)),
+            ),
+            (
                 "--raise leaves",
                 Box::new(|c| c.plane_wave_raise = Some(PlaneWaveRaise::Leaves)),
             ),
@@ -1512,9 +1561,27 @@ mod tests {
             ("ch4-8b", DegreeRule::CH4_8B),
             ("ch2-3d1", DegreeRule::CH2_3D1),
             ("ch5-1b", DegreeRule::CH5_1B),
+            ("ch5-4b", DegreeRule::CH5_4B),
+            ("ch2-3h-plateau", DegreeRule::CH2_3H_PLATEAU),
+            ("ch2-3h-fieldnorm", DegreeRule::CH2_3H_FIELD_NORM),
+            ("ch2-3h-norm", DegreeRule::CH2_3H_NORM),
+            (
+                "potentials:ch2-3h-plateau",
+                DegreeRule::CH2_3H_PLATEAU.for_outputs(false),
+            ),
+            (
+                "potentials:calibrated",
+                DegreeRule::CALIBRATED.for_outputs(false),
+            ),
         ] {
             assert_eq!(rule(&format!("--rule {name}")), Some(want), "{name}");
         }
+        assert_eq!(
+            DegreeRule::CH2_3H_PLATEAU.for_outputs(false),
+            DegreeRule::CH4_8B,
+            "the plateau without gradients is CH4.8b's rule"
+        );
+        assert!(parse("--rule potentials:s7").is_err());
         let constants = DegreeRule {
             gamma: 1.0,
             alpha: 2.0,
@@ -1527,6 +1594,7 @@ mod tests {
             margin: 0,
             yukawa: None,
             complex: ComplexDegrees::RealPart,
+            potentials: PotentialDegrees::Terms,
         };
         assert_eq!(rule("--rule 1,2,3,4,5,6,7"), Some(constants));
         assert_eq!(

@@ -35,18 +35,20 @@ use super::Wavenumber;
 use crate::geometry::Domain;
 
 pub use super::degree::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH5_1B_COMPLEX, CH5_4B_COMPLEX, degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH5_1B_COMPLEX, CH5_4B_COMPLEX, degree,
+    s7_degree,
 };
 pub use super::fmm::{
     BUILD_LOAD_NEON, BUILD_LOAD_X86, DEFAULT_C_LEAF, DEFAULT_DENSE_NODE_BUDGET,
     DEFAULT_PLANE_WAVE_NODE_BUDGET, DEFAULT_RCR_NODE_BUDGET, F32_MIN_TOLERANCE,
     HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
     TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_NEON,
-    V_COSTS_X86, V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_V_COSTS_NEON,
-    YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor,
-    capped_threads, default_form_choice, default_max_points_per_leaf, default_points_per_thread,
-    default_work_per_thread, dipole_prices_for, helmholtz_costs, raised_crossover,
-    table_build_costs, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
+    V_COSTS_X86, V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_COSTS_AVX2,
+    YUKAWA_COSTS_NEON, YUKAWA_COSTS_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
+    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, capped_threads,
+    default_form_choice, default_max_points_per_leaf, default_points_per_thread,
+    default_work_per_thread, dipole_prices_for, helmholtz_costs, helmholtz_costs_for,
+    raised_crossover, table_build_costs, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
     work_capped_threads, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,
 };
 #[cfg(feature = "fftw")]
@@ -66,7 +68,7 @@ pub use super::operator::{
     offset_class, rcr_by_pairs, rustfft_cpu_features, wave_level_choice, yukawa_m2l_costs,
     yukawa_wave_choice,
 };
-pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
+pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels, pruned_levels_by_spacing};
 
 /// The deepest level of a Morton key, 16 (CONVENTIONS §3.12).
 const DEEPEST: usize = DEEPEST_LEVEL as usize;

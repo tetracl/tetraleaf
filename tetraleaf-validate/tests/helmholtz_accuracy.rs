@@ -1084,7 +1084,12 @@ fn check_defaults_damped(world: &SimpleCommunicator) {
         gradients: false,
         ..Case::defaults(workload, k, Degrees::Tolerance(epsilon))
     };
-    let tolerance = defaults(Workload::W1n { n: 20000 }, (100.0, 10.0));
+    // With gradients: without them the default takes no complex-k term (Helmholtz CH2.3h), so ε_l = ε and
+    // the form's tolerance has nothing to change.
+    let tolerance = Case {
+        gradients: true,
+        ..defaults(Workload::W1n { n: 20000 }, (100.0, 10.0))
+    };
     defaults_identity(
         &tolerance,
         &Case {

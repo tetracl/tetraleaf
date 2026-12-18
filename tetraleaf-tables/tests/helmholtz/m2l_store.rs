@@ -297,7 +297,8 @@ fn yukawas_waves_in_a_store_are_its_build_without_one() {
     let k = C::new(0.0, 30.0);
     let degrees = [0, 0, 12, 10, 8, 6];
     let precisions = wave_case(&degrees);
-    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], &Serial, None);
+    let plain =
+        PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], false, &Serial, None);
     let parts = (0..degrees.len())
         .filter(|&l| plain.level(l).is_some())
         .count();
@@ -309,6 +310,7 @@ fn yukawas_waves_in_a_store_are_its_build_without_one() {
         &precisions,
         RHO_MAX,
         &[],
+        false,
         &Threads,
         Some(&store),
     );
@@ -318,6 +320,7 @@ fn yukawas_waves_in_a_store_are_its_build_without_one() {
         &precisions,
         RHO_MAX,
         &[],
+        false,
         &Serial,
         Some(&store),
     );
@@ -326,6 +329,58 @@ fn yukawas_waves_in_a_store_are_its_build_without_one() {
     assert_eq!(
         (warm.build_report().built(), warm.build_report().reused()),
         (0, parts)
+    );
+    // Halved (Helmholtz CH2.1d3d): an input of the key, so the full levels are not reused, and the
+    // halved build with a store is the one without, cold and warm.
+    let halved =
+        PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], true, &Serial, None);
+    for warmth in ["cold", "warm"] {
+        let got = PlaneWaveM2l::build(
+            k,
+            &degrees,
+            &precisions,
+            RHO_MAX,
+            &[],
+            true,
+            &Serial,
+            Some(&store),
+        );
+        assert_eq!(
+            format!("{got:?}"),
+            format!("{halved:?}"),
+            "halved, {warmth}"
+        );
+        let reused = if warmth == "cold" { 0 } else { parts };
+        assert_eq!(got.build_report().reused(), reused, "halved, {warmth}");
+    }
+    assert_ne!(format!("{halved:?}"), format!("{plain:?}"));
+    // Complex k: `halved` changes no level, so the key does not name it.
+    let k = C::new(20.0, 2.0);
+    let full = PlaneWaveM2l::<f64>::build(
+        k,
+        &[0, 0, 8, 6],
+        &wave_case(&[0, 0, 8, 6]),
+        RHO_MAX,
+        &[],
+        false,
+        &Serial,
+        Some(&store),
+    );
+    let again = PlaneWaveM2l::<f64>::build(
+        k,
+        &[0, 0, 8, 6],
+        &wave_case(&[0, 0, 8, 6]),
+        RHO_MAX,
+        &[],
+        true,
+        &Serial,
+        Some(&store),
+    );
+    assert_eq!(format!("{again:?}"), format!("{full:?}"));
+    assert_eq!(
+        again.build_report().built(),
+        0,
+        "complex k reused under halved"
     );
 }
 
@@ -336,7 +391,8 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
     let k = C::new(20.0, 2.0);
     let degrees = [0, 0, 8, 6, 5, 4];
     let precisions = wave_case(&degrees);
-    let plain = PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], &Serial, None);
+    let plain =
+        PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, RHO_MAX, &[], false, &Serial, None);
     let with_waves: Vec<usize> = (0..degrees.len())
         .filter(|&l| plain.level(l).is_some())
         .collect();
@@ -361,6 +417,7 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         &precisions,
         RHO_MAX,
         &[],
+        false,
         &Threads,
         Some(&store),
     );
@@ -370,6 +427,7 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         &precisions,
         RHO_MAX,
         &[],
+        false,
         &Serial,
         Some(&store),
     );
@@ -400,6 +458,7 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         &octave_precisions,
         RHO_MAX,
         &[],
+        false,
         &Serial,
         None,
     );
@@ -409,6 +468,7 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         &octave_precisions,
         RHO_MAX,
         &[],
+        false,
         &Threads,
         Some(&store),
     );
@@ -429,26 +489,53 @@ fn the_exponential_m2l_in_a_store_is_its_build_without_one() {
         .iter()
         .map(|q| q.map(|_| Precision::Iprec2))
         .collect();
-    let other = PlaneWaveM2l::build(k, &degrees, &iprec2, RHO_MAX, &[], &Serial, Some(&store));
+    let other = PlaneWaveM2l::build(
+        k,
+        &degrees,
+        &iprec2,
+        RHO_MAX,
+        &[],
+        false,
+        &Serial,
+        Some(&store),
+    );
     assert_eq!(
         format!("{other:?}"),
         format!(
             "{:?}",
-            PlaneWaveM2l::<f64>::build(k, &degrees, &iprec2, RHO_MAX, &[], &Serial, None)
+            PlaneWaveM2l::<f64>::build(k, &degrees, &iprec2, RHO_MAX, &[], false, &Serial, None)
         )
     );
     assert_eq!(other.build_report().reused(), 0, "another precision");
-    let near = PlaneWaveM2l::build(k, &degrees, &precisions, 4.0, &[], &Serial, Some(&store));
+    let near = PlaneWaveM2l::build(
+        k,
+        &degrees,
+        &precisions,
+        4.0,
+        &[],
+        false,
+        &Serial,
+        Some(&store),
+    );
     assert_eq!(near.build_report().reused(), 0, "another reach");
     assert_eq!(
         format!("{near:?}"),
         format!(
             "{:?}",
-            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, 4.0, &[], &Serial, None)
+            PlaneWaveM2l::<f64>::build(k, &degrees, &precisions, 4.0, &[], false, &Serial, None)
         )
     );
     let raised = [0, 0, 8, 6, 5, 5];
-    let one = PlaneWaveM2l::build(k, &raised, &precisions, RHO_MAX, &[], &Serial, Some(&store));
+    let one = PlaneWaveM2l::build(
+        k,
+        &raised,
+        &precisions,
+        RHO_MAX,
+        &[],
+        false,
+        &Serial,
+        Some(&store),
+    );
     let report = one.build_report();
     assert_eq!(report.levels[5].built, usize::from(one.level(5).is_some()));
     assert_eq!(
@@ -477,9 +564,19 @@ fn the_m2l_families_share_a_store_and_its_cap() {
     let wk = C::new(20.0, 2.0);
     let wd = [0, 0, 8, 6, 5, 4];
     let precisions = wave_case(&wd);
-    let plain = PlaneWaveM2l::<f64>::build(wk, &wd, &precisions, RHO_MAX, &[], &Serial, None);
+    let plain =
+        PlaneWaveM2l::<f64>::build(wk, &wd, &precisions, RHO_MAX, &[], false, &Serial, None);
     for _ in 0..2 {
-        let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &[], &Serial, Some(&empty));
+        let waves = PlaneWaveM2l::build(
+            wk,
+            &wd,
+            &precisions,
+            RHO_MAX,
+            &[],
+            false,
+            &Serial,
+            Some(&empty),
+        );
         assert_eq!(
             format!("{waves:?}"),
             format!("{plain:?}"),
@@ -496,7 +593,16 @@ fn the_m2l_families_share_a_store_and_its_cap() {
     let dense = DenseM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     let batched = BatchedM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
     let classes = ClassM2l::build(k, &DEGREES, &levels, &Serial, Some(&store));
-    let waves = PlaneWaveM2l::build(wk, &wd, &precisions, RHO_MAX, &[], &Serial, Some(&store));
+    let waves = PlaneWaveM2l::build(
+        wk,
+        &wd,
+        &precisions,
+        RHO_MAX,
+        &[],
+        false,
+        &Serial,
+        Some(&store),
+    );
     assert_eq!(
         store.bytes(),
         dense.bytes() + batched.bytes() + classes.bytes() + waves.bytes()

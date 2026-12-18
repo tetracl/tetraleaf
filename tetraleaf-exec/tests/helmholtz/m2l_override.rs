@@ -427,4 +427,36 @@ fn the_planned_level_work_is_the_level_work_run() {
     }
     println!("levels: waves {waves}, form {form}, RCR {rotation}, M2L skipped {skipped}");
     assert!(waves > 0 && form > 0 && rotation > 0 && skipped > 0);
+    // Yukawa under PlaneWave with its waves halved (Helmholtz CH2.1d3d): both price the full count
+    // (group D's decision 8), the tables hold the halved one.
+    let k = Wavenumber::new(0.0, 40.0).unwrap();
+    for epsilon in [1e-4, 1e-7] {
+        let p = degrees(&k, epsilon);
+        let densities = Densities::new(k.kind(), ChargeKind::Real, 1);
+        let op = HelmholtzOperator::<f64>::unbuilt(
+            k,
+            densities,
+            &domain(),
+            &p,
+            false,
+            64,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+        .with_plane_wave_tolerance(Some(epsilon))
+        .with_m2l(HelmholtzM2l::PlaneWave, 1 << 30)
+        .with_wave_halving(true);
+        let planned = op.planned_level_work(false);
+        let op = op.build_tables();
+        assert_eq!(
+            planned,
+            op.level_work(false),
+            "Yukawa halved, ε {epsilon:e}"
+        );
+        let halved = (2..LEVELS).any(|l| match planned[l].m2l {
+            LevelM2l::PlaneWave { waves, .. } => op.plane_wave_waves(l) < waves,
+            _ => false,
+        });
+        assert!(halved, "Yukawa, ε {epsilon:e}: a level's waves halved");
+    }
 }

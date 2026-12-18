@@ -194,7 +194,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
   `cos_table`, `sin_table`, `outgoing_factors`, `incoming_factors`, `frame_blocks`, `source_shift_index`,
   `source_shift_at`), restated bit for bit by `plane_wave_device.rs`; Yukawa (CH2.1d2, CH2.1d2b),
   `pair` "Yukawa", `plane_wave_yukawa.rs` (ignored `yukawa_against_rcr_on_every_domain`,
-  `yukawa_pairs_at_the_fmms_degrees`).
+  `yukawa_pairs_at_the_fmms_degrees`); Yukawa's halved layout (group D's CH2.1d3d: `build`'s `halved`, keyed in
+  `PartKey::Waves`; `PlaneWaveLevel::halved`, `NodeBlock::full`, `Quadrature::halved_wave_count`; the fold in
+  `sums_from_waves`; real and complex k unchanged; a device reads full waves only), `halved_yukawa_waves_are_the_full_ones`.
 - Diagonal form: conversions (CH4.1a; modes CH4.6a1; the layout's accessors for a device, CH7.4a:
   `legendre_offsets`, `phi_offsets`, `bases`, `azimuth_map`, restated bit for bit by
   `the_layout_accessors_restate_the_transforms`), `diagonal`, `diagonal.rs` (256 u),

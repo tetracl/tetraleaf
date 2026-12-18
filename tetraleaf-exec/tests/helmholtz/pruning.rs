@@ -4,10 +4,13 @@
 //! (Helmholtz CH5.1a), nothing for real k; `Pruning`'s refusals; the operator's pair bodies on
 //! pruned levels doing nothing (M2L, M2M, L2L, P2M, L2P, P2L, M2P), on the others the unpruned
 //! operator's bits, with no M2L table on a pruned level; on complex k no diagonal level on a pruned
-//! level, and each level's regime (Helmholtz CH5.1a).
+//! level, and each level's regime (Helmholtz CH5.1a); the second clause by the points' spacing
+//! (Helmholtz CH2.3g) by hand, at least the first clause, the leaves' levels included.
 
 use tetraleaf_exec::geometry::{Domain, radius};
-use tetraleaf_exec::helmholtz::rules::{DEFAULT_PRUNING_THRESHOLD, pruned_levels};
+use tetraleaf_exec::helmholtz::rules::{
+    DEFAULT_PRUNING_THRESHOLD, pruned_levels, pruned_levels_by_spacing,
+};
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Densities, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, Pruning,
     PruningError, Regime, Wavenumber,
@@ -58,6 +61,83 @@ fn the_rule_by_hand() {
         pruned_levels(&yukawa(5.0), &wide, 1e-3, 10.0, 3),
         pruned_levels(&yukawa(10.0), &domain(), 1e-3, 10.0, 3)
     );
+}
+
+/// The second clause's ratio on `level` at the spacing `s`, restated.
+fn spacing_ratio(kappa: f64, level: usize, s: f64) -> f64 {
+    let w = 2.0 * radius(level, &domain());
+    (-kappa * (w - s)).exp() * s / w
+}
+
+#[test]
+fn the_spacing_clause_by_hand() {
+    // κD = 1000, leaves from level 3 (w = 1/8) with 64 points each: s = 1/32. Level 3's ratio
+    // e^{−1000 · 3/32} / 4 ≈ 1.4e-41, level 5's (w = 1/32 = s) 1: levels 0–4 go at 10⁻⁶.
+    let s = 0.125 / 4.0;
+    assert!((spacing_ratio(1000.0, 3, s) - (-1000.0f64 * 3.0 / 32.0).exp() / 4.0).abs() < 1e-50);
+    assert_eq!(spacing_ratio(1000.0, 5, s), 1.0);
+    let k = yukawa(1000.0);
+    assert_eq!(pruned_levels(&k, &domain(), 1e-6, 1.0, 3), 3);
+    assert_eq!(
+        pruned_levels_by_spacing(&k, &domain(), 1e-6, 1.0, 3, 7, 64.0),
+        5
+    );
+    // At most one point per leaf the spacing is w_c, where the leaf level's ratio is 1: the first
+    // clause's levels alone.
+    assert_eq!(
+        pruned_levels_by_spacing(&k, &domain(), 1e-6, 1.0, 3, 7, 1.0),
+        3
+    );
+    assert_eq!(
+        pruned_levels_by_spacing(&k, &domain(), 1e-6, 1.0, 3, 7, 0.0),
+        3
+    );
+    // Real k prunes nothing.
+    let real = Wavenumber::new(1000.0, 0.0).unwrap();
+    assert_eq!(
+        pruned_levels_by_spacing(&real, &domain(), 1e-6, 1.0, 3, 7, 64.0),
+        0
+    );
+    // Exactly the levels whose ratio is within the bound, at least the first clause's, monotone in
+    // the mean, κ and θ_D ε; every level may go.
+    for kappa in [1.0, 10.0, 100.0, 300.0, 1000.0, 1e4] {
+        for leaf_level in 0..6 {
+            let nlevels = leaf_level + 3;
+            for epsilon in [1e-3, 1e-6, 1e-8] {
+                let mut last = 0;
+                for mean in [0.0, 1.0, 2.0, 8.0, 64.0, 512.0] {
+                    let k = yukawa(kappa);
+                    let n = pruned_levels_by_spacing(
+                        &k,
+                        &domain(),
+                        epsilon,
+                        DEFAULT_PRUNING_THRESHOLD,
+                        leaf_level,
+                        nlevels,
+                        mean,
+                    );
+                    let first = pruned_levels(
+                        &k,
+                        &domain(),
+                        epsilon,
+                        DEFAULT_PRUNING_THRESHOLD,
+                        leaf_level,
+                    );
+                    assert!(
+                        n >= first && n >= last && n <= nlevels,
+                        "κ {kappa}, mean {mean}"
+                    );
+                    let s = 2.0 * radius(leaf_level, &domain()) / f64::max(mean, 1.0).cbrt();
+                    for l in first..nlevels {
+                        let within =
+                            spacing_ratio(kappa, l, s) <= DEFAULT_PRUNING_THRESHOLD * epsilon;
+                        assert_eq!(l < n, within, "κ {kappa}, mean {mean}, level {l}");
+                    }
+                    last = n;
+                }
+            }
+        }
+    }
 }
 
 #[test]

@@ -167,7 +167,8 @@ impl FromStr for YukawaVPrice {
         match s {
             "before" => Ok(Self::Before),
             "chosen" => Ok(Self::Chosen),
-            _ => unknown("Yukawa V price", s, "`before` or `chosen`"),
+            "predicted" => Ok(Self::Predicted),
+            _ => unknown("Yukawa V price", s, "`before`, `chosen` or `predicted`"),
         }
     }
 }

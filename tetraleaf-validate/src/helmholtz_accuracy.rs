@@ -319,6 +319,14 @@ pub struct Case {
     /// named so that the earlier reports' runs repeat; `None` in [`Case::defaults`], the library's
     /// default).
     pub pruning: Option<Pruning>,
+    /// The pruning's second clause by the points' spacing (`HelmholtzTuning::pruning_spacing`;
+    /// Helmholtz CH2.3g): `Some(false)` in [`Case::new`] (the pruning before CH2.3g), `None` in
+    /// [`Case::defaults`] (the library's).
+    pub pruning_spacing: Option<bool>,
+    /// Whether Yukawa's waves are halved by their conjugate symmetry (`HelmholtzTuning::wave_halving`;
+    /// Helmholtz CH2.1d3d): `Some(false)` in [`Case::new`] (the full waves), `None` in
+    /// [`Case::defaults`] (the library's).
+    pub wave_halving: Option<bool>,
     /// The dense, class and batched tables' bytes per node (`HelmholtzTuning::dense_node_budget`;
     /// `None` the library's
     /// [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::rules::DEFAULT_DENSE_NODE_BUDGET),
@@ -498,6 +506,8 @@ impl Case {
             yukawa_v_price: None,
             table_store: None,
             pruning: Some(Pruning::Off),
+            pruning_spacing: Some(false),
+            wave_halving: Some(false),
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
@@ -539,6 +549,8 @@ impl Case {
             near_v: VNear::CostModel,
             near_wx: WxNear::CostModel,
             pruning: None,
+            pruning_spacing: None,
+            wave_halving: None,
             node_tables: NodeTables::Auto,
             top_bytes: None,
             multipole_buffers: None,
@@ -1845,6 +1857,10 @@ pub struct Row {
     /// CH4.7b2d1, [`Case::work_per_thread`]), in modelled seconds at one thread; `None` without a work
     /// cap.
     pub pool_work: Option<f64>,
+    /// Under `YukawaVPrice::Predicted` the levels whose M2L the plan's own shapes would choose
+    /// otherwise than the prediction (`HelmholtzReport::yukawa_predicted_differs`; Helmholtz
+    /// CH2.1d3c3); empty where the two agree or the prediction did not apply.
+    pub yukawa_predicted_differs: Vec<usize>,
     /// The FMM's scalar ([`Case::precision`]; Helmholtz CH7.7).
     pub precision: crate::calibration::Precision,
 }
@@ -2664,6 +2680,12 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     if let Some(pruning) = case.pruning {
         builder = builder.tune(|t| t.pruning(pruning));
     }
+    if let Some(on) = case.pruning_spacing {
+        builder = builder.tune(|t| t.pruning_spacing(on));
+    }
+    if let Some(on) = case.wave_halving {
+        builder = builder.tune(|t| t.wave_halving(on));
+    }
     if let Some(price) = case.v_raised_price {
         builder = builder.tune(|t| t.v_raised_price(price));
     }
@@ -3243,6 +3265,11 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
         },
         form_choices: fmm.report().form_choices().to_vec(),
         pool_work: fmm.report().pool_work(),
+        yukawa_predicted_differs: fmm
+            .report()
+            .yukawa_predicted_differs()
+            .unwrap_or_default()
+            .to_vec(),
         precision: case.precision,
     };
     Ok(Run {

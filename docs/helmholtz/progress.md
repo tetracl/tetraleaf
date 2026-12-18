@@ -10282,3 +10282,40 @@ request, using this template:
   dps31), found by CH7.7's device check. Record `docs/helmholtz/tasks/CHA.19.md`, "Fix after the merge".
 - **Checks:** Clippy with `cuda`; dps31: `mpi_exec` with `cuda` at opt-level 1 at 1, 2 and 4 ranks.
 - **Laplace:** release code unchanged (debug assertions only): bit for bit, no D9.
+
+## 2026-12-18: Group D (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4) Yukawa on the host
+- **Done** (`/next-task group-d`, the Kathleen lane; the merged groups of 2026-12-17): `PotentialDegrees` and
+  `DegreeRule::for_outputs`, the default without gradients the plateau and complex k's term `CH2_3H_COMPLEX` (CH2.3h, A23);
+  `pruned_levels_by_spacing` and `HelmholtzTuning::pruning_spacing`, on by default, M2P skipped by its sources' level (CH2.3g);
+  the tables' halved Yukawa layout (`PlaneWaveM2l::build`'s `halved`, `NodeBlock::full`), `HelmholtzTuning::wave_halving` on the
+  host by default, priced at the full count (CH2.1d3d); `YukawaVPrice::Predicted` (`near::predicted_v_shapes`, a probe operator,
+  one plan), an opt-in (CH2.1d3c3); `YUKAWA_COSTS_*` per class and `helmholtz_costs_for`, Yukawa's Rotation pair 800 + 4.29 q³
+  (CHA.7d4, B23); the harness's rule names, `--pruning-spacing`, `--wave-halving`, `--yukawa-v predicted`; `helmholtz_accuracy`
+  now applies every shared flag; scripts `tools/helmholtz/tasks/group-d-runs.sh`, `group-d-campaign.sh`, `group-d-tables.py`,
+  `group-d-fit.py`. Report `tetraleaf-validate/results/helmholtz-group-d.md`, record `docs/helmholtz/tasks/group-d.md`.
+- **Findings:**
+  - Without gradients the terms are not needed: φ ≤ 0.191 ε, worst box ≤ 16.4 ε on CH2.3d2's worst trees, CH2.1b's cases,
+    CH5.4b2's ends and CH5.1b's grid on AVX-512, AVX2 and NEON; the evaluation 0.867× on W1, W3 at 10⁶.
+  - Complex k's term without the ramp (A23): ∇φ ≤ 0.751 ε, worst box ≤ 62 ε on the ends and the grid, every class.
+  - The spacing clause: within ε on CH2.3c's 1,128 cases; the evaluation 0.797× (W3 at κD = 1000, 10⁻⁸: 0.339×). W1 at 2 points
+    per leaf, κD = 1000, constant density misses (∇φ 1.26 ε, box 597 ε) with or without pruning: CH2.3i.
+  - The halved waves err as the full waves to three digits; priced at the halved count Auto moved levels to waves that ran
+    slower (1.037×), so the rules price the full count; then 0.955–0.988× build plus one evaluation where waves run.
+  - `Predicted` is `Chosen`'s plan in one build (bit for bit on the checks), but its 2.0–4.1 % evaluation gain is spent on the
+    probe (build 1.5–2.2 %): 0.995–1.003× `Before`.
+  - Yukawa's own cost model held out 0.068 against the complex path's 0.746 (x86), 0.098 against 1.378 (NEON); AVX2's P2P
+    0.010 against 0.263. NEON's fit leaves out the waves' rows and offers only the model's hinges (decision 11).
+  - `helmholtz_accuracy` dropped `--pruning-spacing`, `--wave-halving` and `--wave-sources` (parsed, never applied): the first
+    campaign (Kathleen 693670, 693673, 693674, locust's first stream) discarded and rerun.
+- **Checks:** see the PR (the M6: fmt, Clippy of tables, exec, validate, rustdoc `-D warnings`, the tables' and exec's unit
+  tests, validate's tests, the six Helmholtz MPI executables at 1, 2 and 4 ranks, `print_the_hashes`; Kathleen:
+  `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu` before CHA.19; dps31: exec's CUDA suite with the
+  ignored, `helmholtz_device` at 1, 2, 4 ranks; `mpi_exec` with `cuda` failed on `device/calls.rs:331` as on `main`, CH7.7's, fixed by #423 merged here).
+- **Decisions:** D-1 to D-6 and 1–11 of the record, taken as recommended under the standing rule (2026-12-17); the user's
+  instructions relayed by fmm-8a (decisions 6, 7) recorded; none to the user.
+- **Deviations:** D-3 read on the clause's own misses (decision 9); D-4's reading fixed after 693680's first runs and before the
+  final ones (decision 8); the field-norm candidate of D-1 not run (the plateau passed); the fit set has no waves or W/X pair
+  (those terms the complex path's and Yukawa's W/X costs).
+- **Laplace:** not touched (tetraleaf-tables' change is in `helmholtz::plane_wave`; exec's in `helmholtz`, `cost/helmholtz.rs`).
+- **Coordination:** Kathleen in `small` jobs beside CH9.1d's `singlenode` chain; locust 06:45–13:12, then queued for the NEON fit.
+- **Follow-ups:** CH2.3i (Yukawa's degrees on sparse trees), off the list.
