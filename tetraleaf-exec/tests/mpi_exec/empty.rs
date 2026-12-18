@@ -108,6 +108,14 @@ pub fn check_empty_boxes<T: Stored + SimdScalar + Equivalence + Default>(
         left.m2m_without_sources,
     ];
     let summed = local.map(|n| global_sum(n, comm));
+    // Where the rule leaves nothing out on any rank, its plan is the rule off's (built once on
+    // the box index instead of twice): every row, index and count.
+    if summed == [0; 4] {
+        assert!(
+            on.plan() == fmm.plan(),
+            "rank {rank}: {scenario}: nothing left out, but the plan differs from the rule off's"
+        );
+    }
     #[cfg_attr(
         not(feature = "gpu"),
         allow(unused_mut, reason = "counted on the device backends")
