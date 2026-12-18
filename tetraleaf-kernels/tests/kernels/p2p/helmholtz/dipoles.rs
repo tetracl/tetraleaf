@@ -597,8 +597,9 @@ fn coincident_and_empty(device: &mut Device) {
     println!("  coincident pairs and empty calls with moments: the output's bits unchanged");
 }
 
-/// The refusals with dipoles: f32, a cube of no units, a source store of the wrong size for the
-/// source kind, more than one vector on the complex path.
+/// The refusals with dipoles: a cube of no units, a source store of the wrong size for the
+/// source kind, more than one vector on the complex path; f32 runs (Helmholtz CH7.7) and agrees
+/// with f64 on the same pair.
 fn refusals(device: &mut Device) {
     let kind = HelmholtzP2pKind::Complex {
         k: [1.0, 0.5],
@@ -654,11 +655,22 @@ fn refusals(device: &mut Device) {
         kind,
         source_kind: SourceKind::ChargesAndDipoles,
     };
-    let refused = helmholtz_p2p(device, layout, false, &inputs, output.as_slice_mut());
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "f32 with dipoles: {refused:?}"
-    );
+    // f32 (Helmholtz CH7.7, refused before it): runs and agrees with the f64 call on the same
+    // pair within the contract's (66 + 12 |k̂| r) u of f32 relative to (|q| + |d|)(1 + |k̂| r)/r².
+    helmholtz_p2p(device, layout, false, &inputs, output.as_slice_mut()).unwrap();
+    let mut narrow = [0.0f32; 2];
+    device.download(output.as_slice(), &mut narrow).unwrap();
+    let mut wide_on = upload(device, &problem, &problem.rows, &[0.0, 0.0]);
+    launch(device, &mut wide_on, 0, kind, layout, false).unwrap();
+    let wide = download(device, &wide_on);
+    let (r, k) = (0.75f64.sqrt(), 1.25f64.sqrt());
+    let bound = (66.0 + 12.0 * k * r) * f64::from(f32::EPSILON) * 3.0 * (1.0 + k * r) / (r * r);
+    for (a, b) in narrow.iter().zip(&wide) {
+        assert!(
+            (f64::from(*a) - b).abs() <= bound,
+            "f32 with dipoles: {a} against f64's {b} (bound {bound:e})"
+        );
+    }
     // A store of the wrong size for the source kind, and two vectors with dipoles: panics of the
     // wrapper's preconditions, before any launch.
     let two = HelmholtzP2pKind::Complex {
@@ -746,7 +758,7 @@ fn refusals(device: &mut Device) {
         ),
     }
     println!(
-        "  refused with dipoles: a cube of no units, f32, stores of the wrong size, two vectors"
+        "  refused with dipoles: a cube of no units, stores of the wrong size, two vectors; f32 runs"
     );
 }
 

@@ -1,12 +1,8 @@
-//! Helpers the kernel modules share: a slot's degree, the f64 check
-//! and the multiplication by a power of i (review 2026-12-16, L17). The relative frames of
-//! leaves are `frame`'s.
+//! Helpers the kernel modules share: a slot's degree and the multiplication by a power of i
+//! (review 2026-12-16, L17; the f64 check went at Helmholtz CH7.7, the kernels call
+//! `Device::require`). The relative frames of leaves are `frame`'s.
 
 use cubecl::prelude::*;
-
-use crate::buffer::DeviceFloat;
-use crate::device::{Device, Precision};
-use crate::error::KernelError;
 
 /// The degree n of slot k (n² ≤ k < (n + 1)²).
 #[cube]
@@ -36,17 +32,4 @@ pub(crate) fn times_i_pow<F: Float>(re: F, im: F, k: usize) -> (F, F) {
         out_im = -re;
     }
     (out_re, out_im)
-}
-
-/// The f64-only kernels' check: `Ok` for f64, [`KernelError::UnsupportedPrecision`]
-/// otherwise.
-pub(crate) fn require_f64<T: DeviceFloat>(device: &Device) -> Result<(), KernelError> {
-    if T::FLOAT == Precision::F64 {
-        Ok(())
-    } else {
-        Err(KernelError::UnsupportedPrecision {
-            backend: device.backend(),
-            precision: T::FLOAT,
-        })
-    }
 }

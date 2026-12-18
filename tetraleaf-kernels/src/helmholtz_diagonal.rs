@@ -85,7 +85,7 @@ use cubecl::prelude::*;
 use crate::buffer::{
     DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer, IndexSlice,
 };
-use crate::common::{require_f64, times_i_pow};
+use crate::common::times_i_pow;
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 
@@ -816,7 +816,8 @@ pub struct SampleColumns {
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32 (f64 only at H7's close);
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal; f32 since
+/// Helmholtz CH7.7);
 /// [`KernelError::UnsupportedLayout`] as [`DiagonalLayout::check`].
 ///
 /// # Panics
@@ -851,7 +852,7 @@ pub fn diagonal_s2f<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     layout.check(device.info(), T::FLOAT)?;
     let what = "diagonal_s2f";
     let p = conversions.p;
@@ -1020,7 +1021,7 @@ pub fn diagonal_f2r<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     layout.check(device.info(), T::FLOAT)?;
     let what = "diagonal_f2r";
     let p = conversions.p;
@@ -1168,7 +1169,7 @@ pub fn diagonal_f2r<T: DeviceFloat>(
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32.
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal).
 ///
 /// # Panics
 ///
@@ -1203,7 +1204,7 @@ pub fn diagonal_pairs<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     let what = "diagonal_pairs";
     assert!(
         (0..OFFSET_COUNT).all(|d| !pairs.used[d] || transfers.has_offset(d)),

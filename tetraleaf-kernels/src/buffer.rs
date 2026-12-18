@@ -41,17 +41,40 @@ impl DeviceElement for u32 {
 }
 
 /// A float element type of the kernels: `f32` or `f64` (sealed).
-pub trait DeviceFloat: DeviceElement + Float {
+pub trait DeviceFloat: DeviceElement + Float + LaunchArg<RuntimeArg = Self> {
     /// The precision of the type.
     const FLOAT: Precision;
+
+    /// `x` rounded once to the type, to nearest (the identity in f64): a kernel's scalar
+    /// argument formed in f64 on the host (Helmholtz CH7.7).
+    fn round_from(x: f64) -> Self;
+
+    /// The value in f64, exactly (a downloaded value compared against an f64 one; Helmholtz CH7.7).
+    fn widen(self) -> f64;
 }
 
 impl DeviceFloat for f32 {
     const FLOAT: Precision = Precision::F32;
+
+    fn round_from(x: f64) -> Self {
+        x as f32
+    }
+
+    fn widen(self) -> f64 {
+        f64::from(self)
+    }
 }
 
 impl DeviceFloat for f64 {
     const FLOAT: Precision = Precision::F64;
+
+    fn round_from(x: f64) -> Self {
+        x
+    }
+
+    fn widen(self) -> f64 {
+        self
+    }
 }
 
 /// `len` elements of `E` on one [`Device`](crate::Device); freed on drop.

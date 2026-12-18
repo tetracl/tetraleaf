@@ -6,12 +6,12 @@
 //!
 //! # Precision and backends
 //!
-//! f64 only, on CUDA (proposal §6.5, amended at the plan of 2026-12-12; also on the CPU runtime
-//! until Helmholtz CHA.19 removed it):
-//! [`HelmholtzFmmBuilder::build`](super::fmm::HelmholtzFmmBuilder::build) refuses f32 with a
-//! device backend and refuses Metal, which has no f64, before any table is built, agreed in
-//! step 1 ([`HelmholtzFmmError::DevicePrecision`](super::fmm::HelmholtzFmmError::DevicePrecision)).
-//! The f32 contracts are the roadmap's CH7.7.
+//! f64 and f32 on CUDA, f32 on Metal (Helmholtz CH7.7; proposal §6.5; f64 only on CUDA and the
+//! CPU runtime before it): the operator is generic over the scalar, every kernel in it. f32 keeps
+//! the host's contract ([`F32_MIN_TOLERANCE`](super::rules::F32_MIN_TOLERANCE), the f32 range of
+//! the RCR tables); [`HelmholtzFmmBuilder::build`](super::fmm::HelmholtzFmmBuilder::build) refuses
+//! f64 on Metal, which has no f64, in step 1 (`SettingsError::PrecisionUnsupported`, as Laplace's),
+//! before any table is built.
 //!
 //! # Placement per kind
 //!
@@ -280,7 +280,7 @@ use tetraleaf_plan::store::{LeafStore, LevelBuffers};
 
 use super::operator::HelmholtzOperator;
 use super::operator::buffers::SlotMap;
-use crate::device::{Counters, DataKind, TrafficByData};
+use crate::device::{Counters, DataKind, DeviceScalar, TrafficByData};
 use crate::device_shared::Link;
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::operator::SimdScalar;
@@ -453,25 +453,25 @@ impl Shape {
     }
 
     /// Zeroed host buffers of this shape: the layout of the evaluator's store.
-    fn buffers(&self) -> LevelBuffers<f64> {
+    fn buffers<T: Copy + Default>(&self) -> LevelBuffers<T> {
         LevelBuffers::windowed(&self.windows, &self.sizes)
     }
 }
 
 /// One kind of expansion on the device (Helmholtz CH7.8): a buffer per level, the evaluator's
 /// store's layout of the level (box i of the window at `(i − window start) · size`).
-struct Levels {
-    buffers: Vec<DeviceBuffer<f64>>,
+struct Levels<T: DeviceScalar> {
+    buffers: Vec<DeviceBuffer<T>>,
     shape: Shape,
 }
 
-impl Levels {
+impl<T: DeviceScalar> Levels<T> {
     /// Allocates the levels of `shape` on the device, zeroed.
     fn alloc(link: &mut Link, shape: &Shape) -> Result<Self, FmmError> {
         let mut buffers = Vec::with_capacity(shape.sizes.len());
         for level in 0..shape.sizes.len() {
             let values = shape.values(level).max(1);
-            buffers.push(link.build(DataKind::Output, |d| d.alloc::<f64>(values))?);
+            buffers.push(link.build(DataKind::Output, |d| d.alloc::<T>(values))?);
         }
         Ok(Self {
             buffers,
@@ -480,22 +480,18 @@ impl Levels {
     }
 
     /// The values of `level`.
-    fn slice(&self, level: usize) -> DeviceSlice<'_, f64> {
+    fn slice(&self, level: usize) -> DeviceSlice<'_, T> {
         self.buffers[level].slice(..self.shape.values(level))
     }
 
     /// The values of `level`, mutably.
-    fn slice_mut(&mut self, level: usize) -> DeviceSliceMut<'_, f64> {
+    fn slice_mut(&mut self, level: usize) -> DeviceSliceMut<'_, T> {
         let values = self.shape.values(level);
         self.buffers[level].slice_mut(..values)
     }
 
     /// The values of level `input` and, mutably, of level `output` (M2M's, L2L's), two levels.
-    fn pair(
-        &mut self,
-        input: usize,
-        output: usize,
-    ) -> (DeviceSlice<'_, f64>, DeviceSliceMut<'_, f64>) {
+    fn pair(&mut self, input: usize, output: usize) -> (DeviceSlice<'_, T>, DeviceSliceMut<'_, T>) {
         assert_ne!(input, output, "two levels");
         let (nin, nout) = (self.shape.values(input), self.shape.values(output));
         let (low, high) = self.buffers.split_at_mut(input.max(output));
@@ -520,13 +516,13 @@ impl Levels {
 /// The host copies of the expansions that host-fallback level calls work on (Helmholtz CH7.8),
 /// in the evaluator's stores' layout: allocated at attach where some level call with work runs on
 /// the host operator.
-struct Mirror {
-    multipoles: LevelBuffers<f64>,
-    locals: LevelBuffers<f64>,
+struct Mirror<T: DeviceScalar> {
+    multipoles: LevelBuffers<T>,
+    locals: LevelBuffers<T>,
 }
 
-impl Mirror {
-    fn of(&mut self, expansion: Expansion) -> &mut LevelBuffers<f64> {
+impl<T: DeviceScalar> Mirror<T> {
+    fn of(&mut self, expansion: Expansion) -> &mut LevelBuffers<T> {
         match expansion {
             Expansion::Multipoles => &mut self.multipoles,
             Expansion::Locals => &mut self.locals,
@@ -542,57 +538,57 @@ fn values_of(point_offsets: &[usize], point_size: usize, leaves: Range<usize>) -
 /// The translations on the device, per level (Helmholtz CH7.1b): `None` where the kind is on
 /// the host, the level has no work, its degree is above the kernels' or (M2L) its M2L is not
 /// Rotation's.
-struct Translations {
-    m2m: Vec<Option<RcrCall>>,
-    l2l: Vec<Option<RcrCall>>,
-    m2l: Vec<Option<RcrCall>>,
+struct Translations<T: DeviceScalar> {
+    m2m: Vec<Option<RcrCall<T>>>,
+    l2l: Vec<Option<RcrCall<T>>>,
+    m2l: Vec<Option<RcrCall<T>>>,
     /// The M2L of the diagonal levels (Helmholtz CH7.4b): `None` where M2L is on the host, the
     /// level's M2L is not the diagonal form's or it has no V pair.
-    diagonal: Vec<Option<DiagonalCall>>,
+    diagonal: Vec<Option<DiagonalCall<T>>>,
     /// The M2L of the matrix levels (Helmholtz CH7.1c): `None` where M2L is on the host, the
     /// level's M2L is not Batched's or Dense's, its order is above the GEMM's or it has no V pair.
-    matrix: Vec<Option<MatrixCall>>,
+    matrix: Vec<Option<MatrixCall<T>>>,
     /// The grouped GEMM's chunk scratch, shared by the matrix levels (the largest plan's).
-    matrix_scratch: Option<TranslationScratch<f64>>,
+    matrix_scratch: Option<TranslationScratch<T>>,
     /// The M2L of the levels with waves (Helmholtz CH7.5d2): `None` where M2L is on the host, the
     /// level has no waves or no V pair, or its degree is above the kernels'.
-    plane_wave: Vec<Option<PlaneWaveCall>>,
+    plane_wave: Vec<Option<PlaneWaveCall<T>>>,
 }
 
 /// The device's stores and the host mirror of the target output, allocated by
 /// [`HelmholtzDriver::attach`].
-struct Stores {
+struct Stores<T: DeviceScalar> {
     /// The source store, every leaf of the numbering.
-    sources: DeviceBuffer<f64>,
+    sources: DeviceBuffer<T>,
     source_offsets: Vec<usize>,
     /// The local leaves of the source store (the ghost tail after them).
     local_sources: usize,
     /// The target input, which the device P2P reads.
-    target_input: DeviceBuffer<f64>,
-    target_output: DeviceBuffer<f64>,
+    target_input: DeviceBuffer<T>,
+    target_output: DeviceBuffer<T>,
     /// The host mirror of the target output: the host-fallback calls' and the output pass's.
-    mirror: LeafStore<f64>,
+    mirror: LeafStore<T>,
     /// The multipoles, every box of every level (Helmholtz CH7.8).
-    multipoles: Levels,
+    multipoles: Levels<T>,
     /// The locals, every level's local window (Helmholtz CH7.8).
-    locals: Levels,
+    locals: Levels<T>,
     /// The host copies of the expansions for host-fallback level calls, where one has work.
-    expansions: Option<Mirror>,
+    expansions: Option<Mirror<T>>,
     /// The exchanges' packed columns (Helmholtz CH7.8).
-    exchanges: Exchanges,
+    exchanges: Exchanges<T>,
     views: Views,
-    translations: Translations,
+    translations: Translations<T>,
 }
 
 /// The Helmholtz device operator in f64 ([module documentation](self)).
-struct HelmholtzDevice {
-    host: HelmholtzOperator<f64>,
+struct HelmholtzDevice<T: DeviceScalar> {
+    host: HelmholtzOperator<T>,
     link: Link,
     placement: [Placement; OperatorKind::ALL.len()],
     /// The layout of the device P2P.
     layout: P2pLayout,
     /// `None` until [`HelmholtzDriver::attach`].
-    stores: Option<Stores>,
+    stores: Option<Stores<T>>,
     /// The counters when the device was opened.
     opened: Counters,
     build: Counters,
@@ -628,11 +624,11 @@ struct HelmholtzDevice {
     inject: bool,
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// The device operator of `host` on `device`, P2P, P2M, L2P, M2P and P2L on the device
     /// unless `host_fallback` names them, its stores not yet allocated.
     fn new(
-        host: HelmholtzOperator<f64>,
+        host: HelmholtzOperator<T>,
         device: Device,
         host_fallback: &[OperatorKind],
         diagonal_rcr_on_host: bool,
@@ -679,7 +675,7 @@ impl HelmholtzDevice {
     fn on_output(
         &mut self,
         leaves: Range<usize>,
-        call: impl FnOnce(&mut HelmholtzOperator<f64>, &mut LeafStore<f64>, Option<&mut Mirror>),
+        call: impl FnOnce(&mut HelmholtzOperator<T>, &mut LeafStore<T>, Option<&mut Mirror<T>>),
     ) {
         let stores = self.stores.as_mut().expect(ATTACHED);
         let size = stores.mirror.point_size();
@@ -768,7 +764,7 @@ impl HelmholtzDevice {
 
     /// The host operator and the expansions' mirror, for a host-fallback level call that
     /// [`start_on_host`](Self::start_on_host) started.
-    fn host_and_mirror(&mut self) -> (&mut HelmholtzOperator<f64>, &mut Mirror) {
+    fn host_and_mirror(&mut self) -> (&mut HelmholtzOperator<T>, &mut Mirror<T>) {
         let stores = self.stores.as_mut().expect(ATTACHED);
         (&mut self.host, stores.expansions.as_mut().expect(ATTACHED))
     }
@@ -787,8 +783,8 @@ fn counters_between(before: Counters, after: Counters) -> Counters {
     }
 }
 
-impl FmmSizes for HelmholtzDevice {
-    type Value = f64;
+impl<T: DeviceScalar> FmmSizes for HelmholtzDevice<T> {
+    type Value = T;
 
     fn multipole_size(&self, level: usize) -> usize {
         self.host.multipole_size(level)
@@ -811,12 +807,12 @@ impl FmmSizes for HelmholtzDevice {
     }
 }
 
-impl FmmOperator for HelmholtzDevice {
+impl<T: DeviceScalar> FmmOperator for HelmholtzDevice<T> {
     // Every level call reads and adds into the device's stores (Helmholtz CH7.8). A call the device
     // does not take runs the host operator: on the expansions' mirror, its inputs and output region
     // downloaded before and its output uploaded after, where it has work (Laplace's "Host
     // fallback"); else on the batch as given, which moves nothing.
-    fn p2m(&mut self, batch: P2m<'_, f64>) {
+    fn p2m(&mut self, batch: P2m<'_, T>) {
         let level = batch.level;
         if self.p2m_on_device(level) {
             return;
@@ -834,7 +830,7 @@ impl FmmOperator for HelmholtzDevice {
         self.finish_on_host(Expansion::Multipoles, level);
     }
 
-    fn m2m(&mut self, batch: M2m<'_, f64>) {
+    fn m2m(&mut self, batch: M2m<'_, T>) {
         let level = batch.level;
         let pass = match batch.pass {
             UpwardPass::Local => 0,
@@ -861,7 +857,7 @@ impl FmmOperator for HelmholtzDevice {
         self.finish_on_host(Expansion::Multipoles, level);
     }
 
-    fn m2l(&mut self, batch: M2l<'_, f64>) {
+    fn m2l(&mut self, batch: M2l<'_, T>) {
         let level = batch.level;
         // A level the device does not take reaches the host operator (with a device backend the
         // diagonal form's source signatures are per rank: no collective there, Helmholtz CH7.4b).
@@ -886,7 +882,7 @@ impl FmmOperator for HelmholtzDevice {
         self.finish_on_host(Expansion::Locals, level);
     }
 
-    fn p2l(&mut self, batch: P2l<'_, f64>) {
+    fn p2l(&mut self, batch: P2l<'_, T>) {
         let level = batch.level;
         debug_assert_eq!(
             batch.locals.first(),
@@ -909,7 +905,7 @@ impl FmmOperator for HelmholtzDevice {
         self.finish_on_host(Expansion::Locals, level);
     }
 
-    fn l2l(&mut self, batch: L2l<'_, f64>) {
+    fn l2l(&mut self, batch: L2l<'_, T>) {
         let level = batch.level;
         if self.translate_on_device(Translation::L2l, level, 0) {
             return;
@@ -930,7 +926,7 @@ impl FmmOperator for HelmholtzDevice {
     }
 
     // The kinds that add into the target output, which lives on the device.
-    fn l2p(&mut self, batch: L2p<'_, f64>) {
+    fn l2p(&mut self, batch: L2p<'_, T>) {
         let (level, leaves) = (batch.level, batch.leaves.clone());
         if self.l2p_on_device(level, leaves.clone()) {
             return;
@@ -954,7 +950,7 @@ impl FmmOperator for HelmholtzDevice {
         });
     }
 
-    fn m2p(&mut self, batch: M2p<'_, f64>) {
+    fn m2p(&mut self, batch: M2p<'_, T>) {
         let (level, leaves) = (batch.level, batch.leaves.clone());
         if self.m2p_on_device(level, leaves.clone()) {
             return;
@@ -978,7 +974,7 @@ impl FmmOperator for HelmholtzDevice {
         });
     }
 
-    fn p2p(&mut self, batch: P2p<'_, f64>) {
+    fn p2p(&mut self, batch: P2p<'_, T>) {
         let leaves = batch.leaves.clone();
         if self.placement(OperatorKind::P2p) == Placement::Device {
             // The plan's near view of the level, on the device since the build.
@@ -996,7 +992,7 @@ impl FmmOperator for HelmholtzDevice {
         });
     }
 
-    fn host_data(&mut self, data: HostData<'_, f64>) {
+    fn host_data(&mut self, data: HostData<'_, T>) {
         match data {
             HostData::Reset => {
                 let stores = self.stores.as_mut().expect(ATTACHED);
@@ -1099,10 +1095,10 @@ impl FmmOperator for HelmholtzDevice {
     }
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// The translations' tables and views on the device (Helmholtz CH7.1b; module documentation,
     /// "The translations on the device"), per level and kind.
-    fn upload_translations(&mut self, views: &PlanArrays) -> Result<Translations, FmmError> {
+    fn upload_translations(&mut self, views: &PlanArrays) -> Result<Translations<T>, FmmError> {
         let nlevels = views.boxes.len();
         // The diagonal levels' slot map, once for the largest level (a level's sources are boxes).
         let largest = views.boxes.iter().map(Vec::len).max().unwrap_or(0);
@@ -1184,13 +1180,13 @@ impl HelmholtzDevice {
     }
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// Whether some level call with work that reads or writes the expansions runs on the host
     /// operator (Helmholtz CH7.8), so that the expansions' mirror is needed: a kind under
     /// `host_fallback`, a leaf call above the kernels' degree, a translation or an M2L family the
     /// device does not take, a diagonal level's other pairs on the host. The conditions of the
     /// level calls' own choices (`p2m_on_device`, `translate_on_device`, …), at attach.
-    fn host_level_calls(&self, views: &PlanArrays, translations: &Translations) -> bool {
+    fn host_level_calls(&self, views: &PlanArrays, translations: &Translations<T>) -> bool {
         let nlevels = views.near.len();
         let leaf = |kind: OperatorKind, p: usize| self.leaf_on_device(kind, p);
         (0..nlevels).any(|level| {
@@ -1224,8 +1220,8 @@ impl HelmholtzDevice {
     }
 }
 
-impl HelmholtzDriver<f64> for HelmholtzDevice {
-    fn host(&self) -> &HelmholtzOperator<f64> {
+impl<T: DeviceScalar> HelmholtzDriver<T> for HelmholtzDevice<T> {
+    fn host(&self) -> &HelmholtzOperator<T> {
         &self.host
     }
 
@@ -1237,7 +1233,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         &mut self,
         source_counts: &[usize],
         local_sources: usize,
-        target_input: &LeafStore<f64>,
+        target_input: &LeafStore<T>,
         views: &PlanArrays,
         shapes: [&Shape; 2],
         exchanges: &ExchangeIndices,
@@ -1250,12 +1246,12 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         );
         let source_size = self.host.source_point_size();
         let output_size = self.host.target_output_point_size();
-        let source_store = LeafStore::<f64>::new(source_counts, source_size);
+        let source_store = LeafStore::<T>::new(source_counts, source_size);
         let source_offsets = source_store.point_offsets().to_vec();
         drop(source_store);
         let ntargets = target_input.nleaves();
         let target_counts: Vec<usize> = (0..ntargets).map(|j| target_input.count(j)).collect();
-        let mirror = LeafStore::<f64>::new(&target_counts, output_size);
+        let mirror = LeafStore::<T>::new(&target_counts, output_size);
         let nsources = source_size * source_offsets[source_counts.len()];
         let npoints = mirror.point_offsets()[ntargets];
         let input = target_input.range(0..ntargets);
@@ -1313,7 +1309,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         Ok(())
     }
 
-    fn begin_evaluation(&mut self, values: Vec<f64>) {
+    fn begin_evaluation(&mut self, values: Vec<T>) {
         self.start = self.link.device.counters();
         self.link.traffic = TrafficByData::default();
         self.host_calls = [0; OperatorKind::ALL.len()];
@@ -1354,7 +1350,7 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         }
     }
 
-    fn output(&self) -> &[f64] {
+    fn output(&self) -> &[T] {
         let mirror = &self.stores.as_ref().expect(ATTACHED).mirror;
         mirror.range(0..mirror.nleaves()).as_slice()
     }
@@ -1378,11 +1374,11 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
         self.inject = true;
     }
 
-    fn expansions(&mut self, level: usize) -> (Vec<f64>, Vec<f64>) {
+    fn expansions(&mut self, level: usize) -> (Vec<T>, Vec<T>) {
         let stores = self.stores.as_ref().expect(ATTACHED);
         let mut out = [Vec::new(), Vec::new()];
         for (values, device) in out.iter_mut().zip([&stores.multipoles, &stores.locals]) {
-            *values = vec![0.0; device.shape.values(level)];
+            *values = vec![T::zero(); device.shape.values(level)];
             if !values.is_empty() {
                 let slice = device.slice(level);
                 self.link.run(DataKind::Output, |d| {
@@ -1401,19 +1397,11 @@ impl HelmholtzDriver<f64> for HelmholtzDevice {
     }
 }
 
-/// Whether `T` is f64, the one precision of the Helmholtz device path.
-pub(crate) fn is_f64<T: 'static>() -> bool {
-    precision::of::<T>() == Width::F64
-}
-
-/// The device operator of `host` on `device` for an FMM of `T`, which the build has checked
-/// to be f64, with the kinds of `host_fallback` on the host (and a diagonal level's other pairs
-/// there with `diagonal_rcr_on_host`), a sync after each level call under `kind_sync` (a
-/// measurement setting, Helmholtz CH7.8); its stores come with [`HelmholtzDriver::attach`].
-///
-/// # Panics
-///
-/// If `T` is not f64.
+/// The device operator of `host` on `device` for an FMM of `T` (f64, or f32 since Helmholtz
+/// CH7.7, within `F32_MIN_TOLERANCE`), with the kinds of `host_fallback` on the host (and a
+/// diagonal level's other pairs there with `diagonal_rcr_on_host`), a sync after each level call
+/// under `kind_sync` (a measurement setting, Helmholtz CH7.8); its stores come with
+/// [`HelmholtzDriver::attach`].
 pub(crate) fn driver<T>(
     host: HelmholtzOperator<T>,
     device: Device,
@@ -1424,14 +1412,26 @@ pub(crate) fn driver<T>(
 where
     T: SimdScalar + Equivalence + Default + 'static,
 {
-    assert!(is_f64::<T>(), "the Helmholtz device path is f64 only");
-    let host: HelmholtzOperator<f64> = same_type(host);
-    let boxed: Box<dyn HelmholtzDriver<f64>> = Box::new(HelmholtzDevice::new(
-        host,
-        device,
-        host_fallback,
-        diagonal_rcr_on_host,
-        kind_sync,
-    ));
-    same_type(boxed)
+    match precision::of::<T>() {
+        Width::F64 => {
+            let boxed: Box<dyn HelmholtzDriver<f64>> = Box::new(HelmholtzDevice::<f64>::new(
+                same_type(host),
+                device,
+                host_fallback,
+                diagonal_rcr_on_host,
+                kind_sync,
+            ));
+            same_type(boxed)
+        }
+        Width::F32 => {
+            let boxed: Box<dyn HelmholtzDriver<f32>> = Box::new(HelmholtzDevice::<f32>::new(
+                same_type(host),
+                device,
+                host_fallback,
+                diagonal_rcr_on_host,
+                kind_sync,
+            ));
+            same_type(boxed)
+        }
+    }
 }

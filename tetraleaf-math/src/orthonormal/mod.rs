@@ -18,8 +18,8 @@
 //! - [`rotation`]: the y-rotation blocks by the Gumerov–Duraiswami recursion, the π − β
 //!   signs and the full z-y-z blocks.
 //!
-//! The functions are generic over `T`, but CONVENTIONS §3.15 tests the Helmholtz family
-//! in f64 only until decision D3; f32 is checked at low degree only.
+//! The functions are generic over `T`; CONVENTIONS §3.15 states f32's ranges since Helmholtz
+//! CH7.7 ("Range (f32)"), and f32 is checked here at low degree only.
 
 mod harmonics;
 pub mod leaf;

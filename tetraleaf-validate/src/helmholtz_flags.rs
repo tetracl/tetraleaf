@@ -59,6 +59,7 @@
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
 //! | `--batched-rows` | `auto`, `off`, a count of slices, `default` (the library's) | `batched_rows` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
+//! | `--precision` | `f64`, `f32` | `precision` |
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
 //! | `--form-choice` | `machine`, `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
 //! | `--work-per-thread` | `off`, `machine`, seconds, `default` (the library's) | `work_per_thread` |
@@ -99,6 +100,7 @@ use tetraleaf_exec::helmholtz::{
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
+use crate::calibration::Precision;
 use crate::helmholtz_accuracy::{Case, Density, FORM_COSTS, Moments, RCR_COSTS};
 use crate::helmholtz_workloads::Workload;
 
@@ -328,6 +330,8 @@ pub struct HarnessFlags {
     pub batched_rows: Option<Option<BatchedRows>>,
     /// `--dipole-prices` (`Some(None)`: `default`).
     pub dipole_prices: Option<Option<DipolePricing>>,
+    /// `--precision` (Helmholtz CH7.7).
+    pub precision: Option<Precision>,
     /// `--split`.
     pub split: Option<Vec<Option<PlaneWaveSplit>>>,
     /// `--rcr-split`.
@@ -604,6 +608,7 @@ impl HarnessFlags {
         "--multipole-buffers",
         "--batched-rows",
         "--dipole-prices",
+        "--precision",
         "--split",
         "--rcr-split",
         "--diagonal",
@@ -816,6 +821,13 @@ impl HarnessFlags {
             "--dipole-prices" => auto(value, "default", |v| v.parse().ok())
                 .map(|p| self.dipole_prices = Some(p))
                 .is_some(),
+            "--precision" => match value {
+                "f64" => Some(Precision::F64),
+                "f32" => Some(Precision::F32),
+                _ => None,
+            }
+            .map(|p| self.precision = Some(p))
+            .is_some(),
             "--split" => counted(
                 &mut count,
                 list(value, |v| {
@@ -1077,6 +1089,7 @@ impl HarnessFlags {
         set(&mut case.multipole_buffers, &self.multipole_buffers);
         set(&mut case.batched_rows, &self.batched_rows);
         set(&mut case.dipole_prices, &self.dipole_prices);
+        set(&mut case.precision, &self.precision);
         first(&mut case.plane_wave_split, &self.split);
         first(&mut case.rcr_split, &self.rcr_split);
         first(&mut case.diagonal, &self.diagonal);
@@ -1353,6 +1366,11 @@ mod tests {
                 "--dipole-prices default",
                 Box::new(|c| c.dipole_prices = None),
             ),
+            (
+                "--precision f32",
+                Box::new(|c| c.precision = Precision::F32),
+            ),
+            ("--precision f64", Box::new(|_| {})),
             (
                 "--split children",
                 Box::new(|c| c.plane_wave_split = Some(PlaneWaveSplit::Children)),

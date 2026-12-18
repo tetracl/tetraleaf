@@ -379,6 +379,13 @@
 //! `charges` (every source point as one charge, `Case::new`'s and the library's) unless named,
 //! `measured` the machine class's ratios, `default` the library's. Nothing changes with charges alone.
 //!
+//! `--backend host|cuda|metal` (Helmholtz CH7.7, `Case::backend`; default `host`): the device path in
+//! a build with the backend's feature, Metal in f32 only.
+//!
+//! `--precision f64|f32` (Helmholtz CH7.7, `Case::precision`): the FMM's scalar, f64 unless named; in
+//! f32 the charges and moments are rounded once to f32, the points and the oracle stay f64, and the
+//! column "M2L" ends with `/f32`.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzReport::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -450,7 +457,7 @@ use std::time::{Duration, Instant};
 use mpi::Threading;
 use mpi::traits::*;
 use tetraleaf_exec::cost::M2lUnit;
-use tetraleaf_exec::fmm::{MultipoleRouting, OperatorKind};
+use tetraleaf_exec::fmm::{Backend, MultipoleRouting, OperatorKind};
 use tetraleaf_exec::helmholtz::rules::{
     DIAGONAL_AUTO_MIN_KA, RUSTFFT_VERSION, rustfft_cpu_features, s7_degree, v_costs, wx_costs,
 };
@@ -579,6 +586,9 @@ struct Arguments {
     /// `--top` (Helmholtz CH8.1a): the tables "Top and stores per level" and "Top and stores per
     /// rank and node".
     top: bool,
+    /// `--backend host|cuda|metal` (Helmholtz CH7.7, `Case::backend`): where the FMM runs; a device
+    /// in a build with its feature (Metal f32 only).
+    backend: Backend,
 }
 
 /// One entry of `--m2l`.
@@ -635,8 +645,9 @@ fn fftw_note() -> String {
 }
 
 /// This example's own flags; every other is a shared one (`helmholtz_flags`).
-const OWN: [(&str, Arity); 4] = [
+const OWN: [(&str, Arity); 5] = [
     ("--m2l", Arity::Value),
+    ("--backend", Arity::Value),
     ("--levels", Arity::Switch),
     ("--work", Arity::Switch),
     ("--top", Arity::Switch),
@@ -693,7 +704,7 @@ fn arguments() -> Arguments {
              [--diagonal-build direct|interpolated,…] [--phi-step product|rustfft|fftw,…] \
              [--term on|off,…] [--block auto|w,…] [--empty-boxes on|off,…] [--near-v off|cost|n|inf,…] [--near-wx off|cost|n|inf,…] \
              [--v-after-plan off|raised,…] [--leaf-size auto|n,…] [--c-leaf auto|c,…] [--levels] [--work] \
-             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--yukawa c,c₂] [--complex …]; \
+             [--work-cut off|on] [--top-bytes off|default|node:MiB] [--routing direct|tree|treeF] [--global-assignment shared|assigned|default] [--multipole-buffers per-level|shared|default] [--evaluations n] [--table-store MB] [--pruning off|default|θ,…] [--node-memory ms] [--settings harness|defaults] [--precision f64|f32] [--backend host|cuda|metal] [--yukawa c,c₂] [--complex …]; \
              got {args:?}"
         );
         std::process::exit(2);
@@ -789,6 +800,7 @@ fn arguments() -> Arguments {
         dipole_prices: Some(base.dipole_prices),
         evaluations: base.evaluations,
         top: false,
+        backend: base.backend,
         flags,
     };
     for flag in own {
@@ -796,6 +808,13 @@ fn arguments() -> Arguments {
             "--levels" => parsed.levels = true,
             "--work" => parsed.work = true,
             "--top" => parsed.top = true,
+            "--backend" => match flag.value().parse::<Backend>() {
+                Ok(backend) if backend.is_compiled() => parsed.backend = backend,
+                _ => usage(&format!(
+                    "`--backend {}`: not a backend of this build",
+                    flag.value()
+                )),
+            },
             _ => match flag.value().split(',').map(m2l_run).collect() {
                 Some(m2l) => parsed.m2l = m2l,
                 None => usage(&format!(
@@ -925,7 +944,7 @@ fn m2l_tables_string(row: &Row) -> String {
 /// near pairs `/v<n>` (Helmholtz CH4.0d2), with W and X pairs as near pairs `/wx<n>`
 /// (Helmholtz CH4.0d3), with the V rule after the plan `/vafterraised`
 /// (Helmholtz CH4.3b2d) and with the near rules' constants named `/nearcx` (Helmholtz CH2.1d3c1:
-/// the example names only the complex path's); else empty.
+/// the example names only the complex path's) and in f32 `/f32` (Helmholtz CH7.7); else empty.
 fn empty_suffix(row: &Row) -> String {
     let full = if row.empty_boxes { "" } else { "/full" };
     let v = match row.near_v {
@@ -946,13 +965,17 @@ fn empty_suffix(row: &Row) -> String {
         _ => "",
     };
     let costs = if row.near_costs_named { "/nearcx" } else { "" };
+    let precision = match row.precision {
+        tetraleaf_validate::calibration::Precision::F64 => "",
+        tetraleaf_validate::calibration::Precision::F32 => "/f32",
+    };
     let yukawa = match (row.yukawa_v_price, row.yukawa_replanned) {
         (YukawaVPrice::Chosen, false) => "/vchosen",
         (YukawaVPrice::Chosen, true) => "/vchosen2",
         (YukawaVPrice::Before, _) => "",
     };
     format!(
-        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{}",
+        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{precision}{}",
         prune_suffix(row)
     )
 }
@@ -1297,6 +1320,10 @@ fn main() {
                 .flags
                 .base_case(workload, (kd, kim), degrees.clone());
             case.table_store = stores.clone();
+            case.backend = arguments.backend;
+            if let Some(precision) = arguments.flags.precision {
+                case.precision = precision;
+            }
             case.charges = arguments.charges;
             case.degree_rule = arguments.degree_rule;
             case.density = arguments.density;

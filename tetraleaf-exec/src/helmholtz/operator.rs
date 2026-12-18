@@ -606,7 +606,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::{
 };
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{Quadrature, RHO_MAX, domain_of};
 use tetraleaf_tables::helmholtz::range;
-pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit};
+pub use tetraleaf_tables::helmholtz::range::{RangeError, RangeLimit, Width};
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use tetraleaf_tables::helmholtz::{
     DEFAULT_BLOCK_BUDGET, HelmholtzScratch, HelmholtzTables, TableChoice,
@@ -4775,7 +4775,12 @@ impl<T: SimdScalar> Kernel<T> {
                         .is_none_or(|levels| levels.get(l).is_none_or(Option::is_none))
             })
             .collect();
-        range::check(self.tables.k_hat(0), degrees, &m2l_levels)
+        range::check_for(
+            range::Width::of::<T>(),
+            self.tables.k_hat(0),
+            degrees,
+            &m2l_levels,
+        )
     }
 
     /// Whether `level` is pruned (module documentation, "Pruning").

@@ -39,12 +39,12 @@ pub use super::degree::{
 };
 pub use super::fmm::{
     BUILD_LOAD_NEON, BUILD_LOAD_X86, DEFAULT_C_LEAF, DEFAULT_DENSE_NODE_BUDGET,
-    DEFAULT_PLANE_WAVE_NODE_BUDGET, DEFAULT_RCR_NODE_BUDGET, HELMHOLTZ_COST_CONSTANTS,
-    HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, TABLE_BUILD_COSTS_NEON,
-    TABLE_BUILD_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_NEON, V_COSTS_X86,
-    V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
-    YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor, capped_threads,
-    default_form_choice, default_max_points_per_leaf, default_points_per_thread,
+    DEFAULT_PLANE_WAVE_NODE_BUDGET, DEFAULT_RCR_NODE_BUDGET, F32_MIN_TOLERANCE,
+    HELMHOLTZ_COST_CONSTANTS, HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86,
+    TABLE_BUILD_COSTS_NEON, TABLE_BUILD_COSTS_X86, TOP_MAX_BOXES, TOP_NODE_BYTES, V_COSTS_NEON,
+    V_COSTS_X86, V_P2P_POTENTIAL_SHARE, WX_COSTS_NEON, WX_COSTS_X86, YUKAWA_V_COSTS_NEON,
+    YUKAWA_V_COSTS_X86, YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, build_load_factor,
+    capped_threads, default_form_choice, default_max_points_per_leaf, default_points_per_thread,
     default_work_per_thread, dipole_prices_for, helmholtz_costs, raised_crossover,
     table_build_costs, v_after_plan_crossover, v_costs, v_costs_for, v_crossover,
     work_capped_threads, wx_costs, wx_costs_for, wx_crossovers, yukawa_raised_crossover,

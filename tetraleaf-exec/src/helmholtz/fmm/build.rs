@@ -562,6 +562,7 @@ impl HelmholtzFmmBuilder {
         // pool comes after step 2, which agrees the points it is capped by (Helmholtz CH4.7a).
         let provided = mpi::environment::threading_support();
         let local = self.check_settings().and_then(|()| {
+            self.check_precision::<T>()?;
             self.check_threading(provided)?;
             check_finite(sources, PointSet::Sources)?;
             check_finite(targets, PointSet::Targets)?;

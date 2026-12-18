@@ -16,7 +16,7 @@ use tetraleaf_math::Complex;
 use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_ref::helmholtz::Level;
 
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::fmm::{OperatorKind, Placement};
 use crate::helmholtz::WavenumberKind;
 
@@ -45,7 +45,7 @@ pub(super) fn p2p_layout(device: &Device) -> P2pLayout {
     P2pLayout::default_for(device.info())
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// The device P2P of `level` on `leaves` (module documentation, "P2P on the device"): one
     /// launch, none where the level's near view has no entry or the leaves hold no target.
     pub(super) fn p2p_on_device(&mut self, level: usize, leaves: Range<usize>) {
@@ -94,7 +94,7 @@ impl HelmholtzDevice {
     }
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// Whether a call of `kind` at leaf degree `p` runs on the device: placed there, and p within
     /// the kernels' degrees (module documentation, "The leaf operators on the device").
     pub(super) fn leaf_on_device(&self, kind: OperatorKind, p: usize) -> bool {

@@ -3,15 +3,15 @@
 
 use std::ops::Range;
 
+use tetraleaf_kernels::KernelError;
 use tetraleaf_kernels::view::{
     BoxCoordinates, GroupedArrays, IndexView, LeafCoordinates, PointOffsets,
 };
-use tetraleaf_kernels::{KernelError, Precision};
 use tetraleaf_octree::morton;
 use tetraleaf_plan::lists::{Csr, GroupedCsr};
 use tetraleaf_plan::plan::Plan;
 
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::fmm::FmmError;
 
 use super::HelmholtzDevice;
@@ -250,7 +250,7 @@ pub(super) struct Views {
     pub(super) k_hat: Vec<[f64; 2]>,
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// Uploads the plan's views (Helmholtz CH7.2c, CH7.3d) and checks the P2P layout on the device for
     /// the densities' sources (the kernel's own check of the dipole tile's shared memory follows
     /// at each launch).
@@ -265,7 +265,7 @@ impl HelmholtzDevice {
         let info = self.link.device.info().clone();
         let kind = source_kind(self.host.densities().sources());
         layout
-            .check_sources(&info, Precision::F64, kind)
+            .check_sources(&info, T::FLOAT, kind)
             .map_err(device_error)?;
         let nleaves = views.leaves.len();
         let nlevels = views.near.len();

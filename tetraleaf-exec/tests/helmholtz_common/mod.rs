@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
-use mpi::traits::{Communicator, CommunicatorCollectives};
+use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::D11_C_LEAF;
 use tetraleaf_exec::helmholtz::{
@@ -35,6 +35,7 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PointsPerThread,
     Pruning, VNear, Wavenumber, WorkPerThread, WxNear,
 };
+use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::p2p;
@@ -336,6 +337,38 @@ pub fn run<'o>(
     (fmm, output)
 }
 
+/// [`run`] in the scalar `T` (Helmholtz CH7.7): the charges rounded once to `T`, the output
+/// widened to f64 (exactly, so two widened outputs are the same bits where the `T` outputs are).
+pub fn run_in<'o, T: SimdScalar + Equivalence + Default>(
+    builder: &HelmholtzFmmBuilder,
+    inputs: &Inputs,
+    kind: ChargeKind,
+    comm: &'o SimpleCommunicator,
+) -> (HelmholtzFmm<'o, T>, Output<f64>) {
+    let rounded: Vec<(Vec<T>, Vec<T>)> = inputs
+        .charges
+        .iter()
+        .map(|(re, im)| {
+            let round = |v: &[f64]| v.iter().map(|&x| T::from_f64(x)).collect::<Vec<T>>();
+            (round(re), round(im))
+        })
+        .collect();
+    let charges: Vec<Charges<'_, T>> = rounded
+        .iter()
+        .map(|(re, im)| match kind {
+            ChargeKind::Real => Charges::Real(re),
+            ChargeKind::Complex => Charges::Complex { re, im },
+        })
+        .collect();
+    let mut fmm = builder
+        .build::<T, _>(&inputs.sources, &inputs.targets, comm)
+        .unwrap_or_else(|error| panic!("rank {}: the build: {error}", comm.rank()));
+    let output = fmm
+        .evaluate(&charges)
+        .unwrap_or_else(|error| panic!("rank {}: the evaluation: {error}", comm.rank()));
+    (fmm, output.map(|v: T| v.to_f64()))
+}
+
 /// The relative L2 errors of φ and ∇φ of vector v of `output` against the direct sum over
 /// every rank's sources, at this rank's targets, summed over every rank.
 pub fn errors(
@@ -401,6 +434,18 @@ pub fn check_one_rank(
     output: &Output<f64>,
     comm: &SimpleCommunicator,
 ) {
+    check_one_rank_in::<f64>(what, builder, inputs, kind, output, comm);
+}
+
+/// [`check_one_rank`] of an FMM in `T` (Helmholtz CH7.7), `output` widened to f64 ([`run_in`]).
+pub fn check_one_rank_in<T: SimdScalar + Equivalence + Default>(
+    what: &str,
+    builder: &HelmholtzFmmBuilder,
+    inputs: &Inputs,
+    kind: ChargeKind,
+    output: &Output<f64>,
+    comm: &SimpleCommunicator,
+) {
     if comm.size() == 1 {
         return;
     }
@@ -418,7 +463,7 @@ pub fn check_one_rank(
     };
     // Every rank builds the reference, so that a failure there fails every rank.
     let one = SimpleCommunicator::self_comm();
-    let (fmm, all) = run(&builder.clone().threads(1), &union_inputs, kind, &one);
+    let (fmm, all) = run_in::<T>(&builder.clone().threads(1), &union_inputs, kind, &one);
     let reference = bits(&all);
     let n = union_inputs.targets.len();
     let columns = fmm.densities().output_columns();

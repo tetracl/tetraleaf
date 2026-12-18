@@ -34,7 +34,7 @@ use tetraleaf_kernels::helmholtz_leaf::{
 };
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::view::{IndexView, PointOffsets};
-use tetraleaf_kernels::{Device, KernelError};
+use tetraleaf_kernels::{Device, DeviceFloat, KernelError};
 use tetraleaf_math::Complex;
 use tetraleaf_math::radial::{bessel_j, modified_i};
 use tetraleaf_ref::Frame;
@@ -1204,10 +1204,54 @@ fn empty_and_refusals(device: &mut Device) {
         run_p2m(device, &wrong, layout, &initial, &[])
     }));
     assert!(caught.is_err(), "p2m: a short source store must panic");
+    // f32 (Helmholtz CH7.7, refused before it): the same small P2M and L2P run in f32 and agree with
+    // f64's within the contract's C (p + 1) u of f32, relative to the largest value (C = 10).
+    let wide = small_p2m_l2p::<f64>(device, layout, kind, p);
+    let narrow = small_p2m_l2p::<f32>(device, layout, kind, p);
+    let bound = 10.0 * (p + 1) as f64 * f64::from(f32::EPSILON);
+    for (what, (a, b)) in ["p2m", "l2p"]
+        .into_iter()
+        .zip([(&narrow.0, &wide.0), (&narrow.1, &wide.1)])
+    {
+        let scale = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let worst = a
+            .iter()
+            .zip(b.iter())
+            .fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+        assert!(
+            scale > 0.0 && worst <= bound * scale,
+            "{what}: f32 {worst:e} from f64 of {scale:e}"
+        );
+        println!(
+            "  {what} in f32: {:.2e} of the largest value from f64's (bound {bound:.1e})",
+            worst / scale
+        );
+    }
+}
+
+/// One source's P2M at degree `p` in `T` (Helmholtz CH7.7), and that expansion's L2P as a local at
+/// one target, downloaded in f64: the small calls of [`empty_and_refusals`].
+fn small_p2m_l2p<T: DeviceFloat>(
+    device: &mut Device,
+    layout: LeafLayout,
+    kind: HelmholtzLeafKind,
+    p: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let round = |values: &[f64]| values.iter().map(|&x| T::round_from(x)).collect::<Vec<T>>();
+    let zero = T::round_from(0.0);
+    let w = kind.charge_columns();
+    let mut point = vec![0.1, 0.2, 0.3];
+    point.extend((0..w).map(|c| 1.0 - 0.5 * c as f64));
     let offsets = PointOffsets::upload(device, &[0, 1]).unwrap();
-    let sources = device.upload(&[0.1f32, 0.2, 0.3, 1.0]).unwrap();
-    let mut out = device.upload(&[0.0f32; 2 * 25]).unwrap();
     let view = IndexView::upload(device, &[0, 1], &[0], 1).unwrap();
+    let sources = device.upload(&round(&point)).unwrap();
+    let count = match kind {
+        HelmholtzLeafKind::Complex { vectors, .. } => vectors,
+        HelmholtzLeafKind::Yukawa { columns, .. } => columns,
+    };
+    let n = (p + 1) * (p + 1);
+    let len = kind.multipole_planes() * n * count;
+    let mut expansion = device.upload(&vec![zero; len]).unwrap();
     let inputs = HelmholtzP2mInputs {
         view: &view,
         source_offsets: &offsets,
@@ -1218,14 +1262,18 @@ fn empty_and_refusals(device: &mut Device) {
         degree: p,
         stride_degree: p,
     };
-    let refused = helmholtz_p2m(device, layout, &inputs, out.as_slice_mut());
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "p2m: f32: {refused:?}"
-    );
-    let input = device.upload(&[0.1f32, 0.2, 0.3]).unwrap();
-    let locals = device.upload(&[0.0f32; 2 * 25]).unwrap();
-    let mut output = device.upload(&[0.0f32; 2]).unwrap();
+    helmholtz_p2m(device, layout, &inputs, expansion.as_slice_mut()).unwrap();
+    let mut multipole = vec![zero; len];
+    device
+        .download(expansion.as_slice(), &mut multipole)
+        .unwrap();
+    // A local of fixed values, decaying with the degree.
+    let values: Vec<f64> = (0..kind.local_planes() * n * count)
+        .map(|i| (1.0 + (i % 7) as f64) / (1.0 + (i % n) as f64).powi(2))
+        .collect();
+    let local = device.upload(&round(&values)).unwrap();
+    let input = device.upload(&round(&[0.4, -0.3, 0.2])).unwrap();
+    let mut output = device.upload(&vec![zero; kind.output_columns()]).unwrap();
     let inputs = HelmholtzL2pInputs {
         view: &view,
         first_leaf: 0,
@@ -1237,18 +1285,19 @@ fn empty_and_refusals(device: &mut Device) {
         degree: p,
         stride_degree: p,
     };
-    let refused = helmholtz_l2p(
+    helmholtz_l2p(
         device,
         layout,
         false,
         &inputs,
-        locals.as_slice(),
+        local.as_slice(),
         output.as_slice_mut(),
-    );
-    assert!(
-        matches!(refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "l2p: f32: {refused:?}"
-    );
+    )
+    .unwrap();
+    let mut potential = vec![zero; kind.output_columns()];
+    device.download(output.as_slice(), &mut potential).unwrap();
+    let widen = |values: Vec<T>| values.into_iter().map(DeviceFloat::widen).collect();
+    (widen(multipole), widen(potential))
 }
 
 /// The large degrees: p = 120, 245 and 300 at k̂ a = 108, 216 and 260 (the capacities 128, 256
