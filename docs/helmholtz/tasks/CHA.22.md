@@ -106,10 +106,19 @@ loaded (`check.sbatch`).
 4. `tetraleaf-exec` unchanged (the FMMs reach the paths through the same calls): recommended; standing rule, 2026-12-17.
 
 ## Members (checkpoints)
-- Plan: this file.
+- Plan: bb9b1c81.
+- Code: the local path, the borrows, the full path and the timed parts (42b32209); the example's parts, the module docs
+  and the crate's `CLAUDE.md`; the run script `tools/helmholtz/cha-22-parts.sh`. `mpi_regressions` passes at 1, 2 and 4
+  ranks on the M6.
+- Next: the machine runs, the report `tetraleaf-validate/results/helmholtz-cha-22.md`, the roadmap and the log.
 
 ## Pending runs
-None yet.
+- Kathleen job 693677 (`singlenode`, submitted 2026-12-18 07:15 from `src/tbetcke_h-cha-22` at 3021bc8d; A =
+  `src/cha-22-main` at 311ebdae): step 1 `cha-22-parts.sh` at 1, 2, 40 ranks into `runs/cha-22/kathleen-parts`; step 2
+  `group-a-kathleen.sh` stages `anchor aligned` into `runs/cha-22/kathleen-d9`. Decides: the parts at 1, 2, 40 ranks
+  and Kathleen's D9. Log `logs/cha-22-693677.out`.
+- locust: queued in the ledger after group I's D9 (holder group D until about 15:00): `group-a-anchor.sh` main vs the
+  branch (host, CUDA; GATE=1) and `cha-22-parts.sh` 1 2 40. Decides: locust's D9 and CUDA f64 p = 8's "other".
 
 ## Open questions
 None.
