@@ -173,6 +173,8 @@ about 15 h (tier 6's closed rows out).
   launches, exit 0), but its `lv-*` rows matched at the matrix's T3 only: the stage `eps` read each row's ε from the
   matrix, not EPS (fixed in 9586dd26: `ch9-1-tables.py eps --eps`, passed by `ch9-1-runs.sh`); step `t1a-levels` reruns
   their matches and timed builds at D1 (10⁻⁵ and 10⁻⁷'s matches added), keeping the node rows' lines.
+  The multi-node rows 693684 (4 nodes `small`, after group D's 693680) done 12:46–12:55, every step passed (archived
+  `nodes2`, `nodes4`; one node's from `t1a` and, for W3 at 10⁶ and kD = 200, `t1b`).
 - CH9.1d2: next, after group D merges. Note (fmm-8a, 2026-12-18): on `main` `helmholtz_accuracy` ignores the shared flags
   its loop does not copy (`--wave-sources`, group D's new ones) until group D's 4d27b913 merges; d2's CH6.1i runs through
   `helmholtz_accuracy` after that merge.
@@ -181,7 +183,6 @@ about 15 h (tier 6's closed rows out).
 - Kathleen, `singlenode`, archived as each ends: `b` + `c` (693712, from 10:58), `t1b` + `d` + `e` (submitted 11:12),
   `t1a-levels` (submitted 11:20, queued behind them by the cap of 2). Tree `src/tbetcke_h-ch9-1d` (binaries at d0cf1ae0),
   `GRID_DIR` `<R>/runs/ch9-1d/grid`, R = /scratch/scratch/ucahtbe/fmm.
-- Kathleen, 4 nodes `small`, afterany:693680 (group D's): `nodes2 nodes4`.
 - locust: queued in the slot ledger behind group D, group I's D9, CHA.22 and CHA.19.
 
 ## Open questions
