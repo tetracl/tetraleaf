@@ -4385,6 +4385,7 @@ version = "0.1.0-dev"
 dependencies = [
  "mpi",
  "rand_chacha 0.10.0",
+ "rayon",
  "rlst",
  "tetraleaf-octree",
  "tetraleaf-test-support",

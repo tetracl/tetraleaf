@@ -101,6 +101,10 @@ pub(crate) mod tests;
 use std::{collections::HashMap, error::Error, fmt, ops::Range};
 
 use mpi::{collective::SystemOperation, traits::CommunicatorCollectives};
+use rayon::{
+    ThreadPool,
+    iter::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator},
+};
 use tetraleaf_octree::{
     MortonKey, Octree,
     constants::DEEPEST_LEVEL,
@@ -164,6 +168,13 @@ pub struct PlanRules<'a> {
     /// With the empty-box rule, [`Plan::empty_boxes`] then counts the entries left out of the
     /// rows this rank keeps only: a box left to another rank is counted there.
     pub global_locals: Option<&'a GlobalLocals<'a>>,
+    /// The caller's thread pool for the build's local loops (Helmholtz CH4.0k): with a pool,
+    /// the held keys' checks and each level's rows are built in contiguous ranges of boxes on
+    /// its threads and joined in order, and the levels finished in parallel; the plan is the
+    /// serial build's bit for bit, and its errors are the serial build's (the first range's in
+    /// box order). Every collective stays on the calling thread; no work on the pool calls
+    /// MPI. Without a pool the build is serial. Unlike the rules, it changes no row.
+    pub pool: Option<&'a ThreadPool>,
 }
 
 /// The reasons a [`Plan`] cannot be built.
@@ -502,7 +513,7 @@ impl Plan {
         let needed_globals = shared_ancestors(&coarse_blocks);
         let left = assignment.map_or(&[][..], |a| &a.left[..]);
 
-        validate_tree(&index, all_keys, &needed_globals)?;
+        validate_tree(&index, all_keys, &needed_globals, rules.pool)?;
         for &key in &coarse_blocks {
             match index.find(key) {
                 Some((level, i)) if !index.kind(level, i as usize).is_ghost() => {}
@@ -526,30 +537,66 @@ impl Plan {
         let mut ghost_leaves = Vec::new();
         let mut near_pairs = NearPairs::default();
         let mut empty_boxes = EmptyBoxes::default();
+        // The pieces of the rules the ranges read (the assigned locals' weight is not `Sync`).
+        let (near, pool) = (rules.near, rules.pool);
         for level in 0..nlevels {
-            partial.push(first_pass(
-                &index,
-                all_keys,
-                (&needed_globals, left),
-                &|i| owned(level, i),
-                level,
-                &mut ghost_leaves,
-                (
-                    rules.near,
-                    &mut near_pairs,
-                    occupancies.as_ref(),
-                    &mut empty_boxes,
-                ),
-            )?);
+            let ranges = ranges(pool, index.len(level));
+            let pass = |range: Range<usize>| {
+                let mut ghost_leaves = Vec::new();
+                let mut near_pairs = NearPairs::default();
+                let mut empty_boxes = EmptyBoxes::default();
+                first_pass(
+                    &index,
+                    all_keys,
+                    (&needed_globals, left),
+                    &|i| owned(level, i),
+                    (level, range),
+                    &mut ghost_leaves,
+                    (
+                        near,
+                        &mut near_pairs,
+                        occupancies.as_ref(),
+                        &mut empty_boxes,
+                    ),
+                )
+                .map(|partial| (partial, ghost_leaves, near_pairs, empty_boxes))
+            };
+            // Each range's rows in box order, joined in that order: the serial pass's rows,
+            // and its first error.
+            let pieces: Vec<_> = match pool {
+                Some(pool) if ranges.len() > 1 => {
+                    pool.install(|| ranges.into_par_iter().map(pass).collect())
+                }
+                _ => ranges.into_iter().map(pass).collect(),
+            };
+            let mut joined: Option<PartialLevel> = None;
+            for piece in pieces {
+                let (piece, ghosts, pairs, left_out) = piece?;
+                ghost_leaves.extend(ghosts);
+                near_pairs.add(pairs);
+                empty_boxes.add(left_out);
+                match &mut joined {
+                    None => joined = Some(piece),
+                    Some(joined) => joined.append(piece),
+                }
+            }
+            partial.push(joined.expect("every level has at least one range"));
         }
         index.set_ghost_leaves(ghost_leaves);
 
-        // Second pass: the near and X views in leaf indices.
-        let levels = partial
-            .into_iter()
-            .enumerate()
-            .map(|(level, partial)| partial.finish(&index, level))
-            .collect::<Result<Vec<_>, _>>()?;
+        // Second pass: the near and X views in leaf indices, the levels in parallel on a pool.
+        let finish = |(level, partial): (usize, PartialLevel)| partial.finish(&index, level);
+        let levels: Vec<_> = match rules.pool {
+            Some(pool) => pool.install(|| {
+                partial
+                    .into_par_iter()
+                    .enumerate()
+                    .map(finish)
+                    .collect::<Vec<_>>()
+            }),
+            None => partial.into_iter().enumerate().map(finish).collect(),
+        };
+        let levels = levels.into_iter().collect::<Result<Vec<_>, _>>()?;
 
         let deepest_block_level = map
             .blocks()
@@ -893,14 +940,63 @@ fn is_pruned(key: MortonKey, kind: KeyType, needed_globals: &[MortonKey]) -> boo
 /// the pruned `Global` boxes of P2) every same-level neighbour of its parent is held,
 /// and, for a leaf, every same-level neighbour cell is held or covered by a held leaf
 /// parent.
+///
+/// With a `pool`, each level's boxes are checked in [`ranges`] on its threads, and the first
+/// failing range's error in box order is returned: the serial check's.
 fn validate_tree(
     index: &BoxIndex,
     all_keys: &HashMap<MortonKey, KeyType>,
     needed_globals: &[MortonKey],
+    pool: Option<&ThreadPool>,
+) -> Result<(), PlanError> {
+    for level in 0..index.nlevels() {
+        let ranges = ranges(pool, index.len(level));
+        let check =
+            |range: Range<usize>| validate_range(index, all_keys, needed_globals, level, range);
+        let results: Vec<_> = match pool {
+            Some(pool) if ranges.len() > 1 => {
+                pool.install(|| ranges.into_par_iter().map(check).collect())
+            }
+            _ => ranges.into_iter().map(check).collect(),
+        };
+        results.into_iter().collect::<Result<(), _>>()?;
+    }
+    Ok(())
+}
+
+/// The boxes of a level below which the build does not split it ([`ranges`]), and four times
+/// the fewest boxes of a range; in the crate's unit tests 8, so that their small trees split.
+const PARALLEL_MIN_BOXES: usize = if cfg!(test) { 8 } else { 4096 };
+
+/// The contiguous ranges of a level's `n` boxes that the build hands to `pool`'s threads: one
+/// range without a pool or below [`PARALLEL_MIN_BOXES`] boxes, otherwise about four per
+/// thread of at least a quarter of [`PARALLEL_MIN_BOXES`] boxes each, in order.
+pub(crate) fn ranges(pool: Option<&ThreadPool>, n: usize) -> Vec<Range<usize>> {
+    let threads = pool.map_or(1, ThreadPool::current_num_threads);
+    if threads == 1 || n < PARALLEL_MIN_BOXES {
+        return std::iter::once(0..n).collect();
+    }
+    let size = n.div_ceil(4 * threads).max(PARALLEL_MIN_BOXES / 4);
+    (0..n)
+        .step_by(size)
+        .map(|start| start..(start + size).min(n))
+        .collect()
+}
+
+/// [`validate_tree`]'s check of the boxes `range` of `level`.
+fn validate_range(
+    index: &BoxIndex,
+    all_keys: &HashMap<MortonKey, KeyType>,
+    needed_globals: &[MortonKey],
+    level: usize,
+    range: Range<usize>,
 ) -> Result<(), PlanError> {
     let malformed = |key, reason| Err(PlanError::MalformedTree { key, reason });
-    for level in 0..index.nlevels() {
-        for (&key, &kind) in index.keys(level).iter().zip(index.kinds(level)) {
+    {
+        for (&key, &kind) in index.keys(level)[range.clone()]
+            .iter()
+            .zip(&index.kinds(level)[range])
+        {
             if is_interior(kind) && level >= DEEPEST_LEVEL as usize {
                 return malformed(key, "an interior key lies on the deepest level");
             }
@@ -933,7 +1029,8 @@ fn validate_tree(
     Ok(())
 }
 
-/// The views of one level after the first pass. U- and X-entries are still (level, box).
+/// The views of one level, or of a range of its boxes, after the first pass. U- and X-entries
+/// are still (level, box).
 struct PartialLevel {
     v: GroupedBuilder<u16>,
     m2m_local: GroupedBuilder<u8>,
@@ -950,8 +1047,10 @@ struct PartialLevel {
     x_entries: Vec<(usize, u32)>,
 }
 
-/// Build the views of `level` that need only box indices, and collect the U- and
-/// X-entries, recording every ghost leaf among them in `ghost_leaves`.
+/// Build the rows of the boxes `range` of `level` (the level's rows from its first box when
+/// `range` starts at 0; [`PartialLevel::append`] joins ranges in order) in the views that need
+/// only box indices, and collect the U- and X-entries, recording every ghost leaf among them
+/// in `ghost_leaves`.
 ///
 /// With a near `rule`, the W entries of a local leaf whose box is a leaf, and the X
 /// entries of a local leaf, that the rule converts join the leaf's U-entries (its near
@@ -972,8 +1071,8 @@ fn first_pass(
     index: &BoxIndex,
     all_keys: &HashMap<MortonKey, KeyType>,
     (needed_globals, left): (&[MortonKey], &[MortonKey]),
-    owned: &dyn Fn(usize) -> bool,
-    level: usize,
+    owned: &(dyn Fn(usize) -> bool + Sync),
+    (level, range): (usize, Range<usize>),
     ghost_leaves: &mut Vec<(usize, u32)>,
     (rule, near_pairs, occupancies, empty_boxes): (
         Option<&NearRule<'_>>,
@@ -998,7 +1097,9 @@ fn first_pass(
     let malformed = |key, reason| PlanError::MalformedTree { key, reason };
     let mut v_row = Vec::new();
 
-    for (i, (&key, &kind)) in index.keys(level).iter().zip(index.kinds(level)).enumerate() {
+    let (keys, kinds) = (index.keys(level), index.kinds(level));
+    for i in range {
+        let (key, kind) = (keys[i], kinds[i]);
         if kind.is_ghost() {
             partial.v.push_row([]);
             partial.m2m_local.push_row([]);
@@ -1276,6 +1377,26 @@ fn children_with_sources(
 }
 
 impl PartialLevel {
+    /// Append the rows of `other`, the next range of boxes of the level, after those of
+    /// `self`: the rows a pass over both ranges in order would have built.
+    fn append(&mut self, other: Self) {
+        self.v.append(other.v);
+        self.m2m_local.append(other.m2m_local);
+        self.m2m_global.append(other.m2m_global);
+        self.l2l.append(other.l2l);
+        self.p2m.append(other.p2m);
+        self.w.append(other.w);
+        self.l2p.append(other.l2p);
+        let shift = self.u_entries.len();
+        self.u_offsets
+            .extend(other.u_offsets.iter().skip(1).map(|&o| o + shift));
+        self.u_entries.extend(other.u_entries);
+        let shift = self.x_entries.len();
+        self.x_offsets
+            .extend(other.x_offsets.iter().skip(1).map(|&o| o + shift));
+        self.x_entries.extend(other.x_entries);
+    }
+
     /// Translate the U- and X-entries to leaf indices and finish every view.
     fn finish(self, index: &BoxIndex, level: usize) -> Result<LevelLists, PlanError> {
         let leaf_of = |(entry_level, j): (usize, u32)| {

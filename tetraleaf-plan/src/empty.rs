@@ -81,6 +81,20 @@ pub struct EmptyBoxes {
     pub m2m_without_sources: usize,
 }
 
+impl EmptyBoxes {
+    /// Add the counts of `other` (a range of a level's boxes, Helmholtz CH4.0k).
+    pub(crate) fn add(&mut self, other: Self) {
+        self.target_boxes += other.target_boxes;
+        self.v_without_targets += other.v_without_targets;
+        self.x_without_targets += other.x_without_targets;
+        self.w_without_targets += other.w_without_targets;
+        self.l2l_without_targets += other.l2l_without_targets;
+        self.v_without_sources += other.v_without_sources;
+        self.w_without_sources += other.w_without_sources;
+        self.m2m_without_sources += other.m2m_without_sources;
+    }
+}
+
 /// What the rule knows of one held box: whether its subtree holds a source point and a
 /// target point, if counted.
 #[derive(Clone, Copy, Debug)]

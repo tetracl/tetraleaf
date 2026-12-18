@@ -1,7 +1,7 @@
 //! Pure local tests of the near rule on the synthetic key maps of
 //! `interaction_manager_tests.rs` (through the cases of `plan_tests.rs`: each tree all
 //! local, with a `Global` root, and with a ghost half). No MPI.
-use std::{cell::RefCell, collections::HashMap};
+use std::{collections::HashMap, sync::Mutex};
 
 use tetraleaf_octree::{MortonKey, octree::KeyType};
 
@@ -102,9 +102,9 @@ fn converted_entries_are_exactly_those_the_predicate_names() {
     let mut converted = NearPairs::default();
     for (name, map) in cases() {
         let counts = counts_of(&map);
-        let calls = RefCell::new(Vec::new());
+        let calls = Mutex::new(Vec::new());
         let recording = |pair: LeafPair| {
-            calls.borrow_mut().push(pair);
+            calls.lock().unwrap().push(pair);
             predicate(pair)
         };
         let plan = plan_with(&map, &NearRule::new(&counts, &recording)).unwrap();
@@ -163,7 +163,7 @@ fn converted_entries_are_exactly_those_the_predicate_names() {
             assert_eq!(w, w_rule, "{name}: W of {key}");
             assert_eq!(sorted(x), sorted(x_rule), "{name}: X of {key}");
         }
-        let mut calls = calls.into_inner();
+        let mut calls = calls.into_inner().unwrap();
         let key_of = |pair: &LeafPair| match *pair {
             LeafPair::W { target, source, .. } => (0, target, source),
             LeafPair::X { target, source, .. } => (1, target, source),
@@ -401,9 +401,9 @@ fn v_pairs_convert_exactly_those_the_v_predicate_names() {
     let mut ghosts_converted = 0;
     for (name, map) in cases() {
         let counts = counts_of(&map);
-        let calls = RefCell::new(Vec::new());
+        let calls = Mutex::new(Vec::new());
         let recording = |pair: VPair| {
-            calls.borrow_mut().push(pair);
+            calls.lock().unwrap().push(pair);
             v_predicate(pair)
         };
         let never = |_: LeafPair| false;
@@ -456,7 +456,7 @@ fn v_pairs_convert_exactly_those_the_v_predicate_names() {
         for (key, expected) in &expected_rows {
             assert_eq!(&rows[key], expected, "{name}: rows of {key}");
         }
-        let mut calls = calls.into_inner();
+        let mut calls = calls.into_inner().unwrap();
         calls.sort_unstable_by_key(|pair| (pair.target, pair.source));
         expected_calls.sort_unstable_by_key(|pair| (pair.target, pair.source));
         assert_eq!(calls, expected_calls, "{name}: the V predicate's calls");

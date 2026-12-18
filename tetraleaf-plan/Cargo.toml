@@ -18,6 +18,8 @@ name = "tetraleaf_plan"
 tetraleaf-octree = { workspace = true }
 rlst = { workspace = true, features = ["mpi"] }
 mpi = { workspace = true }
+# The plan's local loops on the caller's pool (`PlanRules::pool`, Helmholtz CH4.0k).
+rayon = { workspace = true }
 
 [dev-dependencies]
 rand_chacha = { workspace = true }
