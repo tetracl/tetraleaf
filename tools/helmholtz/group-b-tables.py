@@ -7,6 +7,7 @@
     python3 tools/helmholtz/group-b-tables.py leaf <out-dir>
     python3 tools/helmholtz/group-b-tables.py lalpha <out-dir> [<crossovers-file>]
     python3 tools/helmholtz/group-b-tables.py lnear <out-dir>
+    python3 tools/helmholtz/group-b-tables.py ab <out-dir> <name>
     python3 tools/helmholtz/group-b-tables.py selftest
 
 - `residency` (CH7.8): per row and ε the device's build and evaluation (`run s`) on `main` (res-main) and this branch
@@ -23,6 +24,9 @@
 - `leaf` (CH7.9): per row and leaf size the device's build and evaluation, the medians over the four launches.
 - `lalpha` (CH7.5g): Laplace's device α per kind (`alpha_ns`, ns per unit) per case, the crossovers N_W = α_M2P / α_P2P
   and N_X = α_P2L / α_P2P; with a file name, writes `<case> W,X` lines for `group-b-runs.sh lnear` (LNEAR).
+- `ab` (B5): the A/B `<out-dir>/ab-<name>-{a,b}<n>`: per row and ε the evaluation and build of A and B (medians over
+  every launch of each), B ÷ A, the spread (max − min over the median) of each, the errors (φ, ∇φ at the samples) of each
+  and whether the checksums agree; the geometric mean of B ÷ A and the cases slower than 1.03×.
 - `lnear` (CH7.5g): per case the evaluation (`eval_ms`, the median of the launches) under the host's crossovers (`cost`)
   and the device's, their spread, the pairs converted and the errors.
 
@@ -268,6 +272,41 @@ def lalpha(out, write=None):
                     f.write(f"{name} {nw:.1f},{nx:.1f}\n")
 
 
+def ab(out, name):
+    sides = {"a": {}, "b": {}}
+    for d in sorted(Path(out).glob(f"ab-{name}-*")):
+        side = d.name.split("-")[-1][0]
+        for key, paths in launches(d).items():
+            for p in paths:
+                r = ours(p)
+                if r:
+                    sides[side].setdefault(key, []).append(r)
+    print("| row | ε | eval A | eval B | B ÷ A | spread A | spread B | build A | build B | φ A | φ B | ∇φ A | ∇φ B | "
+          "checksums |")
+    print("| --- | --- |" + " ---: |" * 11 + " --- |")
+    ratios, slower = [], []
+    for key in sorted(set(sides["a"]) & set(sides["b"])):
+        a, b = sides["a"][key], sides["b"][key]
+        ea, eb = median([r.run for r in a]), median([r.run for r in b])
+
+        def spread(rows, m):
+            runs = [r.run for r in rows if r.run is not None]
+            return (max(runs) - min(runs)) / m if runs and m else None
+
+        ratio = eb / ea if ea and eb else None
+        if ratio:
+            ratios.append(ratio)
+            if ratio > 1.03:
+                slower.append((key, ratio))
+        same = {r.checksum for r in a} == {r.checksum for r in b}
+        print(f"| {key[0]} | {key[1]} | {fmt(ea)} | {fmt(eb)} | {fmt(ratio)} | {fmt(spread(a, ea))} | "
+              f"{fmt(spread(b, eb))} | {fmt(median([r.build for r in a]))} | {fmt(median([r.build for r in b]))} | "
+              f"{a[0].phi:.2e} | {b[0].phi:.2e} | {a[0].grad:.2e} | {b[0].grad:.2e} | {'same' if same else 'differ'} |")
+    if ratios:
+        print(f"\nB ÷ A: geometric mean {common.gmean(ratios):.3f}, median {median(ratios):.3f} over {len(ratios)} cases; "
+              f"slower than 1.03×: {', '.join(f'{k[0]} {k[1]} {r:.3f}' for k, r in slower) or 'none'}.")
+
+
 def lnear(out):
     cases = {}
     for path in sorted(Path(out).glob("lnear-*.log")):
@@ -316,6 +355,8 @@ def main(argv):
         lalpha(argv[2], argv[3] if len(argv) > 3 else None)
     elif stage == "lnear":
         lnear(argv[2])
+    elif stage == "ab":
+        ab(argv[2], argv[3])
     else:
         print(__doc__)
         return 2
