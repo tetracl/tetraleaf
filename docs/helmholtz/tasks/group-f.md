@@ -12,8 +12,8 @@ only if `sync_issues.py --issue-of` names one); CHA.12 is an HA task (review 202
 | Item | Member | State | Commits |
 | --- | --- | --- | --- |
 | F1 | CHA.12: one entry-point macro set | done: `arch/entries.rs` (`isa_entries!`), the ISA files 3,091 → 1,191 lines (+825); every entry point identical to `main`'s (`tools/entry_points.py`: 74 NEON, 152 x86_64; one codegen unit 70, 152); simd's tests, clippy both targets; D9 in F5 | b1581027 |
-| F2 | CH4.0f: Batched's split across the matrix's rows | next | |
-| F3 | CH4.2d: dispatched kernels for the diagonal pair and the conversions | | |
+| F2 | CH4.0f: Batched's split across the matrix's rows | code done: `MatrixKernel::accumulate_rows` (existing entry points still `main`'s), `Execution::row_blocks`, `Batched::m2l_rows`, `BatchedRows` (Auto default), `--batched-rows`; `check_batched_term` bit for bit (forced 2, 3, 7 slices, Auto at 8 threads); timings in F5 | 2c08f647 |
+| F3 | CH4.2d: dispatched kernels for the diagonal pair and the conversions | in progress: `arch/diagonal.rs` (`product_body`, `pair_body`, `ComplexSimd` per ISA) | |
 | F4 | CH4.9c: Laplace's P2M and L2P by SIMD kernels | | |
 | F5 | The campaign: D9 and the members' timings on Kathleen and locust; `/verify` | | |
 
@@ -144,6 +144,14 @@ the evaluation (no threshold beyond D9).
 4. CH4.9c: new bits on Laplace's default kernel (P2M's lane sums, L2P's harmonics per lane), within the contract; the user's
    sign-off of constraint 1 taken as recommended (the group's row; standing rule, 2026-12-17).
 5. No timed run on the M6: D9 and every timing on Kathleen and locust (the limit of 2026-12-12; not a question).
+6. CH4.0f's level call by rows allocates its task list per split call (each task's row slices of the block's columns,
+   `Execution::row_blocks`): the borrows of a call cannot live in the operator's scratch, and the alternative (copying
+   each slice's rows into scratch and back) moves the locals twice. A few KB, on the levels with fewer blocks than
+   threads only; a recorded exception to tetraleaf-exec's "no allocation in level calls", as the diagonal signature
+   buffer's (recommended; standing rule, 2026-12-17).
+7. CH4.0f's split applies under `BatchedRows::Auto` only where no block width is named (`m2l_block_targets` keeps its
+   measurements' meaning); `Case::new` names `Off` so the earlier reports' runs repeat (recommended; standing rule,
+   2026-12-17).
 
 ## Pending runs
 None yet.
