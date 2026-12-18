@@ -737,6 +737,44 @@ fn bucket(of: &[u32], nbuckets: usize) -> (Vec<usize>, Vec<u32>) {
     (counts, slots)
 }
 
+/// Chunk j of `to` from chunk `from_chunks[j]` of `from`, chunks of `per_item` values, for
+/// every chunk of `to` (Helmholtz CHA.22). The widths 1 to 4 move each chunk as an array,
+/// one move rather than a copy of a slice of runtime length (a `memcpy` call per chunk:
+/// Kathleen's N = 10⁶ at one value per item read 8.7–9.0 ms gathered by slices against the
+/// in-place cycles' 6.1–6.8, job 693688).
+fn gather_chunks<T: Copy>(
+    from: &[T],
+    to: &mut [T],
+    per_item: usize,
+    from_chunks: impl Iterator<Item = usize>,
+) {
+    match per_item {
+        0 => {}
+        1 => gather_arrays::<1, T>(from, to, from_chunks),
+        2 => gather_arrays::<2, T>(from, to, from_chunks),
+        3 => gather_arrays::<3, T>(from, to, from_chunks),
+        4 => gather_arrays::<4, T>(from, to, from_chunks),
+        _ => {
+            for (chunk, j) in to.chunks_exact_mut(per_item).zip(from_chunks) {
+                chunk.copy_from_slice(&from[j * per_item..(j + 1) * per_item]);
+            }
+        }
+    }
+}
+
+/// [`gather_chunks`] for chunks of the fixed width `N`.
+fn gather_arrays<const N: usize, T: Copy>(
+    from: &[T],
+    to: &mut [T],
+    from_chunks: impl Iterator<Item = usize>,
+) {
+    let (from, _) = from.as_chunks::<N>();
+    let (to, _) = to.as_chunks_mut::<N>();
+    for (chunk, j) in to.iter_mut().zip(from_chunks) {
+        *chunk = from[j];
+    }
+}
+
 /// A permutation σ of chunks, as its cycles, to apply in place: element a moves to σ(a).
 ///
 /// Fixed points are left out, so a permutation that moves nothing costs nothing.
@@ -954,12 +992,8 @@ impl Receiver {
         }
         match &self.order {
             Order::Slots(slots) if !slots.is_empty() => {
-                for (chunk, &(_, position)) in
-                    received.chunks_exact_mut(per_item).zip(&self.origins)
-                {
-                    let position = position as usize * per_item;
-                    chunk.copy_from_slice(&payload[position..position + per_item]);
-                }
+                let positions = self.origins.iter().map(|&(_, position)| position as usize);
+                gather_chunks(payload, received, per_item, positions);
             }
             Order::Slots(_) => received.copy_from_slice(payload),
             Order::Cycles(_) => unreachable!("a receiver of several ranks reorders in place"),
@@ -975,10 +1009,12 @@ impl Receiver {
         }
         match &self.order {
             Order::Slots(slots) if !slots.is_empty() => {
-                for (chunk, &slot) in returned.chunks_exact_mut(per_item).zip(slots) {
-                    let slot = slot as usize * per_item;
-                    chunk.copy_from_slice(&received[slot..slot + per_item]);
-                }
+                gather_chunks(
+                    received,
+                    returned,
+                    per_item,
+                    slots.iter().map(|&s| s as usize),
+                );
             }
             Order::Slots(_) => returned.copy_from_slice(received),
             Order::Cycles(_) => unreachable!("a receiver of several ranks reorders in place"),

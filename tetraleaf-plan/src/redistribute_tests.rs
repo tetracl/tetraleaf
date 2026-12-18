@@ -118,7 +118,7 @@ fn a_local_receiver_reorders_between_slices_as_the_cycles_in_place() {
         if sorted {
             assert_eq!(local.order, Order::Slots(Vec::new()), "identity: no slots");
         }
-        for size in [0, 1, 3, 4] {
+        for size in [0, 1, 2, 3, 4, 5, 7] {
             let values: Vec<f64> = (0..n * size).map(|i| i as f64 + 0.25).collect();
             let mut unpacked = values.clone();
             in_place.unpack(&mut unpacked, size);
