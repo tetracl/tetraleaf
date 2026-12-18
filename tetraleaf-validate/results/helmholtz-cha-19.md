@@ -159,4 +159,35 @@ record `docs/helmholtz/tasks/group-b.md`, "Fix after the merge".
 
 ## 5. D9 on locust
 
-PENDING (queued in the slot ledger behind group D, group I's D9 and CHA.22's).
+locust (GH200: 72 Grace cores, H100), 2026-12-18 14:11–14:34, `GATE=1 tools/helmholtz/tasks/group-a-anchor.sh` (CHR.2's D9
+command `tools/bench/run.sh --backend host,cuda --precision f32,f64 --degree 3,6,8` as part `chr2`, and `--backend cuda
+--strategy dense` as part `dense`; N = 10⁶, the cube with gradients, 2 warm-ups and 10 timed evaluations per run), `main`
+f3d9ad0e (A) against the branch cfff2381 (B), ten runs in the order A B B A A B B A A B, each side its own checkout and
+target directory, the BLAS threads at 1, rustc 1.99.0. The gate saw other processes at 5 % throughout (run 10's end at
+96 %, its run already done). Raw outputs on locust, `/data/ucahtbe/fmm/runs/cha-19-d9/`; tables by
+`tools/helmholtz/tasks/group-a-tables.py`.
+
+Every row's ranges overlap and every difference of the medians lies within `main`'s spread (the largest, CUDA f64 p = 6
+`chr2`, +3.18 ms against a spread of 5.75 ms); the errors are equal on every row (D9: within noise).
+
+| backend | precision | p | part | strategy main | strategy CHA.19 | main (ms) | CHA.19 (ms) | spread main (ms) | Δ median | ranges | errors equal |
+| --- | --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |
+| cuda | f32 | 3 | chr2 | Dense | Dense | 22.29, 25.12, 21.99, 22.55, 22.60 | 22.11, 22.17, 22.03, 22.27, 22.09 | 3.12 | -0.43 (-1.9%) | overlap | yes |
+| cuda | f32 | 3 | dense | Dense | Dense | 22.04, 22.16, 21.67, 21.78, 22.06 | 22.23, 21.73, 22.11, 21.77, 22.07 | 0.49 | +0.03 (+0.1%) | overlap | yes |
+| cuda | f32 | 6 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 23.22, 23.60, 24.31, 24.06, 23.96 | 23.18, 23.28, 23.50, 23.42, 23.71 | 1.09 | -0.54 (-2.2%) | overlap | yes |
+| cuda | f32 | 6 | dense | Dense | Dense | 25.82, 25.75, 25.21, 26.34, 25.06 | 25.80, 25.55, 25.56, 25.26, 24.74 | 1.27 | -0.20 (-0.8%) | overlap | yes |
+| cuda | f32 | 8 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 25.24, 24.99, 25.39, 27.64, 25.35 | 24.12, 25.34, 23.87, 26.06, 25.82 | 2.65 | -0.00 (-0.0%) | overlap | yes |
+| cuda | f32 | 8 | dense | Dense | Dense | 31.19, 31.77, 30.71, 31.50, 37.14 | 31.89, 31.82, 32.00, 37.61, 31.30 | 6.43 | +0.38 (+1.2%) | overlap | yes |
+| cuda | f64 | 3 | chr2 | Dense | Dense | 44.27, 41.37, 40.41, 44.00, 41.27 | 43.04, 39.47, 43.28, 43.75, 39.22 | 3.85 | +1.67 (+4.0%) | overlap | yes |
+| cuda | f64 | 3 | dense | Dense | Dense | 44.41, 41.62, 44.34, 45.44, 43.72 | 42.39, 40.34, 40.06, 44.04, 43.13 | 3.82 | -1.95 (-4.4%) | overlap | yes |
+| cuda | f64 | 6 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 42.16, 42.88, 43.54, 47.91, 42.50 | 42.10, 46.27, 46.06, 46.06, 43.34 | 5.75 | +3.18 (+7.4%) | overlap | yes |
+| cuda | f64 | 6 | dense | Dense | Dense | 48.91, 43.80, 49.06, 48.85, 49.83 | 48.68, 44.43, 48.85, 48.42, 44.66 | 6.03 | -0.49 (-1.0%) | overlap | yes |
+| cuda | f64 | 8 | chr2 | PlaneWave, merge and shift on the device | PlaneWave, merge and shift on the device | 48.31, 48.82, 45.14, 45.14, 45.39 | 47.94, 47.79, 47.99, 48.49, 44.35 | 3.68 | +2.55 (+5.6%) | overlap | yes |
+| cuda | f64 | 8 | dense | Dense | Dense | 58.91, 54.43, 55.66, 61.32, 59.30 | 57.76, 54.48, 54.31, 57.20, 56.68 | 6.89 | -2.23 (-3.8%) | overlap | yes |
+| host | f32 | 3 | chr2 | Batched | Batched | 44.51, 44.73, 46.07, 44.63, 44.74 | 45.60, 45.24, 45.44, 43.83, 44.36 | 1.56 | +0.51 (+1.1%) | overlap | yes |
+| host | f32 | 6 | chr2 | Batched | Batched | 59.83, 58.92, 59.64, 59.39, 59.38 | 59.74, 58.84, 60.29, 59.58, 58.79 | 0.91 | +0.19 (+0.3%) | overlap | yes |
+| host | f32 | 8 | chr2 | PlaneWave | PlaneWave | 64.81, 63.68, 63.33, 63.76, 62.73 | 64.13, 63.02, 63.96, 65.96, 64.22 | 2.09 | +0.44 (+0.7%) | overlap | yes |
+| host | f64 | 3 | chr2 | Batched | Batched | 78.67, 80.09, 77.37, 79.32, 76.75 | 77.86, 77.55, 79.95, 78.25, 78.48 | 3.34 | -0.43 (-0.5%) | overlap | yes |
+| host | f64 | 6 | chr2 | Batched | Batched | 97.38, 99.17, 98.58, 100.20, 99.03 | 98.51, 97.59, 99.22, 98.26, 99.19 | 2.82 | -0.52 (-0.5%) | overlap | yes |
+| host | f64 | 8 | chr2 | PlaneWave | PlaneWave | 103.14, 99.84, 100.14, 102.92, 102.37 | 102.61, 101.96, 100.15, 102.04, 102.41 | 3.31 | -0.33 (-0.3%) | overlap | yes |
+

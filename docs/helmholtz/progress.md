@@ -10183,7 +10183,9 @@ request, using this template:
   opt-level 1, stale docs, P2P's doubled braces, an assertion kept; recorded: the A/B's plane-wave scope, four unused
   parameters kept on public signatures, `static_strategy`'s f64 rule without a backend.
 - **Deviations:** the bundle out of every build but CUDA's (decision 13); L16 to CHA.19a (decision 8).
-- **Laplace:** device code loses its CPU arms only; outputs bit for bit on Metal (9 files) and CUDA (18 files); D9 on locust
-  pending at this entry.
-- **Coordination:** CHA.6e (#415) and #417 merged into the branch; dps31 for every correctness run; locust queued for D9.
+- **Laplace:** device code loses its CPU arms only; outputs bit for bit on Metal (9 files) and CUDA (18 files), again after
+  merging group I; D9 on locust (host and CUDA, `main` f3d9ad0e against the branch, ten runs): every row within `main`'s
+  spread, errors equal.
+- **Coordination:** #417, CHA.6e (#415), CH4.6b (#416) and group I (#414) merged into the branch; dps31 for every
+  correctness run; locust held 14:09–14:35 for D9 (after CHA.22, before group D's fit).
 - **Follow-ups:** CHA.19a (the plane-wave modules' shared half), off the lanes.
