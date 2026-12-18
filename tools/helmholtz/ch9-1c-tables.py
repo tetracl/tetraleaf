@@ -17,6 +17,7 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
     python3 tools/helmholtz/ch9-1c-tables.py levels <out-dir> --machine K|L [--grid-dir D] [--eps 1e-7,1e-8] [--matrix M]
     python3 tools/helmholtz/ch9-1c-tables.py memory <mem out-dir> --machine K|L [--node-dirs D,…] [--grid-dir D]
     python3 tools/helmholtz/ch9-1c-tables.py laplace <out-dir>
+    python3 tools/helmholtz/ch9-1c-tables.py fft <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py selftest
 
 Helmholtz CH9.1c2 (docs/helmholtz/tasks/CH9.1c2.md, review 2026-12-16 B34, B38–B40; fixed before its reruns): seconds
@@ -86,7 +87,8 @@ the levels per case. `memory` (CH9.1a2a's Also): ours' memory per node (`mem-<id
 the node's ranks, and the ranks' Σ VmHWM) beside FMM3D's launch peak at the closest match of the problem's `node` row
 (`--node-dirs`, the directories holding it), two measures. `laplace` (B14, B15; CH9.1a2b2's rows): per row, p and build,
 `tools/fmm3d/run.sh`'s match (`laplace-<id>-fmm3d/matched.txt`), ours' build and evaluation (`scaling`'s summary) beside
-FMM3D's fastest call and tree, with 8 vectors and on one thread. `notrun` knows the `memory` and `laplace` outputs.
+FMM3D's fastest call and tree, with 8 vectors and on one thread. `fft` (A20): the φ step's rustfft beside the product per row,
+ε and split. `notrun` knows the `memory` and `laplace` outputs.
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -1491,6 +1493,14 @@ def selftest_ch9_1d():
         assert ("| b15-x | 8 | 4x10 | 4.465e-07, 1.348e-06 | 4.704e-07, 1.349e-06 | 0.95, 1.00 |"
                 in out.getvalue()), out.getvalue()
         # The rows' outputs: memory and laplace are run; vec8 and pot add none of their own.
+        # fft: the product and rustfft forms, the smaller launch of each; errors within 1 %.
+        (d / "fft-fft-x-1e-6-4x10-product-a.md").write_text(_ours("1e-6", "1.000", "2.000", "1.00e-7", "2.00e-7"))
+        (d / "fft-fft-x-1e-6-4x10-product-b.md").write_text(_ours("1e-6", "1.000", "3.000", "1.00e-7", "2.00e-7"))
+        (d / "fft-fft-x-1e-6-4x10-rustfft-a.md").write_text(_ours("1e-6", "1.000", "1.000", "1.005e-7", "2.00e-7"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_fft([str(d)])
+        assert "| fft-x | 1e-6 | 4x10 | 3.000, 2.000 | 2.000, 1.000 | 0.67, 0.50 | yes |" in out.getvalue(), out.getvalue()
         # mem-w1-10's output is `mem-<id>-…` (`ch9-1-runs.sh`'s `memory`): mem-mem-w1-10-1e-7-4x10.md.
         assert row_status(rows[2], d, True) == ("run", "")
         assert row_status(rows[4], d, True) == ("run", ""), row_status(rows[4], d, True)
@@ -1649,6 +1659,38 @@ def selftest_device():
 
 
 # --- CH9.1d: the M2L per level (G9), the memory per node, Laplace's rows --------------------------------------------
+
+
+FFT_FILE = re.compile(r"fft-(.+)-(1e-\d+)-(\d+x\d+)-(product|rustfft)-([ab])\.md$")
+
+
+def cmd_fft(args):
+    """A20: the φ step's two forms per row (`fft-` rows of `ch9-1-runs.sh`'s `rustfft` run), ε and split: build +
+    evaluation and the evaluation, each the smaller of launches a and b, rustfft's over the product's, and whether the
+    errors agree (the φ step changes the rounding, not the method: the samples' errors within 1 %)."""
+    out_dir = Path(args[0])
+    best: Dict[tuple, Ours] = {}
+    for path in sorted(out_dir.glob("fft-*.md")):
+        m = FFT_FILE.match(path.name)
+        if not m:
+            continue
+        for r in common.compare_rows(path):
+            if not r.code.startswith("ours") or r.build is None or r.run is None:
+                continue
+            o = Ours(m.group(3), m.group(5), r.build, r.run, r.phi, r.grad, r.memory, r.checksum)
+            key = (m.group(1), m.group(2), m.group(3), m.group(4))
+            if key not in best or o.total < best[key].total:
+                best[key] = o
+    print("| row | ε | split | product: build + evaluate s, evaluate s | rustfft: build + evaluate s, evaluate s "
+          "| rustfft ÷ product (total, evaluate) | errors within 1 % |")
+    print("| --- | --- | --- | --- | --- | --- | --- |")
+    for (rid, e, split, phi) in sorted(best, key=lambda k: (k[0], -float(k[1]), k[2], k[3])):
+        if phi != "product" or (rid, e, split, "rustfft") not in best:
+            continue
+        a, b = best[(rid, e, split, "product")], best[(rid, e, split, "rustfft")]
+        same = all(x is not None and y is not None and abs(x / y - 1) <= 0.01 for x, y in ((a.phi, b.phi), (a.grad, b.grad)))
+        print(f"| {rid} | {e} | {split} | {f(a.total)}, {f(a.run)} | {f(b.total)}, {f(b.run)} "
+              f"| {f(b.total / a.total, 2)}, {f(b.run / a.run, 2)} | {'yes' if same else 'no'} |")
 
 
 def m2l_totals(t: Trace) -> tuple:
@@ -1903,7 +1945,7 @@ def main():
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
                 "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes, "device": cmd_device,
                 "kinds": cmd_kinds, "versus": cmd_versus, "levels": cmd_levels, "memory": cmd_memory,
-                "laplace": cmd_laplace}
+                "laplace": cmd_laplace, "fft": cmd_fft}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):
