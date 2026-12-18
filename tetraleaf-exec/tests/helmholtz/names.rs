@@ -159,6 +159,7 @@ fn the_node_and_pruning_settings_parse_their_display() {
 #[test]
 fn the_form_choice_parses_its_display() {
     round_trip(&[
+        FormChoice::Machine,
         FormChoice::Rules,
         FormChoice::Build { evaluations: 1 },
         FormChoice::Build { evaluations: 25 },
@@ -172,6 +173,7 @@ fn the_form_choice_parses_its_display() {
         ("decided", FormChoice::BuildDecided { evaluations: 1 }),
         ("matrices", FormChoice::Matrices { evaluations: 1 }),
         ("rules", FormChoice::Rules),
+        ("machine", FormChoice::Machine),
     ]);
     refused::<FormChoice>(&[
         "",

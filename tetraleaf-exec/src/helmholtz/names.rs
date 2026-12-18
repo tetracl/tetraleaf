@@ -385,6 +385,7 @@ impl FromStr for Pruning {
 impl fmt::Display for FormChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Machine => f.write_str("machine"),
             Self::Rules => f.write_str("rules"),
             Self::Build { evaluations } => write!(f, "build:{evaluations}"),
             Self::BuildDecided { evaluations } => write!(f, "decided:{evaluations}"),
@@ -405,6 +406,7 @@ impl FromStr for FormChoice {
                 .filter(|&n| n >= 1)
         };
         match s {
+            "machine" => Ok(Self::Machine),
             "rules" => Ok(Self::Rules),
             "build" => Ok(Self::Build { evaluations: 1 }),
             "decided" => Ok(Self::BuildDecided { evaluations: 1 }),

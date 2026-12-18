@@ -1230,8 +1230,13 @@ impl HelmholtzFmmBuilder {
         let operator = self.operator::<T>(densities, &domain, &levels, &agreed, shapes)?;
         // The form choice on the build (Helmholtz CH4.7b2a), on the agreed shapes, before Yukawa's
         // chosen plan, the V rule after the plan and the tables: Auto on real and complex k only.
-        let weighed = match self.tuning.form_choice {
-            FormChoice::Rules => None,
+        // The machine class's choice on the agreed ISA (Helmholtz CH4.7b2b).
+        let form_choice = match self.tuning.form_choice {
+            FormChoice::Machine => default_form_choice(agreed.isa),
+            choice => choice,
+        };
+        let weighed = match form_choice {
+            FormChoice::Machine | FormChoice::Rules => None,
             FormChoice::Build { evaluations } => Some((evaluations, FormsWeighed::All)),
             FormChoice::BuildDecided { evaluations } => Some((evaluations, FormsWeighed::Decided)),
             FormChoice::Matrices { evaluations } => Some((evaluations, FormsWeighed::Matrices)),
@@ -1494,7 +1499,7 @@ impl Default for HelmholtzTuning {
             multipole_routing: MultipoleRouting::default(),
             top_bytes: TopBytes::default(),
             points_per_thread: PointsPerThread::Machine,
-            form_choice: FormChoice::Rules,
+            form_choice: FormChoice::Machine,
             work_per_thread: WorkPerThread::Machine,
             multipole_buffers: MultipoleBuffers::Shared,
             global_assignment: GlobalAssignment::Assigned,
@@ -1635,8 +1640,8 @@ impl HelmholtzTuning {
     }
 
     /// The rule of each level's M2L form ([`FormChoice`], Helmholtz CH4.7b2a; default
-    /// [`FormChoice::Rules`]). Under [`FormChoice::Build`] only the levels it moves to RCR change, each
-    /// to the override's RCR at its degree.
+    /// [`FormChoice::Machine`], the class's since CH4.7b2b). Under [`FormChoice::Build`] and its
+    /// variants only the levels it moves to RCR change, each to the override's RCR at its degree.
     pub fn form_choice(mut self, choice: FormChoice) -> Self {
         self.form_choice = choice;
         self
@@ -2215,13 +2220,16 @@ impl PointsPerThread {
 }
 
 /// The rule that chooses each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a,
-/// `docs/helmholtz/tasks/CH4.7b2a.md`): the rules of the setting alone (the default), or the build
-/// weighed too, where one solve or a few are the use.
+/// `docs/helmholtz/tasks/CH4.7b2a.md`): the rules of the setting alone, or the build weighed too,
+/// where one solve or a few are the use; by default the machine class's (Helmholtz CH4.7b2b).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FormChoice {
-    /// The setting's rules alone (Batched's crossover, the waves, the time rule): the choice before
-    /// Helmholtz CH4.7b2a.
+    /// The machine class's choice ([`default_form_choice`], Helmholtz CH4.7b2b; group C's campaign,
+    /// `tetraleaf-validate/results/helmholtz-group-c.md` §8), resolved on the ranks' agreed ISA.
     #[default]
+    Machine,
+    /// The setting's rules alone (Batched's crossover, the waves, the time rule): the choice before
+    /// Helmholtz CH4.7b2a, and the default until CH4.7b2b.
     Rules,
     /// Under [`HelmholtzM2l::Auto`] on real and complex k, a level with V pairs runs RCR at its degree
     /// where λ × RCR's M2L tables' build plus `evaluations` × its evaluation lies below the same for
@@ -2251,6 +2259,15 @@ pub enum FormChoice {
         /// The evaluations the build is weighed against (at least 1).
         evaluations: u64,
     },
+}
+
+/// The form choice of [`FormChoice::Machine`] by machine class (Helmholtz CH4.7b2b): the rule the
+/// class's campaign adopted (`helmholtz/machine.rs`'s tables, each with its reading). It reads the
+/// ISA alone (constraint 9) and is never [`FormChoice::Machine`].
+pub fn default_form_choice(isa: Isa) -> FormChoice {
+    super::machine::MachineClass::of(isa)
+        .constants()
+        .form_choice
 }
 
 /// The points per thread of the pool's cap by machine class (Helmholtz CH4.7a;

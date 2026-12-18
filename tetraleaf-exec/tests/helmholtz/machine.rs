@@ -12,12 +12,13 @@ use tetraleaf_exec::helmholtz::rules::{
     YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, YUKAWA_V_COSTS_NEON, YUKAWA_V_COSTS_X86,
     YUKAWA_WX_COSTS_NEON, YUKAWA_WX_COSTS_X86, auto_batched_max_degree, auto_batched_min_columns,
     auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    build_load_factor, capped_threads, default_max_points_per_leaf, default_points_per_thread,
-    default_work_per_thread, diagonal_costs, dipole_prices_for, helmholtz_costs, table_build_costs,
-    v_costs, v_costs_for, work_capped_threads, wx_costs, wx_costs_for, yukawa_m2l_costs,
+    build_load_factor, capped_threads, default_form_choice, default_max_points_per_leaf,
+    default_points_per_thread, default_work_per_thread, diagonal_costs, dipole_prices_for,
+    helmholtz_costs, table_build_costs, v_costs, v_costs_for, work_capped_threads, wx_costs,
+    wx_costs_for, yukawa_m2l_costs,
 };
 use tetraleaf_exec::helmholtz::{
-    DiagonalCosts, HelmholtzCosts, LevelM2l, LevelWork, TableBuildCosts, WavenumberKind,
+    DiagonalCosts, FormChoice, HelmholtzCosts, LevelM2l, LevelWork, TableBuildCosts, WavenumberKind,
 };
 use tetraleaf_exec::operator::Isa;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
@@ -282,6 +283,20 @@ fn the_work_per_thread_by_class() {
     assert_eq!(work_capped_threads(72, 1e3, 0.004), 72);
     assert_eq!(work_capped_threads(72, 0.0, 0.004), 1);
     assert_eq!(work_capped_threads(1, 1e3, 0.004), 1);
+}
+
+/// The form choice by class (Helmholtz CH4.7b2b; group C's campaign): the build weighed on Batched's
+/// levels at one evaluation on AVX-512 and AVX2, the rules alone on NEON and the scalar kernel; never
+/// `Machine` itself.
+#[test]
+fn the_form_choice_by_class() {
+    for isa in ISAS {
+        let want = match isa {
+            Avx512 | Avx2 => FormChoice::Matrices { evaluations: 1 },
+            _ => FormChoice::Rules,
+        };
+        assert_eq!(default_form_choice(isa), want, "{isa:?}");
+    }
 }
 
 /// The tables' build costs by class (Helmholtz CH4.7b1b): x86's for AVX-512, AVX2 and the scalar

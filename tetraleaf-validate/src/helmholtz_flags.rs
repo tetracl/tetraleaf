@@ -57,7 +57,7 @@
 //! | `--multipole-buffers` | `per-level`, `shared`, `default` | `multipole_buffers` |
 //! | `--dipole-prices` | `measured`, `charges`, `default` | `dipole_prices` |
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
-//! | `--form-choice` | `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
+//! | `--form-choice` | `machine`, `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
 //! | `--work-per-thread` | `off`, `machine`, seconds, `default` (the library's) | `work_per_thread` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
@@ -1222,7 +1222,7 @@ mod tests {
                 Box::new(|c| c.points_per_thread = None),
             ),
             ("--points-per-thread off", Box::new(|_| {})),
-            ("--form-choice default", Box::new(|_| {})),
+            ("--form-choice default", Box::new(|c| c.form_choice = None)),
             (
                 "--form-choice build",
                 Box::new(|c| c.form_choice = Some(FormChoice::Build { evaluations: 1 })),
@@ -1241,9 +1241,10 @@ mod tests {
                 "--form-choice matrices",
                 Box::new(|c| c.form_choice = Some(FormChoice::Matrices { evaluations: 1 })),
             ),
+            ("--form-choice rules", Box::new(|_| {})),
             (
-                "--form-choice rules",
-                Box::new(|c| c.form_choice = Some(FormChoice::Rules)),
+                "--form-choice machine",
+                Box::new(|c| c.form_choice = Some(FormChoice::Machine)),
             ),
             (
                 "--work-per-thread default",

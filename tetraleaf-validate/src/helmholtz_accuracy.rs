@@ -362,8 +362,9 @@ pub struct Case {
     /// `None`, the library's ([`PointsPerThread::Machine`]), in [`Case::defaults`]. The output is the
     /// same bit for bit at every setting; [`Row::pool_threads`] gives the threads built.
     pub points_per_thread: Option<PointsPerThread>,
-    /// The rule of each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a): `None`,
-    /// the library's ([`FormChoice::Rules`]), in both constructors; [`Row::form_choices`] gives the
+    /// The rule of each level's M2L form (`HelmholtzTuning::form_choice`; Helmholtz CH4.7b2a):
+    /// [`FormChoice::Rules`] in `Case::new` (the library's before CH4.7b2b), `None` (the library's,
+    /// the machine class's since CH4.7b2b) in `Case::defaults`; [`Row::form_choices`] gives the
     /// levels it weighed.
     pub form_choice: Option<FormChoice>,
     /// The pool's cap by the planned work (`HelmholtzTuning::work_per_thread`; Helmholtz CH4.7b2d1):
@@ -482,7 +483,7 @@ impl Case {
             global_assignment: Some(GlobalAssignment::Shared),
             dipole_prices: Some(DipolePricing::Charges),
             points_per_thread: Some(PointsPerThread::Off),
-            form_choice: None,
+            form_choice: Some(FormChoice::Rules),
             work_per_thread: Some(WorkPerThread::Off),
             diagonal_budget: None,
             signatures_per_rank: false,
