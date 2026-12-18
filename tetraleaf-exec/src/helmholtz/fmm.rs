@@ -1,7 +1,9 @@
 //! The Helmholtz FMM (Helmholtz CH3.1b; docs/design/helmholtz-fmm-proposal.md §6.1–§6.3;
 //! CONVENTIONS §3.15): [`HelmholtzFmmBuilder`] and [`HelmholtzFmm`], for real and complex
-//! k and Yukawa (Helmholtz CH2.1b) with real and complex charges, on any number of ranks, RCR
-//! on every level.
+//! k and Yukawa (Helmholtz CH2.1b) with real and complex charges and dipoles, on any number of
+//! ranks, with the M2L of each level that [`HelmholtzM2l`] chooses (by default
+//! [`HelmholtzM2l::Auto`]: the exponential M2L, Batched or RCR per level, and the diagonal form
+//! on the high-frequency levels where [`HelmholtzDiagonal`] takes it).
 //!
 //! # Build
 //!
@@ -10,7 +12,7 @@
 //! "Several ranks"), with the Helmholtz operator in place of Laplace's:
 //!
 //! 1. the settings, finite points and the supplied domain, agreed on every rank (Yukawa,
-//!    Re k = 0, runs every M2L setting since Helmholtz CH2.1d2);
+//!    Re k = 0, runs every M2L setting; Helmholtz CH2.1d2);
 //! 2. whether any rank has a point; then the thread pool, its threads capped by the most points
 //!    one rank passes (Helmholtz CH4.7a; `HelmholtzTuning::points_per_thread`), which changes no
 //!    bit; under a work cap (Helmholtz CH4.7b2d1; `HelmholtzTuning::work_per_thread`) a pool of the
@@ -32,7 +34,9 @@
 //!    (`tetraleaf_plan::near::LeafCounts::exchange_with_boxes`), so that the plan leaves out the
 //!    work of the boxes whose subtree holds no target or no source point
 //!    (`tetraleaf_plan::empty`). Only exact zeros go: the output is the rule off's as values
-//!    (−0 and +0 equal). With `HelmholtzTuning::work_cut` on several ranks (Helmholtz
+//!    (−0 and +0 equal). A tree of at most two levels has no far field: it counts no box's
+//!    subtree and prices no near rule (Helmholtz CH4.7b2d2). With `HelmholtzTuning::work_cut`
+//!    on several ranks (Helmholtz
 //!    CHA.7e2; off by default) the coarse blocks are then cut again by the modelled cost of their
 //!    work (the cost model per level and kind of the operator's levels before its tables,
 //!    [`HelmholtzOperator::planned_level_work`]), and where the cut moved blocks the plan is built
@@ -44,7 +48,7 @@
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    `HelmholtzTuning::multipole_routing` with the node of step 1's `split_shared`, as
 //!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 1 GiB of all-gather
-//!    buffers per node (`HelmholtzTuning::top_bytes`, Helmholtz CH8.1b; 4 GiB from CH8.2 to CH8.9), and
+//!    buffers per node (`HelmholtzTuning::top_bytes`, Helmholtz CH8.1b, CH8.9), and
 //!    whose multipole exchange holds one level's buffers at a time
 //!    (`HelmholtzTuning::multipole_buffers`, Helmholtz CH8.8); the largest leaf is agreed on every rank, and so
 //!    is the coarsest level holding an occupied leaf, from which `HelmholtzTuning::pruning`
@@ -90,10 +94,13 @@
 //! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
 //! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on the CPU runtime and
 //! CUDA: each kind on the device where its kernel exists, every other kind by the host
-//! operator on the same data (the fallback per level and kind). P2P (Helmholtz CH7.2c) and
-//! the leaf operators P2M, L2P, M2P and P2L (CH7.3d) run on the device and M2M, M2L and L2L on
-//! the host, the output differing from the host path's by at most a hundredth of the host path's
-//! error; with every kind on the host
+//! operator on the same data (the fallback per level and kind). By default P2P, the leaf
+//! operators P2M, L2P, M2P and P2L, M2M, L2L, and the M2L of RCR's, the matrix levels' (Batched
+//! and Dense; Classes' stays on the host), the diagonal form's and the exponential M2L's levels
+//! run on the device (each within its kernels' degree limit, the host operator above it),
+//! within the bounds of the `helmholtz::device` module documentation
+//! against the host path's output; the expansions stay in the host stores, each call uploading
+//! the regions it reads and downloading what it adds. With every kind on the host
 //! ([`HelmholtzFmmBuilder::host_fallback`]) the output is the host path's bit for bit, on every
 //! rank count. The evaluation then adds the
 //! local source store's upload before the stages and the target output's download after them,
@@ -123,9 +130,11 @@
 //!   `evaluate_sources` of `HelmholtzSources::charges(c)` is `evaluate(&[c])` bit for bit.
 //! - **One set.** Dipoles carry one set of strengths; with more than one vector `build` returns
 //!   `SettingsError::SourcesWithVectors`.
-//! - **Not yet** (Helmholtz CH9.0b2): the degree rule, pruning and the near rules are those of
-//!   charges (pruning's bound holds for dipoles: their kernel's ratio at w_l to w_leaf is at most
-//!   the charges'); W1 and W3 within ε and FMM3D's dipoles are CH9.0b2's.
+//! - **Charges' rules.** The degree rule and pruning are those of charges (pruning's bound holds
+//!   for dipoles: their kernel's ratio at w_l to w_leaf is at most the charges'), and the near
+//!   rules price a dipole as a charge unless `HelmholtzTuning::dipole_prices` names another
+//!   [`DipolePricing`]; dipoles meet ε on the W1 and W3 workloads (measured at
+//!   Helmholtz CH9.0b2).
 //!
 //! # Tables per node
 //!
@@ -188,7 +197,12 @@
 //! [`P2pChoice::Reference`] or with `HelmholtzTuning::reference_leaves` (the operator module
 //! documentation, "Leaf kernels").
 //!
-//! Not yet: overlap, the device path, the near rule and the work cut, and table caches.
+//! Not in the Helmholtz FMM, which Laplace's `Fmm` has: the overlap of the exchanges with
+//! the level calls (`FmmBuilder::overlap`), the on-disk table cache (`FmmBuilder::table_cache`;
+//! the Helmholtz FMM's [`TableStores`] keep table parts in memory, shared by the builders that
+//! clone them),
+//! and the device path's autotuning (`FmmBuilder::tuning_cache`; the Helmholtz device path
+//! takes Laplace's static rules).
 //!
 //! ```no_run
 //! use mpi::traits::Communicator;
@@ -277,33 +291,25 @@ pub use report::HelmholtzReport;
 /// The deepest level of a Morton key, 16 (CONVENTIONS §3.12).
 const DEEPEST: usize = DEEPEST_LEVEL as usize;
 
-/// The default maximum leaf width in wavelengths of `HelmholtzTuning::c_leaf`, 4
-/// (Helmholtz CH4.3e, signed off 2026-11-22, D11 amended; tetraleaf-validate/results/helmholtz-ch4-3e.md): two levels
-/// coarser than D11's [`C_LEAF`](super::rules::C_LEAF) where the leaf rule binds. A leaf of c_leaf
+/// The default maximum leaf width in wavelengths of `HelmholtzTuning::c_leaf`, 4: two levels
+/// coarser than D11's [`D11_C_LEAF`](super::rules::D11_C_LEAF) where the leaf rule binds. A leaf of c_leaf
 /// λ has
 /// k a ≤ 5.4 c_leaf, so at every c_leaf ≥ 1 leaves lie on levels of k a ≥ 2.8, the diagonal form's
 /// range, whatever their M2L (the form, RCR, the plane waves or none); the leaf operators do not
-/// depend on the regime, and every run of CH4.3e was within ε. c_leaf 4 put build plus one
-/// evaluation at 0.87× c_leaf 2's on Kathleen (W1–W3 at 10⁻³–10⁻⁸) and 0.79× on locust (W1, W3),
-/// all of the margin from the under-resolved W3 (N = 10⁶ at kD = 500: 0.26–0.36×; leaves of a few
-/// points at 2), elsewhere the same tree or, on W1 and W2 at kD ≥ 500, 0.93–0.98×. The P2P's phase
+/// depend on the regime. 4 builds and evaluates faster than 2, within ε, mostly where 2 leaves an
+/// under-resolved problem with leaves of a few points (measured at Helmholtz CH4.3e,
+/// tetraleaf-validate/results/helmholtz-ch4-3e.md). The P2P's phase
 /// reaches Re(k) r ≤ 22 c_leaf, 44 c_leaf with converted V pairs (176 at 4, within the sine and
-/// cosine's tested 2¹⁰), and the leaves' x = Re(k) a ≤ 5.4 c_leaf (21.8). It was 2 from Helmholtz
-/// CH4.0d3 (signed off 2026-11-14, D11 amended) until CH4.3e.
+/// cosine's tested 2¹⁰), and the leaves' x = Re(k) a ≤ 5.4 c_leaf (21.8).
 pub const DEFAULT_C_LEAF: f64 = 4.0;
 
-/// The points per leaf of [`HelmholtzFmmBuilder`] when it names none (Helmholtz CH4.0d3;
-/// tetraleaf-validate/results/helmholtz-ch4-0d3.md), from the build plus one evaluation under the
-/// W and X rule and the V rule of the cost model ([`WxNear::CostModel`],
-/// [`VNear::CostModel`]) on CH3.6's matrix and the large cases at 10⁻³, 10⁻⁶ and 10⁻⁸: 256
-/// on x86 (`isa` AVX-512, AVX2 or scalar; Kathleen: 0.64, 0.54 and 0.42× the 64 points with
-/// both rules off, the geometric means); on NEON 128 at a tolerance of at least 10⁻⁷ or
-/// named degrees, 256 below (locust: 0.84, 0.75 and 0.58×; 256 at 10⁻³ and 10⁻⁶ made the
-/// evaluation alone slower than 128's, 1.10 and 0.66× against 0.89 and 0.56×). The rule does
-/// not read the multipole planes: with one plane only NEON at 10⁻⁶ crossed the 5 % line (256
-/// 5.7 % faster on build plus one evaluation over two cases, the evaluation 1 % slower). It
-/// reads the tolerance and the ISA only (constraint 9); [`P2pChoice::Reference`] takes the
-/// scalar kernel's class, x86's. Laplace's rule is
+/// The points per leaf of [`HelmholtzFmmBuilder`] when it names none: 256 on x86 (`isa`
+/// AVX-512, AVX2 or scalar); on NEON 128 at a tolerance of at least 10⁻⁷ or named degrees, 256
+/// below. Each is the fastest build plus one evaluation under the W and X rule and the V rule
+/// of the cost model ([`WxNear::CostModel`], [`VNear::CostModel`]) on its machine class
+/// (measured at Helmholtz CH4.0d3, tetraleaf-validate/results/helmholtz-ch4-0d3.md). It
+/// reads the tolerance and the ISA only (constraint 9), not the multipole planes;
+/// [`P2pChoice::Reference`] takes the scalar kernel's class, x86's. Laplace's rule is
 /// [`crate::fmm::default_max_points_per_leaf`].
 ///
 /// ```
@@ -326,7 +332,7 @@ pub fn default_max_points_per_leaf(tolerance: Option<f64>, isa: Isa) -> usize {
 }
 
 /// The default bytes per node of the exponential M2L's waves buffer, 8 GiB
-/// (`HelmholtzTuning::plane_wave_budget`; Helmholtz CH6.2a, signed off 2026-11-04).
+/// (`HelmholtzTuning::plane_wave_budget`; Helmholtz CH6.2a).
 pub const DEFAULT_PLANE_WAVE_NODE_BUDGET: usize = 8 << 30;
 
 /// The default bytes per node of the Rotation M2L's contributions by pairs, 1 GiB
@@ -420,10 +426,10 @@ pub enum HelmholtzFmmError {
 /// (merge and shift serves s to every child of P whose V list holds it, so a pair alone
 /// would be counted twice): every such child converts if all of them are leaves and
 /// n_s n_P is below the crossover times their number (n_P the target points under P;
-/// the user's choice on 2026-11-13, "Group per (parent, source)").
+/// Helmholtz CH4.0d2's plan, "Group per (parent, source)").
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum VNear {
-    /// No V pair converts (the builder's default until CH4.0d2's sign-off).
+    /// No V pair converts (the rule off).
     Off,
     /// The pairs with n_s n_t below this crossover on every level, for the measurements;
     /// `f64::INFINITY` converts every V pair between leaves.
@@ -431,8 +437,7 @@ pub enum VNear {
     /// The crossover of each level from the cost model ([`v_crossover`]): the thread time a
     /// V pair's M2L takes on the level, under the cheapest M2L the setting may run there,
     /// over the P2P's per interaction, from the [`VCosts`] of the machine class and k's kind
-    /// ([`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1). The default, the builder's
-    /// (the enum's `Default` since Helmholtz CHA.5b).
+    /// ([`v_costs_for`]; Yukawa has its own). The default, the builder's and the enum's.
     #[default]
     CostModel,
 }
@@ -455,12 +460,10 @@ impl std::fmt::Display for VNear {
 /// the plan is built once more if any crossover rose: it converts the first plan's pairs and
 /// those the higher crossover adds, per (parent, source), so its V lists are within the first
 /// plan's and the operator's M2L per level and buffers hold. Opt-in: the trusted measure of
-/// [`VRaisedPrice::PerBox`] (under [`VRaisedPrice::PerPair`]), a test setting. CH4.3b2b's
-/// `TakenLevels` and `AllLevels` (the levels the time rule took from the waves, and every level
-/// with waves; not adopted) were removed at Helmholtz CHA.5b.
+/// [`VRaisedPrice::PerBox`] (under [`VRaisedPrice::PerPair`]), a test setting.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VAfterPlan {
-    /// The plan of the crossovers before it (the default).
+    /// The plan of the crossovers priced before it (the default).
     #[default]
     Off,
     /// The levels that keep the waves at a raised degree (p_w above the degree given;
@@ -484,9 +487,9 @@ impl std::fmt::Display for VAfterPlan {
 /// CH4.0d2's crossover.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VRaisedPrice {
-    /// The waves' per-pair constant at p_w, [`VCosts::plane_wave`] b (p_w + 1)² (CH4.0d2's;
-    /// the default until CH4.3b2d). Kept as a test setting: with [`VAfterPlan::RaisedLevels`]
-    /// the trusted measure of [`PerBox`](Self::PerBox).
+    /// The waves' per-pair constant at p_w, [`VCosts::plane_wave`] b (p_w + 1)² (CH4.0d2's).
+    /// A test setting: with [`VAfterPlan::RaisedLevels`] the trusted measure of
+    /// [`PerBox`](Self::PerBox).
     PerPair,
     /// The higher of that and the waves' cost per box with a V row at p_w
     /// ([`DiagonalCosts::plane_wave`]) over the V entries per leaf that the per-pair price
@@ -495,7 +498,7 @@ pub enum VRaisedPrice {
     /// raised level the waves cost per box, so a pair saves more than the constant says
     /// (CH4.3b2b's report §6). Where the level's boxes with a V row are leaves this is the
     /// crossover that [`VAfterPlan::RaisedLevels`] finds after a first plan, in one plan. The
-    /// default since CH4.3b2d (tetraleaf-validate/results/helmholtz-ch4-3b2d.md).
+    /// default (measured at Helmholtz CH4.3b2d, tetraleaf-validate/results/helmholtz-ch4-3b2d.md).
     #[default]
     PerBox,
 }
@@ -509,8 +512,8 @@ pub enum DipolePricing {
     /// Opt-in: no class's evaluations were faster with them (Helmholtz CH9.0c2b's A/B,
     /// tetraleaf-validate/results/helmholtz-ch9-0c2b.md).
     Measured,
-    /// Every source point priced as one charge, whatever the source type: the default, the prices
-    /// before Helmholtz CH9.0c2b and kept by its A/B.
+    /// Every source point priced as one charge, whatever the source type: the default, kept by
+    /// Helmholtz CH9.0c2b's A/B.
     #[default]
     Charges,
     /// These ratios.
@@ -561,7 +564,7 @@ pub enum YukawaVPrice {
     /// again before the operator, which keeps the first plan's choice (its level and diagonal
     /// shapes) and sizes its buffers from the second plan
     /// (its time in [`HelmholtzBuildTimings::replan`]).
-    /// A measurement setting, not adopted; kept until Helmholtz CH2.1d3c3 decides it (CHA.5b).
+    /// A measurement setting, not adopted (Helmholtz CH2.1d3c3 decides it).
     Chosen,
 }
 
@@ -615,8 +618,7 @@ pub enum WxNear {
     /// The crossovers of each level from the cost model ([`wx_crossovers`]): the thread time
     /// of an M2P (P2L) per point at the finer leaf's degree over the P2P's per interaction,
     /// from the [`WxCosts`] and [`VCosts`] of the machine class and k's kind ([`wx_costs_for`],
-    /// [`v_costs_for`]: Yukawa's own since Helmholtz CH2.1d3c1). The default, the builder's
-    /// (the enum's `Default` since Helmholtz CHA.5b).
+    /// [`v_costs_for`]; Yukawa has its own). The default, the builder's and the enum's.
     #[default]
     CostModel,
 }
@@ -730,7 +732,7 @@ impl HelmholtzFmmBuilder {
     /// within [`DEFAULT_PLANE_WAVE_NODE_BUDGET`] per node, the Rotation M2L by pairs on levels
     /// of high degree ([`RcrSplit::Auto`]) within [`DEFAULT_RCR_NODE_BUDGET`] per node, the
     /// diagonal M2L by its time rule on the high-frequency levels
-    /// ([`HelmholtzDiagonal::Auto`], since Helmholtz CH4.3b2c; its scratch within
+    /// ([`HelmholtzDiagonal::Auto`]; its scratch within
     /// [`DEFAULT_SIGNATURE_NODE_BUDGET`] per node, its transfer functions by
     /// [`DEFAULT_DIAGONAL_BUILD`], its costs those of the P2P kernel's machine class), the
     /// leaf width [`DEFAULT_C_LEAF`],
@@ -835,7 +837,7 @@ impl HelmholtzFmmBuilder {
 
     /// The octree's refinement target, points per leaf (default
     /// [`default_max_points_per_leaf`] of the tolerance and the P2P kernel's ISA, agreed over
-    /// the ranks; [`DEFAULT_MAX_POINTS_PER_LEAF`](crate::fmm::DEFAULT_MAX_POINTS_PER_LEAF) before Helmholtz CH4.0d3). The leaf rule
+    /// the ranks). The leaf rule
     /// refines further where k needs it. [`HelmholtzFmm::max_points_per_leaf`] reports the
     /// target used.
     pub fn max_points_per_leaf(mut self, max_points_per_leaf: usize) -> Self {
@@ -849,8 +851,8 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// The M2L of the levels (default [`HelmholtzM2l::Auto`] since Helmholtz CH3.2d, signed
-    /// off on 2026-11-02; the operator module documentation, "M2L"). Under
+    /// The M2L of the levels (default [`HelmholtzM2l::Auto`], Helmholtz CH3.2d; the operator
+    /// module documentation, "M2L"). Under
     /// [`HelmholtzM2l::Dense`], [`HelmholtzM2l::Classes`], [`HelmholtzM2l::Batched`] and
     /// [`HelmholtzM2l::Auto`] the output agrees with Rotation's to rounding, not bit for bit
     /// (Auto's is Rotation's bit for bit on the levels it leaves to Rotation, and its levels
@@ -927,8 +929,8 @@ impl HelmholtzFmmBuilder {
         }
     }
 
-    /// The diagonal M2L of the high-frequency levels (default [`HelmholtzDiagonal::Auto`] since
-    /// Helmholtz CH4.3b2c, [`HelmholtzDiagonal::Off`] before; Helmholtz CH4.2b1;
+    /// The diagonal M2L of the high-frequency levels (default [`HelmholtzDiagonal::Auto`],
+    /// measured at Helmholtz CH4.3b2c; Helmholtz CH4.2b1;
     /// `HelmholtzOperator::with_diagonal`): on the levels whose M2L is RCR's, each offset class
     /// with E(l, c) ≤ θ ε on the diagonal form, RCR on the others. [`HelmholtzDiagonal::Rule`]
     /// reads the tolerance of [`Degrees::Tolerance`] (no level with named degrees);
@@ -1554,7 +1556,7 @@ impl Default for HelmholtzTuning {
 
 impl HelmholtzTuning {
     /// The degree rule under [`Degrees::Tolerance`] (default [`DegreeRule::CALIBRATED`], with
-    /// Yukawa's term and, since Helmholtz CH5.1b, complex k's, whose ε_l the waves and, under the
+    /// Yukawa's term and complex k's (Helmholtz CH5.1b), whose ε_l the waves and, under the
     /// default [`DiagonalTolerance::Level`] (Helmholtz CH5.4b2), the diagonal form read too;
     /// Helmholtz CH4.3c2, for measuring one rule against another, such as
     /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The rule reads x and ε only, so the
@@ -1586,7 +1588,7 @@ impl HelmholtzTuning {
         self
     }
 
-    /// Where the matrix M2L families' tables live (default [`NodeTables::Auto`], since Helmholtz
+    /// Where the matrix M2L families' tables live (default [`NodeTables::Auto`], Helmholtz
     /// CH8.0d: `PerNode` where a node holds more than one rank, else `PerRank`, resolved at
     /// [`build`](HelmholtzFmmBuilder::build); Helmholtz CH8.0b; module documentation, "Tables per node"): every rank's
     /// own copy, or under
@@ -1618,12 +1620,12 @@ impl HelmholtzTuning {
 
     /// The byte cap of the replicated top (Helmholtz CH8.1b; proposal §6.6, amended at CH8.1a;
     /// `tetraleaf_plan::exchange::TopExchange`): by default [`TopBytes::PerNode`] with
-    /// [`TOP_NODE_BYTES`], 1 GiB of all-gather buffers per node (4 GiB from Helmholtz CH8.2 to CH8.9), each
+    /// [`TOP_NODE_BYTES`], 1 GiB of all-gather buffers per node, each
     /// rank's buffer at most that
     /// over the largest number of ranks on one node (`HelmholtzReport::ranks_per_node`, the
     /// divisor of the tables' budgets), with the box cap [`TOP_MAX_BOXES`]; the most-read boxes
     /// first, the rest sent to their readers by the multipole exchange.
-    /// [`TopBytes::Unbounded`] keeps the box cap alone, as before CH8.1b and as Laplace's. Only
+    /// [`TopBytes::Unbounded`] keeps the box cap alone, as Laplace's. Only
     /// the route of each multipole changes: the output is the same bit for bit, and on P ranks
     /// the one-rank FMM's (`HelmholtzReport::top_cap` gives the cap as built,
     /// `HelmholtzReport::level_memory` R's boxes). Every rank must pass the same cap.
@@ -1635,15 +1637,15 @@ impl HelmholtzTuning {
     /// The pool's cap by the points (Helmholtz CH4.7a; default [`PointsPerThread::Machine`]):
     /// each rank's pool takes [`capped_threads`] of the threads asked for, with the most points
     /// any rank passes, agreed in step 2, so a small problem starts and sizes scratch only for the
-    /// threads its points can use. [`PointsPerThread::Off`] builds the threads asked for, as
-    /// before CH4.7a. The output is the same bit for bit at every setting.
+    /// threads its points can use. [`PointsPerThread::Off`] builds the threads asked for. The
+    /// output is the same bit for bit at every setting.
     pub fn points_per_thread(mut self, cap: PointsPerThread) -> Self {
         self.points_per_thread = cap;
         self
     }
 
     /// The rule of each level's M2L form ([`FormChoice`], Helmholtz CH4.7b2a; default
-    /// [`FormChoice::Machine`], the class's since CH4.7b2b). Under [`FormChoice::Build`] and its
+    /// [`FormChoice::Machine`], the class's, measured at Helmholtz CH4.7b2b). Under [`FormChoice::Build`] and its
     /// variants only the levels it moves to RCR change, each to the override's RCR at its degree.
     pub fn form_choice(mut self, choice: FormChoice) -> Self {
         self.form_choice = choice;
@@ -1663,8 +1665,8 @@ impl HelmholtzTuning {
     /// the plan starts its threads near the build's memory, so the large trees, where both caps give
     /// every thread, keep the early one).
     /// Without a work cap ([`WorkPerThread::Off`], or
-    /// `Machine` on a class without its constant) the pool is the points cap's alone, as before
-    /// CH4.7b2d1. The output is the same bit for bit at every setting.
+    /// `Machine` on a class without its constant) the pool is the points cap's alone. The output
+    /// is the same bit for bit at every setting.
     pub fn work_per_thread(mut self, cap: WorkPerThread) -> Self {
         self.work_per_thread = cap;
         self
@@ -1675,7 +1677,7 @@ impl HelmholtzTuning {
     /// [`MultipoleBuffers::Shared`], one scratch and one receive buffer, each the largest
     /// level's, reused level after level, so that a rank holds one level's buffers instead of
     /// every level's; [`MultipoleBuffers::PerLevel`] holds every level's for the FMM's life, as
-    /// before CH8.8 and as Laplace's. The messages and the output are the same bit for bit
+    /// Laplace's. The messages and the output are the same bit for bit
     /// (`HelmholtzReport::exchange_held` gives the values held). Every rank must pass the same
     /// setting; ranks that differ fail the build on every rank (the exchange's
     /// `SizesDisagree`).
@@ -1685,11 +1687,11 @@ impl HelmholtzTuning {
     }
 
     /// Where the locals of the shared ancestors are formed on several ranks (Helmholtz CH8.6b):
-    /// by default [`GlobalAssignment::Assigned`] (since CH8.6b's runs), which gives each `Global` box
+    /// by default [`GlobalAssignment::Assigned`] (measured at CH8.6b), which gives each `Global` box
     /// of level ≥ 2 to one of its sharers by the cost model's weight of its rows
     /// ([`cost_model`](Self::cost_model)'s constants, or the machine class's, the largest over the
     /// ranks), balanced per level, and copies the finished local to the sharers that read it;
-    /// [`GlobalAssignment::Shared`] forms them on every rank that shares them, as before. The rule goes on the plan the evaluator runs only, after
+    /// [`GlobalAssignment::Shared`] forms them on every rank that shares them. The rule goes on the plan the evaluator runs only, after
     /// every choice the build makes from the plan (the M2L per level, the near rules' crossovers,
     /// the buffers), so those are [`Shared`](GlobalAssignment::Shared)'s. The output is the same bit
     /// for bit, and on P ranks the one-rank FMM's (`HelmholtzReport::global_locals` reports the
@@ -1767,14 +1769,14 @@ impl HelmholtzTuning {
     }
 
     /// Lets [`HelmholtzM2l::Auto`] take the exponential M2L (Helmholtz CH6.2h, decision D8;
-    /// default on since its sign-off, 2026-11-08; `false` gives CH3.2d's rule): on the levels
+    /// default on; `false` gives CH3.2d's rule): on the levels
     /// of degree at least
     /// [`m2l_plane_wave_min_degree`](Self::m2l_plane_wave_min_degree) to which the precision
     /// rule gives a quadrature (from the tolerance of [`Degrees::Tolerance`]: iprec 2 at
-    /// ε ≥ 10⁻⁶, and since Helmholtz CH6.1g iprec 3 at the raised degree for 10⁻⁸ ≤ ε < 10⁻⁷,
-    /// since Helmholtz CH6.1h's sign-off for 10⁻⁷ ≤ ε < 10⁻⁶ too), with Im κ_l below
+    /// ε ≥ 10⁻⁶, iprec 3 at the raised degree for 10⁻⁸ ≤ ε < 10⁻⁶; Helmholtz CH6.1g, CH6.1h),
+    /// with Im κ_l below
     /// [`AUTO_PLANE_WAVE_MAX_IM_KAPPA`](super::AUTO_PLANE_WAVE_MAX_IM_KAPPA), in f64 only;
-    /// Batched and Rotation on the others as before
+    /// Batched and Rotation on the others
     /// (`HelmholtzOperator::with_auto_plane_wave`). With [`Degrees::PerLevel`] the quadrature
     /// is each degree's, as under [`HelmholtzM2l::PlaneWave`] (iprec 2 to degree 15, none
     /// above). Those levels approximate M2L within their quadrature's error, as under
@@ -1831,7 +1833,7 @@ impl HelmholtzTuning {
     /// Which operators of a level the rule raises to the resolving degree run at it (default
     /// [`PlaneWaveRaise::Rule`]: the M2L alone at 10⁻⁷ ≤ ε < 10⁻⁶, also the leaves at
     /// 10⁻⁸ ≤ ε < 10⁻⁷, on Yukawa by each level's tolerance, Helmholtz CH2.1d2b;
-    /// `HelmholtzOperator::with_plane_wave_raise`; Helmholtz CH6.1h, signed off 2026-11-11). [`PlaneWaveRaise::Level`] raises every operator (CH6.1g's form),
+    /// `HelmholtzOperator::with_plane_wave_raise`; Helmholtz CH6.1h). [`PlaneWaveRaise::Level`] raises every operator (CH6.1g's form),
     /// [`PlaneWaveRaise::Leaves`] all but the translations to and from the parent,
     /// [`PlaneWaveRaise::M2l`] the M2L alone. The same on every rank.
     pub fn plane_wave_raise(mut self, raise: PlaneWaveRaise) -> Self {
@@ -1884,8 +1886,8 @@ impl HelmholtzTuning {
     }
 
     /// The tolerance the diagonal form's classes are tested at on each level (Helmholtz CH5.4b1;
-    /// `HelmholtzOperator::with_diagonal_tolerance`; default [`DiagonalTolerance::Level`] since
-    /// Helmholtz CH5.4b2, [`DiagonalTolerance::Fmm`] before): `Level` tests them on complex k at the
+    /// `HelmholtzOperator::with_diagonal_tolerance`; default [`DiagonalTolerance::Level`],
+    /// measured at Helmholtz CH5.4b2): `Level` tests them on complex k at the
     /// complex-k term's ε_l, the tolerance the degrees meet, so a damped level may take fewer
     /// classes; `Fmm` at the FMM's ε on every level. A function of k, the domain and ε, the same on every rank;
     /// real k is the same under both.
@@ -1914,8 +1916,8 @@ impl HelmholtzTuning {
 
     /// The cost model of the near rules' crossovers ([`VNear::CostModel`], the planned and the
     /// after-plan crossovers, and [`WxNear::CostModel`]'s P2P per interaction; Helmholtz
-    /// CH4.3b2b; default `None`: [`v_costs_for`] k's kind and the P2P kernel's ISA, Yukawa's own
-    /// constants since Helmholtz CH2.1d3c1), for the tests, whose plans then do not depend on the
+    /// CH4.3b2b; default `None`: [`v_costs_for`] k's kind and the P2P kernel's ISA, Yukawa with
+    /// its own constants), for the tests, whose plans then do not depend on the
     /// machine class, and the measurements. The crossovers it gives are agreed over the ranks as
     /// the default's.
     pub fn v_costs(mut self, costs: Option<VCosts>) -> Self {
@@ -1960,8 +1962,8 @@ impl HelmholtzTuning {
         self
     }
 
-    /// The maximum leaf width in wavelengths (default [`DEFAULT_C_LEAF`] since Helmholtz
-    /// CH4.0d3; D11's [`C_LEAF`](super::rules::C_LEAF) before).
+    /// The maximum leaf width in wavelengths (default [`DEFAULT_C_LEAF`]; D11's
+    /// [`D11_C_LEAF`](super::rules::D11_C_LEAF) the rule's narrower width).
     pub fn c_leaf(mut self, c_leaf: f64) -> Self {
         self.c_leaf = c_leaf;
         self
@@ -2008,8 +2010,8 @@ impl HelmholtzTuning {
     /// The diagonal form's time rule prices the exponential M2L's source pass per source box a rank
     /// computes, its ghosts included, summed over the ranks (`DiagonalShape::sources`; Helmholtz
     /// CH4.3f): at many ranks per node the ranks convert several times a level's boxes, which the
-    /// default (`false`: per target box, as before CH4.3f) does not see (W3 at kD = 500, 10⁻⁸ at
-    /// 40 × 1: build plus one evaluation 23.76 → 6.59 s, group C's report §3). Opt-in because the
+    /// default (`false`: per target box) does not see (measured in group C's report §3). Opt-in
+    /// because the
     /// count depends on the partition: a level's choice may then differ between rank counts, and the
     /// output on P ranks is the one-rank FMM's bit for bit only where no level's choice moves
     /// (constraints 2 and 9 of the proposal hold under the default).
@@ -2035,7 +2037,7 @@ impl HelmholtzTuning {
     }
 
     /// Which V pairs between two leaves become near pairs (Helmholtz CH4.0d2, [`VNear`];
-    /// default [`VNear::CostModel`] since Helmholtz CH4.0d3, [`VNear::Off`] before). The plan applies `tetraleaf_plan`'s near rule with V pairs on
+    /// default [`VNear::CostModel`], measured at Helmholtz CH4.0d3). The plan applies `tetraleaf_plan`'s near rule with V pairs on
     /// the counts the empty-box rule reads (the routes' points per local leaf, every held
     /// ghost leaf's from its owner; counted even with the empty-box rule off): each pair is
     /// decided on its target's rank from counts by key, so every rank count makes the
@@ -2113,9 +2115,8 @@ impl HelmholtzTuning {
     }
 
     /// Prunes the coarse levels of Yukawa and complex k ([`pruning`](super::pruning); Helmholtz
-    /// CH2.3a, complex k since Helmholtz CH5.1a; default
-    /// [`Pruning::default`], `Threshold(DEFAULT_PRUNING_THRESHOLD)` since Helmholtz CH2.3c,
-    /// [`Pruning::Off`] before): with [`Pruning::Threshold`] and a tolerance, the levels
+    /// CH2.3a, complex k Helmholtz CH5.1a; default
+    /// [`Pruning::default`], `Threshold(DEFAULT_PRUNING_THRESHOLD)`, Helmholtz CH2.3c): with [`Pruning::Threshold`] and a tolerance, the levels
     /// [`pruned_levels`](super::pruned_levels) gives from k, the domain, ε, θ_D and the
     /// coarsest level holding an occupied leaf (agreed over the ranks) do no far-field work
     /// and keep zero expansions
@@ -2200,13 +2201,10 @@ fn lap(clock: &mut Instant) -> Duration {
     elapsed
 }
 
-/// The byte cap of the replicated top's all-gather buffers per node, by default (Helmholtz CH8.1b;
-/// CH8.1a's question 1, signed off 2026-12-12, 1 GiB); 4 GiB from Helmholtz CH8.2 (its question 1,
-/// signed off 2026-12-13; `tetraleaf-validate/results/helmholtz-ch8-2.md` §6: on W1 at kD = 1000 the
-/// smaller top's multipole exchange, holding every level's buffers, cost more time and memory than the
-/// larger top's buffers); 1 GiB again since Helmholtz CH8.9 (its reading, signed off 2026-12-15;
-/// `tetraleaf-validate/results/helmholtz-ch8-9.md`: with the exchange holding one level's buffers,
-/// `MultipoleBuffers::Shared`, 1 GiB gave the lower peak per node in every case and no slower time).
+/// The byte cap of the replicated top's all-gather buffers per node, by default, 1 GiB (Helmholtz
+/// CH8.1b): with the multipole exchange holding one level's buffers (`MultipoleBuffers::Shared`),
+/// 1 GiB gives the lower peak memory per node and no slower time (measured at Helmholtz CH8.9,
+/// `tetraleaf-validate/results/helmholtz-ch8-9.md`).
 pub const TOP_NODE_BYTES: usize = 1 << 30;
 
 /// The points per thread of the pool's cap (`HelmholtzTuning::points_per_thread`; Helmholtz
@@ -2220,7 +2218,7 @@ pub enum PointsPerThread {
     Machine,
     /// This many points per thread (at least one).
     Points(usize),
-    /// No cap: the threads asked for, the build before CH4.7a.
+    /// No cap: the threads asked for.
     Off,
 }
 
@@ -2244,8 +2242,8 @@ pub enum FormChoice {
     /// `tetraleaf-validate/results/helmholtz-group-c.md` §8), resolved on the ranks' agreed ISA.
     #[default]
     Machine,
-    /// The setting's rules alone (Batched's crossover, the waves, the time rule): the choice before
-    /// Helmholtz CH4.7b2a, and the default until CH4.7b2b.
+    /// The setting's rules alone (Batched's crossover, the waves, the time rule), the build not
+    /// weighed: the scalar kernel's class's choice.
     Rules,
     /// Under [`HelmholtzM2l::Auto`] on real and complex k, a level with V pairs runs RCR at its degree
     /// where λ × RCR's M2L tables' build plus `evaluations` × its evaluation lies below the same for
@@ -2332,7 +2330,7 @@ pub enum WorkPerThread {
     Machine,
     /// This many modelled seconds per thread (positive and finite).
     Seconds(f64),
-    /// No work cap: the points cap alone ([`PointsPerThread`]), the build before CH4.7b2d1.
+    /// No work cap: the points cap alone ([`PointsPerThread`]).
     Off,
 }
 
@@ -2404,7 +2402,7 @@ pub enum TopBytes {
     /// At most this many bytes of all-gather buffers per node: each rank's gathered buffer at
     /// most the bytes over the largest number of ranks on one node.
     PerNode(usize),
-    /// No byte cap: the box cap [`TOP_MAX_BOXES`] alone, the top before CH8.1b.
+    /// No byte cap: the box cap [`TOP_MAX_BOXES`] alone, as Laplace's.
     Unbounded,
 }
 
@@ -2434,13 +2432,13 @@ impl TopBytes {
 /// list's M2L, the X list's P2L) on every rank that shares it under [`Shared`](Self::Shared), on
 /// one of them under [`Assigned`](Self::Assigned).
 ///
-/// The default is [`Assigned`](Self::Assigned) since CH8.6b's runs (Kathleen, 40 ranks per node: the
-/// evaluation 2–20 % faster at 1, 2 and 4 nodes on W1 at kD = 500 and 1000 and W3 at kD = 500,
-/// AVX-512 and AVX2; tetraleaf-validate/results/helmholtz-ch8-6.md).
+/// The default is [`Assigned`](Self::Assigned): at many ranks per node it evaluates faster, with
+/// the same output bit for bit (measured at Helmholtz CH8.6b,
+/// tetraleaf-validate/results/helmholtz-ch8-6.md).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GlobalAssignment {
     /// Every sharer forms the local of every `Global` box above its blocks from identical inputs in
-    /// identical order (the plan before CH8.6, the default until CH8.6b).
+    /// identical order: the trusted path of [`Assigned`](Self::Assigned).
     Shared,
     /// Each `Global` box of level 2 or finer is formed by one sharer, chosen at the build by the
     /// cost model's weight of its rows, balanced per level (`tetraleaf_plan::global::GlobalLocals`),
@@ -2498,7 +2496,7 @@ pub struct LevelMemory {
     pub computed: usize,
     /// The held boxes that are ghosts (`KeyType::is_ghost`): their multipoles come from other
     /// ranks; no level call writes or reads their locals (a ghost's rows are empty in every
-    /// view), and since Helmholtz CH8.1d the local store holds none.
+    /// view), and the local store holds none (Helmholtz CH8.1d).
     pub ghosts: usize,
     /// The boxes of the level's local window, which the local store holds
     /// (`Plan::local_window`; Helmholtz CH8.1d): the boxes whose locals a view writes or reads.
@@ -2512,8 +2510,7 @@ pub struct LevelMemory {
     pub local_size: usize,
     /// The values of the multipole store on the level, `held × multipole_size`.
     pub multipoles: usize,
-    /// The values of the local store on the level, `local_boxes × local_size` (`held ×
-    /// local_size` before Helmholtz CH8.1d).
+    /// The values of the local store on the level, `local_boxes × local_size`.
     pub locals: usize,
     /// The boxes of the replicated top on the level, over every rank: the same on every rank.
     /// Each rank's all-gather buffer holds their multipoles, Σ over the levels of
@@ -2538,14 +2535,13 @@ pub struct LevelMemory {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HelmholtzBuildTimings {
     /// Steps 1 and 2: the settings, the points' checks, the node's split and the agreements (the
-    /// pool too until Helmholtz CH4.7a).
+    /// pool is [`pool`](Self::pool)).
     pub settings: Duration,
     /// Step 3: the domain, and every point inside it.
     pub domain: Duration,
-    /// Step 4: the octree with the leaf rule (its box index in [`counts`](Self::counts) since
-    /// Helmholtz CHA.7e1).
+    /// Step 4: the octree with the leaf rule (its box index is in [`counts`](Self::counts)).
     pub octree: Duration,
-    /// Steps 5 and 6: the points to their owners, after the plan since Helmholtz CHA.7e1.
+    /// Steps 5 and 6: the points to their owners, after the plan.
     pub routes: Duration,
     /// Step 7 up to the plan: the octree's box index, the points per leaf counted before they
     /// move (an all-to-all-v, Helmholtz CHA.7e1), the largest leaf, the degrees and the M2L's
@@ -2572,7 +2568,7 @@ pub struct HelmholtzBuildTimings {
     /// crossovers and the second plan with its buffer counts, where one is built; and under
     /// [`GlobalAssignment::Assigned`] on several ranks (Helmholtz CH8.6b) the cost model's agreed
     /// constants (an all-reduce) and the plan with the rule (two builds and an all-gather). Before
-    /// the tables since Helmholtz CH4.7a, with the levels' planned degrees and M2L (the operator's
+    /// the tables, with the levels' planned degrees and M2L (the operator's
     /// choice without its tables) and, where the plan was built again, the count of its V pairs per
     /// level (an all-reduce); under the assigned locals also the V pairs per level the final plan
     /// will keep, from the first (an all-reduce, Helmholtz CH4.7b1a: no waves counted for a level
@@ -2583,8 +2579,7 @@ pub struct HelmholtzBuildTimings {
     /// Step 8: the leaf-scaled coordinates.
     pub load: Duration,
     /// The pool of the FMM's threads, after step 2 (Helmholtz CH4.7a: its threads capped by the
-    /// points, [`HelmholtzTuning::points_per_thread`]) and the agreement of its build; in
-    /// [`settings`](Self::settings) before. Under a work cap (Helmholtz CH4.7b2d1,
+    /// points, [`HelmholtzTuning::points_per_thread`]) and the agreement of its build. Under a work cap (Helmholtz CH4.7b2d1,
     /// [`HelmholtzTuning::work_per_thread`]) also the work cap's step after the operator's
     /// settings: the planned work it reads and the pool built in place of the first where the
     /// counts differ.
@@ -3176,8 +3171,7 @@ where
     /// The time of every level call of the last [`evaluate`](HelmholtzFmm::evaluate) on this rank, by
     /// operator kind and level (the level of the targets; of the parents for M2M, of the
     /// children for L2L), with the calls counted: Laplace's [`KindTimings`], from the crate's
-    /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c; before it the
-    /// operator's own `m2l_times`, `p2p_times` and `kind_times`). Always on: two reads of the
+    /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c). Always on: two reads of the
     /// host clock per call (`mode` [`KindTiming::Synchronous`], which on the host adds no
     /// sync), no value changed. A call with an empty view, or one the operator returns from at
     /// once (a pruned level, an M2L left out), is neither timed nor counted; every kind runs on

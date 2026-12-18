@@ -117,6 +117,19 @@
 //!
 //! [conventions]: https://github.com/tetracl/tetraleaf/blob/main/docs/CONVENTIONS.md
 
+/// `eprintln!` in one write: `eprintln!` writes a line in several pieces, and Open MPI 5's output
+/// forwarding may put some of them into the launch's stdout, inside the tables the report scripts
+/// parse (Helmholtz CH5.3); a line written whole stays on stderr. Every harness line on stderr
+/// after MPI's initialisation goes through it.
+#[macro_export]
+macro_rules! log_line {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let line = format!("{}\n", format_args!($($arg)*));
+        let _ = std::io::stderr().lock().write_all(line.as_bytes());
+    }};
+}
+
 pub mod accuracy;
 pub mod bench;
 pub mod calibration;

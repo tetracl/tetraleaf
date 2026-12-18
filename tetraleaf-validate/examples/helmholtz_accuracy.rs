@@ -471,6 +471,7 @@ use tetraleaf_validate::helmholtz_accuracy::{
 };
 use tetraleaf_validate::helmholtz_flags::{Arity, HarnessFlags, sweep};
 use tetraleaf_validate::helmholtz_workloads::Workload;
+use tetraleaf_validate::log_line;
 use tetraleaf_validate::node_memory::{NODE_MEMORY_ALIGNMENT, NODE_MEMORY_COLUMNS};
 use tetraleaf_validate::scaling::{resident_memory, routing_name};
 
@@ -659,7 +660,7 @@ fn m2l_run(v: &str) -> Option<M2lRun> {
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = |why: &str| -> ! {
-        eprintln!(
+        log_line!(
             "helmholtz_accuracy: {why}\n\
              usage: helmholtz_accuracy [--workload w1|w1:<n>|w2|w2:<n>[x<r>]|w3|w3:<n>|w4-<distribution>:<n>] \
              [--kd x,…] [--kim y,…] [--eps e,…|--degree p] [--charges real|complex] \
@@ -2746,7 +2747,7 @@ fn main() {
                                             // rank exits 1 at the end (Helmholtz CHA.5d).
                                             failed = true;
                                             if root {
-                                                eprintln!(
+                                                log_line!(
                                                     "{} at kD = {kd_string}: {error}",
                                                     workload.name()
                                                 );
@@ -2760,7 +2761,7 @@ fn main() {
                 }
             }
             if root {
-                eprintln!(
+                log_line!(
                     "{} kD = {kd_string} {degrees_name}: oracle {oracle_seconds:.1} s",
                     workload.name()
                 );
@@ -3191,7 +3192,7 @@ fn main() {
     }
     if failed {
         if root {
-            eprintln!("helmholtz_accuracy: a run failed (above); exit status 1");
+            log_line!("helmholtz_accuracy: a run failed (above); exit status 1");
         }
         // MPI is finalised before the exit status is set.
         drop(world);

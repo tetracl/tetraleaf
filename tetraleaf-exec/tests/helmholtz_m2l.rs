@@ -127,8 +127,8 @@ use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::fmm::OperatorKind;
 use tetraleaf_exec::helmholtz::rules::{
-    C_LEAF, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, auto_plane_wave_min_degree, build_load_factor,
-    default_form_choice, table_build_costs,
+    D11_C_LEAF, DEFAULT_C_LEAF, DEFAULT_DIAGONAL_BUILD, auto_plane_wave_min_degree,
+    build_load_factor, default_form_choice, table_build_costs,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DampingFactor, DegreeRule, Degrees, DiagonalCosts, DiagonalTimes, FormChoice,
@@ -2535,7 +2535,7 @@ fn check_table_store(scenario: &Scenario, comm: &SimpleCommunicator) {
             .gradients(scenario.gradients)
             .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
             .max_points_per_leaf(32)
-            .tune(|t| t.c_leaf(C_LEAF).near_v(VNear::Off).near_wx(WxNear::Off))
+            .tune(|t| t.c_leaf(D11_C_LEAF).near_v(VNear::Off).near_wx(WxNear::Off))
             .diagonal(HelmholtzDiagonal::Off)
             // The degrees of `default_builder` (Helmholtz CH2.3d2): under the default's Yukawa
             // term the degrees vary with κ a₀, so the doubled κ's levels would not match the
@@ -2683,7 +2683,7 @@ fn check_diagonal_store(
             .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]))
             .max_points_per_leaf(32)
             .tune(|t| {
-                t.c_leaf(C_LEAF)
+                t.c_leaf(D11_C_LEAF)
                     .near_v(VNear::Off)
                     .near_wx(WxNear::Off)
                     .degree_rule(DegreeRule::CH2_3D2)

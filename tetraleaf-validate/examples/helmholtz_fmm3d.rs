@@ -164,19 +164,8 @@ use tetraleaf_validate::helmholtz_fmm3d::{
     vectors_problem_bytes,
 };
 use tetraleaf_validate::helmholtz_workloads::{SEED, Workload};
+use tetraleaf_validate::log_line;
 use tetraleaf_validate::node_memory::{NODE_MEMORY_ALIGNMENT, NODE_MEMORY_COLUMNS};
-
-/// `eprintln!` in one write (Helmholtz CH5.3): `eprintln!` writes a line in several pieces, and
-/// Open MPI 5's output forwarding put some of those pieces into the launch's stdout, the table
-/// (in 3 of 6 launches on the M6, in every launch of the `worst` stage on locust); a line written
-/// whole stays on stderr.
-macro_rules! log_line {
-    ($($arg:tt)*) => {{
-        use std::io::Write as _;
-        let line = format!("{}\n", format_args!($($arg)*));
-        let _ = std::io::stderr().lock().write_all(line.as_bytes());
-    }};
-}
 
 /// The command line.
 struct Arguments {

@@ -414,10 +414,11 @@ pub struct DegreeRule {
 /// at κ = Im k, ε_l = ε min(1, exp(c₂ Im(k) a) / max(1, c Im(k) a₀)); `Scaled` from its own
 /// [`ComplexTerm`], which the waves' quadrature then reads too. Real k (ε_l = ε) and Yukawa (its
 /// own term) are the same under every choice.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+///
+/// The default is the builder's, [`DegreeRule::CALIBRATED`]'s `Scaled(`[`CH5_4B_COMPLEX`]`)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ComplexDegrees {
     /// p(Re(k) a, ε): the damping not read (every rule before Helmholtz CH5.1b).
-    #[default]
     RealPart,
     /// max(p(Re(k) a, ε), plateau(ε_l)): the larger of the real-k degree and Yukawa's at κ = Im k.
     /// One of CH5.1b's alternatives, not adopted (CH5.1b took [`ComplexDegrees::Scaled`]); kept as a
@@ -431,6 +432,13 @@ pub enum ComplexDegrees {
     /// p(Re(k) a, ε_l) at a complex-k term's own tolerance ([`ComplexTerm`]), with or without the
     /// rule's Yukawa term (which then serves Yukawa alone).
     Scaled(ComplexTerm),
+}
+
+impl Default for ComplexDegrees {
+    /// `Scaled(`[`CH5_4B_COMPLEX`]`)`, the complex term of [`DegreeRule::CALIBRATED`].
+    fn default() -> Self {
+        Self::Scaled(CH5_4B_COMPLEX)
+    }
 }
 
 impl ComplexDegrees {

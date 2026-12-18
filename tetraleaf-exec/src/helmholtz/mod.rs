@@ -38,7 +38,7 @@
 //!
 //! The module re-exports its submodules' types; their constants and rule functions (the
 //! defaults, the cost tables per machine class, the degree, near-field and M2L rules) are in
-//! [`rules`] (Helmholtz CHA.5e), with the leaf rule ([`rules::C_LEAF`],
+//! [`rules`] (Helmholtz CHA.5e), with the leaf rule ([`rules::D11_C_LEAF`],
 //! [`rules::min_leaf_level`]).
 //!
 //! The module is MPI-free but for [`fmm`](mod@fmm).
