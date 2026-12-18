@@ -239,6 +239,6 @@ On the final tree (bdf0d11d: merged with main at f4cb349a, CHA.19, CHA.22, group
   and at 2 and 4 ranks (`run-mpi-tests.sh`, opt-level 1, `RUN_TIMEOUT=900`: 366.6 s, 353.9 s), passed. `mpi_exec` with `cuda`
   at 2 and 4 ranks fails on Laplace's debug assertion `device/calls.rs:331` (children 32 against 96), which CH7.7's record
   reports on `main` at dae85a58 identically; group D changes no Laplace or device-exec file (the diff against the merge base is
-  empty there): pre-existing, not group D's. tetraleaf-kernels' CUDA suite not run (the crate is unchanged).
+  empty there): pre-existing, not group D's, and fixed on `main` by #423 (merged into this branch after the run). tetraleaf-kernels' CUDA suite not run (the crate is unchanged).
 - **CI** on the PR: every job green or skipped on bdf0d11d (run 50366356178) and on each earlier push.
 

@@ -10276,6 +10276,13 @@ request, using this template:
   kernels do not call; no Laplace kernel, path or output changes (the crates' Laplace tests unchanged and passing).
 - **Follow-ups:** none.
 
+## 2026-12-18: CHA.19 fix: Laplace's device debug assertions under several vectors
+- **Done**: three debug assertions of Laplace's device operator (`tetraleaf-exec/src/device/calls.rs` M2M, L2L, M2L;
+  `device/build.rs` the mirrors' offsets) corrected; `mpi_exec --features cuda` failed on `main` since #419 (bisected on
+  dps31), found by CH7.7's device check. Record `docs/helmholtz/tasks/CHA.19.md`, "Fix after the merge".
+- **Checks:** Clippy with `cuda`; dps31: `mpi_exec` with `cuda` at opt-level 1 at 1, 2 and 4 ranks.
+- **Laplace:** release code unchanged (debug assertions only): bit for bit, no D9.
+
 ## 2026-12-18: Group D (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4) Yukawa on the host
 - **Done** (`/next-task group-d`, the Kathleen lane; the merged groups of 2026-12-17): `PotentialDegrees` and
   `DegreeRule::for_outputs`, the default without gradients the plateau and complex k's term `CH2_3H_COMPLEX` (CH2.3h, A23);
@@ -10303,7 +10310,7 @@ request, using this template:
 - **Checks:** see the PR (the M6: fmt, Clippy of tables, exec, validate, rustdoc `-D warnings`, the tables' and exec's unit
   tests, validate's tests, the six Helmholtz MPI executables at 1, 2 and 4 ranks, `print_the_hashes`; Kathleen:
   `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu` before CHA.19; dps31: exec's CUDA suite with the
-  ignored, `helmholtz_device` at 1, 2, 4 ranks; `mpi_exec` with `cuda` fails on `device/calls.rs:331` as on `main`, CH7.7's).
+  ignored, `helmholtz_device` at 1, 2, 4 ranks; `mpi_exec` with `cuda` failed on `device/calls.rs:331` as on `main`, CH7.7's, fixed by #423 merged here).
 - **Decisions:** D-1 to D-6 and 1–11 of the record, taken as recommended under the standing rule (2026-12-17); the user's
   instructions relayed by fmm-8a (decisions 6, 7) recorded; none to the user.
 - **Deviations:** D-3 read on the clause's own misses (decision 9); D-4's reading fixed after 693680's first runs and before the
