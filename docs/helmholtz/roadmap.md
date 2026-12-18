@@ -1716,23 +1716,17 @@ item is removed only where the task names it.
   (Kathleen 691339) and the whole MPI list at 1–80 (691338, 85 of 85); `mpi.sbatch` and `correctness.sbatch`'s `mpi` build
   at CI's opt-level 1 into `target/opt1`, RUN_TIMEOUT 900 s kept (slowest launch 250.5 s), `mpi.sbatch` 1 h 30; the gate
   run submits the part `mpi` alone in `test` (about 41 min). Record: `docs/helmholtz/tasks/CHA.18.md`.
-- [ ] **CHA.19 The CubeCL CPU runtime removed.** Added at CH7.5f (the user, 2026-12-12: "The goal of the cleanup task
-  should be to completely remove the CubeCL CPU code paths"). The CPU runtime computes nothing a user needs (the host path
-  has its own SIMD kernels) and serves only to run the device code without a GPU; CH7.5f found it the one backend CubeCL
-  0.11.4 changed (fma split by LLVM's AArch64 vectorizer, a 100× compile of one `Cpu`-layout kernel). *Done when:* the
-  feature `cpu` (of `tetraleaf-kernels`, `-exec`, `-validate`, `-bench` and the spikes), `BackendKind::Cpu` and
-  `Backend::Cpu`, every `Cpu` layout (P2P's vector kernels, the leaf operators', the GEMM's, rotation's, the plane waves')
-  with its tests, CH7.5f's `fma_may_split` bounds and the CPU-runtime modes of the harnesses removed, and the
-  `tracel-llvm` bundle out of the build; the device tests and gates run on CUDA (locust, dps31 by CHA.17) and Metal (the
-  M6), each with the coverage they had on the CPU runtime named before and after; CI's `run-tests-kernels` keeps its
-  type-checks (`cuda`, `metal` where the runner builds it) and states what runs no device code any more, and the PR asks
-  the user to sign off that loss; constraint 1: Laplace's device outputs on CUDA and Metal bit for bit, D9 on locust;
-  root `CLAUDE.md`, the crates' `CLAUDE.md` and CONVENTIONS §3.13's CPU-runtime column updated (the last a proposal for
-  sign-off). Also (review 2026-12-14, T13): the per-PR device check that replaces the CPU runtime's (for example dps31 through `tools/dps31/remote.sh`, its result in `/verify`) decided before the runtime goes. *Needs:* CHA.17, H7.G (the H7 lane tests on the CPU runtime until then). *Machines:* locust, dps31, the M6
-  (Metal). *Sign-off:* CI without device execution; the CONVENTIONS text.
-  Also (review 2026-12-16, L16, T13): with the CPU layouts gone, the plane-wave modules' merge, gather and plan validator
-  shared (`plane_wave.rs`, `helmholtz_plane_wave.rs`, ~400 lines); the per-PR device check now also replaces
-  `helmholtz_device` and ~9,000 lines of Helmholtz kernel tests that CI runs only on the CPU runtime.
+- [x] **CHA.19 The CubeCL CPU runtime removed.** The feature `cpu`, `BackendKind::Cpu`/`Backend::Cpu`, every `Cpu` layout,
+  the CPU units cap, `fma_may_split` and the harnesses' CPU modes gone (kernels, exec, validate, bench, the spikes); each
+  CPU-runtime test removed where CUDA ran it, else moved to CUDA; CI type-checks the device code and runs none of it,
+  `/verify`'s device check on dps31 (CUDA) and the M6 (Metal) replacing it; CONVENTIONS §3.13's column gone; the
+  `tracel-llvm` bundle in CUDA builds alone (NVPTX). Sign-offs as recommended (standing rule, 2026-12-17). Report
+  `tetraleaf-validate/results/helmholtz-cha-19.md`, record `docs/helmholtz/tasks/CHA.19.md`.
+- [ ] **CHA.19a The plane-wave device modules' shared half.** Added at CHA.19 (review 2026-12-16, L16; its Also moved here,
+  CHA.19's decision 8). *Done when:* `plane_wave.rs` and `helmholtz_plane_wave.rs` share the merge and gather kernels,
+  `check_csr` and the plan validator (~350–450 lines), every output bit for bit (the kernels' tests on CUDA and Metal,
+  Laplace's device outputs by `tools/helmholtz/tasks/cha-6a-bits.sh`), D9 on locust (constraint 1: Laplace's plane-wave kernels).
+  *Needs:* CHA.19. *Machines:* dps31, locust, the M6. Off the lanes.
 - [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
   "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
   log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other
@@ -1742,11 +1736,16 @@ item is removed only where the task names it.
   `cfg(tetraleaf_unoptimized)`, so CI's opt-level 1 runs them; `tests/operator/panics.rs`' two kept (a `debug_assert!`'s
   panic). CI estimate from the M6: `helmholtz_yukawa` +25–45 %, the rest within the noise. Record
   `docs/helmholtz/tasks/CHA.21.md`.
-- [ ] **CHA.22 The redistribution on one rank and the evaluation's "other".** Added at group A (CHA.6d, B42). Phase 5 T6's
-  `Redistribution::forward_into` and `backward_into` (the charges into leaf order, the output back) run `to_vec`, pack, the
-  routes' exchange and unpack on one rank too: 34.7 ms of CUDA f64 p = 8's 58 ms at N = 10⁶ on locust, 30–45 ms of the host's
-  "other" there and 34–53 ms on Kathleen (`results/helmholtz-group-a.md` §3–4). *Done when:* the forward and backward
-  measured by part (copy, pack, exchange, unpack) at 1, 2 and 40 ranks; where a part is not needed (one rank, items already
-  in place) a path without it, every output bit for bit; Laplace within D9 on locust and Kathleen (constraint 1:
-  `tetraleaf-plan`'s `redistribute.rs` and `tetraleaf-exec`'s `fmm`). *Needs:* none. *Machines:* locust, Kathleen. Off the
-  lanes.
+- [x] **CHA.22 The redistribution on one rank and the evaluation's "other".** Measured by part at 1, 2, 40 ranks (Kathleen,
+  locust); a rank that `stays_local` moves the values in one pass, values in send order are sent as held, `with_full_paths`
+  the oracle, every output bit for bit. D9: Kathleen host 10.7–19.7 %, locust host 29.6–43.1 % and CUDA f64 p = 8 54.5–59.3 →
+  30.4–30.5 ms faster ("other" 32.1 → 7.1 ms), errors equal. Report `results/helmholtz-cha-22.md`, record
+  `docs/helmholtz/tasks/CHA.22.md`; decisions taken as recommended (standing rule, 2026-12-17). Follow-up CHA.22a.
+- [ ] **CHA.22a The redistribution's pack and unpack out of place on ranks that exchange.** Added at CHA.22 (its §5,
+  `results/helmholtz-cha-22.md`). Where items move, `forward` and `backward` still copy, reorder in place by cycles,
+  exchange and reorder again: 2 ranks of a random share at N = 10⁶ spend 13.4 ms packing and 11.3 ms unpacking of
+  backward's 31 ms, rank 0 holding every item at 40 ranks 24.5 ms unpacking (Kathleen job 693690). *Done when:* a gather
+  into the send buffer and out of a receive scratch (CHA.22's array moves) measured against the cycles by part at 2 and
+  40 ranks on the inputs that move items, the memory per call stated, adopted where faster with every output bit for bit
+  (`with_full_paths` the oracle), Laplace within D9 on locust and Kathleen. *Needs:* CHA.22. *Machines:* Kathleen,
+  locust. Off the lanes.

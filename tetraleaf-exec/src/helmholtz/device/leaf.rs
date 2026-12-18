@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use tetraleaf_kernels::Device;
 use tetraleaf_kernels::helmholtz_leaf::{
     HELMHOLTZ_LEAF_MAX_DEGREE, HelmholtzL2pInputs, HelmholtzLeafKind, HelmholtzLeafLevel,
     HelmholtzM2pInputs, HelmholtzP2lInputs, HelmholtzP2mInputs, default_layout_for, helmholtz_l2p,
@@ -11,7 +12,6 @@ use tetraleaf_kernels::helmholtz_leaf::{
 use tetraleaf_kernels::helmholtz_p2p::{HelmholtzP2pInputs, HelmholtzP2pKind, helmholtz_p2p};
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::p2p::P2pLayout;
-use tetraleaf_kernels::{BackendKind, Device};
 use tetraleaf_math::Complex;
 use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_ref::helmholtz::Level;
@@ -39,13 +39,10 @@ pub(super) fn leaf_level(k: Complex<f64>, radius: f64) -> HelmholtzLeafLevel {
     }
 }
 
-/// The P2P layout on `device` (module documentation, "P2P on the device"): a cube of one unit
-/// on the CPU runtime, the default of `tetraleaf-kernels` elsewhere.
+/// The P2P layout on `device` (module documentation, "P2P on the device"): the default of
+/// `tetraleaf-kernels`.
 pub(super) fn p2p_layout(device: &Device) -> P2pLayout {
-    match device.info().backend {
-        BackendKind::Cpu => P2pLayout::Cube { units: 1 },
-        _ => P2pLayout::default_for(device.info()),
-    }
+    P2pLayout::default_for(device.info())
 }
 
 impl HelmholtzDevice {

@@ -24,8 +24,8 @@
 //!   tolerance of `MatrixSet::apply` in row order, also in several chunks; repeated level
 //!   calls are bit-identical with both GEMMs (the library strategy is fixed); structure
 //!   (A) with the library equals (B) bit for bit where the library takes every offset's
-//!   shape. On the CPU runtime and CUDA the plan must take the hand-written kernel (on
-//!   CUDA the library is rejected at build, and why is printed).
+//!   shape. On CUDA the plan must take the hand-written kernel (the library is rejected at
+//!   build, and why is printed).
 
 use tetraleaf_kernels::translate::{
     Accumulate, DEFAULT_SCRATCH_BYTES, Gemm, GemmLayout, GemmPolicy, GroupedPlan, Operands,
@@ -444,17 +444,13 @@ fn m2l_grouped_equals_per_offset(device: &mut Device) {
     each_precision!(device, per_offset);
 }
 
-/// The library at p = 8 in f32 (module documentation). On the CPU runtime and CUDA the plan
-/// under `GemmPolicy::Auto` must take the hand-written kernel.
+/// The library at p = 8 in f32 (module documentation). On CUDA the plan under
+/// `GemmPolicy::Auto` must take the hand-written kernel.
 fn m2l_library(device: &mut Device) {
     let p = 8;
     let n = (p + 1) * (p + 1);
     let layout = GemmLayout::default_for(device.info(), n);
-    let (nrows, sparsity) = if device.backend().is_gpu() {
-        (480, 2)
-    } else {
-        (24, 4)
-    };
+    let (nrows, sparsity) = (480, 2);
     let call = M2lCall::<f32>::new(0x7_9300, p, nrows, sparsity);
     let pairs = call.view.sources.len();
     let (apply, tau) = call.apply_rows();
@@ -464,8 +460,7 @@ fn m2l_library(device: &mut Device) {
         assert_eq!(
             gemm,
             Gemm::HandWritten(layout),
-            "the CPU runtime has no CMMA, and on CUDA the probe or the input-precision guard \
-             rejects the library"
+            "on CUDA the probe or the input-precision guard rejects the library"
         );
         println!(
             "  f32 M2L p = 8, {pairs} pairs: the plan takes {gemm} on {}",
@@ -571,8 +566,6 @@ fn m2l_library(device: &mut Device) {
         }
     }
 }
-
-tests_on!(cpu: m2l_level_calls_equal_the_host_rows, m2l_grouped_equals_per_offset, m2l_library);
 
 mod gpu {
     use super::*;

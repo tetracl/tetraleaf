@@ -136,7 +136,7 @@ fn harmonic_points<T: Real>(count: usize, irregular: bool, seed: u64) -> Vec<[T;
 /// Degree-p harmonics on the device against `tetraleaf-math`.
 pub fn harmonics<T: Real>(
     client: &Client,
-    backend: Backend,
+    _backend: Backend,
     p: usize,
     irregular: bool,
     count: usize,
@@ -147,7 +147,7 @@ pub fn harmonics<T: Real>(
     let flat: Vec<T> = points.iter().flatten().copied().collect();
     let hp = client.create_from_slice(T::as_bytes(&flat));
     let out = client.empty(count * len * size_of::<T>());
-    let units = if backend.is_gpu() { 64 } else { 16 };
+    let units = 64;
     // SAFETY: points holds 3 count and out count (p + 1)² elements; units past count stop.
     unsafe {
         harmonics_kernel::launch_unchecked::<T>(
@@ -230,7 +230,7 @@ pub struct GemmResult {
 }
 
 /// y ← y + A x for `cols` columns, A of order n = (p + 1)², on the device and on the host.
-pub fn gemm<T: Real>(client: &Client, backend: Backend, p: usize, cols: usize) -> GemmResult {
+pub fn gemm<T: Real>(client: &Client, _backend: Backend, p: usize, cols: usize) -> GemmResult {
     let n = (p + 1) * (p + 1);
     let mut rng = SplitMix64::new(97);
     let mut set = MatrixSet::<T>::zeros(n, 1);
@@ -246,7 +246,7 @@ pub fn gemm<T: Real>(client: &Client, backend: Backend, p: usize, cols: usize) -
     let ha = client.create_from_slice(T::as_bytes(set.matrix(0)));
     let hx = client.create_from_slice(T::as_bytes(&x));
     let hy = client.create_from_slice(T::as_bytes(&y0));
-    let units = if backend.is_gpu() { 64 } else { 16 };
+    let units = 64;
     // SAFETY: a holds n², x and y n cols elements; units past cols stop.
     unsafe {
         gemm_kernel::launch_unchecked::<T>(

@@ -71,7 +71,7 @@ concurrency:
 # rank on every task. Since then:
 # - the `changes` job lists what a pull request changed (.github/scripts/changed-areas.py):
 #   a pull request of documentation alone runs no job (a skipped job passes the required
-#   check), the kernel tests on the CPU runtime run when tetraleaf-kernels or a crate it
+#   check), the kernels' host-side tests run when tetraleaf-kernels or a crate it
 #   depends on changed, run-tests-simd when tetraleaf-simd or its dependencies did; pushes
 #   to main and runs by hand run everything. A job runs whenever `changes` fails;
 # - run-tests builds and runs no examples (Clippy's --all-targets type-checks them,
@@ -79,8 +79,9 @@ concurrency:
 #   skips the one-rank runs of `helmholtz_fmm`, `helmholtz_m2l`, `helmholtz_near`,
 #   `helmholtz_yukawa` and `helmholtz_node`; `mpi_exec`, `invariance` and the other small
 #   MPI executables keep theirs (Laplace's one-rank checks, constraint 1);
-# - run-tests-kernels type-checks tetraleaf-exec's tests on the CPU runtime instead of
-#   building all of them in release; it builds and runs `tests/operator` alone.
+# - run-tests-kernels type-checks tetraleaf-exec's tests instead of building all of them in
+#   release (on CUDA since Helmholtz CHA.19, which removed the CPU runtime and with it the
+#   device tests CI ran).
 
 jobs:
   # What the pull request changed, for the jobs' conditions (see above). Each job runs unless
@@ -336,22 +337,14 @@ jobs:
       - name: Run release accuracy tests (ignored)
         run: cargo test -p tetraleaf-simd --release -- --ignored --show-output
 
-  # tetraleaf-kernels alone on the CubeCL CPU runtime (f32 and f64), without MPI (Phase 4
-  # T4; README decision 7, kept at sign-off on 2026-10-03). Correctness on small shapes only,
-  # never timings of kernels. The tests print the backends they ran; --show-output puts
-  # that into the log. The two measurement steps report the tracel-llvm bundle download
-  # (the bundler's build-script run) and, from CubeCL's profiling log of the test run
-  # (Phase 4S T10), the kernel compilation inside the tests. Since Phase 4S T2
-  # (decision 6) the job also type-checks CUDA (tetraleaf-kernels and tetraleaf-exec); CUDA
-  # never runs in CI. Since the H1 gate (review 2026-11-19, T4) it also builds tetraleaf-exec's
-  # tests with `--features cpu` in release, so the device path's test code compiles on every
-  # pull request, and runs the device operator tests (`tests/operator`'s `device_*`: the
-  # device's P2P, leaf operators, translations, M2L and rotation M2L against the host's),
-  # which need no MPI initialisation, and (Helmholtz CH7.2a) the Helmholtz device FMM at one
-  # rank (`helmholtz_device`). The other device tests (mpi_exec's device repeats,
-  # device_tune, the ignored gates) stay checks by hand (tetraleaf-exec/CLAUDE.md).
+  # The device code, type-checked (Helmholtz CHA.19). Until then this job ran tetraleaf-kernels'
+  # tests, tetraleaf-exec's `tests/operator` device tests and `helmholtz_device` on the CubeCL
+  # CPU runtime (Phase 4 T4, the H1 gate, Helmholtz CH7.2a); since the runtime was removed no
+  # CI job runs device code. CUDA and Metal are compiled and linted here (Metal's backend
+  # compiled out on Linux); the device tests run per pull request by hand on dps31 (CUDA, correctness only)
+  # through `/verify`, on locust, and Metal on the development Mac (root CLAUDE.md, "Checks").
   run-tests-kernels:
-    name: run-tests-kernels (CPU runtime)
+    name: run-tests-kernels (device type-checks)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
@@ -375,6 +368,7 @@ jobs:
           toolchain: ${{ steps.pin.outputs.channel }}
           components: clippy, rustfmt
 
+      # The tracel-llvm bundle stays in CUDA builds (CubeCL's CUDA compiler is LLVM NVPTX).
       - name: Cache the cargo registry, the target directory and the tracel-llvm bundle
         uses: actions/cache@v4
         with:
@@ -392,15 +386,21 @@ jobs:
         run: |
           lscpu
           rustc --version
-          rm -rf target/cargo-timings
-
-      - name: Clippy
-        run: cargo clippy -p tetraleaf-kernels --all-targets --features cpu --timings -- -D warnings
 
       # CUDA is type-checked here, never run (Phase 4S decision 6). The runner has no
       # nvcc, so cudarc assumes its default CUDA version, which is enough for a check.
-      - name: Type-check tetraleaf-kernels with CUDA
-        run: cargo check -p tetraleaf-kernels --features cuda
+      # Metal (wgpu-msl) builds on Linux too, its backend compiled out: type-checked here, run on the
+      # development Mac (Helmholtz CHA.19).
+      - name: Clippy of tetraleaf-kernels, without a backend, with CUDA and with Metal
+        run: |
+          cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings
+          cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings
+          cargo clippy -p tetraleaf-kernels --all-targets --features metal -- -D warnings
+
+      # The kernels' host-side unit tests (layouts, grids, plans): no device runs.
+      - name: Run the kernels' host-side tests
+        if: needs.changes.outputs.kernels != 'false'
+        run: cargo test -p tetraleaf-kernels --release
 
       # tetraleaf-exec depends on mpi (mpi-sys runs bindgen against an MPI installation).
       - name: Install MPI and libclang (for tetraleaf-exec)
@@ -408,57 +408,12 @@ jobs:
         with:
           packages: ${{ env.APT_PACKAGES }}
 
-      - name: Type-check tetraleaf-exec with CUDA
-        run: cargo check -p tetraleaf-exec --features cuda
-
       # The device harnesses (Helmholtz CHA.15; review 2026-12-08, U10): validate's `gpu`
-      # modules, examples and tests and bench's `cfg(feature)` blocks, type-checked on the CPU
-      # runtime; no other job compiles them. With them tetraleaf-exec's device-path tests (the
-      # H1 gate, review 2026-11-19, T4): type-checked since 2026-12-12, built in release before;
-      # the step below builds and runs `tests/operator`.
-      - name: Type-check tetraleaf-exec, tetraleaf-validate and tetraleaf-bench with the CPU runtime
-        run: cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cpu
-
-      # The kernel tests depend on tetraleaf-kernels and the crates it depends on alone; they
-      # run when one of those, or a shared file, changed (the `changes` job), and on main.
-      - name: Build the tests
-        if: needs.changes.outputs.kernels != 'false'
-        run: cargo test -p tetraleaf-kernels --features cpu --release --no-run --timings
-
-      - name: Build measurement (bundle download and slowest units)
-        if: needs.changes.outputs.kernels != 'false'
-        run: |
-          python3 - <<'PY'
-          import glob, json, re
-          for path in sorted(glob.glob("target/cargo-timings/cargo-timing-*.html")):
-              units = json.loads(re.search(r"const UNIT_DATA = (\[.*?\]);\n", open(path).read(), re.S).group(1))
-              print(f"{path}: {len(units)} units")
-              bundle = [u for u in units if u["name"] == "tracel-llvm-bundler" and u["target"].strip() == "build-script (run)"]
-              print("  tracel-llvm bundle (bundler build-script run):",
-                    f"{bundle[0]['duration']:.1f} s" if bundle else "not run (cached)")
-              for u in sorted(units, key=lambda u: -u["duration"])[:5]:
-                  print(f"  {u['duration']:7.1f} s  {u['name']} {u['target'].strip()}")
-          PY
-
-      # CubeCL writes its profiling log to the file; the test output is unchanged
-      # (Phase 4S T10).
-      - name: Run tests
-        if: needs.changes.outputs.kernels != 'false'
-        env:
-          CUBECL_DEBUG_LOG: ${{ runner.temp }}/cubecl.log
-        run: cargo test -p tetraleaf-kernels --features cpu --release -- --show-output
-
-      - name: Kernel compilation measurement (CubeCL profiling log of the test run)
-        if: needs.changes.outputs.kernels != 'false'
-        run: awk -f tetraleaf-kernels/tools/compile_times.awk "$RUNNER_TEMP/cubecl.log"
-
-      - name: Run tetraleaf-exec's device operator tests on the CPU runtime
-        run: RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test operator device_
-
-      # The Helmholtz FMM's device path against its host path on the CPU runtime, one rank
-      # (Helmholtz CH7.2a; MPI as a singleton): bit for bit with every kind on the host.
-      - name: Run the Helmholtz device FMM on the CPU runtime
-        run: RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test helmholtz_device -- --nocapture
+      # modules, examples and tests and bench's `cfg(feature)` blocks, with tetraleaf-exec's
+      # device path and device tests (the H1 gate, review 2026-11-19, T4); no other job
+      # compiles them. On the CPU runtime until Helmholtz CHA.19, on CUDA since.
+      - name: Type-check tetraleaf-exec, tetraleaf-validate and tetraleaf-bench with CUDA
+        run: cargo check -p tetraleaf-exec -p tetraleaf-validate -p tetraleaf-bench --all-targets --features cuda
 
   # The MPI-owning test executables and the tetraleaf-octree MPI examples at 2 and 4 ranks
   # (Phase 5 T3; README decision 4), one job per rank count, in parallel (2026-10-31:

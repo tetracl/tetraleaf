@@ -64,9 +64,7 @@
 //! compiles one variant per capacity, path and planes, not one per degree; the degrees are
 //! run-time scalars. A degree whose capacity's working vectors exceed the device's shared
 //! memory is refused ([`rcr_max_degree`] names the largest that fits). The default units are
-//! (P + 1)² rounded up to the plane size, at most the device's units per cube, and on the CPU
-//! runtime one unit (a multi-unit cube's `sync_cube` spins there; correctness only, as the
-//! other Helmholtz kernels).
+//! (P + 1)² rounded up to the plane size, at most the device's units per cube.
 //!
 //! # Order and determinism
 //!
@@ -88,7 +86,7 @@ use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
 use crate::common::{degree_of, require_f64};
-use crate::device::{BackendKind, Device, DeviceInfo, Precision};
+use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
 use crate::view::{GroupedArrays, GroupedView, row_to_batch};
@@ -439,22 +437,16 @@ pub enum RcrLayout {
 }
 
 impl RcrLayout {
-    /// The default layout at degree p: one unit on the CPU runtime; otherwise the capacity's
-    /// (P + 1)² rounded up to the plane size, at most the device's units per cube. The
+    /// The default layout at degree p: the capacity's (P + 1)² rounded up to the plane size, at most the device's units per cube. The
     /// capacity of a degree above every capacity is the largest (the launch refuses it).
     pub fn default_for(info: &DeviceInfo, p: usize) -> Self {
-        match info.backend {
-            BackendKind::Cpu => Self::Cube { units: 1 },
-            BackendKind::Metal | BackendKind::Cuda => {
-                let cap = capacity(p).unwrap_or(CAPACITIES[CAPACITIES.len() - 1]);
-                let plane = info.plane_size.0.max(1) as usize;
-                let units = ((cap + 1) * (cap + 1))
-                    .next_multiple_of(plane)
-                    .min(info.max_units_per_cube.max(1) as usize);
-                Self::Cube {
-                    units: units as u32,
-                }
-            }
+        let cap = capacity(p).unwrap_or(CAPACITIES[CAPACITIES.len() - 1]);
+        let plane = info.plane_size.0.max(1) as usize;
+        let units = ((cap + 1) * (cap + 1))
+            .next_multiple_of(plane)
+            .min(info.max_units_per_cube.max(1) as usize);
+        Self::Cube {
+            units: units as u32,
         }
     }
 
@@ -1170,6 +1162,7 @@ fn rcr_cube_kernel<F: Float>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::BackendKind;
 
     #[test]
     fn the_compact_layout_is_tetraleaf_maths() {
@@ -1197,7 +1190,7 @@ mod tests {
     #[test]
     fn the_largest_degree_by_shared_memory() {
         let mut info = DeviceInfo {
-            backend: BackendKind::Cpu,
+            backend: BackendKind::Cuda,
             name: "test".into(),
             compiler: "test".into(),
             cubecl_version: "test",

@@ -9,19 +9,10 @@
 //! - two concurrent writers (eight threads, each storing its own entries forty times)
 //!   leave a valid file, equal to one writer's entries, and no temporary file.
 //!
-//! With MPI, one test (this executable's one MPI initialisation), on the CPU runtime
-//! (feature `cpu`): the scenarios of `tune_common` in f64 at p = 6 (all of them) and in f32
-//! at p = 3 (without the stale files and the budget, which do not depend on the
-//! precision), and the strategy at p = 12 in f64, which without `table_cache` keeps the static rule
-//! (`Rotation`; the dense candidate would take seconds to build) and is not stored, and
-//! with it is tuned. The test prints the backends it ran. Metal runs the same scenarios in
-//! `tests/device_metal.rs` (ignored, by hand), CUDA in `tests/device_cuda.rs` (ignored, by
-//! hand on locust; f32 p = 8 and f64 p = 6 in full, f32 p = 3, and the strategy at f64
-//! p = 12), since this executable's one MPI test is the CPU runtime's.
-//!
-//! ```text
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release --test device_tune -- --nocapture
-//! ```
+//! The scenarios of `tune_common` on a device run in `tests/device_metal.rs` (ignored, by
+//! hand) and `tests/device_cuda.rs` (ignored, by hand on locust or dps31; f32 p = 8 and f64
+//! p = 6 in full, f32 p = 3, and the strategy at f64 p = 12). This executable's MPI test
+//! ran them on the CPU runtime until Helmholtz CHA.19 removed it.
 #![cfg(feature = "gpu")]
 
 use std::fs;
@@ -38,9 +29,6 @@ use tetraleaf_kernels::p2p::P2pLayout;
 use tetraleaf_kernels::translate::{GemmLayout, Orientation};
 use tetraleaf_kernels::{BackendKind, Precision};
 use tetraleaf_math::CONVENTION_VERSION;
-
-#[cfg(feature = "cpu")]
-mod tune_common;
 
 /// A fresh, empty directory under `CARGO_TARGET_TMPDIR`.
 fn fresh(name: &str) -> PathBuf {
@@ -314,72 +302,4 @@ fn fnv1a(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
-}
-
-/// The scenarios on the CPU runtime (module documentation).
-#[cfg(feature = "cpu")]
-#[test]
-fn tuning_on_the_cpu_runtime() {
-    use tetraleaf_exec::fmm::{Backend, FmmBuilder};
-    use tetraleaf_exec::tables::M2lStrategy;
-    use tetraleaf_exec::tune::CacheState;
-
-    let universe = mpi::initialize().expect("this test owns MPI initialization");
-    let comm = universe.world();
-    let info = Backend::Cpu
-        .probe()
-        .expect("the CPU runtime is compiled in");
-    eprintln!("on {info}");
-    let root = fresh("scenarios");
-    tune_common::check_tuning::<f64>(Backend::Cpu, 6, true, &root, &comm);
-    tune_common::check_tuning::<f32>(Backend::Cpu, 3, false, &root, &comm);
-
-    // p = 12 in f64: without `table_cache` the strategy keeps the static rule (Rotation)
-    // and is not stored; with it, it is tuned.
-    let points: Vec<[f64; 3]> = (0..4000)
-        .map(|i| {
-            let t = i as f64;
-            [
-                (0.37 * t).sin().abs(),
-                (0.71 * t).cos().abs(),
-                (0.13 * t).sin().abs(),
-            ]
-        })
-        .collect();
-    let dir = fresh("p12");
-    let builder = FmmBuilder::<f64>::new(12)
-        .backend(Backend::Cpu)
-        .tuning_cache(&dir);
-    let fmm = builder.build(&points, &points, &comm).unwrap();
-    let report = fmm.device_report().unwrap().tuning.clone().unwrap();
-    let strategy = report
-        .decision(Decision::Strategy)
-        .expect("a strategy decision");
-    assert_eq!(strategy.source, Source::Static, "{report}");
-    assert!(strategy.note.as_deref().unwrap().contains("table cache"));
-    assert_eq!(fmm.strategy(), M2lStrategy::Rotation);
-    drop(fmm);
-    let tables = Path::new(env!("CARGO_TARGET_TMPDIR")).join("device_tune_tables");
-    let fmm = builder
-        .clone()
-        .table_cache(&tables)
-        .build(&points, &points, &comm)
-        .unwrap();
-    let report = fmm.device_report().unwrap().tuning.clone().unwrap();
-    assert!(matches!(
-        report.cache,
-        CacheState::Loaded | CacheState::Missing
-    ));
-    let strategy = report.decision(Decision::Strategy).unwrap();
-    assert_eq!(strategy.source, Source::Tuned, "{report}");
-    eprintln!(
-        "  cpu f64 p = 12: without a table cache the static rule (Rotation, not stored); with \
-         one tuned: {} ({:.2} s)",
-        strategy.choice,
-        report.time.as_secs_f64()
-    );
-    eprintln!(
-        "backends run: cpu (f32, f64); not run: metal (tests/device_metal.rs, by hand), cuda \
-         (tests/device_cuda.rs, by hand on locust)"
-    );
 }

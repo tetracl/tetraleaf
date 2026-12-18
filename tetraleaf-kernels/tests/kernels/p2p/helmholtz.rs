@@ -38,12 +38,9 @@ const SUM_TOLERANCE: f64 = 1e-14;
 
 type C = Complex<f64>;
 
-/// The GPU layouts of `device` (the Helmholtz kernels refuse the CPU layout).
+/// The layouts of `device` (the GPU layouts; the CPU layout went with Helmholtz CHA.19).
 fn gpu_layouts(device: &Device) -> Vec<P2pLayout> {
     layouts(device)
-        .into_iter()
-        .filter(|layout| !matches!(layout, P2pLayout::Cpu { .. }))
-        .collect()
 }
 
 /// A leaf of a Helmholtz test problem: its key, its sources (leaf-scaled) with w =
@@ -826,7 +823,7 @@ fn coincident_and_empty(device: &mut Device) {
     println!("  coincident pairs and empty calls: the output's bits unchanged");
 }
 
-/// The refusals: f32, the CPU layout.
+/// The refusals: f32, a cube of no units, a foreign buffer, stores of the wrong size.
 fn refusals(device: &mut Device) {
     let kind = HelmholtzP2pKind::Complex {
         k: [1.0, 0.0],
@@ -852,12 +849,12 @@ fn refusals(device: &mut Device) {
         &mut on,
         0,
         kind,
-        P2pLayout::Cpu { vector_bits: 128 },
+        P2pLayout::Cube { units: 0 },
         false,
     );
     assert!(
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-        "the CPU layout: {refused:?}"
+        "a cube of no units: {refused:?}"
     );
     // f32: the same call on f32 buffers.
     let index = |values: &[u32]| values.to_vec();
@@ -923,19 +920,11 @@ fn refusals(device: &mut Device) {
         }));
         assert!(launched.is_err(), "{what} of the wrong size: launched");
     }
-    println!("  refused: the CPU layout, f32, a foreign buffer, stores of the wrong size");
+    println!("  refused: a cube of no units, f32, a foreign buffer, stores of the wrong size");
 }
 
 mod dipoles;
 
-tests_on!(
-    cpu: pair_terms,
-    sums,
-    invariance_and_layouts,
-    several_vectors,
-    coincident_and_empty,
-    refusals,
-);
 tests_on!(
     cuda: pair_terms,
     sums,

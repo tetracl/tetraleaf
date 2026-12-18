@@ -97,8 +97,7 @@
 //! `--tuning-cache DIR` is needed by **tuner**: each (precision, p) gets the subdirectory
 //! `DIR/sweep-<backend>-<precision>-p<pp>`, emptied first. `--table-cache DIR` loads and
 //! stores the tables. `--threads n` sets the FMM's threads (the host-fallback kinds only;
-//! default 1). The CPU runtime runs every part as a smoke test: its timings say nothing
-//! about a GPU. Metal needs a process with GPU access (outside the macOS sandbox). It
+//! default 1). Metal needs a process with GPU access (outside the macOS sandbox). It
 //! initialises MPI at `Threading::Funneled` and runs on one rank.
 
 use std::path::PathBuf;
@@ -154,7 +153,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: layout_sweep --device cpu|metal|cuda [--precision f32|f64] \
+            "usage: layout_sweep --device metal|cuda [--precision f32|f64] \
              [--degrees p,p,...] [--n N] [--part tuner|kinds|planewave|auto|overheads|all] \
              [--dist cube|plummer] \
              [--tuning-cache DIR] [--table-cache DIR] [--budget s] [--repeats r] \
@@ -332,12 +331,6 @@ fn main() {
          evaluations after 2 warm-ups; overheads: as each table says |",
         arguments.repeats
     );
-    if backend == Backend::Cpu {
-        println!(
-            "| note | the CubeCL CPU runtime is the correctness backend: these timings \
-             exercise the sweep and say nothing about a GPU |"
-        );
-    }
     println!();
 
     // The auto part measures errors at 1,000 sampled targets (the C3.3 sample); the sample
@@ -392,7 +385,6 @@ fn main() {
     println!(
         "Backends run: {backend} ({precision}); not run: {}.",
         [
-            (backend != Backend::Cpu).then_some("cpu"),
             (backend != Backend::Metal).then_some("metal"),
             (backend != Backend::Cuda).then_some("cuda"),
         ]
@@ -672,7 +664,7 @@ impl Sweep<'_> {
             Precision::F32 => 4,
             Precision::F64 => 8,
         };
-        let mode = if self.backend == Backend::Metal || self.backend == Backend::Cpu {
+        let mode = if self.backend == Backend::Metal {
             KindTiming::Synchronous
         } else {
             KindTiming::Device
@@ -709,7 +701,6 @@ impl Sweep<'_> {
             let setting = match layout {
                 P2pLayout::Cube { units } => DeviceP2pLayout::Cube(units),
                 P2pLayout::Plane { planes } => DeviceP2pLayout::Plane(planes),
-                P2pLayout::Cpu { .. } => continue,
             };
             if layout.check(self.info, self.precision).is_err() {
                 continue;
@@ -746,7 +737,7 @@ impl Sweep<'_> {
     where
         T: Stored + SimdScalar + Equivalence + Default + RealScalar,
     {
-        let mode = if self.backend == Backend::Metal || self.backend == Backend::Cpu {
+        let mode = if self.backend == Backend::Metal {
             KindTiming::Synchronous
         } else {
             KindTiming::Device
@@ -801,7 +792,7 @@ impl Sweep<'_> {
                 .device_plane_wave(DevicePlaneWave::Kernels)
                 .cost_model(CostModel::calibrated(M2lStrategy::Auto, size_of::<T>(), p))
         };
-        let mode = if self.backend == Backend::Metal || self.backend == Backend::Cpu {
+        let mode = if self.backend == Backend::Metal {
             KindTiming::Synchronous
         } else {
             KindTiming::Device
@@ -1190,11 +1181,10 @@ fn overheads<T: DeviceFloat + RealScalar>(device: &mut Device, peak: Option<Peak
         };
         // The grid of `tetraleaf_kernels::device::Grid::elementwise` on a GPU.
         let cubes = len.div_ceil(ELEMENTWISE_UNITS).min(ELEMENTWISE_MAX_CUBES);
-        let strides = cubes * ELEMENTWISE_UNITS < len;
-        let (cubes, strides) = if device.backend().is_gpu() {
-            (cubes.to_string(), if strides { "yes" } else { "no" })
+        let strides = if cubes * ELEMENTWISE_UNITS < len {
+            "yes"
         } else {
-            ("–".to_owned(), "–")
+            "no"
         };
         let seconds = time_device(device, |d| {
             tetraleaf_kernels::movement::zero(d, y.as_slice_mut()).unwrap();

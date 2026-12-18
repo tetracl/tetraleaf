@@ -10,7 +10,7 @@
 //! | --- | --- | --- | --- |
 //! | [`Strategy`](Decision::Strategy) | the builder's strategy is `M2lStrategy::Auto`, M2L runs on the device and the static rule does not give `PlaneWave` (CUDA, Helmholtz CH7.5e) | `Dense` with each M2L GEMM candidate, `Rotation` | the `Fmm`'s largest V level |
 //! | [`Gemm`](Decision::Gemm) of M2M, L2L or dense M2L, per pair bucket | `DeviceGemm::Auto` and the kind on the device | the hand-written GEMM in the backend's default layout and two others (on CUDA three, [`cuda_gemm_layouts`]), the shared-memory GEMM (Phase 6 T7), the default and shared-memory layouts with the other gather (Phase 6 T7), the library (f32, p ≥ 8, a GPU), the device's default chunk budget and (but on CUDA) 16 MB | the largest level call of the kind in the bucket |
-//! | [`P2p`](Decision::P2p), per points-per-leaf bucket | `DeviceP2pLayout::Auto` and P2P on the device | Metal: cube of 64 (the default), 32 and 128 units, plane layouts of 2 and 4 planes; CUDA: cube of 32 (the default) and 64 units, plane layouts of 2 and 4 planes; CPU runtime: vectors of the host's width, 64, 128 and 256 bits | the level with the most near-field pairs |
+//! | [`P2p`](Decision::P2p), per points-per-leaf bucket | `DeviceP2pLayout::Auto` and P2P on the device | Metal: cube of 64 (the default), 32 and 128 units, plane layouts of 2 and 4 planes; CUDA: cube of 32 (the default) and 64 units, plane layouts of 2 and 4 planes | the level with the most near-field pairs |
 //!
 //! A setting the builder names explicitly (a strategy other than `Auto`,
 //! `DeviceGemm::Library`, `HandWritten` or `Shared`, a scratch budget, a gather other than
@@ -57,12 +57,13 @@
 //!   it gives `PlaneWave` the strategy decision is not tuned and no cached strategy
 //!   overrides it (the tuner has no plane-wave candidate); M2M and L2L, and `Dense`'s M2L,
 //!   with the hand-written GEMM (the library is never registered on CUDA, F28);
-//! - f32 on Metal and the CPU runtime: `Dense` at every p; M2M and L2L with the library GEMM
+//! - f32 on Metal: `Dense` at every p; M2M and L2L with the library GEMM
 //!   where CMMA applies (f32, p ≥ 8, a GPU, the probe and the guard passed) and the
 //!   hand-written GEMM otherwise; M2L with the hand-written GEMM (decided after T9,
 //!   `DeviceGemm::Auto`);
-//! - f64 on Metal and the CPU runtime: `Dense` for p ≤ [`STATIC_F64_DENSE_MAX_P`] = 11 and
-//!   `Rotation` from p = 12; the hand-written GEMM;
+//! - f64 off CUDA (no backend since Helmholtz CHA.19 removed the CPU runtime; Metal refuses
+//!   f64): `Dense` for p ≤ [`STATIC_F64_DENSE_MAX_P`] = 11 and `Rotation` from p = 12; the
+//!   hand-written GEMM;
 //! - the P2P layout of `P2pLayout::default_for`, the device's default chunk budget,
 //!   box-major;
 //! - the hand-written GEMM's layout and gather (Phase 6 T7; [`static_layout`],
@@ -90,7 +91,7 @@
 //! `Dense`. The near pairs do not move: under `Auto` the near rule's cost model is the host
 //! rule's whatever the device resolves to.
 //!
-//! On Metal and the CPU runtime the f64 boundary stays **provisional** (device-path.md
+//! Off CUDA the f64 boundary stays **provisional** (device-path.md
 //! §10.5; neither times f64 on a GPU). T10 measured the Metal f32 rotation at
 //! 0.7–3.0% of f32 peak (1.8–3.0% for p = 4–16), below every break-even efficiency of the
 //! spike's f64 model (13.2%, 5.4% and 3.8% of f64 peak at p = 8, 12 and 16 on an A100 or
@@ -172,10 +173,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use tetraleaf_kernels::p2p::{CPU_VECTOR_BITS, P2pLayout};
+use tetraleaf_kernels::p2p::P2pLayout;
 use tetraleaf_kernels::translate::{
-    CPU_GEMM_BLOCK, DEFAULT_SCRATCH_BYTES, Gather, GemmLayout, GemmPolicy, Orientation,
-    PlanSettings, default_scratch_bytes,
+    DEFAULT_SCRATCH_BYTES, Gather, GemmLayout, GemmPolicy, Orientation, PlanSettings,
+    default_scratch_bytes,
 };
 use tetraleaf_kernels::{BackendKind, Device, DeviceInfo, KernelError, Precision};
 use tetraleaf_math::CONVENTION_VERSION;
@@ -199,8 +200,9 @@ pub const MIN_BATCH: Duration = Duration::from_millis(10);
 /// The timed batches of a candidate; its time is their median.
 pub const BATCHES: usize = 5;
 
-/// The largest degree at which the static rule takes `Dense` in f64 on Metal and the CPU
-/// runtime (device-path.md §10.5, provisional); on CUDA it takes `Dense` outside
+/// The largest degree at which the static rule takes `Dense` in f64 off CUDA
+/// (device-path.md §10.5, provisional; no backend since Helmholtz CHA.19 removed the CPU
+/// runtime, and Metal refuses f64); on CUDA it takes `Dense` outside
 /// [`CUDA_PLANE_WAVE_F64`].
 pub const STATIC_F64_DENSE_MAX_P: usize = 11;
 
@@ -754,9 +756,8 @@ impl TuningHook {
 /// The static strategy of the device path for `Auto` on `backend` (module documentation,
 /// "The static rule"): on CUDA `PlaneWave` (merge and shift) at the degrees of
 /// [`CUDA_PLANE_WAVE_F64`] (6 to 20) and [`CUDA_PLANE_WAVE_F32`] (6 to 10) and `Dense` at the
-/// others (Helmholtz CH7.5e); on Metal
-/// and the CPU runtime `Dense` in f32, and in f64 `Dense` for p ≤ 11 and `Rotation` from
-/// p = 12.
+/// others (Helmholtz CH7.5e); on Metal `Dense` in f32, and in f64 (no backend since Helmholtz
+/// CHA.19) `Dense` for p ≤ 11 and `Rotation` from p = 12.
 pub fn static_strategy(backend: BackendKind, precision: Precision, p: usize) -> M2lStrategy {
     let plane_wave = match precision {
         Precision::F32 => CUDA_PLANE_WAVE_F32,
@@ -772,9 +773,9 @@ pub fn static_strategy(backend: BackendKind, precision: Precision, p: usize) -> 
 }
 
 /// Whether the library GEMM is a candidate for tables of order n in `precision` on
-/// `backend`: f32, p ≥ 8 (n ≥ 81), a GPU (`PlanSettings::library_candidate`).
-pub fn library_applies(backend: BackendKind, precision: Precision, n: usize) -> bool {
-    precision == Precision::F32 && n >= 81 && backend.is_gpu()
+/// `backend`: f32, p ≥ 8 (n ≥ 81) (`PlanSettings::library_candidate`; every backend is a GPU).
+pub fn library_applies(_backend: BackendKind, precision: Precision, n: usize) -> bool {
+    precision == Precision::F32 && n >= 81
 }
 
 /// The GEMM of a grouped level call of `kind` under the builder's `setting` (module
@@ -844,15 +845,14 @@ pub fn static_layout(info: &DeviceInfo, precision: Precision, n: usize) -> GemmL
 /// The gather of the hand-written GEMM by the static rule (Phase 6 T7): how it gets its
 /// input columns on `backend` in `precision` for tables of order n. On Metal fused: it is
 /// faster at every degree measured and slows no level call (measured at Phase 6 T7,
-/// `gemm_variants`; docs/phase6/README.md, decision 8). Elsewhere separate: the CPU runtime
-/// is the correctness backend, and on CUDA the best gather alternates with p, so the static
-/// rule keeps the separate one and the tuner offers both. Every gather gives the same bits,
-/// so the rule changes no output.
+/// `gemm_variants`; docs/phase6/README.md, decision 8). On CUDA separate: the best gather
+/// alternates with p, so the static rule keeps the separate one and the tuner offers both.
+/// Every gather gives the same bits, so the rule changes no output.
 pub fn static_gather(backend: BackendKind, precision: Precision, n: usize) -> Gather {
     let _ = (precision, n);
     match backend {
         BackendKind::Metal => Gather::Fused,
-        BackendKind::Cpu | BackendKind::Cuda => Gather::Separate,
+        BackendKind::Cuda => Gather::Separate,
     }
 }
 
@@ -863,8 +863,7 @@ pub fn static_p2p(info: &DeviceInfo) -> P2pLayout {
 
 /// The GEMM candidates of a grouped level call of `kind` for tables of order n, the
 /// static rule's first (module documentation, "What is chosen"): the hand-written kernel
-/// in the backend's default layout and others (on Metal 2 and 8 columns per unit; on the
-/// CPU runtime blocks of 4 rows of 8 columns and of 16 rows of 2 columns; on CUDA
+/// in the backend's default layout and others (on Metal 2 and 8 columns per unit; on CUDA
 /// [`cuda_gemm_layouts`]), with the static rule's gather; the shared-memory kernel in
 /// `GemmLayout::shared_for` where it fits (Phase 6 T7); the default layout and the
 /// shared-memory one with the other gather (Phase 6 T7); the library where it applies;
@@ -911,19 +910,6 @@ pub fn gemm_candidates(
                 per_unit: per_unit * 2,
             },
         ],
-        GemmLayout::Cpu { .. } => {
-            let rows = |b: u32| b.min(n.max(1) as u32);
-            vec![
-                GemmLayout::Cpu {
-                    block: rows(CPU_GEMM_BLOCK / 2),
-                    per_unit: 8,
-                },
-                GemmLayout::Cpu {
-                    block: rows(CPU_GEMM_BLOCK * 2),
-                    per_unit: 2,
-                },
-            ]
-        }
         GemmLayout::Shared { .. } => Vec::new(),
     };
     out.extend(others.into_iter().map(|layout| hand(layout, gather)));
@@ -992,13 +978,6 @@ pub fn p2p_candidates(info: &DeviceInfo) -> Vec<P2pLayout> {
     let first = static_p2p(info);
     let mut out = vec![first];
     match info.backend {
-        BackendKind::Cpu => {
-            for bits in [64, 128, 256] {
-                if bits != CPU_VECTOR_BITS {
-                    out.push(P2pLayout::Cpu { vector_bits: bits });
-                }
-            }
-        }
         BackendKind::Metal => {
             for units in [32, 64, 128] {
                 out.push(P2pLayout::Cube { units });
@@ -1701,7 +1680,7 @@ fn decode_decision(text: &str) -> Option<Decision> {
     }
 }
 
-/// `hand/cube/32/2/4/bm/sep/134217728`, `hand/cpu/8/4/bm/fused/…`,
+/// `hand/cube/32/2/4/bm/sep/134217728`,
 /// `hand/shared/32/8/4/16/bm/sep/…` or `library/f32/cm/sep/…`.
 fn encode_gemm(choice: &GemmChoice) -> String {
     let gemm = match choice.gemm {
@@ -1710,9 +1689,6 @@ fn encode_gemm(choice: &GemmChoice) -> String {
             columns,
             per_unit,
         }) => format!("hand/cube/{rows}/{columns}/{per_unit}"),
-        GemmKind::HandWritten(GemmLayout::Cpu { block, per_unit }) => {
-            format!("hand/cpu/{block}/{per_unit}")
-        }
         GemmKind::HandWritten(GemmLayout::Shared {
             rows,
             columns,
@@ -1739,13 +1715,6 @@ fn decode_gemm(text: &str) -> Option<GemmChoice> {
             GemmKind::HandWritten(GemmLayout::Cube {
                 rows: rows.parse().ok()?,
                 columns: columns.parse().ok()?,
-                per_unit: per_unit.parse().ok()?,
-            }),
-            rest,
-        ),
-        ["hand", "cpu", block, per_unit, ref rest @ ..] => (
-            GemmKind::HandWritten(GemmLayout::Cpu {
-                block: block.parse().ok()?,
                 per_unit: per_unit.parse().ok()?,
             }),
             rest,
@@ -1794,7 +1763,7 @@ fn decode_gemm(text: &str) -> Option<GemmChoice> {
     })
 }
 
-/// `dense=<gemm>`, `rotation`, `planewave`, `gemm=<gemm>`, `p2p=cube/64`, `p2p=plane/2`, `p2p=cpu/128`.
+/// `dense=<gemm>`, `rotation`, `planewave`, `gemm=<gemm>`, `p2p=cube/64`, `p2p=plane/2`.
 fn encode_candidate(candidate: &Candidate) -> String {
     match candidate {
         Candidate::Dense(choice) => format!("dense={}", encode_gemm(choice)),
@@ -1803,7 +1772,6 @@ fn encode_candidate(candidate: &Candidate) -> String {
         Candidate::Gemm(choice) => format!("gemm={}", encode_gemm(choice)),
         Candidate::P2p(P2pLayout::Cube { units }) => format!("p2p=cube/{units}"),
         Candidate::P2p(P2pLayout::Plane { planes }) => format!("p2p=plane/{planes}"),
-        Candidate::P2p(P2pLayout::Cpu { vector_bits }) => format!("p2p=cpu/{vector_bits}"),
     }
 }
 
@@ -1823,9 +1791,6 @@ fn decode_candidate(text: &str) -> Option<Candidate> {
             Some(Candidate::P2p(match layout {
                 "cube" => P2pLayout::Cube { units: number },
                 "plane" => P2pLayout::Plane { planes: number },
-                "cpu" => P2pLayout::Cpu {
-                    vector_bits: number,
-                },
                 _ => return None,
             }))
         }
@@ -1867,7 +1832,7 @@ mod tests {
             compiler: "test<msl>".into(),
             cubecl_version: tetraleaf_kernels::CUBECL_VERSION,
             f32: true,
-            f64: !backend.is_gpu(),
+            f64: backend == BackendKind::Cuda,
             plane_size: (32, 32),
             max_shared_memory: 32_768,
             max_units_per_cube: 1024,
@@ -1879,7 +1844,8 @@ mod tests {
     #[test]
     fn the_static_strategy_follows_the_readme_rule() {
         for p in 0..=20 {
-            for backend in [BackendKind::Cpu, BackendKind::Metal] {
+            {
+                let backend = BackendKind::Metal;
                 assert_eq!(
                     static_strategy(backend, Precision::F32, p),
                     M2lStrategy::Dense,
@@ -1891,7 +1857,8 @@ mod tests {
             } else {
                 M2lStrategy::Rotation
             };
-            for backend in [BackendKind::Cpu, BackendKind::Metal] {
+            {
+                let backend = BackendKind::Metal;
                 assert_eq!(
                     static_strategy(backend, Precision::F64, p),
                     want,
@@ -1920,7 +1887,7 @@ mod tests {
 
     #[test]
     fn the_static_gemm_follows_the_readme_rule() {
-        for backend in [BackendKind::Cpu, BackendKind::Metal, BackendKind::Cuda] {
+        for backend in [BackendKind::Metal, BackendKind::Cuda] {
             let info = info(backend);
             for p in 0..=20usize {
                 let n = (p + 1) * (p + 1);
@@ -1951,7 +1918,7 @@ mod tests {
                             Gather::Separate
                         }
                     );
-                    let library = precision == Precision::F32 && p >= 8 && backend.is_gpu();
+                    let library = precision == Precision::F32 && p >= 8;
                     for kind in [OperatorKind::M2m, OperatorKind::L2l, OperatorKind::M2l] {
                         let got = static_gemm(&info, precision, n, kind, DeviceGemm::Auto, None);
                         let want = if library && kind != OperatorKind::M2l {
@@ -2047,7 +2014,8 @@ mod tests {
 
     #[test]
     fn candidates_start_with_the_static_rule_and_guard_the_library() {
-        for backend in [BackendKind::Cpu, BackendKind::Metal] {
+        {
+            let backend = BackendKind::Metal;
             let info = info(backend);
             for p in [3usize, 8, 12] {
                 let n = (p + 1) * (p + 1);
@@ -2116,7 +2084,7 @@ mod tests {
             candidates.push(Candidate::Dense(c));
         }
         for c in gemm_candidates(
-            &self::info(BackendKind::Cpu),
+            &self::info(BackendKind::Cuda),
             Precision::F64,
             81,
             OperatorKind::M2l,
@@ -2132,7 +2100,7 @@ mod tests {
         }));
         for l in p2p_candidates(&info)
             .into_iter()
-            .chain(p2p_candidates(&self::info(BackendKind::Cpu)))
+            .chain(p2p_candidates(&self::info(BackendKind::Cuda)))
         {
             candidates.push(Candidate::P2p(l));
         }

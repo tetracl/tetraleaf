@@ -34,10 +34,8 @@
 //!     --device metal
 //! ```
 //!
-//! `--device cpu` runs the same on the CubeCL CPU runtime (correctness backend; its
-//! timings are not a Phase 4 target). `--quick` runs the C3.2 cube at p = 3 only. Metal
-//! needs a process with GPU access (outside the macOS sandbox). It initialises MPI and
-//! runs on one rank.
+//! `--quick` runs the C3.2 cube at p = 3 only. Metal needs a process with GPU access
+//! (outside the macOS sandbox). It initialises MPI and runs on one rank.
 
 use std::time::Instant;
 
@@ -64,9 +62,7 @@ struct Arguments {
 fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
-        eprintln!(
-            "usage: leaf_kernels --device cpu|metal|cuda [--threads n] [--quick]; got {args:?}"
-        );
+        eprintln!("usage: leaf_kernels --device metal|cuda [--threads n] [--quick]; got {args:?}");
         std::process::exit(2);
     };
     let mut parsed = Arguments {
@@ -164,7 +160,7 @@ struct Data {
 fn main() {
     let arguments = arguments();
     let Some(kind) = BackendKind::from_name(&arguments.device) else {
-        eprintln!("--device {}: expected cpu, metal or cuda", arguments.device);
+        eprintln!("--device {}: expected metal or cuda", arguments.device);
         std::process::exit(2);
     };
     let mut device = Device::open(kind).unwrap_or_else(|error| {
@@ -342,13 +338,13 @@ fn measure(
         .iter()
         .map(|c| device.upload(c).unwrap())
         .collect();
-    let mut layouts = vec![LeafLayout::default_for(device.info(), p, Precision::F32)];
-    if device.backend().is_gpu() {
-        layouts.push(LeafLayout::Cube {
+    let layouts = [
+        LeafLayout::default_for(device.info(), p, Precision::F32),
+        LeafLayout::Cube {
             units: 32,
             tile: 16,
-        });
-    }
+        },
+    ];
     let mut rows = Vec::new();
     for level in 0..data.nlevels {
         for kind in Kind::ALL {

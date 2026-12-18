@@ -58,9 +58,8 @@
 //! dipoles at the same points each source leaf of a row adds its charges first (the
 //! charge formulation above, operation for operation) and then its moments, as the host's
 //! P2P runs its two kernels per pair of leaves; one launch, no fused kernel. Dipoles carry
-//! one set of strengths, so a launch with dipoles has one vector. Separate kernels
-//! (`p2p_dipole_tiled_kernel`, `p2p_dipole_vector_kernel`) run the dipole kinds in the
-//! layouts below, with the same rows, blocks, tiles and order; the charge kernels are
+//! one set of strengths, so a launch with dipoles has one vector. A separate kernel
+//! (`p2p_dipole_tiled_kernel`) runs the dipole kinds in the layouts below, with the same rows, blocks, tiles and order; the charge kernels are
 //! unchanged. The tile of the GPU layouts holds 6 values per source instead of 4
 //! ([`P2pLayout::check_sources`]).
 //!
@@ -70,25 +69,13 @@
 //! | --- | --- | --- | --- |
 //! | [`Cube`](P2pLayout::Cube) | Metal (U = 64), CUDA (U = 32) | one cube of U units per target leaf; unit u owns targets u, u + U, … | staged in tiles of U mapped sources and charges in shared memory, `sync_cube` around each tile |
 //! | [`Plane`](P2pLayout::Plane) | none (a candidate, T12) | one plane per target leaf, several leaves per cube; lane l owns targets l, l + P, … | each plane stages its own tile of P sources, `sync_plane` around it |
-//! | [`Cpu`](P2pLayout::Cpu) | the CPU runtime | one unit per core, each a contiguous range of target leaves; targets in `Vector<T, N>` lanes, K vectors per block | broadcast one by one, no shared memory, no barrier |
 //!
-//! All three run the formulation above in the order above, so every test runs on every
-//! layout. Tile sizes and vector widths are comptime, so each (layout, precision,
+//! Both run the formulation above in the order above, so every test runs on every
+//! layout. Tile sizes are comptime, so each (layout, precision,
 //! gradients) is one compiled kernel. Leaves larger than one tile, the last partial tile
 //! or target block, and leaves without points run through the same code with masked
 //! units; the trip counts of every loop with a barrier are the same for every unit of
 //! the cube (or plane), so no barrier diverges.
-//!
-//! The CPU layout ([`cpu_vectors`]): vectors of N targets, by default the host's vector
-//! width ([`CPU_VECTOR_BITS`]: 128-bit NEON on aarch64, 4 × f32 or 2 × f64; 256-bit AVX2
-//! on x86_64, 8 × f32 or 4 × f64), and K vector blocks per unit, so that K N = 8 targets
-//! share each broadcast source (K = 2 in f32 and 4 in f64 on NEON, as T3's prototype and
-//! the NEON kernel of `tetraleaf-simd`). Its units per cube are capped by
-//! [`Device::limit_units`] (`threads(n)` of `tetraleaf-exec`, device-path.md §11). On the
-//! CPU runtime `inverse_sqrt` is fl(1 / fl(√r²)), correctly rounded `sqrt` and division.
-//!
-//! The GPU layouts also run on the CPU runtime (correctness only: its planes are one
-//! unit, and a kernel with shared memory gets a worker per unit, device-path.md F18).
 //!
 //! # Launch
 //!
@@ -117,14 +104,6 @@ pub const GPU_CUBE_UNITS: u32 = 64;
 /// device-path.md §18.2).
 pub const CUDA_CUBE_UNITS: u32 = 32;
 
-/// The vector width of the [`Cpu`](P2pLayout::Cpu) layout by default, in bits: the host's,
-/// 256 (AVX2) on x86_64 and 128 (NEON) elsewhere; timed on NEON alone.
-pub const CPU_VECTOR_BITS: u32 = if cfg!(target_arch = "x86_64") {
-    256
-} else {
-    128
-};
-
 /// The layout of a P2P launch (module documentation, "Layouts").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum P2pLayout {
@@ -140,28 +119,15 @@ pub enum P2pLayout {
         /// Planes per cube, at least 1.
         planes: u32,
     },
-    /// The CPU layout: targets in vectors of `vector_bits` bits ([`cpu_vectors`]), one
-    /// unit per core.
-    Cpu {
-        /// The vector width in bits: 64, 128, 256 or 512; by default
-        /// [`CPU_VECTOR_BITS`].
-        vector_bits: u32,
-    },
 }
 
 impl P2pLayout {
-    /// The default layout of a device: [`Cpu`](Self::Cpu) with the host's vector width
-    /// ([`CPU_VECTOR_BITS`]) on the CPU runtime, otherwise [`Cube`](Self::Cube) with
+    /// The default layout of a device: [`Cube`](Self::Cube) with
     /// [`GPU_CUBE_UNITS`] units on Metal and [`CUDA_CUBE_UNITS`] on CUDA (fewer if the
     /// device allows fewer per cube). Chosen at build from the backend (device-path.md
     /// §6.2, §6.5, §18.2).
     pub fn default_for(info: &DeviceInfo) -> Self {
         let units = match info.backend {
-            BackendKind::Cpu => {
-                return Self::Cpu {
-                    vector_bits: CPU_VECTOR_BITS,
-                };
-            }
             BackendKind::Metal => GPU_CUBE_UNITS,
             // Measured on the H100 (CUDA_CUBE_UNITS).
             BackendKind::Cuda => CUDA_CUBE_UNITS,
@@ -172,16 +138,11 @@ impl P2pLayout {
     }
 
     /// The target block and source tile of the layout on `info` in `precision`: U for
-    /// [`Cube`](Self::Cube), the plane size for [`Plane`](Self::Plane), K N for
-    /// [`Cpu`](Self::Cpu). Leaves of n points run ⌈n / tile⌉ blocks.
-    pub fn tile(self, info: &DeviceInfo, precision: Precision) -> usize {
+    /// [`Cube`](Self::Cube), the plane size for [`Plane`](Self::Plane). Leaves of n points run ⌈n / tile⌉ blocks.
+    pub fn tile(self, info: &DeviceInfo, _precision: Precision) -> usize {
         match self {
             Self::Cube { units } => units as usize,
             Self::Plane { .. } => info.plane_size.0 as usize,
-            Self::Cpu { vector_bits } => {
-                let (lanes, blocks) = cpu_vectors(vector_bits, precision);
-                lanes * blocks
-            }
         }
     }
 
@@ -191,9 +152,8 @@ impl P2pLayout {
     /// # Errors
     ///
     /// [`KernelError::UnsupportedLayout`] for zero units or planes, more units per cube
-    /// than the device allows, a tile larger than its shared memory, a plane layout on a
-    /// device whose plane size varies, or a vector width other than 64, 128, 256 or 512
-    /// bits.
+    /// than the device allows, a tile larger than its shared memory, or a plane layout on a
+    /// device whose plane size varies.
     pub fn check(self, info: &DeviceInfo, precision: Precision) -> Result<(), KernelError> {
         self.check_sources(info, precision, SourceKind::Charges)
     }
@@ -230,13 +190,6 @@ impl P2pLayout {
                 }
                 (planes.saturating_mul(min), planes.saturating_mul(min))
             }
-            Self::Cpu { vector_bits } => {
-                return if [64, 128, 256, 512].contains(&vector_bits) {
-                    Ok(())
-                } else {
-                    refuse(format!("vectors of {vector_bits} bits"))
-                };
-            }
         };
         if units == 0 {
             return refuse("no units".into());
@@ -260,27 +213,13 @@ impl P2pLayout {
 }
 
 impl fmt::Display for P2pLayout {
-    /// `cube (64 units)`, `plane (2 planes per cube)` or `cpu (vector lanes)`.
+    /// `cube (64 units)` or `plane (2 planes per cube)`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cube { units } => write!(f, "cube ({units} units)"),
             Self::Plane { planes } => write!(f, "plane ({planes} planes per cube)"),
-            Self::Cpu { vector_bits } => write!(f, "cpu ({vector_bits}-bit vectors)"),
         }
     }
-}
-
-/// The vector width N and the blocks K of the [`Cpu`](P2pLayout::Cpu) layout with
-/// vectors of `vector_bits` bits in `precision`: N = `vector_bits` / (32 or 64), at most
-/// 8, and K with K N = 8 targets per block, as T3's prototype and the NEON kernel of
-/// `tetraleaf-simd` (128 bits: N = 4, K = 2 in f32; N = 2, K = 4 in f64).
-pub fn cpu_vectors(vector_bits: u32, precision: Precision) -> (usize, usize) {
-    let element = match precision {
-        Precision::F32 => 32,
-        Precision::F64 => 64,
-    };
-    let lanes = (vector_bits as usize / element).clamp(1, 8);
-    (lanes, 8 / lanes)
 }
 
 /// The inputs of one level's P2P call ([`p2p`]): the near view of the level, the leaves'
@@ -478,169 +417,6 @@ fn p2p_tiled_kernel<F: Float>(
                 }
             }
             block += group;
-        }
-    }
-}
-
-/// The CPU layout: one cube, each unit a contiguous range of the rows; per row blocks of
-/// `blocks` vectors of N targets, every source of the row broadcast to them in turn.
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn p2p_vector_kernel<F: Float, N: Size>(
-    row_offsets: &[u32],
-    entries: &[u32],
-    leaves: &[u32],
-    source_offsets: &[u32],
-    target_offsets: &[u32],
-    sources: &[F],
-    target_input: &[F],
-    target_output: &mut [F],
-    source_base: u32,
-    input_base: u32,
-    output_base: u32,
-    first_leaf: u32,
-    nrows: u32,
-    vectors: u32,
-    #[comptime] blocks: usize,
-    #[comptime] gradients: bool,
-) {
-    let width = N::value();
-    let units = CUBE_DIM as usize;
-    let unit = UNIT_POS as usize;
-    let rows = nrows as usize;
-    let share = rows / units;
-    let extra = rows % units;
-    let mut first = unit * share + extra;
-    let mut count = share;
-    if unit < extra {
-        first = unit * share + unit;
-        count = share + 1;
-    }
-    // The vector of the cube (Phase 6 T5): its charges and its outputs.
-    let m = vectors as usize;
-    let v = CUBE_POS_Z as usize;
-    let zero = Vector::<F, N>::new(F::new(0.0f32));
-    let mut tx = Array::<Vector<F, N>>::new(blocks);
-    let mut ty = Array::<Vector<F, N>>::new(blocks);
-    let mut tz = Array::<Vector<F, N>>::new(blocks);
-    let mut ap = Array::<Vector<F, N>>::new(blocks);
-    let mut ax = Array::<Vector<F, N>>::new(blocks);
-    let mut ay = Array::<Vector<F, N>>::new(blocks);
-    let mut az = Array::<Vector<F, N>>::new(blocks);
-    for row in first..first + count {
-        let t_leaf = first_leaf as usize + row;
-        let t_first = target_offsets[t_leaf] as usize;
-        let n_t = target_offsets[t_leaf + 1] as usize - t_first;
-        let mut per_point = 1usize;
-        if gradients {
-            per_point = 4usize;
-        }
-        // The leaf's chunk holds the m vectors' potentials, then their gradients, one
-        // vector after the other (Phase 6 T5): this cube's vector v.
-        let chunk = output_base as usize + per_point * m * t_first;
-        let phi0 = chunk + v * n_t;
-        let grad0 = chunk + m * n_t + 3 * v * n_t;
-        let in0 = input_base as usize + 3 * t_first;
-        let e_first = row_offsets[row] as usize;
-        let e_last = row_offsets[row + 1] as usize;
-        let mut b0 = 0usize;
-        while b0 < n_t {
-            #[unroll]
-            for b in 0..blocks {
-                let mut vx = zero;
-                let mut vy = zero;
-                let mut vz = zero;
-                let mut vp = zero;
-                let mut vgx = zero;
-                let mut vgy = zero;
-                let mut vgz = zero;
-                #[unroll]
-                for l in 0..width {
-                    let t = b0 + b * width + l;
-                    if t < n_t {
-                        vx.insert(l, target_input[in0 + 3 * t]);
-                        vy.insert(l, target_input[in0 + 3 * t + 1]);
-                        vz.insert(l, target_input[in0 + 3 * t + 2]);
-                        vp.insert(l, target_output[phi0 + t]);
-                        if gradients {
-                            vgx.insert(l, target_output[grad0 + 3 * t]);
-                            vgy.insert(l, target_output[grad0 + 3 * t + 1]);
-                            vgz.insert(l, target_output[grad0 + 3 * t + 2]);
-                        }
-                    }
-                }
-                tx[b] = vx;
-                ty[b] = vy;
-                tz[b] = vz;
-                ap[b] = vp;
-                ax[b] = vgx;
-                ay[b] = vgy;
-                az[b] = vgz;
-            }
-            for e in e_first..e_last {
-                let j = entries[e] as usize;
-                let s_first = source_offsets[j] as usize;
-                let n_s = source_offsets[j + 1] as usize - s_first;
-                let base = source_base as usize + (3 + m) * s_first;
-                let mapped = j != t_leaf;
-                let c0 = frame::leaf_centre::<F>(leaves, j, t_leaf, 0usize);
-                let c1 = frame::leaf_centre::<F>(leaves, j, t_leaf, 1usize);
-                let c2 = frame::leaf_centre::<F>(leaves, j, t_leaf, 2usize);
-                let ratio = frame::leaf_ratio::<F>(leaves, j, t_leaf);
-                for k in 0..n_s {
-                    let mut y0 = sources[base + 3 * k];
-                    let mut y1 = sources[base + 3 * k + 1];
-                    let mut y2 = sources[base + 3 * k + 2];
-                    if mapped {
-                        y0 = fma(ratio, y0, c0);
-                        y1 = fma(ratio, y1, c1);
-                        y2 = fma(ratio, y2, c2);
-                    }
-                    let sx = Vector::<F, N>::new(y0);
-                    let sy = Vector::<F, N>::new(y1);
-                    let sz = Vector::<F, N>::new(y2);
-                    let q = Vector::<F, N>::new(sources[base + 3 * n_s + k * m + v]);
-                    #[unroll]
-                    for b in 0..blocks {
-                        let dx = tx[b] - sx;
-                        let dy = ty[b] - sy;
-                        let dz = tz[b] - sz;
-                        let r2 = fma(dz, dz, fma(dy, dy, dx * dx));
-                        let rho = select_many(r2.equal(&zero), zero, r2.inverse_sqrt());
-                        ap[b] = fma(q, rho, ap[b]);
-                        if gradients {
-                            let w = (q * rho) * (rho * rho);
-                            ax[b] = fma(-w, dx, ax[b]);
-                            ay[b] = fma(-w, dy, ay[b]);
-                            az[b] = fma(-w, dz, az[b]);
-                        }
-                    }
-                }
-            }
-            #[unroll]
-            for b in 0..blocks {
-                let vp = ap[b];
-                let vgx = ax[b];
-                let vgy = ay[b];
-                let vgz = az[b];
-                #[unroll]
-                for l in 0..width {
-                    let t = b0 + b * width + l;
-                    if t < n_t {
-                        target_output[phi0 + t] = vp.extract(l);
-                        if gradients {
-                            target_output[grad0 + 3 * t] = vgx.extract(l);
-                            target_output[grad0 + 3 * t + 1] = vgy.extract(l);
-                            target_output[grad0 + 3 * t + 2] = vgz.extract(l);
-                        }
-                    }
-                }
-            }
-            b0 += blocks * width;
         }
     }
 }
@@ -884,219 +660,6 @@ fn p2p_dipole_tiled_kernel<F: Float>(
     }
 }
 
-/// The CPU layout with dipole sources (Phase 6 T8d): the rows and target blocks of
-/// [`p2p_vector_kernel`], per source leaf of the row first its charges (if `charges`, that
-/// kernel's charge loop operation for operation) and then its moments, each broadcast with
-/// its mapped ŷ. One vector.
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn p2p_dipole_vector_kernel<F: Float, N: Size>(
-    row_offsets: &[u32],
-    entries: &[u32],
-    leaves: &[u32],
-    source_offsets: &[u32],
-    target_offsets: &[u32],
-    sources: &[F],
-    target_input: &[F],
-    target_output: &mut [F],
-    source_base: u32,
-    input_base: u32,
-    output_base: u32,
-    first_leaf: u32,
-    nrows: u32,
-    #[comptime] blocks: usize,
-    #[comptime] gradients: bool,
-    #[comptime] charges: bool,
-) {
-    let width = N::value();
-    let units = CUBE_DIM as usize;
-    let unit = UNIT_POS as usize;
-    let rows = nrows as usize;
-    let share = rows / units;
-    let extra = rows % units;
-    let mut first = unit * share + extra;
-    let mut count = share;
-    if unit < extra {
-        first = unit * share + unit;
-        count = share + 1;
-    }
-    let mut point_size = 6usize;
-    let mut charge_values = 0usize;
-    if charges {
-        point_size = 7usize;
-        charge_values = 1usize;
-    }
-    let zero = Vector::<F, N>::new(F::new(0.0f32));
-    let three = Vector::<F, N>::new(F::new(3.0f32));
-    let mut tx = Array::<Vector<F, N>>::new(blocks);
-    let mut ty = Array::<Vector<F, N>>::new(blocks);
-    let mut tz = Array::<Vector<F, N>>::new(blocks);
-    let mut ap = Array::<Vector<F, N>>::new(blocks);
-    let mut ax = Array::<Vector<F, N>>::new(blocks);
-    let mut ay = Array::<Vector<F, N>>::new(blocks);
-    let mut az = Array::<Vector<F, N>>::new(blocks);
-    for row in first..first + count {
-        let t_leaf = first_leaf as usize + row;
-        let t_first = target_offsets[t_leaf] as usize;
-        let n_t = target_offsets[t_leaf + 1] as usize - t_first;
-        let mut per_point = 1usize;
-        if gradients {
-            per_point = 4usize;
-        }
-        let chunk = output_base as usize + per_point * t_first;
-        let phi0 = chunk;
-        let grad0 = chunk + n_t;
-        let in0 = input_base as usize + 3 * t_first;
-        let e_first = row_offsets[row] as usize;
-        let e_last = row_offsets[row + 1] as usize;
-        let mut b0 = 0usize;
-        while b0 < n_t {
-            #[unroll]
-            for b in 0..blocks {
-                let mut vx = zero;
-                let mut vy = zero;
-                let mut vz = zero;
-                let mut vp = zero;
-                let mut vgx = zero;
-                let mut vgy = zero;
-                let mut vgz = zero;
-                #[unroll]
-                for l in 0..width {
-                    let t = b0 + b * width + l;
-                    if t < n_t {
-                        vx.insert(l, target_input[in0 + 3 * t]);
-                        vy.insert(l, target_input[in0 + 3 * t + 1]);
-                        vz.insert(l, target_input[in0 + 3 * t + 2]);
-                        vp.insert(l, target_output[phi0 + t]);
-                        if gradients {
-                            vgx.insert(l, target_output[grad0 + 3 * t]);
-                            vgy.insert(l, target_output[grad0 + 3 * t + 1]);
-                            vgz.insert(l, target_output[grad0 + 3 * t + 2]);
-                        }
-                    }
-                }
-                tx[b] = vx;
-                ty[b] = vy;
-                tz[b] = vz;
-                ap[b] = vp;
-                ax[b] = vgx;
-                ay[b] = vgy;
-                az[b] = vgz;
-            }
-            for e in e_first..e_last {
-                let j = entries[e] as usize;
-                let s_first = source_offsets[j] as usize;
-                let n_s = source_offsets[j + 1] as usize - s_first;
-                let base = source_base as usize + point_size * s_first;
-                let moments = base + 3 * n_s + charge_values * n_s;
-                let mapped = j != t_leaf;
-                let c0 = frame::leaf_centre::<F>(leaves, j, t_leaf, 0usize);
-                let c1 = frame::leaf_centre::<F>(leaves, j, t_leaf, 1usize);
-                let c2 = frame::leaf_centre::<F>(leaves, j, t_leaf, 2usize);
-                let ratio = frame::leaf_ratio::<F>(leaves, j, t_leaf);
-                // The charges of the leaf: the loop of `p2p_vector_kernel`.
-                if charges {
-                    for k in 0..n_s {
-                        let mut y0 = sources[base + 3 * k];
-                        let mut y1 = sources[base + 3 * k + 1];
-                        let mut y2 = sources[base + 3 * k + 2];
-                        if mapped {
-                            y0 = fma(ratio, y0, c0);
-                            y1 = fma(ratio, y1, c1);
-                            y2 = fma(ratio, y2, c2);
-                        }
-                        let sx = Vector::<F, N>::new(y0);
-                        let sy = Vector::<F, N>::new(y1);
-                        let sz = Vector::<F, N>::new(y2);
-                        let q = Vector::<F, N>::new(sources[base + 3 * n_s + k]);
-                        #[unroll]
-                        for b in 0..blocks {
-                            let dx = tx[b] - sx;
-                            let dy = ty[b] - sy;
-                            let dz = tz[b] - sz;
-                            let r2 = fma(dz, dz, fma(dy, dy, dx * dx));
-                            let rho = select_many(r2.equal(&zero), zero, r2.inverse_sqrt());
-                            ap[b] = fma(q, rho, ap[b]);
-                            if gradients {
-                                let w = (q * rho) * (rho * rho);
-                                ax[b] = fma(-w, dx, ax[b]);
-                                ay[b] = fma(-w, dy, ay[b]);
-                                az[b] = fma(-w, dz, az[b]);
-                            }
-                        }
-                    }
-                }
-                // The moments of the leaf.
-                for k in 0..n_s {
-                    let mut y0 = sources[base + 3 * k];
-                    let mut y1 = sources[base + 3 * k + 1];
-                    let mut y2 = sources[base + 3 * k + 2];
-                    let mut e0 = sources[moments + 3 * k];
-                    let mut e1 = sources[moments + 3 * k + 1];
-                    let mut e2 = sources[moments + 3 * k + 2];
-                    if mapped {
-                        y0 = fma(ratio, y0, c0);
-                        y1 = fma(ratio, y1, c1);
-                        y2 = fma(ratio, y2, c2);
-                        // r̂ d̂: a power of two times d̂, exact (CONVENTIONS §3.13).
-                        e0 = ratio * e0;
-                        e1 = ratio * e1;
-                        e2 = ratio * e2;
-                    }
-                    let sx = Vector::<F, N>::new(y0);
-                    let sy = Vector::<F, N>::new(y1);
-                    let sz = Vector::<F, N>::new(y2);
-                    let ex = Vector::<F, N>::new(e0);
-                    let ey = Vector::<F, N>::new(e1);
-                    let ez = Vector::<F, N>::new(e2);
-                    #[unroll]
-                    for b in 0..blocks {
-                        let wx = tx[b] - sx;
-                        let wy = ty[b] - sy;
-                        let wz = tz[b] - sz;
-                        let r2 = fma(wz, wz, fma(wy, wy, wx * wx));
-                        let rho = select_many(r2.equal(&zero), zero, r2.inverse_sqrt());
-                        let rho2 = rho * rho;
-                        let rho3 = rho * rho2;
-                        let s = fma(ez, wz, fma(ey, wy, ex * wx));
-                        ap[b] = fma(s, rho3, ap[b]);
-                        if gradients {
-                            let a = (three * s) * rho2;
-                            ax[b] = fma(rho3, fma(-a, wx, ex), ax[b]);
-                            ay[b] = fma(rho3, fma(-a, wy, ey), ay[b]);
-                            az[b] = fma(rho3, fma(-a, wz, ez), az[b]);
-                        }
-                    }
-                }
-            }
-            #[unroll]
-            for b in 0..blocks {
-                let vp = ap[b];
-                let vgx = ax[b];
-                let vgy = ay[b];
-                let vgz = az[b];
-                #[unroll]
-                for l in 0..width {
-                    let t = b0 + b * width + l;
-                    if t < n_t {
-                        target_output[phi0 + t] = vp.extract(l);
-                        if gradients {
-                            target_output[grad0 + 3 * t] = vgx.extract(l);
-                            target_output[grad0 + 3 * t + 1] = vgy.extract(l);
-                            target_output[grad0 + 3 * t + 2] = vgz.extract(l);
-                        }
-                    }
-                }
-            }
-            b0 += blocks * width;
-        }
-    }
-}
-
 /// The frames of every entry of the rows: (ĉ₀, ĉ₁, ĉ₂, r̂) per entry, (0, 0, 0, 1) for the
 /// leaf itself; rows in blocks of `chunk` per unit and stride.
 #[cube(launch_unchecked)]
@@ -1206,8 +769,7 @@ pub(crate) fn cube_grid(info: &DeviceInfo, cubes: usize) -> (u32, u32) {
 /// charges (module documentation, "Dipoles").
 ///
 /// A call without rows or entries launches nothing. One launch otherwise, which
-/// allocates nothing; on the CPU layout its units per cube are at most
-/// [`Device::units_cap`].
+/// allocates nothing.
 ///
 /// # Errors
 ///
@@ -1295,168 +857,86 @@ pub fn p2p<T: DeviceFloat>(
         target_input.offset() as u32,
         target_output.offset() as u32,
     );
-    // One cube (or, on the CPU layout, one grid) per charge vector, along z (Phase 6 T5).
+    // One grid of cubes per charge vector, along z (Phase 6 T5).
     let vectors = u32::try_from(vectors).expect("the charge vectors fit in u32");
     let client = device.client().clone();
     let charges = source_kind.has_charges();
-    match layout {
-        P2pLayout::Cube { .. } | P2pLayout::Plane { .. } if source_kind.has_dipoles() => {
-            let (group, groups, plane_sync) = match layout {
-                P2pLayout::Cube { units } => (units as usize, 1usize, false),
-                P2pLayout::Plane { planes } => (info.plane_size.0 as usize, planes as usize, true),
-                P2pLayout::Cpu { .. } => unreachable!("the CPU layout is launched below"),
-            };
-            let (cubes_x, cubes_y) = cube_grid(&info, nrows.div_ceil(groups));
-            // SAFETY: as for the charge kernel below, with one vector (asserted above): every
-            // handle is a whole buffer with its element count; rows, entries, leaves and
-            // offsets are within the bounds checked above; each leaf's chunk of 6 or 7 values
-            // per point (its triples, its charges if any, its moments) lies within the source
-            // store, whose length was asserted against the total, and each target's outputs
-            // within the target output. Shared memory holds group · groups values per array,
-            // and a unit touches its group's region only. Rows at or past nrows do nothing.
-            unsafe {
-                p2p_dipole_tiled_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(cubes_x, cubes_y, 1),
-                    CubeDim::new_1d((group * groups) as u32),
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    bases.0,
-                    bases.1,
-                    bases.2,
-                    first_leaf as u32,
-                    nrows as u32,
-                    group,
-                    groups,
-                    plane_sync,
-                    gradients,
-                    charges,
-                );
-            }
+    let (group, groups, plane_sync) = match layout {
+        P2pLayout::Cube { units } => (units as usize, 1usize, false),
+        P2pLayout::Plane { planes } => (info.plane_size.0 as usize, planes as usize, true),
+    };
+    let (cubes_x, cubes_y) = cube_grid(&info, nrows.div_ceil(groups));
+    if source_kind.has_dipoles() {
+        // SAFETY: as for the charge kernel below, with one vector (asserted above): every
+        // handle is a whole buffer with its element count; rows, entries, leaves and
+        // offsets are within the bounds checked above; each leaf's chunk of 6 or 7 values
+        // per point (its triples, its charges if any, its moments) lies within the source
+        // store, whose length was asserted against the total, and each target's outputs
+        // within the target output. Shared memory holds group · groups values per array,
+        // and a unit touches its group's region only. Rows at or past nrows do nothing.
+        unsafe {
+            p2p_dipole_tiled_kernel::launch_unchecked::<T>(
+                &client,
+                CubeCount::Static(cubes_x, cubes_y, 1),
+                CubeDim::new_1d((group * groups) as u32),
+                BufferArg::from_raw_parts(ro, ro_len),
+                BufferArg::from_raw_parts(en, en_len),
+                BufferArg::from_raw_parts(lv, lv_len),
+                BufferArg::from_raw_parts(so, so_len),
+                BufferArg::from_raw_parts(to, to_len),
+                BufferArg::from_raw_parts(sh, sh_len),
+                BufferArg::from_raw_parts(ih, ih_len),
+                BufferArg::from_raw_parts(oh, oh_len),
+                bases.0,
+                bases.1,
+                bases.2,
+                first_leaf as u32,
+                nrows as u32,
+                group,
+                groups,
+                plane_sync,
+                gradients,
+                charges,
+            );
         }
-        P2pLayout::Cpu { vector_bits } if source_kind.has_dipoles() => {
-            let (lanes, blocks) = cpu_vectors(vector_bits, T::FLOAT);
-            let units = (device.units_cap() as usize)
-                .min(info.max_units_per_cube.max(1) as usize)
-                .min(nrows)
-                .max(1);
-            // SAFETY: as for the charge kernel below, with one vector (asserted above): every
-            // handle is a whole buffer with its element count; rows, entries, leaves and
-            // offsets are within the bounds checked above, and every chunk within its store.
-            // Each unit covers its own contiguous range of rows, so no two units write one
-            // output value; lanes past a leaf's points are neither loaded nor stored.
-            unsafe {
-                p2p_dipole_vector_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(1, 1, 1),
-                    CubeDim::new_1d(units as u32),
-                    lanes,
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    bases.0,
-                    bases.1,
-                    bases.2,
-                    first_leaf as u32,
-                    nrows as u32,
-                    blocks,
-                    gradients,
-                    charges,
-                );
-            }
-        }
-        P2pLayout::Cube { .. } | P2pLayout::Plane { .. } => {
-            let (group, groups, plane_sync) = match layout {
-                P2pLayout::Cube { units } => (units as usize, 1usize, false),
-                P2pLayout::Plane { planes } => (info.plane_size.0 as usize, planes as usize, true),
-                P2pLayout::Cpu { .. } => unreachable!("the CPU layout is launched below"),
-            };
-            let (cubes_x, cubes_y) = cube_grid(&info, nrows.div_ceil(groups));
-            // SAFETY: every handle is a whole buffer with its element count, as
-            // `from_raw_parts` requires. The kernel reads row offsets r and r + 1 of rows
-            // r < nrows (the view has nrows + 1, validated CSR) and their entries, each
-            // below the bounds checked above: the leaf coordinates at 4 j + c, the source
-            // offsets at j and j + 1, and the target offsets at first_leaf + r + 1 ≤
-            // nleaves. Offsets are validated CSR (`PointOffsets`), so each leaf's chunk
-            // lies within the store, whose length was asserted against the totals:
-            // sources at base + (3 + m) P_j + i < base + (3 + m) total, target input and
-            // output likewise, the cube's vector v < m (the z extent) at its own offsets of
-            // the leaf's chunks (charge i m + v, outputs v n and m n + 3 v n). Shared memory
-            // holds group · groups values per array, and a unit touches its group's region
-            // only. Rows at or past nrows (the last cube of a plane layout or a 2-D grid)
-            // do nothing.
-            unsafe {
-                p2p_tiled_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(cubes_x, cubes_y, vectors),
-                    CubeDim::new_1d((group * groups) as u32),
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    bases.0,
-                    bases.1,
-                    bases.2,
-                    first_leaf as u32,
-                    nrows as u32,
-                    vectors,
-                    group,
-                    groups,
-                    plane_sync,
-                    gradients,
-                );
-            }
-        }
-        P2pLayout::Cpu { vector_bits } => {
-            let (lanes, blocks) = cpu_vectors(vector_bits, T::FLOAT);
-            let units = (device.units_cap() as usize)
-                .min(info.max_units_per_cube.max(1) as usize)
-                .min(nrows)
-                .max(1);
-            // SAFETY: as for the tiled kernel: every handle is a whole buffer with its
-            // element count; rows, entries, leaves and offsets are within the bounds
-            // checked above, and every chunk within its store. Each unit covers its own
-            // contiguous range of rows of its cube's vector, so no two units write one
-            // output value; lanes past a leaf's points are neither loaded nor stored.
-            unsafe {
-                p2p_vector_kernel::launch_unchecked::<T>(
-                    &client,
-                    CubeCount::Static(1, 1, vectors),
-                    CubeDim::new_1d(units as u32),
-                    lanes,
-                    BufferArg::from_raw_parts(ro, ro_len),
-                    BufferArg::from_raw_parts(en, en_len),
-                    BufferArg::from_raw_parts(lv, lv_len),
-                    BufferArg::from_raw_parts(so, so_len),
-                    BufferArg::from_raw_parts(to, to_len),
-                    BufferArg::from_raw_parts(sh, sh_len),
-                    BufferArg::from_raw_parts(ih, ih_len),
-                    BufferArg::from_raw_parts(oh, oh_len),
-                    bases.0,
-                    bases.1,
-                    bases.2,
-                    first_leaf as u32,
-                    nrows as u32,
-                    vectors,
-                    blocks,
-                    gradients,
-                );
-            }
+    } else {
+        // SAFETY: every handle is a whole buffer with its element count, as
+        // `from_raw_parts` requires. The kernel reads row offsets r and r + 1 of rows
+        // r < nrows (the view has nrows + 1, validated CSR) and their entries, each
+        // below the bounds checked above: the leaf coordinates at 4 j + c, the source
+        // offsets at j and j + 1, and the target offsets at first_leaf + r + 1 ≤
+        // nleaves. Offsets are validated CSR (`PointOffsets`), so each leaf's chunk
+        // lies within the store, whose length was asserted against the totals:
+        // sources at base + (3 + m) P_j + i < base + (3 + m) total, target input and
+        // output likewise, the cube's vector v < m (the z extent) at its own offsets of
+        // the leaf's chunks (charge i m + v, outputs v n and m n + 3 v n). Shared memory
+        // holds group · groups values per array, and a unit touches its group's region
+        // only. Rows at or past nrows (the last cube of a plane layout or a 2-D grid)
+        // do nothing.
+        unsafe {
+            p2p_tiled_kernel::launch_unchecked::<T>(
+                &client,
+                CubeCount::Static(cubes_x, cubes_y, vectors),
+                CubeDim::new_1d((group * groups) as u32),
+                BufferArg::from_raw_parts(ro, ro_len),
+                BufferArg::from_raw_parts(en, en_len),
+                BufferArg::from_raw_parts(lv, lv_len),
+                BufferArg::from_raw_parts(so, so_len),
+                BufferArg::from_raw_parts(to, to_len),
+                BufferArg::from_raw_parts(sh, sh_len),
+                BufferArg::from_raw_parts(ih, ih_len),
+                BufferArg::from_raw_parts(oh, oh_len),
+                bases.0,
+                bases.1,
+                bases.2,
+                first_leaf as u32,
+                nrows as u32,
+                vectors,
+                group,
+                groups,
+                plane_sync,
+                gradients,
+            );
         }
     }
     device.count_launch();
@@ -1538,7 +1018,7 @@ mod tests {
             f64: true,
             plane_size: plane,
             max_shared_memory: 32 * 1024,
-            max_units_per_cube: if backend.is_gpu() { 1024 } else { 16 },
+            max_units_per_cube: 1024,
             max_cube_count: (65_535, 65_535, 65_535),
             max_memory: None,
         }
@@ -1546,12 +1026,6 @@ mod tests {
 
     #[test]
     fn defaults_follow_the_backend() {
-        assert_eq!(
-            P2pLayout::default_for(&info(BackendKind::Cpu, (1, 1))),
-            P2pLayout::Cpu {
-                vector_bits: CPU_VECTOR_BITS
-            }
-        );
         assert_eq!(
             P2pLayout::default_for(&info(BackendKind::Metal, (32, 32))),
             P2pLayout::Cube { units: 64 }
@@ -1568,7 +1042,6 @@ mod tests {
         for layout in [
             P2pLayout::Cube { units: 64 },
             P2pLayout::Plane { planes: 4 },
-            P2pLayout::Cpu { vector_bits: 128 },
         ] {
             assert!(layout.check(&metal, Precision::F32).is_ok(), "{layout}");
         }
@@ -1611,36 +1084,6 @@ mod tests {
                 .check(&varying, Precision::F32)
                 .is_err()
         );
-        let cpu = info(BackendKind::Cpu, (1, 1));
-        assert!(
-            P2pLayout::Cube { units: 64 }
-                .check(&cpu, Precision::F32)
-                .is_err()
-        );
-        assert_eq!(P2pLayout::Plane { planes: 8 }.tile(&cpu, Precision::F32), 1);
-        assert_eq!(
-            P2pLayout::Cpu { vector_bits: 128 }.tile(&cpu, Precision::F64),
-            8
-        );
-        assert!(
-            P2pLayout::Cpu { vector_bits: 96 }
-                .check(&cpu, Precision::F32)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn cpu_vectors_hold_eight_targets_per_block() {
-        for bits in [64, 128, 256, 512] {
-            for precision in [Precision::F32, Precision::F64] {
-                let (lanes, blocks) = cpu_vectors(bits, precision);
-                assert_eq!(lanes * blocks, 8, "{bits} bits, {precision}");
-            }
-        }
-        assert_eq!(cpu_vectors(128, Precision::F32), (4, 2));
-        assert_eq!(cpu_vectors(128, Precision::F64), (2, 4));
-        assert_eq!(cpu_vectors(256, Precision::F32), (8, 1));
-        assert_eq!(cpu_vectors(256, Precision::F64), (4, 2));
     }
 
     #[test]

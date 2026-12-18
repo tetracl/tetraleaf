@@ -58,32 +58,14 @@ fn sum_tolerance<T: Real>() -> f64 {
     }
 }
 
-/// The layouts a backend runs in these tests: its default and the others (on a GPU the
-/// cube layouts of Metal, 64 units, and CUDA, 32 units; Phase 4S T7). On the CPU
-/// runtime the CPU layout runs with 128- and 256-bit vectors (the defaults of aarch64 and
-/// x86_64, so that either host tests both), the cube layout has up to 8 units (it allows
-/// at most one unit per core: 4 on the CI runner) and the plane layout's planes are one
-/// unit, up to 4 of them.
-fn layouts(device: &Device) -> Vec<P2pLayout> {
-    match device.backend() {
-        BackendKind::Cpu => {
-            let units = device.info().max_units_per_cube.clamp(1, 8);
-            vec![
-                P2pLayout::Cpu { vector_bits: 128 },
-                P2pLayout::Cpu { vector_bits: 256 },
-                P2pLayout::Cube { units },
-                P2pLayout::Plane {
-                    planes: units.min(4),
-                },
-            ]
-        }
-        _ => vec![
-            P2pLayout::Cube { units: 64 },
-            P2pLayout::Cube { units: 32 },
-            P2pLayout::Plane { planes: 2 },
-            P2pLayout::Cpu { vector_bits: 128 },
-        ],
-    }
+/// The layouts a backend runs in these tests: the cube layouts of Metal, 64 units, and
+/// CUDA, 32 units (Phase 4S T7), and the plane layout.
+fn layouts(_device: &Device) -> Vec<P2pLayout> {
+    vec![
+        P2pLayout::Cube { units: 64 },
+        P2pLayout::Cube { units: 32 },
+        P2pLayout::Plane { planes: 2 },
+    ]
 }
 
 /// A leaf of a test problem: its level and index, its sources (leaf-scaled, with
@@ -1322,9 +1304,9 @@ fn several_vectors(device: &mut Device) {
     each_precision!(device, body);
 }
 
-/// On the CPU runtime every operation of the formulation is correctly rounded or an
-/// explicit fma, so the three layouts give the same bits; reported, not part of the
-/// contract (§3.13 allows contraction to differ).
+/// Whether the layouts give the same bits: reported, not part of the contract (§3.13
+/// allows contraction to differ; on the CPU runtime, until Helmholtz CHA.19, every
+/// operation of the formulation was correctly rounded or an explicit fma, so they did).
 fn layouts_agree(device: &mut Device) {
     fn body<T: Real>(device: &mut Device) {
         let mut rng = SplitMix64::new(0x7e57_0007);
@@ -1352,17 +1334,6 @@ fn layouts_agree(device: &mut Device) {
     each_precision!(device, body);
 }
 
-tests_on!(
-    cpu: pair_terms,
-    sums,
-    coincident,
-    frames,
-    domain_ends,
-    accumulation_and_empty_calls,
-    invariance_and_determinism,
-    layouts_agree,
-    several_vectors,
-);
 tests_on!(
     metal: pair_terms,
     sums,

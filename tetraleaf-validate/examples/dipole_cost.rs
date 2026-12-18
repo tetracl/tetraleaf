@@ -63,7 +63,7 @@ fn arguments() -> Arguments {
     let usage = || -> ! {
         eprintln!(
             "usage: dipole_cost [--n N] [--dist cube|plummer] [--degrees p,p,…] \
-             [--precision f64|f32] [--threads t] [--backend host|cpu|metal|cuda] \
+             [--precision f64|f32] [--threads t] [--backend host|metal|cuda] \
              [--repeats r] [--dipole-fallback none|p2m,p2l,p2p]; got {args:?}"
         );
         std::process::exit(2);

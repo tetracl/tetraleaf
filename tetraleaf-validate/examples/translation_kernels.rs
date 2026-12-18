@@ -44,10 +44,8 @@
 //!     -- --device metal
 //! ```
 //!
-//! `--device cpu` runs the same on the CubeCL CPU runtime (correctness backend; its
-//! timings are not a Phase 4 target). `--quick` runs the C3.2 cube at p = 3 only. Metal
-//! needs a process with GPU access (outside the macOS sandbox). It initialises MPI and
-//! runs on one rank.
+//! `--quick` runs the C3.2 cube at p = 3 only. Metal needs a process with GPU access
+//! (outside the macOS sandbox). It initialises MPI and runs on one rank.
 //!
 //! Options of Phase 4S T7 (without them a run is as before):
 //! - `--precision f32|f64` (default f32): the precision of the tables and coefficients;
@@ -115,7 +113,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: translation_kernels --device cpu|metal|cuda [--quick] [--precision \
+            "usage: translation_kernels --device metal|cuda [--quick] [--precision \
              f32|f64] [--n N] [--degrees p,p,...] [--gemm rows,columns,per_unit]; got {args:?}"
         );
         std::process::exit(2);
@@ -238,7 +236,7 @@ struct Row {
 fn main() {
     let arguments = arguments();
     let Some(kind) = BackendKind::from_name(&arguments.device) else {
-        eprintln!("--device {}: expected cpu, metal or cuda", arguments.device);
+        eprintln!("--device {}: expected metal or cuda", arguments.device);
         std::process::exit(2);
     };
     let mut device = Device::open(kind).unwrap_or_else(|error| {
@@ -356,7 +354,7 @@ fn print_header<T: Value>(device: &Device, arguments: &Arguments) {
     };
     println!("| peak | {peak}; GFLOP/s counts 2 n² per column |");
     match (T::FLOAT, device.backend()) {
-        (Precision::F32, BackendKind::Cpu | BackendKind::Metal) => println!(
+        (Precision::F32, BackendKind::Metal) => println!(
             "| precision | f32 (f64 not timed: Metal has no f64; CUDA type-checked only) |"
         ),
         (precision, backend) => {

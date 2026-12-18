@@ -391,7 +391,7 @@ impl OutputOrder {
 /// `out[i] = T(f64(φ̂) / scales[2 j])`, and with `gradients` `out[n + 3 i + c] =
 /// T(f64(ĝ_c) / scales[2 j + 1])` for the n targets. Bit for bit the host loop
 /// `T::from_f64(x.to_f64() / scale)` where the device divides f64 correctly rounded and
-/// rounds to nearest (the CPU runtime and CUDA, device-path.md F27, F33), and subnormal
+/// rounds to nearest (CUDA, device-path.md F27, F33), and subnormal
 /// results are not flushed.
 ///
 /// With m = `vectors` charge vectors (Phase 6 T5; CONVENTIONS §3.13, "Several charge

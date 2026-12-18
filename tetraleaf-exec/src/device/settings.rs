@@ -27,23 +27,18 @@ impl Backend {
     pub(crate) fn kind(self) -> Option<BackendKind> {
         match self {
             Self::Host => None,
-            Self::Cpu => Some(BackendKind::Cpu),
             Self::Metal => Some(BackendKind::Metal),
             Self::Cuda => Some(BackendKind::Cuda),
         }
     }
 }
 
-/// Opens the device of `backend` for values of `T` at step 1 of `build`, with the CPU
-/// runtime's units capped at `threads`; `None` for the host.
-pub(crate) fn open_device<T: Stored>(
-    backend: Backend,
-    threads: usize,
-) -> Result<Option<Device>, SettingsError> {
+/// Opens the device of `backend` for values of `T` at step 1 of `build`; `None` for the host.
+pub(crate) fn open_device<T: Stored>(backend: Backend) -> Result<Option<Device>, SettingsError> {
     let Some(kind) = backend.kind() else {
         return Ok(None);
     };
-    let mut device = Device::open(kind).map_err(|error| match error {
+    let device = Device::open(kind).map_err(|error| match error {
         KernelError::NotCompiled { .. } => SettingsError::BackendNotCompiled { backend },
         _ => SettingsError::NoDevice { backend },
     })?;
@@ -54,7 +49,6 @@ pub(crate) fn open_device<T: Stored>(
     if !device.supports(precision) {
         return Err(SettingsError::PrecisionUnsupported { backend });
     }
-    device.limit_units(u32::try_from(threads).unwrap_or(u32::MAX));
     Ok(Some(device))
 }
 
@@ -80,8 +74,8 @@ pub struct DeviceOptions {
     /// by default.
     pub reduction: DeviceReduction,
     /// The scratch budget of the device translations in bytes; `None` for the device's
-    /// default, `tetraleaf_kernels::translate::default_scratch_bytes` (128 MB on Metal and the CPU
-    /// runtime, 2 GB on CUDA; Phase 4S T7).
+    /// default, `tetraleaf_kernels::translate::default_scratch_bytes` (128 MB on Metal, 2 GB on
+    /// CUDA; Phase 4S T7).
     pub scratch_budget: Option<u64>,
     /// How M2L runs on the device under `PlaneWave` (Helmholtz CH7.5b);
     /// [`DevicePlaneWave::Kernels`] by default (Helmholtz CH7.5c).
@@ -119,10 +113,9 @@ pub struct RankPlacement {
     /// The ranks on the node, which share its device.
     pub local_ranks: usize,
     /// The cores of the node as the system reports them
-    /// (`std::thread::available_parallelism`), which the CPU runtime's ranks share.
+    /// (`std::thread::available_parallelism`).
     pub cores: usize,
-    /// The `threads(n)` of the builder: on the CPU runtime the units per cube, capped at
-    /// `cores / local_ranks` ([`DeviceReport::cpu_units`]).
+    /// The `threads(n)` of the builder.
     pub threads: usize,
     /// Whether the tuning decisions of this rank follow rank 0's (several ranks with a
     /// tuning cache, docs/design/distributed-fmm.md §7.6): rank 0's M2L strategy, and the
@@ -142,16 +135,6 @@ impl Default for RankPlacement {
             threads: 1,
             follows_rank0: false,
         }
-    }
-}
-
-impl RankPlacement {
-    /// The units per cube of the CPU runtime's launches for this rank: `threads(n)`,
-    /// capped so that the ranks of the node together stay within its cores (at least one;
-    /// device-path.md §11).
-    pub fn cpu_units(&self) -> usize {
-        self.threads
-            .min((self.cores / self.local_ranks.max(1)).max(1))
     }
 }
 
@@ -253,16 +236,12 @@ impl ExchangeLists {
 impl DeviceP2pLayout {
     /// The kernel layout of this choice on the device `info`: for
     /// [`Auto`](DeviceP2pLayout::Auto) the default of `tetraleaf-kernels`
-    /// (`P2pLayout::default_for`: the CPU layout on the CPU runtime, the cube layout of
-    /// 64 units on the GPUs).
+    /// (`P2pLayout::default_for`: the cube layout of 64 units on Metal, of 32 on CUDA).
     pub fn resolve(self, info: &DeviceInfo) -> P2pLayout {
         match self {
             Self::Auto => P2pLayout::default_for(info),
             Self::Cube(units) => P2pLayout::Cube { units },
             Self::Plane(planes) => P2pLayout::Plane { planes },
-            Self::Cpu => P2pLayout::Cpu {
-                vector_bits: tetraleaf_kernels::p2p::CPU_VECTOR_BITS,
-            },
         }
     }
 }
@@ -284,15 +263,15 @@ pub const METAL_PLANE_WAVE_BUDGET: u64 = 1 << 30;
 /// The budget of one chunk of a plane-wave level call by default on the device `info`:
 /// [`METAL_PLANE_WAVE_BUDGET`] on Metal, at most an eighth of the memory the device reports
 /// and never below `tetraleaf_kernels::translate::DEFAULT_SCRATCH_BYTES` (128 MB), as the
-/// translation budget is bounded on CUDA; elsewhere the translation scratch budget,
-/// `default_scratch_bytes` (128 MB on the CPU runtime, 2 GB on CUDA, where a larger budget
-/// gains little; measured at Helmholtz CH7.5c).
+/// translation budget is bounded on CUDA; on CUDA the translation scratch budget,
+/// `default_scratch_bytes` (2 GB, where a larger budget gains little; measured at Helmholtz
+/// CH7.5c).
 pub fn default_plane_wave_budget(info: &DeviceInfo) -> u64 {
     match info.backend {
         BackendKind::Metal => METAL_PLANE_WAVE_BUDGET
             .min(info.max_memory.map_or(u64::MAX, |m| m / 8))
             .max(DEFAULT_SCRATCH_BYTES),
-        BackendKind::Cpu | BackendKind::Cuda => default_scratch_bytes(info),
+        BackendKind::Cuda => default_scratch_bytes(info),
     }
 }
 
@@ -301,8 +280,7 @@ impl DevicePlaneWaveLayout {
     /// [`Auto`](DevicePlaneWaveLayout::Auto) by backend and p (Helmholtz CH7.5c): on CUDA
     /// from [`CUDA_PLANE_WAVE_WIDE_FROM`] a cube of [`CUDA_PLANE_WAVE_WIDE_UNITS`] units (at
     /// most the device's units per cube), otherwise the default of `tetraleaf-kernels`
-    /// ([`PlaneWaveLayout::default_for`]: the CPU layout on the CPU runtime, a cube of
-    /// `GPU_UNITS` = 128 units on the GPUs).
+    /// ([`PlaneWaveLayout::default_for`]: a cube of `GPU_UNITS` = 128 units).
     pub fn resolve(self, info: &DeviceInfo, p: usize) -> PlaneWaveLayout {
         match self {
             Self::Auto if info.backend == BackendKind::Cuda && p >= CUDA_PLANE_WAVE_WIDE_FROM => {
@@ -319,13 +297,12 @@ impl DevicePlaneWaveLayout {
 impl DeviceLeafLayout {
     /// The kernel layout of this choice on the device `info` at degree p in `T`: for
     /// [`Auto`](DeviceLeafLayout::Auto) the default of `tetraleaf-kernels`
-    /// (`LeafLayout::default_for`: the CPU layout on the CPU runtime, the cube layout of
-    /// 64 units with tiles of up to 32 points on the GPUs).
+    /// (`LeafLayout::default_for`: the cube layout of 64 units (32 on CUDA) with tiles of up
+    /// to 32 points).
     pub fn resolve<T: DeviceFloat>(self, info: &DeviceInfo, p: usize) -> LeafLayout {
         match self {
             Self::Auto => LeafLayout::default_for(info, p, T::FLOAT),
             Self::Cube { units, tile } => LeafLayout::Cube { units, tile },
-            Self::Cpu => LeafLayout::Cpu,
         }
     }
 }

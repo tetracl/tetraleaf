@@ -79,7 +79,8 @@ variable rebuilds everything.
 | `.home-marker` | the time of the first setup, for `check-home.sh` |
 
 Where things land that would otherwise go to the home directory:
-- the `tracel-llvm` bundle (CubeCL's CPU runtime and CUDA's LLVM): downloaded into
+- the `tracel-llvm` bundle (CUDA's LLVM, NVPTX; also CubeCL's CPU runtime's until Helmholtz
+  CHA.19 removed it): downloaded into
   `$HOME/.cache/tracel` (only `HOME` moves it), so `home/.cache/tracel/`; installed
   into `$XDG_DATA_HOME/tracel`, so `share/tracel/`;
 - cargo and rustup: `rust/`;

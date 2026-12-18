@@ -65,11 +65,9 @@
 //!     --device metal [--table-cache DIR]
 //! ```
 //!
-//! `--device cpu` runs the same on the CubeCL CPU runtime (correctness backend; its
-//! timings are not a Phase 4 target; use `--quick` there). `--quick` runs the C3.2 cube
-//! at p = 3 only and skips the gate and the budget sweep. `--table-cache DIR` loads and
-//! stores the tables there (`tetraleaf_tables::TableCache`). Metal needs a process with GPU
-//! access (outside the macOS sandbox). It initialises MPI and runs on one rank.
+//! `--quick` runs the C3.2 cube at p = 3 only and skips the gate and the budget sweep.
+//! `--table-cache DIR` loads and stores the tables there (`tetraleaf_tables::TableCache`).
+//! Metal needs a process with GPU access (outside the macOS sandbox). It initialises MPI and runs on one rank.
 //!
 //! Options of Phase 4S T7 (without them a run is as before):
 //! - `--precision f32|f64` (default f32): the precision of the tables, multipoles and
@@ -149,7 +147,7 @@ fn arguments() -> Arguments {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = || -> ! {
         eprintln!(
-            "usage: m2l_kernels --device cpu|metal|cuda [--threads n] [--quick] \
+            "usage: m2l_kernels --device metal|cuda [--threads n] [--quick] \
              [--orientation] [--table-cache DIR] [--precision f32|f64] [--n N] \
              [--degrees p,p,...] [--gemm rows,columns,per_unit]; got {args:?}"
         );
@@ -342,7 +340,7 @@ struct Row {
 fn main() {
     let arguments = arguments();
     let Some(kind) = BackendKind::from_name(&arguments.device) else {
-        eprintln!("--device {}: expected cpu, metal or cuda", arguments.device);
+        eprintln!("--device {}: expected metal or cuda", arguments.device);
         std::process::exit(2);
     };
     let mut device = Device::open(kind).unwrap_or_else(|error| {
@@ -711,7 +709,7 @@ fn peak_line<T: Value>(device: &Device) -> String {
 /// The precision line of the header: as in Phase 4 for f32 off CUDA.
 fn precision_line<T: Value>(device: &Device) -> String {
     match (T::FLOAT, device.backend()) {
-        (Precision::F32, BackendKind::Cpu | BackendKind::Metal) => {
+        (Precision::F32, BackendKind::Metal) => {
             "f32 (f64 not timed: Metal has no f64; CUDA type-checked only)".to_owned()
         }
         (precision, backend) => format!("{} on {backend}", precision_name(precision)),
@@ -1232,7 +1230,7 @@ fn gate<T: Value>(device: &mut Device, chosen: Option<GemmLayout>) {
                 )
                 .unwrap();
             });
-            let rule_library = p >= 8 && device.backend().is_gpu() && T::FLOAT == Precision::F32;
+            let rule_library = p >= 8 && T::FLOAT == Precision::F32;
             let library_time = if rule_library {
                 let probe = library(
                     device,

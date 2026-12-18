@@ -58,7 +58,7 @@
 //! A lane with r² = 0 has ρ = r = θ = 0, s = 0, c = 1 and E = 1 and adds zeros: a pair whose
 //! points coincide adds nothing. The sine, cosine and exponential are CubeCL's (`sin`, `cos`,
 //! `exp`), adopted by CH7.2b1's rule (the pair terms within the contract below on the CPU
-//! runtime and CUDA over the whole domain; the record `docs/helmholtz/tasks/CH7.2b1.md`).
+//! runtime, since removed, and CUDA over the whole domain; the record `docs/helmholtz/tasks/CH7.2b1.md`).
 //!
 //! Each target's accumulators are loaded from the output, updated term by term in the order
 //! above and stored once per target block: splitting a row into calls at any leaf boundary
@@ -76,9 +76,7 @@
 //! # Layouts and precision
 //!
 //! The GPU layouts [`P2pLayout::Cube`] and [`P2pLayout::Plane`] (Laplace's tiles: one group
-//! per target leaf, a shared-memory tile of mapped sources and their c charges); the CPU runtime
-//! runs them for correctness. The Helmholtz kernels have no CPU layout of their own (the
-//! roadmap's CH7.5f note): [`P2pLayout::Cpu`] is refused. f64 only at H7's close (the plan to
+//! per target leaf, a shared-memory tile of mapped sources and their c charges). f64 only at H7's close (the plan to
 //! H9.G, decision 7): f32 is refused; its contract is the roadmap's CH7.7.
 //!
 //! # Dipoles (Helmholtz CH7.2b2)
@@ -952,8 +950,7 @@ fn helmholtz_dipole_tiled_kernel<F: Float>(
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
 /// [`KernelError::UnsupportedPrecision`] for f32 (f64 only at H7's close);
-/// [`KernelError::UnsupportedLayout`] for [`P2pLayout::Cpu`] (the Helmholtz kernels have the
-/// GPU layouts only) or a layout the device cannot run with tiles of 3 + c values per source
+/// [`KernelError::UnsupportedLayout`] for a layout the device cannot run with tiles of 3 + c values per source
 /// (checked as Laplace's dipole tiles of 6, [`P2pLayout::check_sources`]), with dipoles 9.
 ///
 /// # Panics
@@ -992,12 +989,6 @@ pub fn helmholtz_p2p<T: DeviceFloat>(
         device.check_owner(owner)?;
     }
     require_f64::<T>(device)?;
-    if let P2pLayout::Cpu { .. } = layout {
-        return Err(KernelError::UnsupportedLayout {
-            layout: layout.to_string(),
-            reason: "the Helmholtz P2P has the GPU layouts only".to_owned(),
-        });
-    }
     let nrows = check_rows(device, near, first_leaf, leaves, target_offsets.nleaves())?;
     // The tile holds 3 + c ≤ 5 values per source: checked as the dipole tile's 6; with dipoles
     // 3 + 6, checked below.
@@ -1006,7 +997,6 @@ pub fn helmholtz_p2p<T: DeviceFloat>(
     let (group, groups, plane_sync) = match layout {
         P2pLayout::Cube { units } => (units as usize, 1usize, false),
         P2pLayout::Plane { planes } => (info.plane_size.0 as usize, planes as usize, true),
-        P2pLayout::Cpu { .. } => unreachable!("refused above"),
     };
     let shared = DIPOLE_TILE_ARRAYS * group * groups * size_of::<T>();
     if source_kind.has_dipoles() && shared > info.max_shared_memory {

@@ -8,8 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-default = ["cpu"]
-cpu = ["cubecl/cpu"]
+default = []
 cuda = ["cubecl/cuda"]
 
 [dependencies]

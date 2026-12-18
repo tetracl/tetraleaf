@@ -141,8 +141,9 @@
 //! - Every `evaluate_threaded` call above, and so every `Fmm` scenario (uniform and
 //!   adaptive trees, gradients on and off, empty leaves, coincident points, every
 //!   strategy, f32 and f64, every P2P kernel of `evaluate_every_kernel`), is repeated at
-//!   one thread on every device backend compiled in (`device_backends`; the CPU
-//!   runtime, while Metal runs in the ignored `tests/device_metal.rs`), through
+//!   one thread on every device backend compiled in (`device_backends`: CUDA, by hand on
+//!   locust or dps31, the CPU runtime until Helmholtz CHA.19; Metal runs in the ignored
+//!   `tests/device_metal.rs`), through
 //!   `device_common::check_backend`, twice:
 //!   - with every operator kind on the host fallback: the output equals the host path's
 //!     bit for bit for the scenario's charges, a second charge vector and the first
@@ -168,20 +169,19 @@
 //!   run.)
 //! - **device backends**: `Host` is the default and reports every kind on the host; a
 //!   backend not compiled in gives `BackendNotCompiled`, also when only rank 0 asks for
-//!   it (the others return `OtherRank`: the check rides on step 1's agreement); with the
-//!   CPU runtime, `threads(4)` builds no rayon pool and caps the units per cube at 4
-//!   (device-path.md §11), with the output of one unit bit for bit and within 1e-12 of
-//!   the host's; the cube layout of the leaf operators (up to 8 units, one per core,
-//!   tiles of up to 4 points) within 1e-12 of the host's too; M2M, L2L and M2L with a
-//!   scratch budget of one column per chunk (as many chunks as pairs) and with the hand-written
-//!   GEMM bit for bit the default; `synchronous_stages` adds seven syncs (after the
-//!   charge upload and each stage) and changes no bit. On several ranks (Phase 5 T8) all
-//!   of it runs too, every rank with its place on the node in the report, and the units
-//!   per cube capped at min(4, the node's cores over its ranks); through `device_common`
+//!   it (the others return `OtherRank`: the check rides on step 1's agreement); with CUDA
+//!   (by hand; the CPU runtime's rule of `threads(4)`, its units per cube capped at 4, went
+//!   with it at Helmholtz CHA.19), `threads(4)` within 1e-12 of the host's output and one
+//!   thread bit for bit four; the cube layout of the leaf operators (8 units, tiles of 4
+//!   points) within 1e-12 of the host's too; M2M, L2L and M2L with a scratch budget of one
+//!   column per chunk (as many chunks as pairs) and with the hand-written GEMM bit for bit
+//!   the default; `synchronous_stages` adds seven syncs (after the charge upload and each
+//!   stage) and changes no bit. On several ranks (Phase 5 T8) all of it runs too, every
+//!   rank with its place on the node in the report; through `device_common`
 //!   so does the device repeat of the octree's own partition (each rank passing its share
 //!   of the level-1 octants of a uniform level-3 tree).
 //! - **device errors and tuning on several ranks** (Phase 5 T8, decision 12; design §7.5,
-//!   §7.6; the CPU runtime): a device error injected on one rank at the mid-evaluation
+//!   §7.6; CUDA, by hand): a device error injected on one rank at the mid-evaluation
 //!   sync (`Fmm::inject_device_error`, on the lowest rank that sends multipoles) gives
 //!   `FmmError::Device` there and `FmmError::OtherRank` on every other rank, in that
 //!   evaluation and the next, without a hang, and a new build evaluates bit for bit as
@@ -202,11 +202,11 @@
 //!   Each timed evaluation has the calls of the plan per kind and level (the non-empty
 //!   views), zero time where there is none, each kind's placement, and a sum over the
 //!   kinds of at most the stages that call operators; each `Off` evaluation has none.
-//! - With the CPU runtime, `device_common::check_backend` repeats it on the device:
+//! - With CUDA, `device_common::check_backend` repeats it on the device:
 //!   `Synchronous` bit for bit the default placement, with one sync after the charge
 //!   upload and one per call besides the download's.
 //! - **device backends**: `KindTiming::Device` is refused with
-//!   `SettingsError::KindTimingUnsupported` on the host and on the CPU runtime at build,
+//!   `SettingsError::KindTimingUnsupported` on the host at build,
 //!   on every rank, and by `Fmm::set_kind_timings` on the host, which leaves the mode.
 //!
 //! The test prints the evaluations with kind timings and their calls at the end.
@@ -392,7 +392,7 @@
 //!   and differing from its output by at most that error; two evaluations, and a second
 //!   build at the most threads, overlapped, bit for bit; the plane-wave kernels on the P2P
 //!   kernel's ISA; on several ranks the one-rank `Fmm` of `PlaneWave` bit for bit; with the
-//!   `gpu` feature, on every device backend compiled in (the CPU runtime), with
+//!   `gpu` feature, on every device backend compiled in (CUDA, by hand), with
 //!   `DevicePlaneWave::Dense` named "PlaneWave, run as dense on the device" and the device
 //!   `Fmm` under `Dense` bit for bit; and since Helmholtz CH7.5b with
 //!   `DevicePlaneWave::Kernels` (merge and shift on the device, the default since CH7.5c),

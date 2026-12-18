@@ -142,7 +142,8 @@ fn pair_kernel<F: Float>(
 /// Seeded pairs (x, y, q) spanning the kernel domain 2⁻¹⁰⁸ ≤ r² ≤ 2⁷ of §3.13: y in
 /// 2^−e [−1, 1]³, x = y + δ with |δ| log-uniform, |q| ≤ 1, kept if r² (in f64, from the
 /// values in T) is in the domain. Each run of `group` consecutive pairs shares its y and q
-/// (the CPU-shaped kernel measures one source against a block of targets).
+/// (a group above 1 served the CPU-shaped kernel, one source against a block of targets,
+/// removed with the CubeCL CPU runtime in Helmholtz CHA.19).
 pub fn domain_pairs<T: Real>(count: usize, group: usize, seed: u64) -> Vec<([T; 3], [T; 3], T)> {
     let mut rng = SplitMix64::new(seed);
     let mut out = Vec::with_capacity(count);
@@ -201,7 +202,7 @@ pub fn reference_terms<T: Real>(pairs: &[([T; 3], [T; 3], T)]) -> Vec<(T, [T; 3]
 /// The terms of one pair each, computed on the device by `candidate`.
 pub fn device_terms<T: Real>(
     client: &Client,
-    backend: Backend,
+    _backend: Backend,
     candidate: Candidate,
     pairs: &[([T; 3], [T; 3], T)],
 ) -> (Vec<T>, Vec<T>) {
@@ -216,7 +217,7 @@ pub fn device_terms<T: Real>(
     );
     let phi = client.empty(n * size_of::<T>());
     let grad = client.empty(3 * n * size_of::<T>());
-    let (units, cubes) = shape(backend);
+    let (units, cubes) = shape();
     // SAFETY: the buffers hold 3n, 3n, n, n and 3n elements, and the kernel touches pairs
     // below n only.
     unsafe {
@@ -486,7 +487,7 @@ fn launch_leaves<T: Real>(
 /// against `direct_sum`, and the reference's on the same sets.
 pub fn leaf_check<T: Real>(
     client: &Client,
-    backend: Backend,
+    _backend: Backend,
     candidate: Candidate,
     n_t: usize,
 ) -> (Accuracy, Accuracy) {
@@ -498,7 +499,7 @@ pub fn leaf_check<T: Real>(
     let zeros = vec![T::narrow(0.0); 3 * total];
     let phi = client.create_from_slice(T::as_bytes(&zeros[..total]));
     let grad = client.create_from_slice(T::as_bytes(&zeros));
-    let units = if backend.is_gpu() { 64 } else { 16 };
+    let units = 64;
     launch_leaves::<T>(
         client,
         &device,

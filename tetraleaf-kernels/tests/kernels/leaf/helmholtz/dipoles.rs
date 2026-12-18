@@ -18,10 +18,9 @@
 //! - **charges** (with `ChargesAndDipoles`, added): CH7.3a's P2M and CH7.3b's P2L contracts;
 //! - **bits**: the order (charges and dipoles in one launch equal, entry position by entry
 //!   position, the charges' launch and then the moments'), Yukawa's columns each the one-column
-//!   launch, splits, repeats, the stride, the layouts (other layouts: within `SPLIT_ULPS` where
-//!   the CPU runtime may split CubeCL's fmas, `fma_may_split`), adding into initial values within
+//!   launch, splits, repeats, the stride, the layouts, adding into initial values within
 //!   2 (N + 1) u (|initial| + |from zero|) per value (N the terms added);
-//! - the refusals (f32, the CPU layout, p = 511, a tile beyond the shared memory) and panics
+//! - the refusals (f32, a cube of no units, p = 511, a tile beyond the shared memory) and panics
 //!   (dipoles with three vectors, a short store).
 //!
 //! Every test prints the device and its worst ratios to the contracts.
@@ -34,14 +33,14 @@ use tetraleaf_kernels::helmholtz_leaf::{
 };
 use tetraleaf_kernels::leaf::LeafLayout;
 use tetraleaf_kernels::view::{BoxCoordinates, IndexView, LeafCoordinates, PointOffsets};
-use tetraleaf_kernels::{BackendKind, Device, KernelError, SourceKind};
+use tetraleaf_kernels::{Device, KernelError, SourceKind};
 use tetraleaf_math::radial::{bessel_j, hankel_h, modified_i, modified_k};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace};
 
 use super::far::{Key, box_levels, frame_of, half_level, targets_on, x_list};
 use super::{C, Cx, U, expansions, kernel_level, level_of, paths, points, reference, uniform};
-use crate::common::{SplitMix64, assert_bits, assert_same_or_split, fma_may_split, tests_on};
+use crate::common::{SplitMix64, assert_bits, assert_same, tests_on};
 
 /// The operator of a case.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -547,19 +546,15 @@ fn check(device: &mut Device, case: &Case, layout: LeafLayout, source_kind: Sour
 }
 
 /// The layouts the tests run with `source_kind`: the default, and on CUDA also 7 units with a
-/// tile of 3 and one unit with a tile of one; on the CPU runtime the default, with `cubes` also 4
-/// units with a tile of 3.
-fn layouts(device: &Device, p: usize, source_kind: SourceKind, cubes: bool) -> Vec<LeafLayout> {
+/// tile of 3 and one unit with a tile of one (`cubes` chose the CPU runtime's small cases until
+/// Helmholtz CHA.19).
+fn layouts(device: &Device, p: usize, source_kind: SourceKind, _cubes: bool) -> Vec<LeafLayout> {
     let default = default_layout_for(device.info(), p, source_kind);
-    match device.backend() {
-        BackendKind::Cpu if cubes => vec![default, LeafLayout::Cube { units: 4, tile: 3 }],
-        BackendKind::Cpu => vec![default],
-        _ => vec![
-            default,
-            LeafLayout::Cube { units: 7, tile: 3 },
-            LeafLayout::Cube { units: 1, tile: 1 },
-        ],
-    }
+    vec![
+        default,
+        LeafLayout::Cube { units: 7, tile: 3 },
+        LeafLayout::Cube { units: 1, tile: 1 },
+    ]
 }
 
 const KINDS: [SourceKind; 2] = [SourceKind::Dipoles, SourceKind::ChargesAndDipoles];
@@ -659,12 +654,10 @@ fn dipole_large_degrees(device: &mut Device) {
     );
 }
 
-/// The order, Yukawa's columns, splits, repeats, the stride, the layouts and adding, bit for bit
-/// (or under `fma_may_split` across kernels).
+/// The order, Yukawa's columns, splits, repeats, the stride, the layouts and adding, bit for bit.
 fn dipole_identities(device: &mut Device) {
     let mut rng = SplitMix64::new(0x7e57_7324);
     let p = 10;
-    let fused = fma_may_split(device.backend());
     let both = SourceKind::ChargesAndDipoles;
     let layout = default_layout_for(device.info(), p, both);
     for kind in [
@@ -708,8 +701,7 @@ fn dipole_identities(device: &mut Device) {
                         run(device, case, layout, source_kind, &kth, &sequence, &[]).unwrap();
                 }
             }
-            assert_same_or_split(
-                fused,
+            assert_same(
                 &format!("{what}: charges and dipoles against their launches per entry"),
                 &whole,
                 &sequence,
@@ -743,7 +735,7 @@ fn dipole_identities(device: &mut Device) {
             // The layouts.
             for other in layouts(device, p, both, true) {
                 let got = run(device, case, other, both, &case.rows, &initial, &[]).unwrap();
-                assert_same_or_split(fused, &format!("{what}: {other:?}"), &got, &whole);
+                assert_same(&format!("{what}: {other:?}"), &got, &whole);
             }
             // The stride: q = p + 3, the first degrees the stride-p launch's, the rest untouched.
             let wide = Case {
@@ -840,7 +832,7 @@ fn dipole_identities(device: &mut Device) {
             }
         }
     }
-    println!("dipole identities: held (fma_may_split = {fused})");
+    println!("dipole identities: held, bit for bit");
 }
 
 /// Asserts that `caught` is a panic whose message contains `expected`.
@@ -887,11 +879,11 @@ fn dipole_empty_and_refusals(device: &mut Device) {
             "{what}: an empty call launches"
         );
         assert_bits(&format!("{what}: an empty call"), &got, &initial);
-        // The CPU layout and p = 511.
+        // A cube of no units and p = 511.
         let refused = run(
             device,
             &case,
-            LeafLayout::Cpu,
+            LeafLayout::Cube { units: 0, tile: 0 },
             both,
             &case.rows,
             &initial,
@@ -899,7 +891,7 @@ fn dipole_empty_and_refusals(device: &mut Device) {
         );
         assert!(
             matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
-            "{what}: the CPU layout: {refused:?}"
+            "{what}: a cube of no units: {refused:?}"
         );
         // The largest tile of charges at capacity 512 (p = 300), where it holds too many dipoles:
         // refused with dipoles, run with charges.
@@ -1025,13 +1017,6 @@ fn dipole_empty_and_refusals(device: &mut Device) {
     println!("dipole refusals: held");
 }
 
-tests_on!(
-    cpu: dipole_p2m_against_the_reference,
-    dipole_p2l_against_the_reference,
-    dipole_large_degrees,
-    dipole_identities,
-    dipole_empty_and_refusals,
-);
 tests_on!(
     cuda: dipole_p2m_against_the_reference,
     dipole_p2l_against_the_reference,

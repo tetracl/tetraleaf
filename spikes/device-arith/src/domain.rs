@@ -107,7 +107,7 @@ pub struct DeviceValues<T> {
 }
 
 /// Runs the domain kernel over `pairs`.
-pub fn run<T: Real>(client: &Client, backend: Backend, pairs: &[Pair<T>]) -> DeviceValues<T> {
+pub fn run<T: Real>(client: &Client, _backend: Backend, pairs: &[Pair<T>]) -> DeviceValues<T> {
     let n = pairs.len();
     let flat = |f: &dyn Fn(&Pair<T>) -> [T; 3]| -> Vec<T> { pairs.iter().flat_map(f).collect() };
     let ut = client.create_from_slice(T::as_bytes(&flat(&|p| p.ut)));
@@ -122,7 +122,7 @@ pub fn run<T: Real>(client: &Client, backend: Backend, pairs: &[Pair<T>]) -> Dev
     let du = client.empty(3 * n * size_of::<T>());
     let products = client.empty(3 * n * size_of::<T>());
     let r2 = client.empty(F * n * size_of::<T>());
-    let (units, cubes) = shape(backend);
+    let (units, cubes) = shape();
     // SAFETY: every buffer holds the number of elements passed with it, and the kernel
     // touches pairs below n only.
     unsafe {

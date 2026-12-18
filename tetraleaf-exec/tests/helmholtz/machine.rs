@@ -30,8 +30,8 @@ use Isa::{Avx2, Avx512, Neon, Scalar};
 const ISAS: [Isa; 4] = [Scalar, Neon, Avx2, Avx512];
 
 /// The device's class (Helmholtz CH7.9): with CUDA every function gives NEON's constant (locust's
-/// host class, CUDA's table until the H100's are measured), whatever the ISA; the host and the CPU
-/// runtime give the ISA's class, as the ISA alone does.
+/// host class, CUDA's table until the H100's are measured), whatever the ISA; the host gives the
+/// ISA's class, as the ISA alone does.
 #[test]
 fn the_device_class() {
     let kinds = [
@@ -41,11 +41,7 @@ fn the_device_class() {
     ];
     for isa in ISAS {
         let cuda = Machine::new(isa, Backend::Cuda);
-        for (machine, of) in [
-            (cuda, Neon),
-            (Machine::new(isa, Backend::Host), isa),
-            (Machine::new(isa, Backend::Cpu), isa),
-        ] {
+        for (machine, of) in [(cuda, Neon), (Machine::new(isa, Backend::Host), isa)] {
             let what = format!("{isa:?} on {:?}", machine.backend);
             assert_eq!(v_costs(machine), v_costs(of), "{what}");
             assert_eq!(wx_costs(machine), wx_costs(of), "{what}");

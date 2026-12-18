@@ -1,5 +1,5 @@
-//! A smoke run of the core of the `device_fmm` example (Phase 4 T13) on the CubeCL CPU
-//! runtime: one small adaptive problem, the Plummer sphere at N = 3,000 with 32 points per
+//! A smoke run of the core of the `device_fmm` example (Phase 4 T13) on CUDA (by hand on
+//! locust or dps31; on the CubeCL CPU runtime until Helmholtz CHA.19 removed it): one small adaptive problem, the Plummer sphere at N = 3,000 with 32 points per
 //! leaf (leaves on several levels, non-empty W and X lists, so every operator kind runs),
 //! at p = 3 with gradients, against the host path of the same settings.
 //!
@@ -17,19 +17,19 @@
 //! And the Helmholtz harness's device backend (Helmholtz CH7.6, `Case::backend`,
 //! `helmholtz_fmm3d compare --backend`): `Case::defaults` on W1 with 20,000 points (a tree of
 //! several levels, so that the errors are the FMM's, not round-off) at kD = 10 and 10 + 1i,
-//! ε = 10⁻⁶, on the CPU runtime against the host: the errors at the samples within 1.01× the
+//! ε = 10⁻⁶, on CUDA against the host: the errors at the samples within 1.01× the
 //! host's (the device contracts' 0.1 %), the work counts per level and kind the host's, every
 //! kind on the device, the device's counters reported, and on several ranks the one-rank device
 //! run's checksum (on several ranks the Laplace smoke above, a one-rank harness's, is left out
 //! and named).
 //!
 //! Timings are measured but never asserted. Its own executable, because it initialises
-//! MPI; feature `cpu`:
+//! MPI; feature `cuda`:
 //!
 //! ```text
-//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate --features cpu --release --test device_fmm
+//! RUST_MIN_STACK=8388608 cargo test -p tetraleaf-validate --features cuda --release --test device_fmm
 //! ```
-#![cfg(feature = "cpu")]
+#![cfg(feature = "cuda")]
 
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::Communicator;
@@ -57,7 +57,7 @@ const SMOKE: Config = Config {
 const P: usize = 3;
 
 #[test]
-fn device_fmm_core_on_the_cpu_runtime() {
+fn device_fmm_core_on_cuda() {
     let universe = mpi::initialize().expect("this test owns MPI initialization");
     let comm = universe.world();
     // Laplace's `device_fmm` harness runs on one rank (the crate's Map); on several ranks only the
@@ -80,7 +80,7 @@ fn device_fmm_core_on_the_cpu_runtime() {
     for k in [(10.0, 0.0), (10.0, 1.0)] {
         check_helmholtz_case(k, &comm);
     }
-    println!("backends run: cpu (CubeCL CPU runtime); not run: metal, cuda (type-checked)");
+    println!("backends run: cuda; not run: metal (f32 only, the example by hand)");
 }
 
 /// Measures the host and the CPU runtime at `precision` and `strategy` and checks the
@@ -102,7 +102,7 @@ fn check(
     };
     let device = Settings {
         repeats: 2,
-        ..Settings::device(Backend::Cpu, strategy)
+        ..Settings::device(Backend::Cuda, strategy)
     };
     let host = measure(&SMOKE, reference, (precision, P), &host, comm).expect("the host builds");
     let device =
@@ -160,13 +160,19 @@ fn check(
 }
 
 /// The Helmholtz harness's device backend (Helmholtz CH7.6): `Case::defaults` at `k` on W1 with
-/// 20,000 points at ε = 10⁻⁶ on the CPU runtime against the host of the same case.
+/// 20,000 points at ε = 10⁻⁶ on CUDA against the host of the same case.
 fn check_helmholtz_case(k: (f64, f64), comm: &SimpleCommunicator) {
-    let host_case = Case::defaults(Workload::W1n { n: 20_000 }, k, Degrees::Tolerance(1e-6));
-    assert_eq!(host_case.backend, Backend::Host, "the library's default");
+    let defaults = Case::defaults(Workload::W1n { n: 20_000 }, k, Degrees::Tolerance(1e-6));
+    assert_eq!(defaults.backend, Backend::Host, "the library's default");
     let device_case = Case {
-        backend: Backend::Cpu,
-        ..host_case.clone()
+        backend: Backend::Cuda,
+        ..defaults.clone()
+    };
+    // The host reference reads CUDA's machine class (the group B fix, #417): on an x86 host the
+    // host's class gives other near pairs (the CPU runtime kept the host's class until CHA.19).
+    let host_case = Case {
+        machine_class_backend: Some(Backend::Cuda),
+        ..defaults
     };
     let problem = Problem::new(&host_case);
     let oracle = Oracle::sharded(complex_k(&host_case), &problem, true, 1, comm);
@@ -174,12 +180,12 @@ fn check_helmholtz_case(k: (f64, f64), comm: &SimpleCommunicator) {
     let device = run(&device_case, &problem, &oracle, 1, comm).expect("the device FMM runs");
     assert_eq!(host.backend, Backend::Host);
     assert!(host.device.is_none(), "no device summary on the host");
-    assert_eq!(device.backend, Backend::Cpu);
+    assert_eq!(device.backend, Backend::Cuda);
     let summary = device.device.expect("a device run reports its device");
     let [host_errors, device_errors] = [&host, &device].map(|r| *r.errors.last().expect("errors"));
     println!(
         "Helmholtz W1 ({} levels) at k = {k:?}, ε = 1e-6, {} points, {} ranks: errors host {host_errors:?}, \
-         cpu {device_errors:?}; evaluation counts {:?}, M2L launches {:?}",
+         cuda {device_errors:?}; evaluation counts {:?}, M2L launches {:?}",
         host.levels,
         problem.len(),
         comm.size(),

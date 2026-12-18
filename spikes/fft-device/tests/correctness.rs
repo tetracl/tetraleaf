@@ -1,10 +1,14 @@
 //! The spike's correctness checks (plan `docs/helmholtz/tasks/CH0.5.md`, "Tests that prove
-//! it"): the host references, then every device path on the CPU runtime (and on CUDA, by hand
-//! on locust, in the ignored test).
+//! it"): the host references, then every device path on CUDA, by hand on locust, in the ignored
+//! test (feature `cuda`). Until Helmholtz CHA.19 removed the CubeCL CPU runtime, the device paths
+//! also ran on it, by default.
+
+// Without `cuda` no test runs the device paths.
+#![cfg_attr(not(feature = "cuda"), allow(dead_code, unused_imports))]
 
 use cubecl::prelude::*;
 use tetraleaf_spike_fft_device::cases::{cases, census_dir, census_rows};
-use tetraleaf_spike_fft_device::device::{Path, Prepared, applies, sync};
+use tetraleaf_spike_fft_device::device::{Path, Prepared, sync};
 use tetraleaf_spike_fft_device::host::{
     Direction, base_input, dft_dd, dft_f64, ring_error_dd, slot, twiddles_dd, twiddles_f64,
 };
@@ -174,21 +178,6 @@ fn scatter_gather_round_trip(client: &Client, p: usize, n: usize) {
             assert!((a - re[r * k + kk]).abs() < 1e-13 && (b - im[r * k + kk]).abs() < 1e-13);
         }
     }
-}
-
-#[cfg(feature = "cpu")]
-#[test]
-fn device_paths_on_the_cpu_runtime() {
-    use cubecl::{Device, device::CpuDevice};
-    let client = Device::Cpu(CpuDevice).client();
-    let hw = &client.properties().hardware;
-    println!(
-        "CPU runtime: shared memory {} B, units {}",
-        hw.max_shared_memory_size, hw.max_units_per_cube
-    );
-    assert!(applies(&client, Path::FftTable, 64));
-    device_paths(&client, "cpu", &[(7, 36), (17, 72)], 8);
-    scatter_gather_round_trip(&client, 7, 64);
 }
 
 #[cfg(feature = "cuda")]

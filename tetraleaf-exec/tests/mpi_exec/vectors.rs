@@ -144,8 +144,8 @@ fn vector_differences<T: RealScalar>(
 /// The opt-level-0 run (`cfg(tetraleaf_unoptimized)`) checks three vectors, overlapped, only,
 /// and not where the cheapest evaluation takes longer than [`DEBUG_VECTORS_BUDGET`], to keep
 /// its time: the blocking path, eight, `Batched` and those scenarios run in the optimised runs
-/// (CI's and Kathleen's at opt-level 1 since Helmholtz CHA.21, release by hand, and with the
-/// CPU runtime). Every comparison is summed over the ranks, so it fails on every rank or on
+/// (CI's and Kathleen's at opt-level 1 since Helmholtz CHA.21, release by hand, and with
+/// CUDA). Every comparison is summed over the ranks, so it fails on every rank or on
 /// none.
 fn check_vectors<T: Stored + SimdScalar + Equivalence + Default>(
     builder: &FmmBuilder<T>,

@@ -10156,6 +10156,72 @@ request, using this template:
   equal in D9); times within D9 on Kathleen and locust.
 - **Follow-ups:** CHA.9b (module docs, off the lanes); CH7.7's Also (a sealed precision trait).
 
+## 2026-12-18: CHA.22 The redistribution on one rank and the evaluation's "other"
+- **Done** (`/next-task CHA.22`, a solo session off the lanes): `Redistribution::forward_into` and `backward_into`
+  (tetraleaf-plan) measured by part (copy, pack, exchange, unpack; doc-hidden `_timed` variants, `RedistributionTimes`,
+  `examples/redistribution_cost.rs`, `tools/helmholtz/tasks/cha-22-parts.sh`) at 1, 2 and 40 ranks; a rank that
+  `stays_local` (one rank, the items on their owners) shares no route and moves the values in one pass between the caller's
+  slices (a gather by origin forward, by received slot backward, chunks of 1–4 values moved as arrays); values already in
+  send order are sent from the caller's slice; `with_full_paths` (doc-hidden) keeps every part, the oracle. tetraleaf-exec
+  unchanged. Record `docs/helmholtz/tasks/CHA.22.md`, report `tetraleaf-validate/results/helmholtz-cha-22.md`.
+- **Findings:**
+  - On one rank the full path spent forward 9 ms (Kathleen; 8–9 on locust) and backward 34–35 ms (17–21 on locust) at
+    N = 10⁶, mostly the in-place cycles (6 and 23 ms) and two copies; the one pass reads 6.3 and 10.5–15.4 ms (Kathleen),
+    3.1–3.3 and 4.5–5.1 ms (locust).
+  - The plan's scatter by slot (8.4 ms) and a gather of slices (8.7–9.0 ms) lost to the cycles (6.1 ms): a slice copy of
+    runtime length is a `memcpy` call per item; arrays of widths 1–4 fixed it.
+  - D9: every Laplace row faster with equal errors: Kathleen host 10.7–19.7 % (normal and aligned), locust host 29.6–43.1 %,
+    CUDA 35.9–64.4 %; CUDA f64 p = 8 `Dense` 54.5–59.3 → 30.4–30.5 ms against §18's 25.79 ms, "other" 32.1 → 7.1 ms. The
+    charge load reads 0.07–0.20 ms more.
+  - Ranks that exchange keep every part: 2 ranks of a random share spend 25 of backward's 31 ms in the two reorders
+    (CHA.22a).
+- **Checks:** the M6: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4
+  ranks, `mpi_regressions` at 1, 2, 4 (after the merge of `main` too), `mpi_exec` at 8, the ignored `multi_rank` at 1, 2,
+  4, 8 (release), `repo-checks.py`; Kathleen jobs 693677, 693688, 693690; locust (13:43–14:08).
+- **Decisions:** 1–6 of the record, taken as recommended (standing rule, 2026-12-17); 5 (the gather by origin and the
+  array moves) the measured option against the plan's scatter.
+- **Self-review** (a subagent): nothing blocking; the borrow paths now reached with data (sorted ranges, checked by
+  instrumenting once: 1,201 and 949 borrows at 4 ranks), "some rank of the share not local" asserted, stale docs fixed.
+- **Laplace:** `redistribute.rs` on its path (constraint 1): outputs bit for bit (a reorder computes nothing; `check_paths`
+  against the full path, exec's tests unchanged), times faster on every row of D9 on Kathleen and locust.
+- **Coordination:** Kathleen `singlenode` beside the lanes' jobs (fmm-lane-kathleen asked first); locust after group I
+  (13:43–14:08), handed to fmm-lane-locust.
+- **Follow-ups:** CHA.22a (the multi-rank pack and unpack out of place), off the lanes.
+
+## 2026-12-18: CHA.19 The CubeCL CPU runtime removed
+- **Done** (`/next-task CHA.19`, the locust lane after group B): the feature `cpu` (kernels, exec, validate, bench, four
+  spikes), `BackendKind::Cpu`, `Backend::Cpu`, `BackendKind::is_gpu`, every `Cpu` layout (P2P's vector kernels, the leaf
+  operators', the GEMM's, rotation's, the plane waves' with their comptime flag), the CPU units cap, the tuner's CPU
+  candidates, CH7.5f's `fma_may_split` bounds, the harnesses' CPU modes, CI's CPU-runtime runs; CONVENTIONS §3.13's column
+  and `fma` exception; `/verify`'s device check (dps31 CUDA, the M6 Metal); `cha-6a-bits` with `metal`;
+  `Case::machine_class_backend`. Report `tetraleaf-validate/results/helmholtz-cha-19.md`, record
+  `docs/helmholtz/tasks/CHA.19.md`.
+- **Findings:**
+  - Every CPU-runtime kernel test had a CUDA registration already (121 → 0 CPU, 123 → 122 CUDA, 66 → 65 Metal: the units
+    cap's test gone); two CPU sweeps, the movement refusals and the diagonal GEMM's unit test moved to CUDA.
+  - `mpi_exec`'s device repeats, its device errors and tuning on several ranks, `reusable_outputs`' device passes and
+    validate's device smoke moved to CUDA, by hand.
+  - CUDA's first run of tests that had only ever run on the CPU runtime found three: the p = 20 sweep's cubes exceed the
+    A4000's shared memory (skipped and named), `mpi_exec`'s dipole check compared CUDA's PlaneWave with the host's Dense (the
+    strategy now named), validate's Helmholtz smoke compared CUDA's machine class with x86's (the class named).
+  - On the way, group B's regression on x86 CUDA (`helmholtz_device`), fixed first in #417.
+  - The `tracel-llvm` bundle stays in CUDA builds (NVPTX is LLVM's); `cubecl-cpu` stays in `Cargo.lock`, built nowhere.
+- **Checks:** see the PR (the M6: fmt, Clippy workspace and with `metal` and `cuda`, docs, Metal's kernel and exec device
+  tests, the Metal A/B; dps31: the kernels' CUDA suite with the ignored, exec with CUDA, `mpi_exec` and `helmholtz_device`
+  at 1, 2, 4 ranks, validate's smoke, `cargo test --workspace` at opt-level 1, the MPI list at 2 and 4, the CUDA A/B).
+- **Decisions:** the record's 1–14, taken as recommended (standing rule, 2026-12-17); among them CI without device
+  execution (the line's sign-off), the CONVENTIONS text, L16 to CHA.19a.
+- **Self-review** (a subagent): no blocking finding; fixed: the tracel cache kept in CI, `/verify`'s CUDA MPI command at
+  opt-level 1, stale docs, P2P's doubled braces, an assertion kept; recorded: the A/B's plane-wave scope, four unused
+  parameters kept on public signatures, `static_strategy`'s f64 rule without a backend.
+- **Deviations:** the bundle out of every build but CUDA's (decision 13); L16 to CHA.19a (decision 8).
+- **Laplace:** device code loses its CPU arms only; outputs bit for bit on Metal (9 files) and CUDA (18 files), again after
+  merging group I; D9 on locust (host and CUDA, `main` f3d9ad0e against the branch, ten runs): every row within `main`'s
+  spread, errors equal.
+- **Coordination:** #417, CHA.6e (#415), CH4.6b (#416) and group I (#414) merged into the branch; dps31 for every
+  correctness run; locust held 14:09–14:35 for D9 (after CHA.22, before group D's fit).
+- **Follow-ups:** CHA.19a (the plane-wave modules' shared half), off the lanes.
+
 ## 2026-12-18: Group D (CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4) Yukawa on the host
 - **Done** (`/next-task group-d`, the Kathleen lane; the merged groups of 2026-12-17): `PotentialDegrees` and
   `DegreeRule::for_outputs`, the default without gradients the plateau and complex k's term `CH2_3H_COMPLEX` (CH2.3h, A23);
@@ -10182,7 +10248,7 @@ request, using this template:
     campaign (Kathleen 693670, 693673, 693674, locust's first stream) discarded and rerun.
 - **Checks:** see the PR (the M6: fmt, Clippy of tables, exec, validate, rustdoc `-D warnings`, the tables' and exec's unit
   tests, validate's tests, the six Helmholtz MPI executables at 1, 2 and 4 ranks, `print_the_hashes`; Kathleen:
-  `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu`).
+  `check.sbatch root strict`, `mpi.sbatch 1 2 4 8`, exec with `--features cpu` before CHA.19; dps31: the CUDA device tests).
 - **Decisions:** D-1 to D-6 and 1–10 of the record, taken as recommended under the standing rule (2026-12-17); the user's
   instructions relayed by fmm-8a (decisions 6, 7) recorded; none to the user.
 - **Deviations:** D-3 read on the clause's own misses (decision 9); D-4's reading fixed after 693680's first runs and before the

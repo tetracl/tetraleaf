@@ -612,7 +612,7 @@ impl HelmholtzFmmBuilder {
             let supplied = supplied.transpose().map_err(FmmError::from)?;
             // A device backend is opened here, so that its refusals are input errors of this
             // rank agreed by the same all-reduce (Helmholtz CH7.2a, as Laplace's).
-            let device = open_device::<T>(self.backend, self.threads, self.tuning.pair_calls)?;
+            let device = open_device::<T>(self.backend, self.tuning.pair_calls)?;
             Ok((supplied, device))
         });
         let (supplied, device) = agree(comm, local)?;
