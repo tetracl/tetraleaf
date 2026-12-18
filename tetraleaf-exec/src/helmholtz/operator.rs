@@ -626,7 +626,7 @@ use crate::geometry::{Domain, radius, relative_frame};
 use crate::operator::{M2L_BLOCK_TARGETS, P2pChoice};
 
 #[path = "operator_buffers.rs"]
-mod buffers;
+pub(super) mod buffers;
 #[path = "operator_diagonal.rs"]
 pub(super) mod diagonal;
 #[path = "operator_phi.rs"]

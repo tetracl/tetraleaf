@@ -1483,7 +1483,7 @@ item is removed only where the task names it.
   `kind_timings` and `max_points_per_leaf` back on `HelmholtzFmm`, as Laplace's `Fmm` gives them (20 public methods, the
   report 55; `operator` stays on the report); `LevelMemory`, `GlobalLocalsReport`, `LeafVShape` doc-hidden with their one
   source; public docs name no report getter; the A/B's 27 harness lines the same as `main`'s.
-- [x] **CHA.6 One plane-wave M2L traversal.** Done as CHA.6a–d (#399, #408, group A); CHA.6e, a follow-up, open off the lanes. Review L2. The slot table, the parent runs
+- [x] **CHA.6 One plane-wave M2L traversal.** Done as CHA.6a–d (#399, #408, group A); CHA.6e, a follow-up, done off the lanes. Review L2. The slot table, the parent runs
   and the split by child of `operator_plane_wave.rs` and
   `helmholtz/operator_plane_wave.rs` in `driver.rs`, generic over a small kernel trait
   (outgoing, merge for the parent, convert for the child), as `HostKernel` is. *Done when:*
@@ -1524,10 +1524,10 @@ item is removed only where the task names it.
   PlaneWave (CH7.5e) 18–21 % faster at p = 8. "Other": Phase 5 T6's charge forward and output backward (#83: CUDA f64 p = 8
   22.8 → 55–59 ms, "other" 0.03 → 34.7 ms), `device-path.md` §18's line. Group A (report
   `tetraleaf-validate/results/helmholtz-group-a.md`); the follow-up CHA.22.
-- [ ] **CHA.6e The Helmholtz device's slot step on the `SlotMap`.** *Done when:* the diagonal call's source slots in
-  `helmholtz/device.rs` (ascending boxes, two vectors allocated per call) on CHA.6c's `SlotMap`, held by the device operator
-  and grown once; every device output bit for bit (the CPU runtime, CUDA). *Needs:* CHA.6c. Off the lanes (added at group
-  A, its self-review; the same "distinct sources → slot" step as review 2026-11-24, L2).
+- [x] **CHA.6e The Helmholtz device's slot step on the `SlotMap`.** `helmholtz/device/diagonal.rs`'s `take_slots` on one
+  `SlotMap` of `HelmholtzDevice`, reserved at attach for the largest level (the two vectors per call the unit test's oracle);
+  every device output bit for bit `main`'s (the Helmholtz device A/B, CHA.6b's 8 lines: the CPU runtime and dps31's CUDA, 0 differ). Record `docs/helmholtz/tasks/CHA.6e.md`; decisions taken as
+  recommended (standing rule, 2026-12-17). A follow-up of group A, off the lanes.
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a
