@@ -221,9 +221,9 @@ Risks: the group is large; each member is its own commits and its own checkpoint
 6. The Kathleen time stages split over two more jobs (the user, 2026-12-18, relayed by fmm-8a: "splitting group D's timing
    stages over extra Kathleen jobs so the Kathleen runs finish by about midday today"; about 10 nodes at peak, each job ≤ 4
    nodes, the decision rules and case lists unchanged): `small` jobs, since `singlenode` runs two jobs per user.
-7. NEON's time stages at ε 10⁻⁶ only (the user, 2026-12-18, relayed by fmm-8a: "cutting group D's NEON timing runs on locust
-   to ε 10⁻⁶ only"): a deviation; on NEON D-4 and D-5 read ε 10⁻⁶ alone. The risk: a NEON slowdown at 10⁻³ or 10⁻⁸ goes
-   unmeasured; Kathleen measures every ε on the same code path.
+7. NEON's time stages at ε 10⁻⁶ only (the user, 2026-12-18, relayed by fmm-8a: "approves cutting group D's NEON timing runs
+   on locust to ε 10⁻⁶ only", to finish this afternoon): not taken, since the split jobs showed a launch takes about a second
+   and the full stages finish this afternoon too; NEON runs every ε, the plan as written (fmm-8a told).
 
 ## Pending runs
 - **Kathleen job 693670** (4 nodes, `small`, 36 h limit, c11b-004/013 excluded; tree `src/tbetcke_h-group-d`, its release
@@ -233,13 +233,14 @@ Risks: the group is large; each member is its own commits and its own checkpoint
   field-norm candidate only if the plateau fails D-1). Its stream 3 is stopped when it reaches `time-halve` (a watcher from the
   M6 kills PID 22748 and its launch, and removes the partial `thalve-*` files): its time-halve and time-pred run in the two jobs
   below (decision 6).
-- **Kathleen jobs 693673** (4 nodes) **and 693674** (2 nodes), `small`, 12 h limit, no build (693670's binary): time-pred and
-  time-halve split by tree, one stream per node, each case's six launches on its node: `k2/a` streams time-pred on W1, W3 (with
-  W3 at 10⁶), W4's cube, W4's clusters; `k2/b` time-pred on W4's sphere and Plummer sphere, and time-halve (2,106 launches in
-  all, the full stages' by DRY_RUN).
+- **Kathleen jobs 693673** (4 nodes) **and 693674** (2 nodes), `small`, no build (693670's binary): time-pred and time-halve
+  split by tree, one stream per node, each case's six launches on its node: `k2/a` streams time-pred on W1, W3 (with W3 at
+  10⁶), W4's cube, W4's clusters; `k2/b` time-pred on W4's sphere and Plummer sphere, and time-halve. **Done** (COMPLETED in
+  10 min 19 s and 7 min 56 s, all 2,106 launches exit 0: a launch at 10⁵ takes about a second).
 - **locust** (detached, `setsid`; tree `/data/ucahtbe/fmm/tbetcke/h-group-d` at b200700c-dirty, the same code): NEON accuracy
   `group-d-runs.sh /data/ucahtbe/runs/group-d/neon deg-y deg-c norm halve` (log `stream.log`, `runs.log`). Then NEON's
-  `time-halve` and `time-pred` at ε 10⁻⁶ only (`ONLY=-1e-6-`, 738 launches, GATE=1; decision 7). Ledger lines until
+  `time-halve` and `time-pred` at every ε (2,106 launches, GATE=1), chained behind the accuracy stream's PID 1860111
+  (`neon-time/`): decision 7's cut was not needed (the launches take seconds), so no deviation. Ledger lines until
   2026-12-18 13:00 (Kathleen) and 17:00 (locust).
 - After both: the defaults per D-1 to D-5, then the fits (5, and 4's Rotation) on the final code, Kathleen and locust.
 
