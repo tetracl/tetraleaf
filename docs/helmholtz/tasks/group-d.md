@@ -227,7 +227,12 @@ Risks: the group is large; each member is its own commits and its own checkpoint
 
 8. CH2.1d3d's pricing: the halved waves priced at their full count, so that every choice is the full waves' (the measured
    option over the plan's halved count, which 693680 refuted: Auto then moved W3 at κD = 3, 10⁻⁸ and W4's clusters at
-   κD = 1, 10⁻⁶ to one more waves level, 1.037× and 1.031× build plus one evaluation). D-4 is read on the cases with waves.
+   κD = 1, 10⁻⁶ to one more waves level, 1.037× and 1.031× build plus one evaluation). D-4's reading, fixed at 07:50 before
+   693689's runs (a deviation from the plan's wording, set after 693680's first time-halve, which showed the spread): the
+   medians of three launches on the cases where some level runs the waves, at 10⁵ (`time-halve`) and 10⁶
+   (`time-halve-large`); the cases without waves, where the setting changes nothing, give each stage's spread (693680: up to
+   1.089× an evaluation at 10⁵, 0.05–0.15 s); a case with waves above 1.02× counts as within only if within that spread, and
+   the geometric mean over the cases with waves must be below 1.
 
 ## Pending runs
 - **Discarded, 07:15** (outputs kept aside as `runs/group-d/k1-bad`, `k2-bad` on Kathleen, `neon-bad` on locust): job 693670
