@@ -69,5 +69,5 @@ tetraleaf-validate = { path = "tetraleaf-validate" }
 # depends on it.
 tetraleaf-bench = { path = "tetraleaf-bench" }
 # Helmholtz CHA.4: the generator, point sets and error norm the tests share; no dependencies,
-# so every crate may dev-depend on it (tetraleaf-octree/ names it by path).
+# so every crate may dev-depend on it (tetraleaf-octree/ would name it by path).
 tetraleaf-test-support = { path = "tetraleaf-test-support" }

@@ -3751,7 +3751,6 @@ mod tests {
     use super::*;
     use tetraleaf_test_support::SplitMix64;
 
-    /// SplitMix64, for test data.
     /// The draws of these tests on the shared generator (Helmholtz CHA.4: the copy they had).
     trait Draws {
         fn below(&mut self, n: usize) -> usize;

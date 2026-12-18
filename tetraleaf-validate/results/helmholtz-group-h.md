@@ -39,27 +39,6 @@ measured). 1,703 s for both sets.
 | host | f64 | 3 | chr2 | 0.81 | 0.81 | 1.58 | 1.37 | 53.28 | 52.18 | 113.60 | 112.40 |
 | host | f64 | 6 | chr2 | 0.79 | 0.79 | 1.43 | 1.48 | 51.12 | 51.58 | 154.22 | 154.46 |
 | host | f64 | 8 | chr2 | 0.81 | 0.81 | 1.59 | 1.57 | 52.28 | 50.74 | 198.54 | 198.67 |
-### Untimed (the summary's median of 10 evaluations)
-
-| backend | precision | p | part | strategy main | strategy branch | main (ms) | branch (ms) | spread main (ms) | Δ median | ranges | errors equal |
-| --- | --- | ---: | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |
-| host | f32 | 3 | chr2 | Batched | Batched | 74.28, 74.72, 73.39, 74.36, 78.45 | 74.53, 77.32, 80.34, 78.63, 79.70 | 5.05 | +4.27 (+5.7%) | overlap | yes |
-| host | f32 | 6 | chr2 | Batched | Batched | 109.49, 113.23, 112.37, 110.89, 110.55 | 114.37, 113.95, 111.32, 112.29, 111.09 | 3.75 | +1.40 (+1.3%) | overlap | yes |
-| host | f32 | 8 | chr2 | PlaneWave | PlaneWave | 145.52, 147.08, 147.16, 148.99, 148.45 | 148.04, 147.05, 148.24, 148.19, 147.42 | 3.47 | +0.88 (+0.6%) | overlap | yes |
-| host | f64 | 3 | chr2 | Batched | Batched | 111.90, 112.54, 111.72, 106.67, 114.14 | 119.42, 111.27, 111.23, 118.72, 110.07 | 7.47 | -0.64 (-0.6%) | overlap | yes |
-| host | f64 | 6 | chr2 | Batched | Batched | 153.63, 155.56, 155.47, 156.62, 155.06 | 155.38, 152.53, 150.44, 150.64, 156.11 | 2.99 | -2.94 (-1.9%) | overlap | yes |
-| host | f64 | 8 | chr2 | PlaneWave | PlaneWave | 196.51, 200.46, 198.62, 199.63, 198.25 | 205.27, 202.99, 201.72, 211.35, 198.58 | 3.95 | +4.37 (+2.2%) | overlap | yes |
-
-### Kinds timed (`sync`: medians over the runs of the kind table's means)
-
-| backend | precision | p | part | load main | load branch | output main | output branch | other main | other branch | evaluation main | evaluation branch |
-| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| host | f32 | 3 | chr2 | 0.63 | 0.65 | 1.21 | 1.21 | 34.50 | 35.02 | 76.63 | 77.14 |
-| host | f32 | 6 | chr2 | 0.65 | 0.65 | 1.22 | 1.19 | 34.27 | 35.72 | 110.88 | 113.28 |
-| host | f32 | 8 | chr2 | 0.65 | 0.65 | 1.19 | 1.20 | 34.45 | 35.48 | 147.69 | 150.01 |
-| host | f64 | 3 | chr2 | 0.81 | 0.81 | 1.56 | 1.58 | 52.19 | 54.19 | 109.84 | 114.17 |
-| host | f64 | 6 | chr2 | 0.80 | 0.80 | 1.39 | 1.52 | 52.22 | 50.87 | 155.91 | 154.34 |
-| host | f64 | 8 | chr2 | 0.79 | 0.78 | 1.53 | 1.55 | 53.11 | 52.48 | 200.23 | 201.15 |
 
 **Aligned builds (placement, B33): not D9's set; recorded.** f64 p = 8 reads B 4.37 ms (2.2 %) slower against A's spread
 of 3.95 ms, the ranges overlapping (B's runs 198.58–211.35 ms, A's 196.51–200.46); in the normal set the same row reads B

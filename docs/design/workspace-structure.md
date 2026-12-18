@@ -323,7 +323,7 @@ member, holds the scaffolding the tests copied: the generator `SplitMix64`, the 
 `points::{cube, plummer}` (with `PLUMMER_TRUNCATION` and the direction draw `in_unit_ball`) and
 `relative_l2` on `&[f64]`. It has no dependencies at all, so every crate of the workspace may
 dev-depend on it, tetraleaf-math and the other crates below tetraleaf-validate included (through
-`[workspace.dependencies]`; tetraleaf-octree, which declares its own, by path). The generator and
+`[workspace.dependencies]`; tetraleaf-octree, which declares its own, would by path: it has no copy today). The generator and
 the point sets moved from tetraleaf-validate, which depends on the crate and re-exports them at their
 old paths (`tetraleaf_validate::SplitMix64`, `tetraleaf_validate::points::{cube, plummer,
 PLUMMER_TRUNCATION}`), so every draw stays bit for bit; the tests' copies were replaced only where

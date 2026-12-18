@@ -289,7 +289,7 @@
 //! that depends on the geometry and the V rows of its computed children alone, so the
 //! output is the same at every budget, from evaluation to evaluation and build to build,
 //! and on P ranks the one-rank device output's bit for bit wherever the other kinds are
-//! (with them on the host fallback: `tests/mpi_exec.rs`). The kernels fuse each product
+//! (with them on the host fallback: `tests/mpi_exec/`). The kernels fuse each product
 //! into its sum where the host rounds products apart, so the output agrees with the host's
 //! `PlaneWave` within the FMM bounds, not bit for bit (CH7.5a: each step bit for bit a host
 //! `mul_add` replica). `host_fallback` with [`OperatorKind::M2l`] runs the host's
@@ -398,7 +398,7 @@
 //! of the build (static rule, cache or tuning, T12), so for a fixed tree, backend, device,
 //! build and choices the output is bit-identical from evaluation to evaluation, and from
 //! build to build of the same input with the same choices (tested on every
-//! `tests/mpi_exec.rs` scenario, and for builds from one tuning cache in
+//! `tests/mpi_exec/` scenario, and for builds from one tuning cache in
 //! `tests/device_tune.rs`). Timing windows change nothing.
 //!
 //! # Differences from the host path (§9.2)
