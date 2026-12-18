@@ -388,16 +388,17 @@ impl fmt::Display for FormChoice {
             Self::Rules => f.write_str("rules"),
             Self::Build { evaluations } => write!(f, "build:{evaluations}"),
             Self::BuildDecided { evaluations } => write!(f, "decided:{evaluations}"),
+            Self::Matrices { evaluations } => write!(f, "matrices:{evaluations}"),
         }
     }
 }
 
-/// Parses the [`Display`](fmt::Display) form, `build` for `build:1` and `decided` for `decided:1`.
+/// Parses the [`Display`](fmt::Display) form, and `build`, `decided` and `matrices` for one evaluation.
 impl FromStr for FormChoice {
     type Err = UnknownSetting;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let expected = "`rules`, `build`, `build:<n ≥ 1>`, `decided` or `decided:<n ≥ 1>`";
+        let expected = "`rules`, `build`, `build:<n ≥ 1>`, `decided`, `decided:<n ≥ 1>`, `matrices` or `matrices:<n ≥ 1>`";
         let count = |prefix: &str| {
             s.strip_prefix(prefix)
                 .and_then(|n| n.parse::<u64>().ok())
@@ -407,9 +408,11 @@ impl FromStr for FormChoice {
             "rules" => Ok(Self::Rules),
             "build" => Ok(Self::Build { evaluations: 1 }),
             "decided" => Ok(Self::BuildDecided { evaluations: 1 }),
-            _ => match (count("build:"), count("decided:")) {
-                (Some(evaluations), _) => Ok(Self::Build { evaluations }),
-                (_, Some(evaluations)) => Ok(Self::BuildDecided { evaluations }),
+            "matrices" => Ok(Self::Matrices { evaluations: 1 }),
+            _ => match (count("build:"), count("decided:"), count("matrices:")) {
+                (Some(evaluations), _, _) => Ok(Self::Build { evaluations }),
+                (_, Some(evaluations), _) => Ok(Self::BuildDecided { evaluations }),
+                (_, _, Some(evaluations)) => Ok(Self::Matrices { evaluations }),
                 _ => unknown("form choice", s, expected),
             },
         }

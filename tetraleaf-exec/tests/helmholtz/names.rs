@@ -164,10 +164,13 @@ fn the_form_choice_parses_its_display() {
         FormChoice::Build { evaluations: 25 },
         FormChoice::BuildDecided { evaluations: 1 },
         FormChoice::BuildDecided { evaluations: 7 },
+        FormChoice::Matrices { evaluations: 1 },
+        FormChoice::Matrices { evaluations: 4 },
     ]);
     words(&[
         ("build", FormChoice::Build { evaluations: 1 }),
         ("decided", FormChoice::BuildDecided { evaluations: 1 }),
+        ("matrices", FormChoice::Matrices { evaluations: 1 }),
         ("rules", FormChoice::Rules),
     ]);
     refused::<FormChoice>(&[

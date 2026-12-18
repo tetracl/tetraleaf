@@ -232,6 +232,7 @@ use tetraleaf_tables::helmholtz::diagonal::DEFAULT_SIGNATURE_NODE_BUDGET;
 use tetraleaf_tables::helmholtz::store::{TableBuild, TableStore};
 use thiserror::Error;
 
+use super::operator::FormsWeighed;
 use super::rules::{DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING};
 use super::{
     ChargeKind, Charges, DampingFactor, DegreeError, DegreeRule, Degrees, Densities, DensityError,
@@ -1231,11 +1232,12 @@ impl HelmholtzFmmBuilder {
         // chosen plan, the V rule after the plan and the tables: Auto on real and complex k only.
         let weighed = match self.tuning.form_choice {
             FormChoice::Rules => None,
-            FormChoice::Build { evaluations } => Some((evaluations, false)),
-            FormChoice::BuildDecided { evaluations } => Some((evaluations, true)),
+            FormChoice::Build { evaluations } => Some((evaluations, FormsWeighed::All)),
+            FormChoice::BuildDecided { evaluations } => Some((evaluations, FormsWeighed::Decided)),
+            FormChoice::Matrices { evaluations } => Some((evaluations, FormsWeighed::Matrices)),
         };
         let operator = match weighed {
-            Some((evaluations, decided))
+            Some((evaluations, forms))
                 if self.m2l == HelmholtzM2l::Auto
                     && self.k.kind() != super::WavenumberKind::Yukawa =>
             {
@@ -1243,7 +1245,7 @@ impl HelmholtzFmmBuilder {
                     &self.priced_cost_model(agreed.isa),
                     &table_build_costs(agreed.isa),
                     build_load_factor(agreed.isa),
-                    (evaluations, decided),
+                    (evaluations, forms),
                     self.tuning.pair_calls,
                     self.gradients,
                 )
@@ -2239,6 +2241,13 @@ pub enum FormChoice {
     /// it (RCR's evaluation the larger), so that a level the time rule and the cost model price
     /// apart is not moved on the cost model's evaluation.
     BuildDecided {
+        /// The evaluations the build is weighed against (at least 1).
+        evaluations: u64,
+    },
+    /// [`Build`](Self::Build)'s rule on the levels the rules give Batched alone (Helmholtz CH4.7b2b):
+    /// Batched's matrices built for few evaluations against RCR, the waves' and the diagonal form's
+    /// levels kept.
+    Matrices {
         /// The evaluations the build is weighed against (at least 1).
         evaluations: u64,
     },

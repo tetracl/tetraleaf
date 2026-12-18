@@ -1266,6 +1266,18 @@ impl TableTimings {
     }
 }
 
+/// The levels the form choice on the build weighs (Helmholtz CH4.7b2b; `FormChoice`'s variants).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FormsWeighed {
+    /// Every level whose form the build model prices (`FormChoice::Build`).
+    All,
+    /// The same, a level moved only where the evaluation alone keeps the form
+    /// (`FormChoice::BuildDecided`).
+    Decided,
+    /// Batched's levels alone (`FormChoice::Matrices`).
+    Matrices,
+}
+
 /// One level's modelled tables' build before the tables, in seconds at one thread
 /// ([`HelmholtzOperator::planned_builds`]; Helmholtz CH4.7b2b, the one planned build model of the
 /// form choice and the pool's work cap).
@@ -3726,7 +3738,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         costs: &crate::helmholtz::HelmholtzCosts,
         build: &TableBuildCosts,
         load: f64,
-        (evaluations, decided): (u64, bool),
+        (evaluations, forms): (u64, FormsWeighed),
         pairs: bool,
         gradients: bool,
     ) -> Self {
@@ -3762,6 +3774,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             let Some(form_build) = builds
                 .get(l)
                 .filter(|b| b.weighed)
+                .filter(|_| forms != FormsWeighed::Matrices || work[l].m2l == LevelM2l::Batched)
                 .map(|b| b.form + b.rcr_m2l)
             else {
                 continue;
@@ -3780,7 +3793,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             let rcr = load * build.rcr_m2l(work[l].degree) * 1e9 + n * rcr_evaluation;
             // Under `BuildDecided` (Helmholtz CH4.7b2b) only where the build decides: the
             // evaluation alone keeps the form.
-            moved[l] = rcr < form && (!decided || rcr_evaluation >= form_evaluation);
+            moved[l] =
+                rcr < form && (forms != FormsWeighed::Decided || rcr_evaluation >= form_evaluation);
             choices.push(LevelFormChoice {
                 level: l,
                 form: work[l].m2l,
