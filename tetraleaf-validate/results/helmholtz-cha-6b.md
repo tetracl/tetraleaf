@@ -15,7 +15,8 @@ an argument; the host's arithmetic and order are unchanged.
 - The lists equal `main`'s: the old builders kept as `#[cfg(test)]` oracles and compared array for array (§2).
 - Every device output bit for bit `main`'s on the CPU runtime (the M6), CUDA x86 (dps31) and CUDA GH200 (locust), and the
   host's on NEON and AVX-512 (§3).
-- D9: §4.
+- D9 (§4): within noise on CUDA (locust), on locust's host and in Kathleen's aligned set; Kathleen's normal builds and
+  two of locust's kind-timed rows move only rows the change does not run (placement, taken as recommended).
 
 ## 2. The lists against the builders before
 
@@ -48,7 +49,65 @@ same on both sides.
 
 ## 4. D9 (constraint 1)
 
-LOCUST_D9
+### locust
+
+The chain `/data/ucahtbe/fmm/runs-cha6b-locust.sh` (22:13–23:59 GMT; raw outputs `~/projects/fmm-archive/locust/cha-6b/`),
+the trees A (`main` at ad148fad) and B (the branch at bbf1d0b3), every timed launch gated and the gates read after:
+other processes at 3–5 % of a core before and during every launch, load averages at most 7.9 (the bench's own threads).
+
+**CUDA** (the H100; `tools/helmholtz/ch7-5f-runs.sh`'s stage `bench`, `tetraleaf-bench --backend cuda --precision f32,f64
+--degree 8 --n 1000000`, whose `Auto` on CUDA is `PlaneWave` with merge and shift on the device since CH7.5e; ten launches
+A B B A A B B A A B; the evaluation's median of 10 per launch, ms):
+
+| precision | p | main (ms) | branch (ms) | spread (ms) | Δ median | within noise | ranges | errors equal |
+| --- | ---: | --- | --- | ---: | ---: | --- | --- | --- |
+| f32 | 8 | 25.42, 24.97, 25.69, 25.37, 25.18 | 25.12, 25.35, 25.42, 25.58, 25.41 | 0.72 | +0.04 (+0.2%) | yes | overlap | yes |
+| f64 | 8 | 48.66, 48.76, 48.38, 45.09, 45.59 | 47.79, 44.48, 45.26, 47.51, 44.66 | 3.67 | -3.12 (-6.4%) | yes | overlap | yes |
+
+(For CHA.6d, B42: CUDA f64 p = 8 at N = 10⁶ reads 44.5–48.8 ms today, against 25.79 ms in `device-path.md` §18 and
+54.6–58 ms in the earlier Helmholtz-era D9s.)
+
+**Host** (`tools/helmholtz/cha-7c-d9.sh`, `GATE=1`, five runs a side): every untimed row within noise, every range
+overlapping; the `PlaneWave` rows +0.5 % and −2.4 % untimed, +0.0 % and −2.7 % kinds timed. Two kind-timed rows beyond
+the spread, both on paths the change does not run: f32 p = 6 `auto` (Batched, +1.6 %, ranges overlapping) and f32 p = 6
+Classes (+2.2 %, apart). Code placement, the size CHA.5f's locust rows had (+2.4–2.8 %, accepted as placement), and
+Kathleen's aligned set (below) clears the same pattern: taken as recommended.
+
+##### Untimed (the summary's median of 10 evaluations)
+
+| precision | p | strategy (part) | main (ms) | branch (ms) | spread (ms) | Δ median | within noise | ranges | errors equal |
+| --- | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- |
+| f32 | 3 | Batched (auto) | 44.92, 45.23, 45.71, 44.47, 46.37 | 44.95, 45.37, 44.80, 45.69, 44.85 | 1.90 | -0.28 (-0.6%) | yes | overlap | yes |
+| f32 | 6 | Batched (auto) | 58.72, 58.23, 59.58, 58.10, 59.36 | 59.21, 59.09, 58.24, 58.49, 59.51 | 1.48 | +0.37 (+0.6%) | yes | overlap | yes |
+| f32 | 6 | Classes (classes) | 93.38, 93.67, 92.23, 91.63, 92.63 | 93.28, 93.55, 93.52, 93.06, 94.84 | 2.04 | +0.89 (+1.0%) | yes | overlap | yes |
+| f32 | 6 | Dense (dense) | 77.56, 77.62, 78.16, 76.13, 77.15 | 77.90, 76.64, 77.98, 77.97, 77.86 | 2.03 | +0.34 (+0.4%) | yes | overlap | yes |
+| f32 | 6 | Rotation (rotation) | 91.57, 91.14, 91.55, 91.61, 91.96 | 90.73, 90.34, 150.43, 90.82, 90.48 | 0.81 | -0.84 (-0.9%) | faster beyond | overlap | yes |
+| f32 | 8 | PlaneWave (auto) | 63.67, 63.62, 63.99, 63.76, 62.92 | 63.33, 62.78, 64.06, 64.60, 63.99 | 1.07 | +0.32 (+0.5%) | yes | overlap | yes |
+| f64 | 3 | Batched (auto) | 79.17, 76.84, 79.88, 77.77, 80.13 | 76.92, 76.42, 76.81, 76.75, 77.18 | 3.29 | -2.36 (-3.0%) | yes | overlap | yes |
+| f64 | 6 | Batched (auto) | 99.68, 96.93, 99.80, 98.49, 98.65 | 98.62, 99.06, 99.19, 97.17, 99.55 | 2.87 | +0.40 (+0.4%) | yes | overlap | yes |
+| f64 | 6 | Batched (off) | 97.64, 98.38, 98.74, 97.34, 98.76 | 96.56, 96.32, 98.83, 99.17, 98.41 | 1.42 | +0.03 (+0.0%) | yes | overlap | yes |
+| f64 | 6 | Classes (classes) | 143.28, 143.93, 147.17, 143.19, 143.60 | 145.13, 141.93, 144.40, 147.03, 143.67 | 3.98 | +0.80 (+0.6%) | yes | overlap | yes |
+| f64 | 6 | Dense (dense) | 137.45, 137.87, 137.71, 138.57, 137.21 | 137.34, 137.87, 137.49, 138.24, 137.68 | 1.37 | -0.03 (-0.0%) | yes | overlap | yes |
+| f64 | 6 | Rotation (rotation) | 125.52, 126.76, 127.05, 126.92, 126.42 | 127.02, 126.51, 127.16, 124.74, 127.94 | 1.53 | +0.25 (+0.2%) | yes | overlap | yes |
+| f64 | 8 | PlaneWave (auto) | 102.32, 101.77, 102.77, 100.61, 100.46 | 99.33, 100.89, 98.42, 98.53, 100.42 | 2.31 | -2.45 (-2.4%) | faster beyond | overlap | yes |
+
+##### Kinds timed (`sync`: the kind table's mean evaluation)
+
+| precision | p | part | main (ms) | branch (ms) | spread (ms) | Δ median | within noise | ranges | errors equal |
+| --- | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- |
+| f32 | 3 | auto | 46.74, 47.83, 46.65, 45.49, 46.52 | 46.61, 46.61, 46.21, 46.92, 46.27 | 2.35 | -0.05 (-0.1%) | yes | overlap | – |
+| f32 | 6 | auto | 58.57, 59.40, 58.52, 58.66, 58.94 | 59.16, 59.74, 58.99, 59.59, 59.66 | 0.87 | +0.94 (+1.6%) | **no** | overlap | – |
+| f32 | 6 | classes | 92.75, 92.45, 92.88, 91.74, 92.65 | 93.78, 94.79, 93.40, 94.69, 94.74 | 1.14 | +2.04 (+2.2%) | **no** | apart, branch slower | – |
+| f32 | 6 | dense | 77.68, 78.11, 77.57, 78.84, 77.71 | 78.08, 77.81, 78.59, 78.25, 77.84 | 1.26 | +0.38 (+0.5%) | yes | overlap | – |
+| f32 | 6 | rotation | 91.70, 91.31, 92.19, 91.72, 91.22 | 91.28, 91.17, 92.30, 91.23, 91.10 | 0.97 | -0.47 (-0.5%) | yes | overlap | – |
+| f32 | 8 | auto | 62.22, 62.56, 63.48, 61.82, 62.10 | 62.22, 61.62, 61.72, 63.08, 63.42 | 1.66 | +0.01 (+0.0%) | yes | overlap | – |
+| f64 | 3 | auto | 80.63, 78.53, 81.09, 78.23, 79.38 | 80.51, 79.37, 78.92, 78.68, 80.91 | 2.86 | -0.02 (-0.0%) | yes | overlap | – |
+| f64 | 6 | auto | 99.29, 99.20, 99.22, 98.25, 99.77 | 99.06, 99.76, 98.12, 97.73, 98.92 | 1.52 | -0.30 (-0.3%) | yes | overlap | – |
+| f64 | 6 | classes | 143.55, 144.11, 143.85, 147.26, 145.56 | 148.39, 142.85, 145.23, 147.66, 142.12 | 3.72 | +1.12 (+0.8%) | yes | overlap | – |
+| f64 | 6 | dense | 136.83, 138.87, 137.68, 137.08, 138.11 | 138.10, 137.54, 137.21, 138.28, 137.01 | 2.03 | -0.14 (-0.1%) | yes | overlap | – |
+| f64 | 6 | rotation | 126.26, 127.02, 127.11, 123.42, 124.32 | 125.14, 126.97, 126.89, 126.10, 128.43 | 3.69 | +0.63 (+0.5%) | yes | overlap | – |
+| f64 | 8 | auto | 102.33, 101.97, 102.49, 99.62, 103.03 | 99.19, 99.89, 99.55, 99.17, 99.92 | 3.41 | -2.78 (-2.7%) | yes | overlap | – |
+
 
 ### Kathleen
 
@@ -145,5 +204,6 @@ On the M6: `cargo fmt --all -- --check`; Clippy `-D warnings` (default, `--examp
 `-D warnings` (default and exec `--features cpu`); at opt-level 1 `cargo test --tests` (CI's skips), `--doc`,
 `cargo test --workspace`; `run-mpi-tests.sh` at 2 and 4 ranks (36 launches); `cargo test -p tetraleaf-exec --features cpu
 --release` (349 tests) and `-- --ignored` (13): all passed. On locust: `cargo clippy -p tetraleaf-exec --all-targets
---features cpu,cuda -- -D warnings`, `cargo test -p tetraleaf-exec --features cuda --release` and `-- --ignored`: LOCUST_TESTS.
+--features cpu,cuda -- -D warnings`, `cargo test -p tetraleaf-exec --features cuda --release` (343 tests) and
+`-- --ignored` (16): all passed.
 After merging `origin/main` (bench, validate and records; no exec change): CI.

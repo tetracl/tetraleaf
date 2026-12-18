@@ -86,18 +86,21 @@ Decision rule, before the runs: D9 as signed off; a row beyond the spread that t
   compares the lists, so a mismatch fails there.
 
 ## Pending runs
-- Kathleen job 693573: done (node-c11a-020, 81 min): bits 216/0; D9 aligned all 25 rows within noise, placement in normal
-  builds (report §4), taken as recommended.
-- locust, detached since 22:13 GMT (`/data/ucahtbe/fmm/runs-cha6b-locust.sh`, status in
-  `/data/ucahtbe/fmm/runs/cha-6b/status`, `DONE` at the end): done so far the CUDA bits (18 files, 0 differences), the
-  Helmholtz CUDA A/B (4 diagonal lines, 0 differ), Clippy `cpu,cuda`, `cargo test --features cuda --release`; then the
-  ignored CUDA tests, `ch7-5f-runs.sh`'s `bench` stage (`d9-cuda/`) and the host D9 (`d9-host/`). Decides acceptance 4.
-- Done: the M6 (host bits 216/0, CPU bits 18/0, Helmholtz CPU A/B 8 lines/0, `/verify`, device tests); dps31 (CUDA
-  Helmholtz A/B 8 lines/0, CUDA bits 18/0).
+None. Kathleen job 693573 (node-c11a-020): bits 216/0, D9 and D9 aligned. locust (22:13–23:59 GMT): CUDA bits 18/0, the
+Helmholtz CUDA A/B (4 lines), Clippy `cpu,cuda`, the CUDA tests (343) and ignored ones (16), CUDA D9, host D9. dps31: the
+Helmholtz CUDA A/B (8 lines), CUDA bits 18/0. The M6: everything else (report §5). Results: the report,
+`tetraleaf-validate/results/helmholtz-cha-6b.md`.
 
 ## Decisions (the user, 2026-12-17, at this plan; taken as recommended)
 1. Constraint 1 and D9's scope: "Go: CUDA + host D9 (Recommended)": CUDA on locust plus the host on locust and Kathleen
    (normal and aligned).
 
+## Decisions taken as recommended (the lane rules of 2026-12-17, #405)
+2. D9: the host rows the change does not run, beyond the spread in Kathleen's normal builds (both ways, up to +11.4 % on
+   f64 Classes; all 25 rows within noise aligned) and two of locust's kind-timed rows (+1.6 %, +2.2 %), read as code
+   placement, as CHA.6a's question 1 was signed off.
+3. The Helmholtz device A/B's lines with the diagonal form off (`--diagonal off`), added after the first four lines
+   showed 0 plane-wave launches: the defaults take the diagonal form at those kD.
+
 ## Open questions
-(none yet)
+None.
