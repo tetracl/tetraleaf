@@ -19,7 +19,7 @@ a restart resumes from this table, "Decisions taken as recommended" and "Pending
 | 3 | CH4.3f The time rule's costs at many ranks per node | drift diagnosed (693614); waves explained (693617); the waves' source pass per source (σ = 0.36) committed; verification job 693631 (Kathleen), locust's in the campaign | 08cec142 |
 | 4 | CHA.13a The two cost models' diagonal pair | **done** (decision 8; report §4); NEON isolate in the locust session | – |
 | 5 | CHA.7d5 NEON's small diagonal levels in the cost model | both candidates reproduced from CHA.7d3's archive (`group-c-tables.py cache`); held-out W1 at kD = 250, 350, 400 in the locust session; reading: time weights, the lower held-out measure over the five W1 files | 36f6aeb4 (stage) |
-| 6 | CH4.7b2b The rule as the default | the fold (aada3eb4), `BuildDecided` (211ebba6), `Matrices` (ddfbff68); Kathleen campaigns 693633 (rules/build/decided) and 693641 (rules/matrices); locust's in the session | aada3eb4, 211ebba6, ddfbff68 |
+| 6 | CH4.7b2b The rule as the default | x86 done: `Matrices { 1 }` the AVX-512 and AVX2 default (`FormChoice::Machine`); NEON in the locust session (its default `Rules` until then) | aada3eb4, 211ebba6, ddfbff68, 79fe7948 |
 | 7 | CH4.7c The leaf rules | A9 considered (decision 10); A11's `leaves` stage in the locust session | |
 
 ### Results so far
@@ -205,13 +205,14 @@ Risk: the group is large; each member is its own commits and its own checkpoint 
    point count changes only trees the time rule and the near rules already price.
 
 ## Pending runs
+PR #411 (draft).
+
 | machine | job | what | output | waits on it |
 | --- | --- | --- | --- | --- |
-| Kathleen | 693633 | `campaign` rules/build/decided, AVX-512 (done) then AVX2 (`P2P=avx2`) | `/scratch/scratch/ucahtbe/fmm/runs/group-c/camp512`, `camp2` | CH4.7b2b |
-| Kathleen | 693641 | `CHOICES='rules matrices' campaign`, AVX-512 then AVX2 | `…/group-c/camp512m`, `camp2m` | CH4.7b2b |
-| locust | queued (slot ledger) | `tools/helmholtz/group-c-locust.sh <main> <branch> /data/ucahtbe/fmm/runs/group-c` (rebuild the branch binary with `Matrices` first) | `/data/ucahtbe/fmm/runs/group-c` | NEON's members: CH4.7b2c, CH4.7b2d2, CH4.3f, CHA.13a, CHA.7d5, CH4.7b2b, CH4.7c |
+| Kathleen | 693644, then the MPI job | `check.sbatch root strict`, then `mpi.sbatch 1 2 4 8` (79fe7948) | `/scratch/scratch/ucahtbe/fmm/logs/` | `/verify` |
+| locust | queued (slot ledger, after 03:30) | rebuild the branch binary, then `tools/helmholtz/group-c-locust.sh /data/ucahtbe/fmm/runs/group-c/bin/main-helmholtz_accuracy /data/ucahtbe/fmm/runs/group-c/bin/branch-helmholtz_accuracy /data/ucahtbe/fmm/runs/group-c` detached | `/data/ucahtbe/fmm/runs/group-c` | NEON's members |
 
-Finished and read: 693614 drift, 693616 and 693628/693632 `ab`, 693617 `ranks`, 693618 `isolate`, 693631 CH4.3f's verification.
+Finished and read: 693614 drift, 693616 and 693628/693632 `ab`, 693617 `ranks`, 693618 `isolate`, 693631 CH4.3f's verification, 693633 and 693641 the campaigns, 693643 AVX2's large cases again.
 Raw outputs are fetched to `~/projects/fmm-archive/kathleen/group-c/` (`rsync … --exclude bin`).
 
 ## Open questions
