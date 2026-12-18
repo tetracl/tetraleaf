@@ -9,7 +9,7 @@ exclude = ["spikes"]
 # default checks build it without a backend.
 default-members = ["tetraleaf-octree", "tetraleaf-plan", "tetraleaf-math", "tetraleaf-ref", "tetraleaf-validate", "tetraleaf-tables", "tetraleaf-exec", "tetraleaf-simd", "tetraleaf-bench", "tetraleaf-node", "tetraleaf-test-support"]
 
-# Every crate but tetraleaf-octree/ inherits from this; tetraleaf-octree/ keeps its own fields.
+# Every crate inherits from this (tetraleaf-octree since Helmholtz CHA.10).
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
@@ -23,7 +23,6 @@ num-traits = "0.2"
 num-complex = "0.4"
 thiserror = "2"
 proptest = "1"
-approx = "0.5"
 serde_json = "1"
 # Pinned exactly; only tetraleaf-kernels and spikes/ may use CubeCL (spikes/Cargo.toml repeats
 # these three pins; move them together). 0.11.4 (2026-11-09) is the last 0.11 patch release
@@ -44,11 +43,17 @@ tetraleaf-tables = { path = "tetraleaf-tables" }
 tetraleaf-node = { path = "tetraleaf-node" }
 # Phase 4: every CubeCL kernel. A member, not a default member (signed off with T4).
 tetraleaf-kernels = { path = "tetraleaf-kernels" }
-# Phase 3, at the versions tetraleaf-octree/ uses. rlst is never given the "mpi" feature here;
-# the crates that need it (tetraleaf-octree, tetraleaf-plan) enable it themselves.
+# rlst is never given the "mpi" feature here; the crates that need it (tetraleaf-octree,
+# tetraleaf-plan) enable it themselves. mpi's default features (`user-operations` among them)
+# stay on.
 mpi = { version = "0.8.2", features = ["derive"] }
 rlst = "0.12.0"
+# tetraleaf-octree's tests and examples (its key generator) and the tests of other crates.
+rand = "0.10"
 rand_chacha = "0.10"
+# tetraleaf-octree's iterator adaptors (0.16 since Helmholtz CHA.10; rlst and CubeCL keep 0.15
+# in the lock).
+itertools = "0.16"
 # Host threading of the Laplace FMM (Phase 3 T10); tetraleaf-exec only.
 rayon = "1"
 # Helmholtz CH4.6a1: the optional FFT back end of the diagonal form's φ step (D7, signed off at
@@ -56,7 +61,6 @@ rayon = "1"
 # (the user, 2026-11-26: "Exact =6.4.1 (Recommended)"), the version spike S9 measured, so that the
 # version in the build's agreement across ranks is the one built. MIT OR Apache-2.0.
 rustfft = "=6.4.1"
-# tetraleaf-octree/ does not use these entries yet (a separate decision).
 tetraleaf-octree = { path = "tetraleaf-octree" }
 tetraleaf-plan = { path = "tetraleaf-plan" }
 tetraleaf-exec = { path = "tetraleaf-exec" }
@@ -69,5 +73,5 @@ tetraleaf-validate = { path = "tetraleaf-validate" }
 # depends on it.
 tetraleaf-bench = { path = "tetraleaf-bench" }
 # Helmholtz CHA.4: the generator, point sets and error norm the tests share; no dependencies,
-# so every crate may dev-depend on it (tetraleaf-octree/ would name it by path).
+# so every crate may dev-depend on it.
 tetraleaf-test-support = { path = "tetraleaf-test-support" }

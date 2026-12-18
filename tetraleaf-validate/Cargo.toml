@@ -177,6 +177,46 @@ required-features = ["gpu"]
 name = "layout_sweep"
 required-features = ["gpu"]
 
+# The reports run by hand, not registered with templated-examples (they time, or take minutes,
+# or need no MPI): Laplace's translation accuracy (`accuracy`), the FMM's degree calibration
+# (`calibrate`), the dipoles' cost (`dipole_cost`), the SIMD P2P in the FMM and alone
+# (`p2p_fmm`, `p2p_kernels`), the plane-wave M2L's parts (`plane_wave_parts`), the tables'
+# costs (`tables`), the translations' times (`timing`); the Helmholtz FMM's errors per box
+# (`helmholtz_boxes`), its S → F and F → R products (`helmholtz_conversions`) and its leaf
+# operators' parts (`helmholtz_leaf`). Each one's module docs say what it prints.
+[[example]]
+name = "accuracy"
+
+[[example]]
+name = "calibrate"
+
+[[example]]
+name = "dipole_cost"
+
+[[example]]
+name = "p2p_fmm"
+
+[[example]]
+name = "p2p_kernels"
+
+[[example]]
+name = "plane_wave_parts"
+
+[[example]]
+name = "tables"
+
+[[example]]
+name = "timing"
+
+[[example]]
+name = "helmholtz_boxes"
+
+[[example]]
+name = "helmholtz_conversions"
+
+[[example]]
+name = "helmholtz_leaf"
+
 # No `unsafe` in any target of this crate (root CLAUDE.md, "Working rules"; Helmholtz CHA.2).
 [lints.rust]
 unsafe_code = "forbid"
