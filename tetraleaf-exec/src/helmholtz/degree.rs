@@ -430,10 +430,10 @@ pub struct DegreeRule {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PotentialDegrees {
     /// The terms as with gradients (every rule before Helmholtz CH2.3h).
-    #[default]
     Terms,
     /// Without gradients no term: Yukawa on the plateau at ε, complex k at Re(k) a and ε
-    /// ([`ComplexDegrees::RealPart`]).
+    /// ([`ComplexDegrees::RealPart`]). The default, [`DegreeRule::CALIBRATED`]'s.
+    #[default]
     Plateau,
     /// Without gradients Yukawa on the plateau at ε, complex k at its term's field-norm part alone
     /// (the ramp's scale 1, [`ComplexTerm::without_ramp`]); a rule without a complex-k term reads
@@ -468,9 +468,10 @@ pub enum ComplexDegrees {
 }
 
 impl Default for ComplexDegrees {
-    /// `Scaled(`[`CH5_4B_COMPLEX`]`)`, the complex term of [`DegreeRule::CALIBRATED`].
+    /// `Scaled(`[`CH2_3H_COMPLEX`]`)`, the complex term of [`DegreeRule::CALIBRATED`] (Helmholtz CH2.3h;
+    /// `CH5_4B_COMPLEX` before).
     fn default() -> Self {
-        Self::Scaled(CH5_4B_COMPLEX)
+        Self::Scaled(CH2_3H_COMPLEX)
     }
 }
 
