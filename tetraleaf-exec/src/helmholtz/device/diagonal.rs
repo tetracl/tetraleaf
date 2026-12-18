@@ -22,6 +22,7 @@ use super::{
     ATTACHED, Expansion, GroupedHost, HelmholtzDevice, HelmholtzDriver, RcrCall, RcrView, Stores,
     Translation,
 };
+use crate::helmholtz::operator::buffers::SlotMap;
 
 /// The bytes of each of a diagonal level's working buffers on the device (Helmholtz CH7.4b): the
 /// scratch of a batch of S → F or F → R columns, and the accumulators of a chunk of targets. A
@@ -65,6 +66,25 @@ pub(super) struct DiagonalCall {
     pub(super) window_start: usize,
 }
 
+/// Gives every source of `v`'s entries whose group `diagonal` names a slot of `map`, in ascending
+/// box order (Helmholtz CHA.6e: the host diagonal level call's numbering; `nboxes` bounds the
+/// sources), after forgetting any slot a level call before left (an error between its uploads).
+pub(super) fn take_slots(
+    map: &mut SlotMap,
+    v: &GroupedHost,
+    nboxes: usize,
+    diagonal: impl Fn(usize) -> bool,
+) {
+    map.clear();
+    map.reserve(nboxes, nboxes);
+    for (&s, &d) in v.sources.iter().zip(&v.groups) {
+        if diagonal(d as usize) {
+            map.insert(s, nboxes);
+        }
+    }
+    map.sort();
+}
+
 impl HelmholtzDevice {
     /// One diagonal level's M2L on the device, or `None` where it runs on the host (module
     /// documentation, "The diagonal form on the device"): M2L on the host, a level whose M2L
@@ -86,20 +106,11 @@ impl HelmholtzDevice {
         };
         let m2l = &form.m2l;
         let diagonal = |d: usize| m2l.has_offset(d);
-        // The slots, ascending box index, as the host's level call numbers them.
-        let mut slot_of = vec![u32::MAX; nboxes];
-        for (&s, &d) in v.sources.iter().zip(&v.groups) {
-            if diagonal(d as usize) {
-                slot_of[s as usize] = 0;
-            }
-        }
-        let mut slots = Vec::new();
-        for (s, slot) in slot_of.iter_mut().enumerate() {
-            if *slot == 0 {
-                *slot = u32::try_from(slots.len()).expect("a slot fits in u32");
-                slots.push(u32::try_from(s).expect("a box index fits in u32"));
-            }
-        }
+        // The slots, ascending box index, as the host's level call numbers them (Helmholtz CHA.6e:
+        // on the operator's map, grown at attach; cleared before the uploads).
+        let slot_map = &mut self.diagonal_slots;
+        take_slots(slot_map, v, nboxes, diagonal);
+        let slot_of = slot_map.slots();
         // The targets with a diagonal pair, their diagonal entries in row order.
         let (mut targets, mut row_offsets) = (Vec::new(), vec![0u32]);
         let (mut pair_slots, mut pair_offsets) = (Vec::new(), Vec::new());
@@ -117,6 +128,7 @@ impl HelmholtzDevice {
                 row_offsets.push(u32::try_from(pair_slots.len()).expect("the entries fit in u32"));
             }
         }
+        let nslots = slot_map.len();
         let rest = v.keep_groups(|d| !diagonal(d));
         let conversions = &*form.conversions;
         let (p, samples) = (conversions.degree(), conversions.samples());
@@ -133,7 +145,8 @@ impl HelmholtzDevice {
             "a diagonal level's locals are of its degree"
         );
         // The slots' signatures beyond the kernels' 32-bit index range: the level on the host.
-        if u32::try_from(2 * slots.len() * vectors * samples).is_err() {
+        if u32::try_from(2 * nslots * vectors * samples).is_err() {
+            slot_map.clear();
             return Ok(None);
         }
         // The tables' arrays.
@@ -180,7 +193,7 @@ impl HelmholtzDevice {
         let transfers = link.build(DataKind::Tables, |d| {
             DiagonalTransfers::upload(d, &transfer_arrays)
         })?;
-        let (nslots, ntargets) = (slots.len(), targets.len());
+        let ntargets = targets.len();
         let pairs = link.build(DataKind::Indices, |d| {
             DiagonalPairs::upload(
                 d,
@@ -207,7 +220,9 @@ impl HelmholtzDevice {
         let accumulators = link.build(DataKind::Output, |d| {
             d.alloc::<f64>((2 * chunk * vectors * samples).max(1))
         })?;
-        let slots_buffer = link.build(DataKind::Indices, |d| d.upload_indices(&slots))?;
+        let slots_buffer =
+            link.build(DataKind::Indices, |d| d.upload_indices(slot_map.sources()))?;
+        slot_map.clear();
         let targets_buffer = link.build(DataKind::Indices, |d| d.upload_indices(&targets))?;
         let layout = DiagonalLayout::default_for(link.device.info());
         // The level's other pairs: on `helmholtz_rcr` within its degrees, else on the host.
@@ -421,5 +436,88 @@ impl HelmholtzDevice {
             }
         }
         self.finish_on_host(Expansion::Locals, level);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The two-vector slot step `take_slots` replaces (Helmholtz CH7.4b to CHA.6e), kept as the
+    /// oracle: per box its slot (`u32::MAX` for none) and the slots' boxes, ascending.
+    fn old_slots(
+        v: &GroupedHost,
+        nboxes: usize,
+        diagonal: impl Fn(usize) -> bool,
+    ) -> (Vec<u32>, Vec<u32>) {
+        let mut slot_of = vec![u32::MAX; nboxes];
+        for (&s, &d) in v.sources.iter().zip(&v.groups) {
+            if diagonal(d as usize) {
+                slot_of[s as usize] = 0;
+            }
+        }
+        let mut slots = Vec::new();
+        for (s, slot) in slot_of.iter_mut().enumerate() {
+            if *slot == 0 {
+                *slot = u32::try_from(slots.len()).expect("a slot fits in u32");
+                slots.push(u32::try_from(s).expect("a box index fits in u32"));
+            }
+        }
+        (slot_of, slots)
+    }
+
+    /// A view of `entries` (source, group) in one row; the batches are not read.
+    fn view(entries: &[(u32, u32)]) -> GroupedHost {
+        let n = u32::try_from(entries.len()).expect("a small view");
+        GroupedHost {
+            row_offsets: vec![0, n],
+            sources: entries.iter().map(|e| e.0).collect(),
+            groups: entries.iter().map(|e| e.1).collect(),
+            batch_offsets: vec![0],
+            batch_targets: Vec::new(),
+            batch_sources: Vec::new(),
+        }
+    }
+
+    /// `take_slots` against the old builder (Helmholtz CHA.6e): the same slot per box and boxes per
+    /// slot, on one map reused over levels of growing and shrinking size (no slot of the last level
+    /// left), with repeated sources, entries outside the diagonal groups and an empty view; a level
+    /// call that stopped before clearing (an upload's error) leaves nothing behind.
+    #[test]
+    fn take_slots_is_the_old_slot_step() {
+        let diagonal = |d: usize| d % 3 != 1;
+        // A deterministic generator: (source, group) per entry.
+        let mut state = 0x2545_f491_u64;
+        let mut next = |bound: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            u32::try_from((state >> 33) % bound).expect("a small value")
+        };
+        let mut levels = vec![
+            (8, view(&[(7, 0), (2, 1), (7, 2), (5, 0), (2, 3), (0, 4)])),
+            (4, view(&[])),
+            (4, view(&[(3, 1), (1, 1)])),
+        ];
+        for nboxes in [64usize, 512, 16, 4096, 1] {
+            let entries: Vec<(u32, u32)> = (0..3 * nboxes)
+                .map(|_| (next(nboxes as u64), next(316)))
+                .collect();
+            levels.push((nboxes, view(&entries)));
+        }
+        let mut map = SlotMap::default();
+        map.reserve(16, 16);
+        for (nboxes, v) in &levels {
+            let (slot_of, slots) = old_slots(v, *nboxes, diagonal);
+            take_slots(&mut map, v, *nboxes, diagonal);
+            assert_eq!(map.sources(), &slots[..]);
+            assert_eq!(map.len(), slots.len());
+            assert_eq!(&map.slots()[..*nboxes], &slot_of[..]);
+            assert!(map.slots()[*nboxes..].iter().all(|&s| s == u32::MAX));
+            // Every other level call clears; the rest leave their slots for the next to forget.
+            if nboxes % 2 == 0 {
+                map.clear();
+            }
+        }
     }
 }
