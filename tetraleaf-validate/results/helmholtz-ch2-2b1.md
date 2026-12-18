@@ -24,7 +24,7 @@ failed W3 launch at its default N in `failed-w3-5e8/`); the tables come from
   takes all 34 classes at kD ≥ 500, so no level reads RCR's M2L tables (§2):
   - kD = 1000: the RCR tables 0.455 s against 1.933 s (0.24×), the build 4.25 s against 5.61 s
     (0.76×), the RCR tables 363 MB against 1,842 MB;
-  - kD = 500: the RCR tables 0.24×, the build 0.91×, 57 MB against 398 MB;
+  - kD = 500: the RCR tables 0.26× (corrected at CHA.9), the build 0.91×, 57 MB against 398 MB;
   - kD = 250: the RCR tables 0.25×, the build 0.98× (level 6 takes 21 classes and keeps its M2L
     tables).
   - W3 at 10⁶ points and kD = 500 (§3): the RCR tables 0.27×, the build 0.95×, 64 MB against

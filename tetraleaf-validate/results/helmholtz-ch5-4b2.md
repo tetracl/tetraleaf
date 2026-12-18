@@ -43,7 +43,8 @@ outputs: `~/projects/fmm-archive/kathleen/runs/ch5-4b2/{avx512,avx2}/` and
   off and at ε_l: 0 outside; worst 0.565 ε (AVX-512) and 0.605 ε (NEON), CH5.2's own figures (the worst is at
   Im kD 0.1, below the crossover). The form at ε_l adds at most 0.0057 ε (A19's reading: above 1.1× and 0.1 ε in
   no run).
-- **Over all targets (§7, B19, reported).** None on AVX-512 or AVX2; 3 NEON runs above ε over all targets (1.01–1.09 ε; 0.28–0.32 ε at
+- **Over all targets (§7, B19, reported).** None on AVX-512 or AVX2; 3 NEON runs above ε (five distinct cases with CH5.4b1 §7's
+  300 + 8i and + 9i, the same rule; added at CHA.9) over all targets (1.01–1.09 ε; 0.28–0.32 ε at
   the samples), CH5.4b1's known 300 + 10i, plus 300 + 30i and 500 + 100i. The old default on the same W1 grid is above ε in 10
   runs, up to 1.80 ε; at 300 + 10i and 300 + 30i (10⁻³) the two rules give the same digits.
 - **Cost (§8, B26).** A B B A, build plus one evaluation, candidate over the old default on random charges:
@@ -230,7 +231,8 @@ with the form at ε_l (CH5.4b1 §3); not run again.
 
 ## 7. Over all targets (B19, reported, not gated)
 
-Over every stage, the candidate is above ε over all targets in 3 NEON runs and none on AVX-512 or AVX2:
+Over every stage, the candidate is above ε over all targets in 3 NEON runs (five distinct cases with CH5.4b1 §7's 300 + 8i and
++ 9i, the same rule; added at CHA.9) and none on AVX-512 or AVX2:
 
 | class | stage | tree | k | ε | ℓ2 / ε, samples | box / ε | all / ε |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: |

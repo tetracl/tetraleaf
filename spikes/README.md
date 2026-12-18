@@ -43,6 +43,10 @@ When a task reruns a spike, or changes a product crate that a spike uses in a wa
 cites, rebuild the spikes here first. A spike that no longer builds is fixed in that task or
 recorded as broken in this file, never left silently broken.
 
+`spikes/truncation/results/*.csv` (`c1.csv`, `c1_curves.csv`, `f64_all.csv`, `multi.csv`) are tracked inputs, the one
+exception to root `CLAUDE.md`'s "keep `*.csv` out by hand": `truncation`'s `examples/sweep.rs` resumes from them, and
+`tools/helmholtz/ch4-3c2-pairs.py` reads `c1_curves.csv` (Helmholtz CHA.9, group I).
+
 ## The spikes
 
 | Spike | Study | Uses | Cited by (outside `spikes/`) | Build and run |
