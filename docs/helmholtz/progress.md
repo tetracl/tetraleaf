@@ -10012,3 +10012,23 @@ request, using this template:
 - **Coordination:** `device.rs` keeps every item group B's branch edits, so B's merge of `main` applies its hunks (B's own
   conflict with `main` in `operator_diagonal.rs` is not this group's); Kathleen one `singlenode` job; locust after group C.
 - **Follow-ups:** none new; U2 (the option enums without `gpu`) stays a note of CHA.8.
+
+## 2026-12-18: Group I (CHA.9, CHA.10) Documentation of what is; housekeeping
+- **Done** (`/next-task group-i`, the Mac lane): CHA.9 (public rustdoc without narration; the crate CLAUDE.md files cut
+  to their rules, each at most 40 kB; `workspace-structure.md` as built; the descriptions and exec's `lib.rs` naming both
+  families and the two FMMs' shapes; M10, M17/M31, M34, M37; exec's private `precision` module) and CHA.10 (208 task
+  scripts in `tools/helmholtz/tasks/`, 24 finished sweeps in `tools/scaling/records.sh`; tetraleaf-octree on the workspace
+  with itertools 0.16, its dead feature, module, files and library generator gone; `Plan::from_key_types` removed; the
+  kernels' shared helpers; `ComplexDegrees`' default the builder's, `D11_C_LEAF`, `log_line!`, `boxes_reference`; CI's
+  composite package action, timeouts, the list guard and the job `run-repo-checks`). Record
+  `docs/helmholtz/tasks/group-i.md`, report `tetraleaf-validate/results/helmholtz-group-i.md`.
+- **Findings:** exec's public `///` narration 188 → 63 lines (the rest private, tests or a plain "before"); exec's
+  CLAUDE.md 59.1 → 38.6 kB, kernels' 46.7 → 14.8, plan's 44.8 → 20.2 (a line of 10,358 characters gone); 19 MPI test
+  executables were in no list (now each named one-rank with its reason, checked by CI); `main`'s weekly dependency check
+  failed on octree's itertools 0.15 (fixed by the move to the workspace); the device graph holds MPL-2.0, Zlib, BSL-1.0,
+  CDLA and LLVM-exception crates, no GPL; three plans named tools never written (exempted by name in the path check).
+- **Checks:** see the record's "Pending runs" and the PR (#414).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–19; the decision table's row "Group I".
+- **Laplace:** code touched in octree, plan and kernels (and a `device.rs` test); outputs bit for bit by the tests; times
+  by D9 on Kathleen and locust.
+- **Follow-ups:** CHA.9b (module docs, off the lanes); CH7.7's Also (a sealed precision trait).
