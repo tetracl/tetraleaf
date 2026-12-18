@@ -16,6 +16,7 @@ use tetraleaf_tables::helmholtz::plane_wave::pair::shift_add;
 use tetraleaf_tables::helmholtz::plane_wave::{PlaneWaveLevel, PlaneWaveLevelScratch, Precision};
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry, SLOTS};
 
+use super::buffers::{ChunkBudget, SlotMap};
 use super::{HelmholtzOperator, Kernel, Scratch, SimdScalar};
 use crate::driver::BoxCall;
 use crate::driver::plane::{self, Part, PlaneKernel, Slots};
@@ -205,26 +206,21 @@ impl<T: SimdScalar> Kernel<T> {
 /// boxes, if fewer): one parent's 216 slots, the most distinct sources its children read.
 pub const MIN_BUFFER_BOXES: usize = SLOTS;
 
-/// No position: the box is not a source of the chunk.
-const NO_POSITION: u32 = u32::MAX;
-
 /// The level call's buffers (module documentation, "M2L"): the up and down waves of one
-/// frame of a chunk's sources, each source's position in it, the chunk's sources in that
-/// order, and the counts of the level calls so far. Sized for the plan's levels and the
-/// bound ([`HelmholtzOperator::with_plane_wave_buffer`]), so no level call allocates.
+/// frame of a chunk's sources, the chunk's sources to their positions in it (a [`SlotMap`],
+/// Helmholtz CHA.6c), and the counts of the level calls so far. Sized for the plan's levels and
+/// the bound ([`HelmholtzOperator::with_plane_wave_buffer`]), so no level call allocates.
 pub(super) struct PlaneBuffer<T> {
     waves: Vec<T>,
-    position: Vec<u32>,
-    sources: Vec<u32>,
-    /// The byte bound of `waves`, or `None` for every box of a level.
-    pub(super) bound: Option<usize>,
+    slots: SlotMap,
+    /// The byte bound of `waves` (`None`: every box of a level) and the most bytes `waves` held
+    /// ([`HelmholtzOperator::plane_wave_buffer_peak_bytes`]).
+    pub(super) budget: ChunkBudget,
     /// The boxes of each level, own and ghost, if the plan named them.
     pub(super) level_boxes: Vec<usize>,
     pub(super) counts: PlaneWaveCounts,
     /// How merge and shift splits a chunk over the pool.
     pub(super) split: PlaneWaveSplit,
-    /// The most bytes `waves` held ([`HelmholtzOperator::plane_wave_buffer_peak_bytes`]).
-    pub(super) peak: usize,
 }
 
 /// The counts of the exponential M2L's level calls since the operator was built or its M2L
@@ -273,13 +269,11 @@ impl<T> Default for PlaneBuffer<T> {
     fn default() -> Self {
         Self {
             waves: Vec::new(),
-            position: Vec::new(),
-            sources: Vec::new(),
-            bound: None,
+            slots: SlotMap::default(),
+            budget: ChunkBudget::new(None),
             level_boxes: Vec::new(),
             counts: PlaneWaveCounts::default(),
             split: PlaneWaveSplit::Auto,
-            peak: 0,
         }
     }
 }
@@ -289,10 +283,8 @@ impl<T: SimdScalar> PlaneBuffer<T> {
     /// box holds in the buffer: every box without a bound, else as many as the bound allows,
     /// at least [`MIN_BUFFER_BOXES`], at most `boxes`.
     pub(super) fn capacity(&self, boxes: usize, box_waves: usize) -> usize {
-        let bounded = self.bound.map_or(boxes, |bytes| {
-            (bytes / (box_waves * size_of::<T>()).max(1)).max(MIN_BUFFER_BOXES)
-        });
-        bounded.min(boxes)
+        self.budget
+            .capacity(boxes, box_waves * size_of::<T>(), MIN_BUFFER_BOXES)
     }
 
     /// Sizes the buffers for the levels with waves of `m2l` and the plan's boxes per level,
@@ -310,14 +302,13 @@ impl<T: SimdScalar> PlaneBuffer<T> {
             }
         }
         self.waves = vec![T::zero(); values];
-        self.position = vec![NO_POSITION; boxes];
-        self.sources = vec![0; sources];
-        self.peak = self.peak.max(self.wave_bytes());
+        self.slots = SlotMap::new(boxes, sources);
+        self.budget.record(self.wave_bytes());
     }
 
     /// Its bytes: the waves, the positions and the sources.
     pub(super) fn bytes(&self) -> usize {
-        self.waves.len() * size_of::<T>() + 4 * (self.position.len() + self.sources.len())
+        self.waves.len() * size_of::<T>() + self.slots.bytes()
     }
 
     /// The bytes of its waves.
@@ -330,20 +321,15 @@ impl<T: SimdScalar> PlaneBuffer<T> {
     fn reserve(&mut self, boxes: usize, capacity: usize, box_waves: usize) {
         if self.waves.len() < capacity * box_waves {
             self.waves.resize(capacity * box_waves, T::zero());
-            self.peak = self.peak.max(self.wave_bytes());
+            self.budget.record(self.wave_bytes());
         }
-        if self.position.len() < boxes {
-            self.position.resize(boxes, NO_POSITION);
-        }
-        if self.sources.len() < capacity {
-            self.sources.resize(capacity, 0);
-        }
+        self.slots.reserve(boxes, capacity);
     }
 
     /// The chunk of whole parents from box `start` of the call's level: the parents in index
     /// order while their computed children's distinct sources fit `capacity` (one parent
     /// always does), each source's position its order of first reading. Returns the chunk's
-    /// end and its number of sources, listed in `sources`.
+    /// end and its number of sources, listed in `slots`.
     fn chunk(
         &mut self,
         call: &BoxCall<'_, VList, LevelSlice<'_, T>>,
@@ -351,43 +337,26 @@ impl<T: SimdScalar> PlaneBuffer<T> {
         end: usize,
         capacity: usize,
     ) -> (usize, usize) {
-        let mut count = 0;
         let mut t = start;
         while t < end {
             let next = plane::parent_end(call, t, end);
-            let before = count;
-            let mut overflow = false;
-            'parent: for u in t..next {
-                for &source in call.view.row(u).0 {
-                    let position = &mut self.position[source as usize];
-                    if *position != NO_POSITION {
-                        continue;
-                    }
-                    if count == capacity {
-                        overflow = true;
-                        break 'parent;
-                    }
-                    *position = count as u32;
-                    self.sources[count] = source;
-                    count += 1;
-                }
-            }
+            let before = self.slots.len();
+            let fits = (t..next).all(|u| {
+                call.view
+                    .row(u)
+                    .0
+                    .iter()
+                    .all(|&source| self.slots.insert(source, capacity))
+            });
             // The parent's sources do not all fit: it starts the next chunk.
-            if overflow {
+            if !fits {
                 assert!(t > start, "one parent's sources fit the buffer");
-                self.forget(before, count);
+                self.slots.truncate(before);
                 return (t, before);
             }
             t = next;
         }
-        (end, count)
-    }
-
-    /// Forgets the positions of the sources listed in `from..to`.
-    fn forget(&mut self, from: usize, to: usize) {
-        for &source in &self.sources[from..to] {
-            self.position[source as usize] = NO_POSITION;
-        }
+        (end, self.slots.len())
     }
 }
 
@@ -455,7 +424,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             let chunk = &mut locals[(start - window.start) * size..(end - window.start) * size];
             for v in 0..m {
                 for frame in 0..3 {
-                    let sources = &buffer.sources[..count];
+                    let sources = buffer.slots.sources();
                     let waves = &mut buffer.waves[..count * box_waves];
                     let clock = Instant::now();
                     self.execution.chunks(waves, box_waves, |b, out, scratch| {
@@ -475,7 +444,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                         frame,
                         v,
                         waves: &buffer.waves[..count * box_waves],
-                        position: &buffer.position,
+                        position: buffer.slots.slots(),
                     };
                     plane::merge_and_shift(
                         &mut self.execution,
@@ -488,7 +457,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     self.plane_wave_times[level].parents += clock.elapsed();
                 }
             }
-            buffer.forget(0, count);
+            buffer.slots.clear();
             start = end;
         }
         // Every thread's parts, into the level's times.

@@ -95,6 +95,7 @@ use tetraleaf_tables::helmholtz::diagonal::{
 use tetraleaf_tables::helmholtz::store::{LevelBuild, TableStore};
 use tetraleaf_tables::parts::Parts;
 
+use super::buffers::{ChunkBudget, SlotMap};
 use super::phi::{self, HelmholtzPhiStep, PhiTransform};
 use super::{Execution, HelmholtzOperator, Isa, Kernel, Scratch, SimdScalar};
 
@@ -1146,29 +1147,25 @@ impl<T: SimdScalar> DiagonalScratch<T> {
 }
 
 /// The operator's buffer of the diagonal level call: the source signatures of a level (slots ×
-/// vectors) and the slots of its boxes.
+/// vectors) and its sources' slots, ascending by box (a [`SlotMap`], Helmholtz CHA.6c).
 pub(super) struct DiagonalBuffer<T> {
     signatures: Option<Signatures<T>>,
-    /// Per box of the level, its slot + 1, or 0.
-    slot_of: Vec<u32>,
-    /// Per slot, its box.
-    slot_source: Vec<u32>,
+    slots: SlotMap,
     pub(super) counts: DiagonalCounts,
     /// The level calls' times per level (Helmholtz CH4.2b2), reset with the counts.
     pub(super) times: Vec<DiagonalTimes>,
-    /// The most bytes the buffer held.
-    pub(super) peak: usize,
+    /// No bound (a level's signatures at once) and the most bytes the buffer held.
+    pub(super) budget: ChunkBudget,
 }
 
 impl<T> Default for DiagonalBuffer<T> {
     fn default() -> Self {
         Self {
             signatures: None,
-            slot_of: Vec::new(),
-            slot_source: Vec::new(),
+            slots: SlotMap::default(),
             counts: DiagonalCounts::default(),
             times: Vec::new(),
-            peak: 0,
+            budget: ChunkBudget::new(None),
         }
     }
 }
@@ -1188,7 +1185,7 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
         self.signatures = None;
         // The node's signatures are read instead (Helmholtz CH8.0c2a): no store of this rank's own.
         if settings.signatures_per_node {
-            self.peak = self.peak.max(self.bytes());
+            self.budget.record(self.bytes());
             return;
         }
         if let Some(sources) = &settings.sources {
@@ -1201,7 +1198,7 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
                 self.signatures = Some(store);
             }
         }
-        self.peak = self.peak.max(self.bytes());
+        self.budget.record(self.bytes());
     }
 
     /// Drops the store of signatures (the level calls read the node's, Helmholtz CH8.0c2a).
@@ -1211,8 +1208,7 @@ impl<T: SimdScalar> DiagonalBuffer<T> {
 
     /// Its bytes.
     pub(super) fn bytes(&self) -> usize {
-        self.signatures.as_ref().map_or(0, Signatures::bytes)
-            + 4 * (self.slot_of.capacity() + self.slot_source.capacity())
+        self.signatures.as_ref().map_or(0, Signatures::bytes) + self.slots.capacity_bytes()
     }
 }
 
@@ -1583,28 +1579,18 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             });
             buffer.times[level].targets += clock.elapsed();
         } else {
-            let slot_of = &mut buffer.slot_of;
             // Grown at the first level call of the largest level (its boxes are the plan's, own
             // and ghost, which the operator is not given), then reused.
-            if slot_of.len() < nboxes {
-                slot_of.resize(nboxes, 0);
-                buffer.slot_source.resize(nboxes, 0);
-            }
-            let slot_of = &mut slot_of[..nboxes];
-            slot_of.fill(0);
+            let map = &mut buffer.slots;
+            debug_assert_eq!(map.len(), 0, "the last level call forgot its slots");
+            map.reserve(nboxes, nboxes);
             for (&s, &d) in sources.iter().zip(offsets) {
                 if m2l.has_offset(d as usize) {
-                    slot_of[s as usize] = 1;
+                    map.insert(s, nboxes);
                 }
             }
-            let mut slots = 0;
-            for (s, slot) in slot_of.iter_mut().enumerate() {
-                if *slot != 0 {
-                    buffer.slot_source[slots] = s as u32;
-                    slots += 1;
-                    *slot = slots as u32;
-                }
-            }
+            map.sort();
+            let slots = map.len();
             buffer.counts.signatures[level] += slots * m;
 
             // 2. S → F of every (slot, vector), blocks over the pool.
@@ -1617,7 +1603,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 // largest level met.
                 buffer.signatures = Some(Signatures::new(samples, slots * m));
             }
-            buffer.peak = buffer.peak.max(buffer.bytes());
+            buffer.budget.record(buffer.bytes());
             let signatures = buffer
                 .signatures
                 .as_mut()
@@ -1630,7 +1616,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                     execution,
                     form,
                     &multipoles,
-                    &buffer.slot_source[..slots],
+                    buffer.slots.sources(),
                     &shape,
                     signatures.strides_mut(),
                     stride,
@@ -1640,7 +1626,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
             // 3. The targets by chunks of rows: the diagonal pairs, F → R, the RCR pairs.
             let signatures = &*signatures;
-            let slot_of = &buffer.slot_of[..nboxes];
+            let slot_of = buffer.slots.slots();
             let clock = Instant::now();
             targets_pass(
                 execution,
@@ -1650,9 +1636,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                 locals.as_mut_slice(),
                 pairs,
                 &shape,
-                |s, v| signatures.signature((slot_of[s] as usize - 1) * m + v),
+                |s, v| signatures.signature(slot_of[s] as usize * m + v),
             );
             buffer.times[level].targets += clock.elapsed();
+            buffer.slots.clear();
         }
         // Every thread's parts, into the level's times.
         let times = &mut buffer.times[level];
