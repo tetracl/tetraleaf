@@ -1554,6 +1554,10 @@ item is removed only where the task names it.
   on locust by the load average and a check at each run's end (another project's tests, as the same user, evaded the
   `ps` gate and disturbed both of CHA.6a's locust launches).
   Also (CHA.6b §4): CUDA f64 p = 8 at N = 10⁶ read 44.5–48.8 ms on locust on 2026-12-17 (`main` and the branch alike).
+- [ ] **CHA.6e The Helmholtz device's slot step on the `SlotMap`.** *Done when:* the diagonal call's source slots in
+  `helmholtz/device.rs` (ascending boxes, two vectors allocated per call) on CHA.6c's `SlotMap`, held by the device operator
+  and grown once; every device output bit for bit (the CPU runtime, CUDA). *Needs:* CHA.6c. Off the lanes (added at group
+  A, its self-review; the same "distinct sources → slot" step as review 2026-11-24, L2).
 - [ ] **CHA.7 One distributed build for both facades.** Review L1, L3. The steps of
   `FmmBuilder::build` (the settings' agreement, the node split, the plan, the near rule and
   the second cut, the routing by node, the evaluator, the timings) in `pipeline`, behind a

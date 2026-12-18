@@ -24,7 +24,10 @@
 # this script's process group but this user's bench and cargo takes at most QUIET % of a core together (default 150,
 # the measure of tools/helmholtz/ch2-1d3c2-runs.sh); during the run sample (b) every 5 s; at its end record the peak,
 # the runnable threads and the load averages; a run whose peak exceeded DURING (default 300) is repeated once, both
-# kept (the repeat's files suffixed -r). DRY_RUN=1 prints the launches.
+# kept (the repeat's files suffixed -r). DRY_RUN=1 prints the launches. Linux's `ps %cpu` is a process's average over
+# its life, so (b) reads a long-lived process that turns busy low; (a) catches it before a run. The exclusions are this
+# user's bench and cargo (a one-rank bench starts no `prterun` or `prted`).
+# RUSTFLAGS replaces locust's target RUSTFLAGS (rust-lld): the aligned set is Kathleen's alone.
 set -u
 A=$(cd "$1" && pwd) B=$(cd "$2" && pwd) OUT=$3
 mkdir -p "$OUT"
@@ -37,13 +40,18 @@ case $BACKENDS in
 esac
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1 \
     GOTO_NUM_THREADS=1
-# On locust: the branch's environment once, so that neither side's run.sh sources its own (the anchor's env.sh
-# predates the toolchain pin); the toolchain of the branch's pin on both sides.
-if [ -z "${FMM_GH200_ENV:-}" ] && [ -d /data/ucahtbe/envs/fmm-gh200 ]; then
+# On locust: the branch's environment once, and FMM_GH200_ENV set (the guard of the pre-rename run.sh, which tests it
+# rather than TETRALEAF_GH200_ENV), so that neither side's run.sh sources its own; the toolchain of the branch's pin on
+# both sides. (Until 2026-12-18 02:00 the guard tested FMM_GH200_ENV alone, so the anchor's first locust chain ran side
+# A's run.sh under its own env.sh: the same toolchain 1.99.0 and spack environment, the osc directory apart.)
+if [ -z "${TETRALEAF_GH200_ENV:-}" ] && [ -d /data/ucahtbe/envs/fmm-gh200 ]; then
     set +u
     # shellcheck disable=SC1091
-    . "$here/tools/gh200/env.sh"
+    TETRALEAF_REPO_ROOT=$here . "$here/tools/gh200/env.sh" || exit 1
     set -u
+fi
+if [ -n "${TETRALEAF_GH200_ENV:-}" ]; then
+    export FMM_GH200_ENV=$TETRALEAF_GH200_ENV
 fi
 RUSTUP_TOOLCHAIN=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$here/rust-toolchain.toml")
 export RUSTUP_TOOLCHAIN

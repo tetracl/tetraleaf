@@ -55,10 +55,10 @@ Kathleen) and the cause of CUDA f64 p = 8's "other" in `device-path.md` §18.
 
 ## Changes
 **CHA.6c** (tetraleaf-exec, Helmholtz only; no public API, no table, no convention):
-- A private module `helmholtz/buffers.rs`:
+- A private module `helmholtz/operator_buffers.rs` (`buffers`):
   - `SlotMap`: per box of a level its slot or none, per slot its box; `insert` (first-reading order, refusing past a
     capacity), `truncate`/`clear` (forget the listed sources only), `sort` (slots in ascending box order), `slot`,
-    `sources`, `positions` (the per-box slice the waves' pass reads), sized from the plan or grown once where nothing
+    `sources`, `slots` (the per-box slice the waves' pass reads), sized from the plan or grown once where nothing
     sized it; `bytes`.
   - `ChunkBudget { bound: Option<usize>, peak: usize }`: `capacity(items, item_bytes, floor)` = every item without a
     bound, else `bound / item_bytes` at least `floor`, at most `items` (the formula both `PlaneBuffer::capacity` and
@@ -77,8 +77,9 @@ Kathleen) and the cause of CUDA f64 p = 8's "other" in `device-path.md` §18.
 - `tools/helmholtz/group-a-anchor.sh`: D9 between two checkouts in the order A B B A A B B A A B (A the anchor `f4a2c71`,
   B this branch), parts `chr2` (CHR.2's command as it was, the defaults of each side) and on CUDA `dense` (`--strategy
   dense`, the one strategy both sides share on CUDA: today's CUDA default is PlaneWave at f64 p = 6–20 and f32 6–10,
-  CH7.5e); `GATE=1` waits on the load average (1-minute, below `LOAD`, default 4 on locust) and on the busy cores of
-  `ch2-1d3c2-runs.sh`'s measure, and records both at each run's start and end (CHA.6a §4's Also); `RUSTUP_TOOLCHAIN` the
+  CH7.5e); `GATE=1` waits on the runnable threads of `/proc/loadavg` (decision 7) and on the busy cores of
+  `ch2-1d3c2-runs.sh`'s measure, and records them with the load averages at each run's start and end, repeating a
+  contended run once (CHA.6a §4's Also); `RUSTUP_TOOLCHAIN` the
   pin's 1.99.0 on both sides (the anchor predates the pin: CHR.2 ran 1.99.0 too). Tables by `tools/helmholtz/cha-7c-d9.py`
   where its parser reads both sides' reports, else a `group-a-tables.py` on `common.py`.
 - If no record explains "other": `tools/helmholtz/group-a-bisect.sh`, `git bisect run` over the first-parent merges
@@ -140,6 +141,19 @@ by CHA.6c (constraint 1: no Laplace path), so its D9 is CHA.6d's anchor, not a D
 6. The bisect only where the records search finds no cause, at most ~8 steps on CUDA f64 p = 8 (recommended; standing
    rule, 2026-12-17). The search names a suspect but no run proves it: the bisect becomes the two-point check of #83
    against its parent, five launches a side (recommended; standing rule, 2026-12-17).
+
+7. The quiet gate on locust (CHA.6a §4's Also: "by the load average"): the instantaneous runnable threads of
+   `/proc/loadavg` (≤ 4 on three samples) with the others' CPU, the load averages recorded at each run's start and end,
+   since the averages decay over minutes and this script's own runs raise them (recommended; standing rule, 2026-12-17).
+8. The self-review's finding on the anchor script's environment guard (it tested the pre-rename `FMM_GH200_ENV`, so the
+   first locust chain ran side A's `run.sh` under its own `env.sh`: the same toolchain 1.99.0 and spack environment, the
+   osc directory apart, which a one-rank bench never opens): the chain's numbers kept, the guard fixed for later runs
+   (recommended; standing rule, 2026-12-17).
+9. CHA.6c's byte reports: equal by the code (the same vectors grown by the same calls) and by the tests' own relations
+   (`plane_wave.rs`' exact whole-level bytes, the diagonal peak across chunk widths), not by a harness column (the
+   harness prints the waves' buffer only, to the MB); no new test (recommended; standing rule, 2026-12-17).
+10. The Helmholtz device's own slot step (`helmholtz/device.rs`' diagonal call, ascending slots allocated per call) is
+    outside CHA.6c's three buffers: a roadmap line, CHA.6e (recommended; standing rule, 2026-12-17).
 
 ## Pending runs
 - Kathleen job 693610 (`singlenode`, node-c11a-037, from 2026-12-18 00:40): `tools/helmholtz/group-a-kathleen.sh` (stages ab,

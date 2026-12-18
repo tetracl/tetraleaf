@@ -1550,6 +1550,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             // Grown at the first level call of the largest level (its boxes are the plan's, own
             // and ghost, which the operator is not given), then reused.
             let map = &mut buffer.slots;
+            debug_assert_eq!(map.len(), 0, "the last level call forgot its slots");
             map.reserve(nboxes, nboxes);
             for (&s, &d) in sources.iter().zip(offsets) {
                 if m2l.has_offset(d as usize) {
