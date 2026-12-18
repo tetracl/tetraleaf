@@ -113,7 +113,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
-use mpi::traits::{Communicator, CommunicatorCollectives};
+use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence};
 use tetraleaf_exec::cost::M2lUnit;
 use tetraleaf_exec::fmm::{Backend, MultipoleRouting, OperatorKind, Placement};
 use tetraleaf_exec::geometry::{Domain, radius};
@@ -132,7 +132,7 @@ use tetraleaf_exec::helmholtz::{
     VNear, VRaisedPrice, Wavenumber, WorkPerThread, WxCosts, WxNear, YukawaVPrice,
     YukawaWaveChoice,
 };
-use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
+use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice, SimdScalar};
 use tetraleaf_math::Complex;
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
@@ -407,6 +407,11 @@ pub struct Case {
     /// device path (f64 only), with this crate's feature of the backend. [`Row::device`] then holds
     /// its transfers, launches and placement.
     pub backend: Backend,
+    /// The FMM's scalar (Helmholtz CH7.7): [`Precision::F64`](crate::calibration::Precision::F64)
+    /// in both constructors; under [`Precision::F32`](crate::calibration::Precision::F32) the
+    /// points stay f64 (the builder's), the charges and moments are rounded once to f32, and the
+    /// output is widened to f64 for the oracle.
+    pub precision: crate::calibration::Precision,
 }
 
 /// Time-rule costs under which the diagonal form beats every other M2L wherever a class passes
@@ -506,6 +511,7 @@ impl Case {
             diagonal_tables_by_leader: false,
             node_memory: None,
             backend: Backend::Host,
+            precision: crate::calibration::Precision::F64,
         }
     }
 
@@ -1318,8 +1324,8 @@ pub struct TableLevel {
 
 /// The build of the RCR tables per level (Helmholtz CH2.2a), reduced over the ranks
 /// ([`TableLevel`]), and the store's bytes, the largest rank's (`None` without a store).
-fn table_levels<C: CommunicatorCollectives>(
-    fmm: &HelmholtzFmm<'_, f64, C>,
+fn table_levels<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
+    fmm: &HelmholtzFmm<'_, T, C>,
     comm: &C,
 ) -> (Vec<TableLevel>, Option<usize>) {
     let (levels, _) = reduce_table_build(fmm, fmm.report().table_build(), None, comm);
@@ -1337,8 +1343,8 @@ fn store_bytes<C: CommunicatorCollectives>(bytes: Option<usize>, comm: &C) -> Op
 /// `report`, a build per level of one of the FMM's table families, reduced over the ranks
 /// ([`TableLevel`], with the level's k̂_l and degrees of the RCR tables), and the store's bytes
 /// after it, the largest rank's (`None` without a store).
-fn reduce_table_build<C: CommunicatorCollectives>(
-    fmm: &HelmholtzFmm<'_, f64, C>,
+fn reduce_table_build<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
+    fmm: &HelmholtzFmm<'_, T, C>,
     report: &TableBuild,
     modelled: Option<&[f64]>,
     comm: &C,
@@ -1440,8 +1446,8 @@ pub struct FamilyTables {
 
 /// The builds of the M2L families' tables per level, reduced over the ranks
 /// ([`FamilyTables`], in [`TableFamily::ALL`]'s order).
-fn family_tables<C: CommunicatorCollectives>(
-    fmm: &HelmholtzFmm<'_, f64, C>,
+fn family_tables<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
+    fmm: &HelmholtzFmm<'_, T, C>,
     comm: &C,
 ) -> Vec<FamilyTables> {
     // The model of the run's machine class (Helmholtz CH4.7b1b), as the cost model's.
@@ -1831,6 +1837,8 @@ pub struct Row {
     /// CH4.7b2d1, [`Case::work_per_thread`]), in modelled seconds at one thread; `None` without a work
     /// cap.
     pub pool_work: Option<f64>,
+    /// The FMM's scalar ([`Case::precision`]; Helmholtz CH7.7).
+    pub precision: crate::calibration::Precision,
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
@@ -2333,9 +2341,9 @@ pub struct SignatureScratch {
 }
 
 /// [`Row::signature_scratch`] of a built FMM: one all-reduce (max) and one (sum).
-fn signature_scratch<C: CommunicatorCollectives>(
+fn signature_scratch<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
     comm: &C,
-    fmm: &HelmholtzFmm<'_, f64, C>,
+    fmm: &HelmholtzFmm<'_, T, C>,
     threads: usize,
 ) -> Vec<SignatureScratch> {
     let plan = fmm.plan();
@@ -2521,6 +2529,24 @@ pub fn run_output<C: CommunicatorCollectives>(
     threads: usize,
     comm: &C,
 ) -> Result<Run, HelmholtzFmmError> {
+    match case.precision {
+        crate::calibration::Precision::F64 => {
+            run_output_in::<f64, C>(case, problem, oracle, threads, comm)
+        }
+        crate::calibration::Precision::F32 => {
+            run_output_in::<f32, C>(case, problem, oracle, threads, comm)
+        }
+    }
+}
+
+/// [`run_output`] in the scalar `T` of [`Case::precision`] (Helmholtz CH7.7).
+fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
+    case: &Case,
+    problem: &Problem,
+    oracle: &Oracle,
+    threads: usize,
+    comm: &C,
+) -> Result<Run, HelmholtzFmmError> {
     let k = Wavenumber::new(case.k.0, case.k.1).expect("a valid wavenumber");
     let (rank, size) = (comm.rank() as usize, comm.size() as usize);
     let block = problem.block(rank, size);
@@ -2663,7 +2689,7 @@ pub fn run_output<C: CommunicatorCollectives>(
     if let Some(cap) = case.work_per_thread {
         builder = builder.tune(|t| t.work_per_thread(cap));
     }
-    let mut fmm: HelmholtzFmm<'_, f64, C> = builder.build(points, points, comm)?;
+    let mut fmm: HelmholtzFmm<'_, T, C> = builder.build(points, points, comm)?;
     let build = slowest(start.elapsed().as_secs_f64(), comm);
     let timings = fmm.build_timings();
     let local = [
@@ -2689,12 +2715,37 @@ pub fn run_output<C: CommunicatorCollectives>(
     .map(|d| d.as_secs_f64());
     let mut build_parts = [0.0f64; BUILD_PARTS.len()];
     comm.all_reduce_into(&local[..], &mut build_parts[..], SystemOperation::max());
-    let charges: Vec<Charges<'_, f64>> = (0..case.vectors)
+    // The rank's charges and moments in T, rounded once (the identity in f64; Helmholtz CH7.7).
+    let round = |values: &[f64]| -> Vec<T> { values.iter().map(|&v| T::from_f64(v)).collect() };
+    let round3 = |values: &[[f64; 3]]| -> Vec<[T; 3]> {
+        values.iter().map(|d| d.map(T::from_f64)).collect()
+    };
+    let re: Vec<Vec<T>> = (0..case.vectors)
+        .map(|v| round(&problem.re[v][block.clone()]))
+        .collect();
+    let im: Vec<Vec<T>> = match case.charges {
+        ChargeKind::Real => Vec::new(),
+        ChargeKind::Complex => (0..case.vectors)
+            .map(|v| round(&problem.im[v][block.clone()]))
+            .collect(),
+    };
+    let (dipole_re, dipole_im) = if case.sources.has_dipoles() {
+        (
+            round3(&problem.dipole_re[block.clone()]),
+            match case.charges {
+                ChargeKind::Real => Vec::new(),
+                ChargeKind::Complex => round3(&problem.dipole_im[block.clone()]),
+            },
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let charges: Vec<Charges<'_, T>> = (0..case.vectors)
         .map(|v| match case.charges {
-            ChargeKind::Real => Charges::Real(&problem.re[v][block.clone()]),
+            ChargeKind::Real => Charges::Real(&re[v]),
             ChargeKind::Complex => Charges::Complex {
-                re: &problem.re[v][block.clone()],
-                im: &problem.im[v][block.clone()],
+                re: &re[v],
+                im: &im[v],
             },
         })
         .collect();
@@ -2702,10 +2753,10 @@ pub fn run_output<C: CommunicatorCollectives>(
     let sources = case.sources.has_dipoles().then(|| HelmholtzSources {
         charges: case.sources.has_charges().then(|| charges[0]),
         dipoles: Some(match case.charges {
-            ChargeKind::Real => Dipoles::Real(&problem.dipole_re[block.clone()]),
+            ChargeKind::Real => Dipoles::Real(&dipole_re),
             ChargeKind::Complex => Dipoles::Complex {
-                re: &problem.dipole_re[block.clone()],
-                im: &problem.dipole_im[block.clone()],
+                re: &dipole_re,
+                im: &dipole_im,
             },
         }),
     });
@@ -2732,7 +2783,9 @@ pub fn run_output<C: CommunicatorCollectives>(
             first_evaluate = evaluate;
         }
     }
-    let output = output.expect("at least one evaluation");
+    let output = output
+        .expect("at least one evaluation")
+        .map(|v: T| v.to_f64());
     let peak = peak_resident();
     let node_memory = node_memory.and_then(|(node, sampler)| {
         let samples = sampler.map(NodeMemorySampler::stop);
@@ -3179,6 +3232,7 @@ pub fn run_output<C: CommunicatorCollectives>(
         },
         form_choices: fmm.report().form_choices().to_vec(),
         pool_work: fmm.report().pool_work(),
+        precision: case.precision,
     };
     Ok(Run {
         row,
@@ -3190,9 +3244,9 @@ pub fn run_output<C: CommunicatorCollectives>(
 /// [`Row::device`] (Helmholtz CH7.6): with a device backend the counters of every rank summed (one
 /// all-reduce, reached on every rank alike: the backend is the case's, the same on every rank), and
 /// the placement per kind; `None` on the host.
-fn device_summary<C: CommunicatorCollectives>(
+fn device_summary<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
     comm: &C,
-    fmm: &HelmholtzFmm<'_, f64, C>,
+    fmm: &HelmholtzFmm<'_, T, C>,
     backend: Backend,
 ) -> Option<DeviceSummary> {
     if backend == Backend::Host {
@@ -3252,9 +3306,9 @@ fn device_summary<C: CommunicatorCollectives>(
 /// [`Row::rank_work`] (Helmholtz CHA.7d1): every rank's counts per level and kind, the last
 /// evaluation's level-call seconds and the diagonal form's barriers (over `before`, the
 /// operator's times before it), all-gathered in rank order.
-fn rank_work<C: CommunicatorCollectives>(
+fn rank_work<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
     comm: &C,
-    fmm: &HelmholtzFmm<'_, f64, C>,
+    fmm: &HelmholtzFmm<'_, T, C>,
     before: &[DiagonalTimes],
 ) -> Vec<RankWork> {
     let nlevels = fmm.nlevels();
@@ -3335,9 +3389,9 @@ fn rank_work<C: CommunicatorCollectives>(
 /// [`Row::rank_memory`] (Helmholtz CH8.1a): every rank's node, `level_memory` and exchanges'
 /// values received per level, and the values the multipole exchange's buffers hold (Helmholtz
 /// CH8.8), all-gathered in rank order.
-fn rank_memory<C: CommunicatorCollectives>(
+fn rank_memory<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
     comm: &C,
-    fmm: &HelmholtzFmm<'_, f64, C>,
+    fmm: &HelmholtzFmm<'_, T, C>,
 ) -> Vec<RankMemory> {
     const FIELDS: usize = 18;
     let levels = fmm.report().level_memory();
@@ -3413,9 +3467,9 @@ fn rank_memory<C: CommunicatorCollectives>(
 /// [`Row::diagonal_model`] (Helmholtz CH4.3b1): per level k a, the bound's classes and the
 /// time rule's modelled seconds of the level by the form, by RCR and by the waves, the
 /// thread-ns over `cores` (ranks × threads).
-fn diagonal_model<C: CommunicatorCollectives>(
+fn diagonal_model<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
     case: &Case,
-    fmm: &HelmholtzFmm<f64, C>,
+    fmm: &HelmholtzFmm<'_, T, C>,
     cores: usize,
 ) -> Vec<[f64; 5]> {
     let op = fmm.report().operator();
@@ -3474,9 +3528,9 @@ struct DiagonalColumns {
 
 /// [`DiagonalColumns`] of the last evaluation of `fmm`, its times and counts before it given:
 /// one all-reduce (sum) of the counts and one (max) of the times.
-fn diagonal_columns<C: CommunicatorCollectives>(
+fn diagonal_columns<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives>(
     comm: &C,
-    fmm: &HelmholtzFmm<'_, f64, C>,
+    fmm: &HelmholtzFmm<'_, T, C>,
     before: &[DiagonalTimes],
     counts_before: &DiagonalCounts,
 ) -> DiagonalColumns {

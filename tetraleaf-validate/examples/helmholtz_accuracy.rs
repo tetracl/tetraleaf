@@ -379,6 +379,10 @@
 //! `charges` (every source point as one charge, `Case::new`'s and the library's) unless named,
 //! `measured` the machine class's ratios, `default` the library's. Nothing changes with charges alone.
 //!
+//! `--precision f64|f32` (Helmholtz CH7.7, `Case::precision`): the FMM's scalar, f64 unless named; in
+//! f32 the charges and moments are rounded once to f32, the points and the oracle stay f64, and the
+//! column "M2L" ends with `/f32`.
+//!
 //! `--top` (Helmholtz CH8.1a; `Row::rank_memory`, `HelmholtzReport::level_memory`; proposal §6.6): a
 //! table "Top and stores per level", a row per run and level, in MiB of f64: a multipole's values,
 //! the most boxes a rank holds, the replicated top's boxes and its all-gather buffer (the same on
@@ -925,7 +929,7 @@ fn m2l_tables_string(row: &Row) -> String {
 /// near pairs `/v<n>` (Helmholtz CH4.0d2), with W and X pairs as near pairs `/wx<n>`
 /// (Helmholtz CH4.0d3), with the V rule after the plan `/vafterraised`
 /// (Helmholtz CH4.3b2d) and with the near rules' constants named `/nearcx` (Helmholtz CH2.1d3c1:
-/// the example names only the complex path's); else empty.
+/// the example names only the complex path's) and in f32 `/f32` (Helmholtz CH7.7); else empty.
 fn empty_suffix(row: &Row) -> String {
     let full = if row.empty_boxes { "" } else { "/full" };
     let v = match row.near_v {
@@ -946,13 +950,17 @@ fn empty_suffix(row: &Row) -> String {
         _ => "",
     };
     let costs = if row.near_costs_named { "/nearcx" } else { "" };
+    let precision = match row.precision {
+        tetraleaf_validate::calibration::Precision::F64 => "",
+        tetraleaf_validate::calibration::Precision::F32 => "/f32",
+    };
     let yukawa = match (row.yukawa_v_price, row.yukawa_replanned) {
         (YukawaVPrice::Chosen, false) => "/vchosen",
         (YukawaVPrice::Chosen, true) => "/vchosen2",
         (YukawaVPrice::Before, _) => "",
     };
     format!(
-        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{}",
+        "{full}{v}{wx}{raised}{after}{costs}{yukawa}{precision}{}",
         prune_suffix(row)
     )
 }
@@ -1297,6 +1305,9 @@ fn main() {
                 .flags
                 .base_case(workload, (kd, kim), degrees.clone());
             case.table_store = stores.clone();
+            if let Some(precision) = arguments.flags.precision {
+                case.precision = precision;
+            }
             case.charges = arguments.charges;
             case.degree_rule = arguments.degree_rule;
             case.density = arguments.density;
