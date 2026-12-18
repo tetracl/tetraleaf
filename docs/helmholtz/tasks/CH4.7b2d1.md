@@ -212,8 +212,10 @@ Under the lane rules of 2026-12-17 (#405: "every question takes the recommended 
 
 ## Pending runs
 
-- Kathleen: `check.sbatch root strict`, job 693589 on c11f8c2c (the workspace checks; log in the root's
-  `logs/tetraleaf-check-693589.out`). Waits: the PR's Checks.
+- Kathleen: `check.sbatch root strict`, job 693589 on c11f8c2c: passed (fmt, Clippy root and workspace, tests at opt-level
+  1, rustdoc; 2,607 s, node-c11a-026).
+- locust: both release builds done (branch `/data/ucahtbe/fmm/tbetcke/h-ch4-7b2d1`, `main` c824185c
+  `/data/ucahtbe/fmm/detached-c824185c`); the timed runs wait for fmm-lane-locust-a3's "done" (about 00:25).
 - locust (NEON): `threads`, `cap`, `large-ab`, `ab` (above). Waits: NEON's default, report §5, the PR's readiness.
 
 ## Open questions
