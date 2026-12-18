@@ -19,7 +19,7 @@ use tetraleaf_tables::helmholtz::plane_wave::merge::MergeLevel;
 use tetraleaf_tables::plane_wave::{CHILDREN, Direction, MergeGeometry};
 
 use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores};
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::driver::plane::{self, Part, PlaneKernel, PlaneLevel, Slots};
 use crate::fmm::{FmmError, OperatorKind, Placement};
 
@@ -151,11 +151,11 @@ fn parent_blocks(window: &Window<'_>, parent: &Range<usize>, geometry: &MergeGeo
 /// level's V view of its window (row r box `window.start + r`), `boxes` the boxes of `level`. Per
 /// chunk and vector v in turn: source box b is multipole column b m + v, target t local column
 /// (t − window.start) m + v.
-pub(super) fn chunks(
+pub(super) fn chunks<T: DeviceScalar>(
     v: &GroupedHost,
     (boxes, level): (&[[u32; 3]], usize),
     window: &Range<usize>,
-    (merge, geometry): (&MergeLevel<f64>, &MergeGeometry),
+    (merge, geometry): (&MergeLevel<T>, &MergeGeometry),
     vectors: usize,
     capacity: usize,
 ) -> Vec<Lists> {
@@ -211,9 +211,9 @@ pub(super) fn chunks(
 
 /// The list kernel of one vector of a chunk: the traversal's calls (`driver::plane::parent_frames`)
 /// written as CH7.5d1's lists, the sources at `base` plus their `position` in the chunk.
-struct ListKernel<'a> {
+struct ListKernel<'a, T: DeviceScalar> {
     /// The level's waves tables (the source shifts' indices).
-    merge: &'a MergeLevel<f64>,
+    merge: &'a MergeLevel<T>,
     /// The accumulators per direction.
     geometry: &'a MergeGeometry,
     /// Each source box's position among the vector's sources of the chunk.
@@ -235,7 +235,7 @@ struct ListState {
     incoming: [[u32; 6]; CHILDREN],
 }
 
-impl PlaneKernel<()> for ListKernel<'_> {
+impl<T: DeviceScalar> PlaneKernel<()> for ListKernel<'_, T> {
     type Scratch = ListState;
     type Plane = ListState;
     type Mark = ();
@@ -304,10 +304,10 @@ impl PlaneKernel<()> for ListKernel<'_> {
 /// documentation): per vector the chunk's sources in their order of first reading (the host's),
 /// then each parent's traversal (`plane::parent_frames`) and its local items. `position` is all
 /// [`NONE`] on entry and on return.
-fn chunk_lists(
+fn chunk_lists<T: DeviceScalar>(
     window: &Window<'_>,
     parents: &[Range<usize>],
-    (merge, geometry): (&MergeLevel<f64>, &MergeGeometry),
+    (merge, geometry): (&MergeLevel<T>, &MergeGeometry),
     vectors: usize,
     position: &mut [u32],
 ) -> Lists {
@@ -365,14 +365,14 @@ fn chunk_lists(
 /// One level's exponential M2L on the device (Helmholtz CH7.5d2; module documentation, "The
 /// exponential M2L on the device"): the level's tables, a plan per chunk of whole parents, the
 /// working buffers of the widest chunk.
-pub(super) struct PlaneWaveCall {
-    pub(super) tables: HelmholtzPlaneWaveTables<f64>,
+pub(super) struct PlaneWaveCall<T: DeviceScalar> {
+    pub(super) tables: HelmholtzPlaneWaveTables<T>,
     pub(super) plans: Vec<HelmholtzPlaneWavePlan>,
-    pub(super) scratch: HelmholtzPlaneWaveScratch<f64>,
+    pub(super) scratch: HelmholtzPlaneWaveScratch<T>,
     pub(super) layout: HelmholtzPlaneWaveLayout,
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// One level's exponential M2L on the device, or `None` where it runs on the host (module
     /// documentation, "The exponential M2L on the device"): M2L on the host, a level whose M2L is
     /// not the waves (`HelmholtzOperator::plane_wave_device_level`), one without a V pair, or one
@@ -387,7 +387,7 @@ impl HelmholtzDevice {
         v: &GroupedHost,
         boxes: &[[u32; 3]],
         window: &Range<usize>,
-    ) -> Result<Option<PlaneWaveCall>, FmmError> {
+    ) -> Result<Option<PlaneWaveCall<T>>, FmmError> {
         if self.placement(OperatorKind::M2l) != Placement::Device || v.is_empty() {
             return Ok(None);
         }
@@ -413,7 +413,7 @@ impl HelmholtzDevice {
             "a level with waves holds its locals at the waves' degree"
         );
         // The bound in blocks of 2W values: the waves, accumulators and incoming blocks of a chunk.
-        let block_bytes = t.wave_len() * size_of::<f64>();
+        let block_bytes = t.wave_len() * size_of::<T>();
         let capacity = self
             .host
             .plane_wave_buffer()
@@ -441,10 +441,10 @@ impl HelmholtzDevice {
                 factor: b.factor,
             })
             .collect();
-        let source_shifts: Vec<f64> = (0..merge.source_shift_count())
+        let source_shifts: Vec<T> = (0..merge.source_shift_count())
             .flat_map(|i| merge.source_shift_at(i).iter().copied())
             .collect();
-        let child_shifts: Vec<f64> = tetraleaf_tables::plane_wave::Direction::ALL
+        let child_shifts: Vec<T> = tetraleaf_tables::plane_wave::Direction::ALL
             .into_iter()
             .flat_map(|d| {
                 (0..tetraleaf_tables::plane_wave::CHILDREN)

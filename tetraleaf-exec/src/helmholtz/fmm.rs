@@ -405,11 +405,6 @@ pub enum HelmholtzFmmError {
          every rank"
     )]
     NodeTables,
-    /// A device backend for an FMM that is not f64, or Metal, which has no f64 (Helmholtz CH7.2a):
-    /// the Helmholtz device path is f64 only, on CUDA (proposal §6.5; the f32
-    /// contracts are the roadmap's CH7.7). Agreed in step 1.
-    #[error("the Helmholtz device path is f64 only, on CUDA; got {0} at this precision")]
-    DevicePrecision(Backend),
     /// The ranks differ in whether [`HelmholtzFmmBuilder::backend`] is a device (Helmholtz
     /// CH7.2a), which adds collectives to the build and to every evaluation: returned on every
     /// rank, in step 2.
@@ -1051,10 +1046,11 @@ impl HelmholtzFmmBuilder {
     }
 
     /// Where the operators run (Helmholtz CH7.2a; default [`Backend::Host`]): the host path,
-    /// or the device path of `helmholtz::device` on CUDA ([`Backend::Cuda`]), behind its
-    /// feature. The device path is f64 only:
-    /// [`build`](Self::build) refuses f32 with a device backend and refuses [`Backend::Metal`]
-    /// ([`HelmholtzFmmError::DevicePrecision`]), a backend not compiled in or without a device
+    /// or the device path of `helmholtz::device` on CUDA ([`Backend::Cuda`]) and Metal
+    /// ([`Backend::Metal`]), behind their features: f64 and f32 on CUDA, f32 on Metal (Helmholtz
+    /// CH7.7; f64 only on CUDA before it), f32 within [`F32_MIN_TOLERANCE`] as on the host.
+    /// [`build`](Self::build) refuses f64 on Metal (`SettingsError::PrecisionUnsupported`, as
+    /// Laplace's), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
     /// `HelmholtzTuning::pair_calls` with a device ([`HelmholtzFmmError::DevicePairCalls`]),
     /// agreed on every rank in step 1. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P,
@@ -2746,8 +2742,16 @@ type OpenedDevice = tetraleaf_kernels::Device;
 type OpenedDevice = std::convert::Infallible;
 
 /// Opens the device of `backend` for an FMM of `T` at step 1 of the build (Helmholtz CH7.2a);
-/// `None` for the host. Refuses a backend not compiled in, f32 and Metal (the device path is
-/// f64 only), `pair_calls` with a device, and a device that does not come up.
+/// `None` for the host. Refuses a backend not compiled in, `pair_calls` with a device, f64 on a
+/// device without f64 (Metal; Helmholtz CH7.7, before it f32 and Metal), and a device that does
+/// not come up.
+#[cfg_attr(
+    not(feature = "gpu"),
+    expect(
+        clippy::extra_unused_type_parameters,
+        reason = "the precision opens a device only with the gpu feature"
+    )
+)]
 fn open_device<T: 'static>(
     backend: Backend,
     pair_calls: bool,
@@ -2760,16 +2764,18 @@ fn open_device<T: 'static>(
             FmmError::InvalidSettings(SettingsError::BackendNotCompiled { backend }).into(),
         );
     }
-    if backend == Backend::Metal || crate::precision::of::<T>() != crate::precision::Width::F64 {
-        return Err(HelmholtzFmmError::DevicePrecision(backend));
-    }
     if pair_calls {
         return Err(HelmholtzFmmError::DevicePairCalls);
     }
     #[cfg(feature = "gpu")]
     {
-        crate::device::open_device::<f64>(backend)
-            .map_err(|error| FmmError::InvalidSettings(error).into())
+        // f64 refused where the device has no f64 (Metal), as Laplace's (`PrecisionUnsupported`);
+        // f32 within `F32_MIN_TOLERANCE` (Helmholtz CH7.7).
+        let opened = match crate::precision::of::<T>() {
+            crate::precision::Width::F64 => crate::device::open_device::<f64>(backend),
+            crate::precision::Width::F32 => crate::device::open_device::<f32>(backend),
+        };
+        opened.map_err(|error| FmmError::InvalidSettings(error).into())
     }
     #[cfg(not(feature = "gpu"))]
     {

@@ -32,7 +32,7 @@ use tetraleaf_plan::operator::FmmSizes;
 use tetraleaf_tables::geometry::M2L_OFFSET_COUNT;
 
 use super::{ATTACHED, GroupedHost, HelmholtzDevice, HelmholtzDriver, Stores, Translations};
-use crate::device::DataKind;
+use crate::device::{DataKind, DeviceScalar};
 use crate::fmm::{FmmError, OperatorKind, Placement};
 use crate::helmholtz::operator::MatrixTables;
 use crate::tune::{static_gather, static_layout};
@@ -111,12 +111,12 @@ impl Form {
 
 /// The real planes (A_r, A_i) of offset `d` on `level`, each n × n column-major, from Batched's
 /// split planes or Dense's [A_r; A_i].
-fn planes_of(
-    tables: MatrixTables<'_, f64>,
+fn planes_of<T: DeviceScalar>(
+    tables: MatrixTables<'_, T>,
     level: usize,
     d: usize,
     n: usize,
-) -> (Vec<f64>, Vec<f64>) {
+) -> (Vec<T>, Vec<T>) {
     match tables {
         MatrixTables::Batched(batched) => {
             let (a_r, a_i) = batched.planes(level, d);
@@ -135,7 +135,7 @@ fn planes_of(
 }
 
 /// The one real n × n matrix of offset `d` on a Yukawa `level` (Batched's and Dense's alike).
-fn matrix_of(tables: MatrixTables<'_, f64>, level: usize, d: usize) -> &[f64] {
+fn matrix_of<T: DeviceScalar>(tables: MatrixTables<'_, T>, level: usize, d: usize) -> &[T] {
     match tables {
         MatrixTables::Batched(batched) => batched.matrix(level, d),
         MatrixTables::Dense(dense) => dense.matrix(level, d),
@@ -144,12 +144,12 @@ fn matrix_of(tables: MatrixTables<'_, f64>, level: usize, d: usize) -> &[f64] {
 
 /// The tables of `level` in the groups of `form` (module documentation): group g at g n², the
 /// 316 offsets' groups one after the other.
-pub(super) fn tables(
-    tables: MatrixTables<'_, f64>,
+pub(super) fn tables<T: DeviceScalar>(
+    tables: MatrixTables<'_, T>,
     level: usize,
     n: usize,
     form: Form,
-) -> Vec<f64> {
+) -> Vec<T> {
     let mut values = Vec::with_capacity(M2L_OFFSET_COUNT * form.groups_per_offset() * n * n);
     for d in 0..M2L_OFFSET_COUNT {
         match form {
@@ -225,15 +225,15 @@ pub(super) fn view(v: &GroupedHost, form: Form, vectors: usize) -> GroupedHost {
 
 /// One matrix level's M2L on the device (Helmholtz CH7.1c; module documentation, "The matrix
 /// levels on the device"): Laplace's grouped GEMM over the level's planes as columns of n values.
-pub(super) struct MatrixCall {
-    pub(super) tables: Tables<f64>,
+pub(super) struct MatrixCall<T: DeviceScalar> {
+    pub(super) tables: Tables<T>,
     pub(super) view: GroupedView,
     pub(super) plan: GroupedPlan,
     /// The order n = (p + 1)² of the tables and the planes' columns.
     pub(super) n: usize,
 }
 
-impl HelmholtzDevice {
+impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// One matrix level's M2L on the device, or `None` where it runs on the host (module
     /// documentation, "The matrix levels on the device"): M2L on the host, a level whose M2L is
     /// not Batched's or Dense's (`HelmholtzOperator::matrix_device_level`), one of an order above
@@ -247,7 +247,7 @@ impl HelmholtzDevice {
         level: usize,
         v: &GroupedHost,
         nboxes: usize,
-    ) -> Result<Option<MatrixCall>, FmmError> {
+    ) -> Result<Option<MatrixCall<T>>, FmmError> {
         if self.placement(OperatorKind::M2l) != Placement::Device || v.is_empty() {
             return Ok(None);
         }
