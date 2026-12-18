@@ -247,7 +247,7 @@ unless named: `tests/helmholtz_fmm.rs`, `helmholtz_m2l.rs`, `helmholtz_near.rs`,
 or `helmholtz_common/` where two run it).
 Laplace (records in `docs/phaseN/`, reports in `tetraleaf-validate/results/`):
 - Threads (Phase 3 T10, C3.5): `operator`, "Threads"; `threading`.
-- Several ranks (Phase 5 T6, C5.1): `fmm`, "Several ranks"; `tests/mpi_exec.rs`, `tests/multi_rank.rs`.
+- Several ranks (Phase 5 T6, C5.1): `fmm`, "Several ranks"; `tests/mpi_exec/`, `tests/multi_rank.rs`.
 - Host-data hook (Phase 5 T7): `tetraleaf_plan::operator::HostData`; `tests/shadow/`, **host-data hook**.
 - Overlap (Phase 5 T9, C5.2): `fmm`, "Overlap"; `examples/overlap_timing.rs` (by hand).
 - The node (Phase 5N T4, C5N.3; docs/design/node-m2l.md §5, §11): `tables`; **the strategy rule on the
@@ -256,13 +256,13 @@ Laplace (records in `docs/phaseN/`, reports in `tetraleaf-validate/results/`):
 - Owned top tree (Phase 5S T6), forwarding tree (T8s, `MultipoleRouting`): `fmm`, "Several ranks";
   **multipole routing**.
 - Work-weighted cut (Phase 5S T7, C5S.4; scale-out.md §6): `cost`, `fmm`; **work-weighted cut**.
-- Batched M2L (Phase 6 T2, C6.6): `operator`, "The batched M2L"; `check_batched` in `tests/mpi_exec.rs`.
+- Batched M2L (Phase 6 T2, C6.6): `operator`, "The batched M2L"; `check_batched` in `tests/mpi_exec/batched.rs`.
 - Several vectors (Phase 6 T5, C6.3): `operator`, `fmm`, "Several charge vectors"; `check_vectors`.
 - Dipoles (Phase 6 T8, T8d, C6.4): `operator`, `fmm`, `device`, "Dipoles"; **dipole sources**,
   `tests/operator/dipoles.rs`, the ignored `tests/dipoles.rs`.
 - Near rule (Phase 6 T12, C6.9): `fmm`, "The near rule"; `check_near_rule`.
 - Plane-wave M2L (Phase 6 T13, C6.5; Helmholtz CH6.2i for its split): `operator`, "The plane-wave
-  M2L"; `check_plane_wave` in `tests/mpi_exec.rs`.
+  M2L"; `check_plane_wave` in `tests/mpi_exec/plane_wave.rs`.
 - Shared drivers (Helmholtz CH2.0), point pipeline (CH3.1b): `operator`, "The shared drivers";
   `driver.rs`, `pipeline.rs`.
 
@@ -408,9 +408,10 @@ module docs `helmholtz::operator` unless named):
 
 ## Tests and MPI
 The root rules apply ("MPI").
-- One MPI-initialising test per executable. At `Threading::Funneled`: `tests/mpi_exec.rs` (the
-  scenario list), `accuracy.rs` (ignored C3.2 gate), `adaptive.rs` (ignored C3.3), `device_metal.rs`,
-  `device_cuda.rs` (ignored), `multi_rank.rs` (ignored C5.1 host gate), `device_ranks.rs` (ignored C5.1
+- One MPI-initialising test per executable. At `Threading::Funneled`: `tests/mpi_exec/` (the
+  scenario list in `main.rs`, one module per scenario family, CHA.8; it declares `device_common`,
+  `kind_common` and `shadow` by `#[path]`), `accuracy.rs` (ignored C3.2 gate), `adaptive.rs`
+  (ignored C3.3), `device_metal.rs`, `device_cuda.rs` (ignored), `multi_rank.rs` (ignored C5.1 host gate), `device_ranks.rs` (ignored C5.1
   device gate), `invariance.rs`, the Helmholtz FMM's four (`helmholtz_fmm.rs`, the core;
   `helmholtz_m2l.rs`, `helmholtz_near.rs`, `helmholtz_yukawa.rs`), `helmholtz_node.rs` (the tables per
   node, CH8.0b), `helmholtz_device.rs` (the Helmholtz device path, CH7.2a), `dipoles.rs` (ignored); at `Single`:
@@ -420,8 +421,10 @@ The root rules apply ("MPI").
   scenarios, builders, comparisons, and in `checks.rs` and `m2l.rs` the checks two of its
   executables run; declared with a scoped `allow(dead_code)`, each executable using a part). Operator
   and geometry tests (`tests/operator/`, `tests/geometry/`, `tests/helmholtz/`) do not initialise MPI.
-- Laplace scenarios go into `tests/mpi_exec.rs`'s `cases`, not new `#[test]`s, and evaluate through
-  `evaluate_threaded` (2, 4 and 8 threads bit for bit) or, for small ones only, `evaluate_every_kernel`
+- Laplace scenarios go into `tests/mpi_exec/main.rs`'s `cases` (the scenario in the module of its
+  family), not new `#[test]`s; their counts for the closing lines are fields of its one `Tally`
+  (passed as `&Tally`), not statics. They evaluate through `evaluate_threaded` (2, 4 and 8
+  threads bit for bit) or, for small ones only, `evaluate_every_kernel`
   (every ISA against `Reference`). Opt-level-0 runs (`cfg(tetraleaf_unoptimized)`, since CHA.21) skip what
   exceeds `DEBUG_PLANE_BUDGET` and `DEBUG_VECTORS_BUDGET` (0.5 s, agreed) and name it; the optimised runs (CI's
   opt-level 1, release) check it.
@@ -493,7 +496,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
 - `cargo clippy -p tetraleaf-exec --all-targets -- -D warnings` and
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec`. Tasks that add ignored tests also
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --release -- --ignored`.
-- A change to `Fmm`, the moves or the evaluator: `tests/mpi_exec.rs` at 2, 4 and 8 ranks and the
+- A change to `Fmm`, the moves or the evaluator: `tests/mpi_exec/` at 2, 4 and 8 ranks and the
   ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under an external timeout.
 - A change to the Helmholtz FMM: its four MPI executables at 2 and 4 ranks (`run-mpi-tests.sh`), and
   with `--features rustfft` where the φ step is touched (CI's `run-tests-rustfft`).
@@ -501,7 +504,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   - `cargo clippy -p tetraleaf-exec --all-targets --features cpu,metal -- -D warnings`;
   - `cargo check -p tetraleaf-exec --features cuda`;
   - `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --features cpu --release` (every
-    `tests/mpi_exec.rs` scenario on the CPU runtime), and by hand at 2 and 4 ranks under an external
+    `tests/mpi_exec/` scenario on the CPU runtime), and by hand at 2 and 4 ranks under an external
     timeout, with the ignored `tests/device_ranks.rs` at 2 and 4 ranks (its module docs give the
     commands; Metal at 2 ranks outside the sandbox, CUDA at 2 and 4 on locust);
   - `cargo doc -p tetraleaf-exec --no-deps --features cpu`;
