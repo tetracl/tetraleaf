@@ -85,7 +85,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
-use crate::common::{degree_of, require_f64};
+use crate::common::degree_of;
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
@@ -563,7 +563,8 @@ pub struct HelmholtzRcrInputs<'a, T: DeviceFloat> {
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32 (f64 only at H7's close);
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal; f32 since
+/// Helmholtz CH7.7);
 /// [`KernelError::UnsupportedLayout`] if the device cannot run `layout` at the larger degree
 /// ([`RcrLayout::check`]).
 ///
@@ -609,7 +610,7 @@ pub fn helmholtz_rcr<T: DeviceFloat>(
     ] {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     kind.check();
     let (p_in, p_out) = (tables.p_in, tables.p_out);
     let p = p_in.max(p_out);

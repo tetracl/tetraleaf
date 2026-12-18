@@ -37,7 +37,7 @@ use tetraleaf_kernels::helmholtz_plane_wave::{
     m2l, merge, outgoing,
 };
 use tetraleaf_kernels::plane_wave::{NO_BLOCK, PlaneWaveLists};
-use tetraleaf_kernels::{Device, KernelError, Precision};
+use tetraleaf_kernels::{Device, DeviceFloat, KernelError, Precision};
 use tetraleaf_math::{Complex, Layout};
 use tetraleaf_ref::Frame;
 use tetraleaf_ref::helmholtz::{Level, Workspace, leaf};
@@ -1220,6 +1220,77 @@ fn helmholtz_plane_wave_large_degrees(device: &mut Device) {
     }
 }
 
+/// The M2L of `case` on `region` in `T` (Helmholtz CH7.7), its tables rounded to `T`, from inputs of
+/// ones: the locals widened to f64, and their largest magnitude.
+fn plane_wave_m2l_in<T: DeviceFloat>(
+    device: &mut Device,
+    case: &Case,
+    lists: &Lists,
+    region: &Region,
+) -> (Vec<f64>, f64) {
+    let t = case.tables();
+    let nodes = case.nodes();
+    let narrow = |x: &[f64]| x.iter().map(|&v| T::round_from(v)).collect::<Vec<T>>();
+    let (source, child) = case.shifts();
+    let (ore, oim) = t.outgoing_factors();
+    let (ire, iim) = t.incoming_factors();
+    let owned = [
+        narrow(t.cos_table()),
+        narrow(t.sin_table()),
+        narrow(ore),
+        narrow(oim),
+        narrow(ire),
+        narrow(iim),
+        narrow(t.frame_blocks(1)),
+        narrow(t.frame_blocks(2)),
+        narrow(&source),
+        narrow(&child),
+    ];
+    let arrays = HelmholtzPlaneWaveArrays {
+        p: t.p(),
+        yukawa: false,
+        nodes: &nodes,
+        cos: &owned[0],
+        sin: &owned[1],
+        outgoing: [&owned[2], &owned[3]],
+        incoming: [&owned[4], &owned[5]],
+        frames: [&owned[6], &owned[7]],
+        source_shifts: &owned[8],
+        child_shifts: &owned[9],
+    };
+    let tables = HelmholtzPlaneWaveTables::upload(device, &arrays).unwrap();
+    let plan = HelmholtzPlaneWavePlan::new(
+        device,
+        &lists.view(),
+        &tables,
+        1,
+        region.boxes(),
+        region.boxes(),
+    )
+    .unwrap();
+    let mut scratch = HelmholtzPlaneWaveScratch::new(device, &plan, &tables).unwrap();
+    let input = device
+        .upload(&vec![T::round_from(1.0); region.boxes() * case.nc()])
+        .unwrap();
+    let len = region.boxes() * case.local_len();
+    let mut output = device.upload(&vec![T::round_from(0.0); len]).unwrap();
+    m2l(
+        device,
+        HelmholtzPlaneWaveLayout::default_for(device.info()),
+        &plan,
+        &tables,
+        input.as_slice(),
+        output.as_slice_mut(),
+        &mut scratch,
+    )
+    .unwrap();
+    let mut locals = vec![T::round_from(0.0); len];
+    device.download(output.as_slice(), &mut locals).unwrap();
+    let locals: Vec<f64> = locals.into_iter().map(DeviceFloat::widen).collect();
+    let scale = locals.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    (locals, scale)
+}
+
 fn helmholtz_plane_wave_refused(device: &mut Device) {
     let case = &small_cases()[0];
     let region = Region::new(4, false);
@@ -1254,70 +1325,26 @@ fn helmholtz_plane_wave_refused(device: &mut Device) {
         matches!(refused, Err(KernelError::UnsupportedLayout { .. })),
         "a cube of no unit"
     );
-    // f32: refused before any launch.
-    let t = case.tables();
-    let nodes = case.nodes();
-    let narrow = |x: &[f64]| x.iter().map(|&v| v as f32).collect::<Vec<f32>>();
-    let (source, child) = case.shifts();
-    let (ore, oim) = t.outgoing_factors();
-    let (ire, iim) = t.incoming_factors();
-    let owned = [
-        narrow(t.cos_table()),
-        narrow(t.sin_table()),
-        narrow(ore),
-        narrow(oim),
-        narrow(ire),
-        narrow(iim),
-        narrow(t.frame_blocks(1)),
-        narrow(t.frame_blocks(2)),
-        narrow(&source),
-        narrow(&child),
-    ];
-    let arrays = HelmholtzPlaneWaveArrays {
-        p: t.p(),
-        yukawa: false,
-        nodes: &nodes,
-        cos: &owned[0],
-        sin: &owned[1],
-        outgoing: [&owned[2], &owned[3]],
-        incoming: [&owned[4], &owned[5]],
-        frames: [&owned[6], &owned[7]],
-        source_shifts: &owned[8],
-        child_shifts: &owned[9],
-    };
-    let tables32 = HelmholtzPlaneWaveTables::upload(device, &arrays).unwrap();
-    let plan32 = HelmholtzPlaneWavePlan::new(
-        device,
-        &lists.view(),
-        &tables32,
-        1,
-        region.boxes(),
-        region.boxes(),
-    )
-    .unwrap();
-    let mut scratch32 = HelmholtzPlaneWaveScratch::new(device, &plan32, &tables32).unwrap();
-    let input32 = device
-        .upload(&vec![1.0f32; region.boxes() * case.nc()])
-        .unwrap();
-    let mut output32 = device
-        .upload(&vec![0.0f32; region.boxes() * case.local_len()])
-        .unwrap();
-    let before = device.counters().launches;
-    let f32_refused = m2l(
-        device,
-        HelmholtzPlaneWaveLayout::default_for(device.info()),
-        &plan32,
-        &tables32,
-        input32.as_slice(),
-        output32.as_slice_mut(),
-        &mut scratch32,
-    );
+    // f32 (Helmholtz CH7.7, refused before it): the same M2L with the tables rounded to f32 runs and
+    // agrees with f64's within 10 (p + 1)² u of f32, relative to the largest local value.
+    let (narrow, narrow_scale) = plane_wave_m2l_in::<f32>(device, case, &lists, &region);
+    let (wide, wide_scale) = plane_wave_m2l_in::<f64>(device, case, &lists, &region);
+    let worst = narrow
+        .iter()
+        .zip(&wide)
+        .fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+    let p = case.tables().p();
+    let bound = 10.0 * ((p + 1) * (p + 1)) as f64 * f64::from(f32::EPSILON);
     assert!(
-        matches!(f32_refused, Err(KernelError::UnsupportedPrecision { .. })),
-        "f32"
+        wide_scale > 0.0 && narrow_scale > 0.0 && worst <= bound * wide_scale,
+        "f32: {worst:e} from f64 of {wide_scale:e}"
     );
-    assert_eq!(device.counters().launches, before, "nothing launched");
+    println!(
+        "  M2L in f32: {:.2e} of the largest local value from f64's (bound {bound:.1e})",
+        worst / wide_scale
+    );
     // A plan of other tables (another degree): refused before any launch.
+    let before = device.counters().launches;
     let other = Case::new("other", C::new(12.0, 0.0), 3, 4, Iprec::Iprec2, 1);
     let other_tables = other.upload(device).unwrap();
     let mismatch = catch_unwind(AssertUnwindSafe(|| {
@@ -1332,9 +1359,8 @@ fn helmholtz_plane_wave_refused(device: &mut Device) {
     assert!(mismatch.is_err(), "a plan of other tables");
     assert_eq!(device.counters().launches, before, "nothing launched");
     println!(
-        "  refused: {}; {}; a plan of other tables",
-        refused.unwrap_err(),
-        f32_refused.unwrap_err()
+        "  refused: {}; a plan of other tables; f32 runs",
+        refused.unwrap_err()
     );
 }
 

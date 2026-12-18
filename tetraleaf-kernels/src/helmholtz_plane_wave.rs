@@ -55,7 +55,7 @@
 //! shared memory with `sync_cube` between their steps. The degree p is a run-time scalar; the
 //! shared memory is sized by the capacity P, the smallest of [`CAPACITIES`] at or above p
 //! (comptime): 2 (P + 1)² + 8 (P + 1) values, a degree whose capacity exceeds the device's
-//! shared memory refused ([`helmholtz_plane_wave_max_degree`]). f64 only (f32 refused; CH7.7).
+//! shared memory refused ([`helmholtz_plane_wave_max_degree`]). f32 and f64 (f32 since Helmholtz CH7.7).
 //!
 //! # Launch
 //!
@@ -70,7 +70,7 @@ use std::fmt;
 use cubecl::prelude::*;
 
 use crate::buffer::{DeviceBuffer, DeviceFloat, DeviceSlice, DeviceSliceMut, IndexBuffer};
-use crate::common::{degree_of, require_f64};
+use crate::common::degree_of;
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
@@ -762,7 +762,7 @@ fn check_step<T: DeviceFloat>(
     for &owner in owners {
         device.check_owner(owner)?;
     }
-    require_f64::<T>(device)?;
+    device.require(T::FLOAT)?;
     plan.check_tables(tables);
     scratch.check(plan);
     layout.check(device.info(), tables.p, T::FLOAT)?;
@@ -776,7 +776,8 @@ fn check_step<T: DeviceFloat>(
 /// # Errors
 ///
 /// [`KernelError::WrongDevice`] if a buffer belongs to another device;
-/// [`KernelError::UnsupportedPrecision`] for f32; [`KernelError::UnsupportedLayout`] if the
+/// [`KernelError::UnsupportedPrecision`] for f64 on a device without it (Metal);
+/// [`KernelError::UnsupportedLayout`] if the
 /// device cannot run `layout` at the tables' degree.
 ///
 /// # Panics
