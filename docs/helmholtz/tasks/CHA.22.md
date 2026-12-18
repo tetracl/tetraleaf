@@ -108,15 +108,26 @@ loaded (`check.sbatch`).
 ## Members (checkpoints)
 - Plan: bb9b1c81.
 - Code: the local path, the borrows, the full path and the timed parts (42b32209); the example's parts, the module docs
-  and the crate's `CLAUDE.md`; the run script `tools/helmholtz/cha-22-parts.sh`. `mpi_regressions` passes at 1, 2 and 4
-  ranks on the M6.
-- Next: the machine runs, the report `tetraleaf-validate/results/helmholtz-cha-22.md`, the roadmap and the log.
+  and the crate's `CLAUDE.md`; the run script (3021bc8d); the self-review's notes (4ed12855: sorted ranges reach both
+  borrows, instrumented once at 4 ranks: 1,201 forward and 949 backward borrows with data); the local forward a gather by
+  origin (cbed1e42, below).
+- Kathleen job 693677 (node-c11a-007, at 3021bc8d): the parts at 1, 2, 40 ranks. One rank: backward 35.1 → 13.6 ms (the
+  gather by slot against copy 5.4 + inverse cycles 24.0 + rlst's copy 5.7), forward 9.0 → 8.4 ms only: the scatter by
+  slot (random writes) 8.4 ms against the cycles' 6.1. Hence cbed1e42: the local forward gathers by each received item's
+  origin position (random reads, writes in order; no extra memory: `origins` is kept anyway). D9 at 3021bc8d: every host
+  row 6.5–15.5 % faster, ranges apart, errors equal; "other" 52 → 33 ms (f64), 36 → 25 ms (f32). Superseded by 693688.
+- Mac checks at 4ed12855: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1 (91 executables), the
+  MPI list at 2 and 4 ranks (every launch passed); `mpi_regressions` at 1, 2, 4 at cbed1e42.
+- Next: 693688's results, locust, the report, the roadmap and the log.
+
+## Decisions taken as recommended (standing rule, 2026-12-17), added at the runs
+5. The local forward a gather by origin rather than the planned scatter by slot: the measured option (Kathleen 693677:
+   the scatter 8.4 ms against the in-place cycles' 6.1 at N = 10⁶, w = 1); recommended; standing rule, 2026-12-17.
 
 ## Pending runs
-- Kathleen job 693677 (`singlenode`, submitted 2026-12-18 07:15 from `src/tbetcke_h-cha-22` at 3021bc8d; A =
-  `src/cha-22-main` at 311ebdae): step 1 `cha-22-parts.sh` at 1, 2, 40 ranks into `runs/cha-22/kathleen-parts`; step 2
-  `group-a-kathleen.sh` stages `anchor aligned` into `runs/cha-22/kathleen-d9`. Decides: the parts at 1, 2, 40 ranks
-  and Kathleen's D9. Log `logs/cha-22-693677.out`.
+- Kathleen job 693688 (`singlenode`, 2026-12-18 07:45, at cbed1e42; A `src/cha-22-main` at 311ebdae): the parts at 1,
+  2, 40 into `runs/cha-22/kathleen-parts-2`; D9 (`anchor aligned`) into `runs/cha-22/kathleen-d9-2`. Decides: the parts
+  and Kathleen's D9 on the final code. Log `logs/cha-22-693688.out`.
 - locust: queued in the ledger after group I's D9 (holder group D until about 15:00): `group-a-anchor.sh` main vs the
   branch (host, CUDA; GATE=1) and `cha-22-parts.sh` 1 2 40. Decides: locust's D9 and CUDA f64 p = 8's "other".
 
