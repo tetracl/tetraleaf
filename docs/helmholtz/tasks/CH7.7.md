@@ -175,7 +175,10 @@ and their tests; `repo-checks.py`; `cargo deny` unchanged (no manifest change pl
     `helmholtz_fmm3d`'s).
 
 ## Pending runs
-None yet.
+- dps31 (CUDA), PR #422 draft until it reports: the first pass (`/local/betcke/logs/ch7-7-dps31.log`, steps in
+  `/local/betcke/logs/ch7-7/`; the tree before the self-review fixes) for exec's ignored gates; then a second pass on the
+  final tree (kernels' CUDA suite, exec with `cuda`, `helmholtz_device` and `mpi_exec` at 1, 2, 4, validate's
+  `device_fmm`). Decides: the acceptance item "f32 on CUDA" and the report's §4.2.
 
 ## Open questions
 None (every question takes the recommended option).
