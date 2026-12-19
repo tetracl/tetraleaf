@@ -102,17 +102,17 @@ merged groups' rules apply). Roadmap: "CHA.19a The plane-wave device modules' sh
   the call site; `pub(crate)` suffices.
 
 ## Members and progress
-- Plan cc95f92e; the sharing 595448d5 (with the module docs and `tetraleaf-kernels/CLAUDE.md`).
-- The M6: Metal kernels (65 + 1 passed), Laplace's Metal A/B (9 files, 0 differences, every file PlaneWave).
-- Added from `/verify`'s device check: tetraleaf-exec's CUDA tests (plain and ignored) and `helmholtz_device`, `mpi_exec`
-  at 2 and 4 ranks on dps31; exec's Metal ignored tests on the M6.
+- Plan cc95f92e; the sharing 595448d5 (with the module docs and `tetraleaf-kernels/CLAUDE.md`); the self-review's fixes
+  67951c2a (the shared launches assert their block length, scratch and shift tables; `columns` no longer shadowed); roadmap,
+  progress and report after them.
+- Added from `/verify`'s device check: tetraleaf-exec's CUDA tests (plain and ignored), `helmholtz_device` and `mpi_exec` at 2
+  and 4 ranks on dps31; exec's Metal ignored tests on the M6.
+- T5: the four `check_csr` tests check the messages with the type's name; the validators' other messages read side by side
+  with `main`'s (the self-review: unchanged).
 
 ## Pending runs
-- dps31 (correctness): kernels CUDA suite, `helmholtz_device`, `BACKEND=cuda cha-6a-bits.sh` (`main` 734edb15 in
-  `/local/betcke/fmm/detached-734edb15` against the branch); log `/local/betcke/fmm/runs/cha-19a/dps31.log`.
-- locust (D9): `GATE=1 group-a-anchor.sh` PID 1210018, started 2026-12-19 16:05, out `/data/ucahtbe/fmm/runs/cha-19a-d9/`;
-  ledger hold to 17:30.
-- The M6: exec Metal `--ignored`.
+None: the M6 done (Metal kernels 65 + 1, exec Metal ignored 18, Metal A/B 9 files 0 differences); dps31 done (report §2); D9 on
+locust done 16:05–16:21 (report §3), the ledger hold removed at 16:25.
 
 ## Open questions
 None (every question takes the recommended option; decisions above).

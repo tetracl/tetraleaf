@@ -1663,11 +1663,11 @@ item is removed only where the task names it.
   `/verify`'s device check on dps31 (CUDA) and the M6 (Metal) replacing it; CONVENTIONS §3.13's column gone; the
   `tracel-llvm` bundle in CUDA builds alone (NVPTX). Sign-offs as recommended (standing rule, 2026-12-17). Report
   `tetraleaf-validate/results/helmholtz-cha-19.md`, record `docs/helmholtz/tasks/CHA.19.md`.
-- [ ] **CHA.19a The plane-wave device modules' shared half.** Added at CHA.19 (review 2026-12-16, L16; its Also moved here,
-  CHA.19's decision 8). *Done when:* `plane_wave.rs` and `helmholtz_plane_wave.rs` share the merge and gather kernels,
-  `check_csr` and the plan validator (~350–450 lines), every output bit for bit (the kernels' tests on CUDA and Metal,
-  Laplace's device outputs by `tools/helmholtz/tasks/cha-6a-bits.sh`), D9 on locust (constraint 1: Laplace's plane-wave kernels).
-  *Needs:* CHA.19. *Machines:* dps31, locust, the M6. Off the lanes.
+- [x] **CHA.19a The plane-wave device modules' shared half.** `plane_wave::shared` holds the merge and gather kernels and
+  launches, `check_csr`, the plan's validation (`WaveLists`) and the scratch of both modules (−645 lines there, 561 shared),
+  public API unchanged; bits on CUDA (dps31) and Metal (the M6), Laplace's device outputs by `cha-6a-bits.sh` (0 differences),
+  D9 on locust within noise. Decisions as recommended (standing rule, 2026-12-17). Report
+  `tetraleaf-validate/results/helmholtz-cha-19a.md`, record `docs/helmholtz/tasks/CHA.19a.md`.
 - [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
   "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
   log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other

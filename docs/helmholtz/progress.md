@@ -10559,3 +10559,24 @@ request, using this template:
   `leaf_l2p_*_gradient` changed: D9 passes on Kathleen (0.929–0.984×) and on locust (the final NEON code, 0.997–0.999×).
 - **Follow-ups:** none (the remaining entries are named with their costs; a form that removes them without moving the source
   loops was not found).
+
+## 2026-12-19: CHA.19a The plane-wave device modules' shared half
+- **Done** (`/next-task CHA.19a`, a solo session, dps31, the M6 and locust): `tetraleaf-kernels/src/plane_wave/shared.rs` holds the
+  kernel-agnostic half of both plane-wave modules: `WaveLists` (the lists validated in the validators' order with their messages,
+  the type's name passed in, and uploaded), `WaveScratch`, `check_csr`, the merge and gather launches and kernels (the Helmholtz
+  module's form, `cube_item` and an `if`); `PlaneWavePlan`, `HelmholtzPlaneWavePlan` and both scratches wrap them with their own
+  checks; public API unchanged. Report `tetraleaf-validate/results/helmholtz-cha-19a.md`, record `docs/helmholtz/tasks/CHA.19a.md`.
+- **Findings:**
+  - The two modules lose 645 lines (3,379 → 2,734), the shared module 561 with its docs, asserts and tests.
+  - Laplace's merge and gather lose `item_range`'s 0-or-1 loop (the CPU layouts' residue); same arithmetic, same bits; D9 on locust
+    within noise (CUDA `PlaneWave` rows −1.4 % to 0.0 %, every row's ranges overlapping, errors equal).
+  - The self-review found the shared launches safe only through their callers' checks; they now assert the block length, the
+    scratch and the shift tables themselves (O(1) on the host).
+- **Checks:** see the PR (the M6: fmt, Clippy of the workspace and of tetraleaf-kernels with `metal` and `cuda`, docs, the kernels'
+  host tests, Metal's kernel and exec device tests, Laplace's Metal A/B; dps31: the kernels' CUDA suite twice, exec's CUDA tests
+  plain and ignored, `helmholtz_device` and `mpi_exec` at 2 and 4 ranks, Laplace's CUDA A/B; locust: D9).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the shared half a private child of `plane_wave`; the public API
+  kept; the Helmholtz kernels' form; Laplace's `outgoing` and `local` untouched; each module's messages and check order kept.
+- **Laplace:** its plane-wave merge and gather kernels and its plan and scratch moved; device outputs bit for bit (CUDA, Metal),
+  D9 within noise on locust; host code untouched (Kathleen's D9 not needed: no host change).
+- **Follow-ups:** none.
