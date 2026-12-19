@@ -316,6 +316,13 @@ requests the maintainer merges.
 
 ## Conventions on GitHub
 
+Use the GitHub CLI (`gh`) for all GitHub reads and writes, including
+issues, pull requests, reviews, checks and releases. Use `gh api` when
+there is no dedicated subcommand. Never use built-in agent connectors
+for GitHub, even as a fallback. If `gh` is unavailable or unauthenticated,
+stop and ask the maintainer. Use Git for repository transport (clone,
+fetch, pull and push).
+
 - Milestone issue: title `M<n>: <title>`, label `milestone`. Task issue:
   title `M<n>.T<k>: <title>`, label `task`, sub-issue of its milestone,
   marked as blocked by the tasks it needs. Exploration issue: title
