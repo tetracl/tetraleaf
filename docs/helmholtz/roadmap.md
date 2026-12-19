@@ -1351,6 +1351,14 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `v8-*` rows of `ch9-1-matrix.txt` rerun on Kathleen and locust; outputs bit for bit per vector against one vector's call
   (constraint 2). *Needs:* CH9.1d1. *Machines:* Kathleen, locust. Proposal: none (a §10 row for several vectors, CH9.1's
   interface rows, a question for the next gate).
+- [ ] **CH9.2a The RCR translations by columns.** Split at CH9.2's plan (`docs/helmholtz/tasks/CH9.2.md`, taken as
+  recommended; standing rule, 2026-12-17). For m > 1 vectors `HelmholtzTables`' `translate` runs each step once per pair over
+  the m · planes columns, innermost; every vector the one-vector call's bits. *Done when:* the tables' column form bit for bit
+  per vector (M2L, contributions, M2M, L2L), the FMM's `check_vectors`, Kathleen's levels of `v8-w3-100` reported.
+  *Needs:* CH9.1d1. *Machines:* Kathleen.
+- [ ] **CH9.2b The P2P of several vectors, and the reruns.** `P2pKernel::evaluate_helmholtz_many`, `evaluate_yukawa_many`
+  (the pair's charge-free values once per pair, shared by a group of vectors), the operator on them; the `v8-*` rows rerun on
+  Kathleen and locust, the report. *Done when:* CH9.2's *Done when*. *Needs:* CH9.2a. *Machines:* Kathleen, locust.
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
   the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,
