@@ -112,11 +112,11 @@ between collectives on every rank; each rank's verdict all-reduced as before).
   would need fewer cases (option 2), which changes the gate's measures; not taken.
 - **The bound**: `timeout 2700` (the slowest, 2 ranks' 1,739 s, × 1.3 rounded up to the quarter hour), in the module docs'
   command and tetraleaf-exec `CLAUDE.md` ("Tests and MPI", "Before finishing").
-- **Kathleen job (final commit)**: pending, below.
+- **Kathleen job 694044** (node-c11a-008, `singlenode`, the final commit 36fcb0ad, as 694025): 16 ranks 777 s, 8 ranks
+  1,007 s, every check passes, 70 of 70 rows each, 0 values differing from the union. 16 ranks is the self-review's case.
 
 ## Pending runs
-- Kathleen, the final commit: `multi_rank` at 16 and 8 ranks (`run.sbatch`, `timeout 2700`): 16 is the case of the
-  self-review's fix.
+None.
 
 ## Decisions taken as recommended
 - The cut: option 1 (spread and reuse the references, every case kept) (recommended; standing rule, 2026-12-17).
