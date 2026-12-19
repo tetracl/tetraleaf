@@ -87,7 +87,8 @@ pub use operator::{
     LevelFormChoice, LevelShape, M2lOverride, ModelledTableBuilds, OperatorError, OverrideError,
     OverrideM2l, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TableTimings,
-    TransferBuild, WaveLevelChoice, Width, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice,
+    TransferBuild, WaveFloor, WaveLevelChoice, Width, YukawaLevelShape, YukawaM2lCosts,
+    YukawaWaveChoice,
 };
 pub use operator::{Built, TableState, Unbuilt};
 pub use pruning::{Pruning, PruningError};

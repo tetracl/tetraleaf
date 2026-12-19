@@ -46,7 +46,8 @@ use tetraleaf_exec::helmholtz::rules::{
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
     HelmholtzM2l, LeafVShape, PlaneWavePrecision, Pruning, VAfterPlan, VCosts, VNear, VRaisedPrice,
-    Wavenumber, WavenumberKind, WxCosts, WxNear, YukawaLevelShape, YukawaM2lCosts, YukawaVPrice,
+    WaveFloor, Wavenumber, WavenumberKind, WxCosts, WxNear, YukawaLevelShape, YukawaM2lCosts,
+    YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS};
 use tetraleaf_octree::PhysicalBox;
@@ -1790,6 +1791,88 @@ fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunica
     rose
 }
 
+/// Auto's waves near their floor (Helmholtz CH2.3j) on a Yukawa `scenario` at a tolerance, at
+/// `leaf` points per leaf, under Auto with the waves (every candidate kept, `FREE_YUKAWA_WAVES`) and
+/// the calibrated degree rule: under `floor`
+/// (the default [`WaveFloor`], or a named factor) each level keeps [`WaveFloor::Kept`]'s precision but where `below_range` reads its
+/// ε_l (Kept's own tolerances) below the waves' range, where it has none; Kept's output bit for bit
+/// where no level is left out; within the scenario's bound against the direct sum (ERROR_FACTOR ε;
+/// within ε on the campaign's trees is the report's, CH2.3j); 2 threads and the one-rank FMM bit for
+/// bit. Prints the smallest ε_l / ε of Kept's wave levels. Returns whether some level's waves were
+/// left out.
+fn check_wave_floor(
+    scenario: &Scenario,
+    leaf: usize,
+    floor: WaveFloor,
+    comm: &SimpleCommunicator,
+) -> bool {
+    let name = format!("{}: the waves' floor", scenario.name);
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let Degrees::Tolerance(epsilon) = scenario.degrees else {
+        panic!("{name}: a tolerance")
+    };
+    let auto = default_builder(scenario)
+        .max_points_per_leaf(leaf)
+        .tune(|t| {
+            t.degree_rule(DegreeRule::CALIBRATED)
+                .auto_plane_wave(true)
+                .wave_floor(floor)
+                // Every candidate level keeps its waves, so the levels do not read the machine class
+                // (on x86 the class's costs take the sphere's tightest level off the waves).
+                .yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES))
+        });
+    let kept = auto.clone().tune(|t| t.wave_floor(WaveFloor::Kept));
+    let (fmm, kept_output) = run(&kept, &inputs, kind, comm);
+    let op = fmm.report().operator();
+    assert_eq!(op.wave_floor(), WaveFloor::Kept, "{name}: Kept named");
+    let kept_precisions: Vec<Option<Precision>> = (0..fmm.nlevels())
+        .map(|l| op.plane_wave_precision(l))
+        .collect();
+    let tolerances = op.level_tolerances().cloned().expect("a tolerance");
+    let tightest = (0..kept_precisions.len())
+        .filter(|&l| kept_precisions[l].is_some())
+        .map(|l| tolerances.level(l) / epsilon)
+        .fold(f64::INFINITY, f64::min);
+    drop(fmm);
+    let (fmm, output) = run(&auto, &inputs, kind, comm);
+    let op = fmm.report().operator();
+    assert_eq!(op.wave_floor(), floor, "{name}: the setting");
+    let mut left = Vec::new();
+    for (l, kept) in kept_precisions.iter().enumerate() {
+        let below = floor.below_range(epsilon, tolerances.level(l));
+        assert_eq!(
+            op.plane_wave_precision(l),
+            kept.filter(|_| !below),
+            "{name}, level {l}: ε_l {:.2e}",
+            tolerances.level(l)
+        );
+        if kept.is_some() && below {
+            left.push(l);
+        }
+    }
+    drop(fmm);
+    if left.is_empty() {
+        assert_same(&format!("{name}, Kept's"), &output, &kept_output, comm);
+    }
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    let (kept_phi, kept_grad) = errors(scenario, &inputs, &kept_output, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: Kept's smallest ε_l / ε on its wave levels {tightest:.2e}, waves left out on \
+             levels {left:?}, φ {phi:.3e} (Kept {kept_phi:.3e}), ∇φ {grad:.3e} (Kept {kept_grad:.3e})"
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
+    );
+    let (_, threaded) = run(&auto.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&name, &auto, &inputs, kind, &output, comm);
+    !left.is_empty()
+}
+
 /// Real k with a pruning threshold (Helmholtz CH2.3a): nothing pruned, the output the setting
 /// off's bit for bit. Complex k prunes since Helmholtz CH5.1a (`check_pruning` in the core,
 /// `helmholtz_fmm.rs`).
@@ -2072,6 +2155,42 @@ fn helmholtz_yukawa() {
         check_sparse_leaves(&cube, true, &comm),
         "CH2.3i's rule raised no level of the sparse volume"
     );
+    // Auto's waves near their floor (CH2.3j): the sparse sphere at κD = 1000 and 10⁻⁸, every Yukawa
+    // wave candidate kept, leaves its tightest level's waves out under the default (ε_l / ε = 4.2·10⁻⁴,
+    // below 1 / 1500); at 10⁻⁷, and the dense sphere at 10⁻⁸, none (Kept's bits).
+    let floor = Scenario {
+        name: "Yukawa, sphere, κD = 1000, ε = 1e-8, real charges, gradients, 2 per leaf",
+        k: (0.0, 1000.0),
+        degrees: Degrees::Tolerance(1e-8),
+        bound: ERROR_FACTOR * 1e-8,
+        ..sparse.clone()
+    };
+    assert!(
+        check_wave_floor(&floor, 2, WaveFloor::default(), &comm),
+        "no level's waves were left out below their range"
+    );
+    for scenario in [
+        Scenario {
+            name: "Yukawa, sphere, κD = 1000, ε = 1e-7, real charges, gradients, 2 per leaf",
+            degrees: Degrees::Tolerance(1e-7),
+            bound: ERROR_FACTOR * 1e-7,
+            ..floor.clone()
+        },
+        Scenario {
+            name: "Yukawa, sphere, κD = 300, ε = 1e-8, real charges, gradients",
+            k: (0.0, 300.0),
+            degrees: Degrees::Tolerance(1e-8),
+            bound: ERROR_FACTOR * 1e-8,
+            ..yukawa_term_scenarios()[2].clone()
+        },
+    ] {
+        let leaf = if scenario.k.1 == 1000.0 { 2 } else { 32 };
+        assert!(
+            !check_wave_floor(&scenario, leaf, WaveFloor::default(), &comm),
+            "{}: waves left out",
+            scenario.name
+        );
+    }
     // The degrees without gradients (CH2.3h): Yukawa on the sphere at κD = 30 and the clusters at
     // κD = 30 (whose term tightens the levels), complex k on the cube at kD = 20 + 2i.
     let mut fell = false;

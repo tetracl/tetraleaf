@@ -33,7 +33,7 @@ use tetraleaf_exec::helmholtz::rules::D11_C_LEAF;
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Charges, DegreeRule, Degrees, DiagonalCosts, DiagonalTolerance, FormChoice,
     HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder, HelmholtzM2l, Output, PointsPerThread,
-    Pruning, VNear, Wavenumber, WorkPerThread, WxNear,
+    Pruning, VNear, WaveFloor, Wavenumber, WorkPerThread, WxNear,
 };
 use tetraleaf_exec::operator::SimdScalar;
 use tetraleaf_math::Complex;
@@ -289,7 +289,8 @@ pub fn builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
 /// pool would otherwise shrink below the threads a check counts on, by the machine class;
 /// `check_thread_cap` checks the cap), and the pruning by the first clause alone and Yukawa's full waves
 /// (before Helmholtz group D's spacing clause and halving: `check_pruning_spacing` and
-/// `check_wave_halving` check them), which the checks name where they vary them;
+/// `check_wave_halving` check them), and Auto's waves kept at their floor (`WaveFloor::Kept`, before
+/// Helmholtz CH2.3j's default; `check_wave_floor` checks it), which the checks name where they vary them;
 /// `check_defaults`, `check_yukawa`, `check_yukawa_auto_waves` and `check_complex_pruning_default`
 /// check the library's.
 pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
@@ -311,6 +312,7 @@ pub fn default_builder(scenario: &Scenario) -> HelmholtzFmmBuilder {
                 .form_choice(FormChoice::Rules)
                 .pruning_spacing(false)
                 .wave_halving(false)
+                .wave_floor(WaveFloor::Kept)
         })
 }
 

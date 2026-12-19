@@ -257,7 +257,7 @@ use super::{
     Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
     PruningError, RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
-use super::{HelmholtzSources, SourceType, TreeShape};
+use super::{HelmholtzSources, SourceType, TreeShape, WaveFloor};
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
     self, Backend, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting,
@@ -1561,6 +1561,7 @@ pub struct HelmholtzTuning {
     m2l_block_targets: Option<usize>,
     batched_rows: BatchedRows,
     auto_plane_wave: bool,
+    wave_floor: WaveFloor,
     m2l_plane_wave_min_degree: Option<usize>,
     plane_wave_precision: PlaneWavePrecision,
     plane_wave_budget: usize,
@@ -1640,6 +1641,7 @@ impl Default for HelmholtzTuning {
             m2l_block_targets: None,
             batched_rows: BatchedRows::Off,
             auto_plane_wave: true,
+            wave_floor: WaveFloor::default(),
             m2l_plane_wave_min_degree: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
@@ -1927,6 +1929,21 @@ impl HelmholtzTuning {
     /// [`HelmholtzM2l::PlaneWave`].
     pub fn auto_plane_wave(mut self, on: bool) -> Self {
         self.auto_plane_wave = on;
+        self
+    }
+
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose ε_l lies far below ε near the
+    /// exponential M2L's floor (`HelmholtzOperator::with_wave_floor`, [`WaveFloor`]; Helmholtz
+    /// CH2.3j): by default [`WaveFloor::Below`] at `AUTO_WAVE_FLOOR_FACTOR` (1500), at ε < 2·10⁻⁸
+    /// Batched or Rotation on a level whose ε_l lies below ε / 1500; [`WaveFloor::Kept`] the waves
+    /// at their floor, as before. Real and complex k never change. A function of k, the level and
+    /// ε, so every rank chooses alike.
+    ///
+    /// # Panics
+    ///
+    /// [`build`](HelmholtzFmmBuilder::build) panics if a factor is below 1 or not finite.
+    pub fn wave_floor(mut self, floor: WaveFloor) -> Self {
+        self.wave_floor = floor;
         self
     }
 

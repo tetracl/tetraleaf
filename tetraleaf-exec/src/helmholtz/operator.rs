@@ -963,6 +963,64 @@ pub fn auto_yukawa_batched_max_degree(machine: impl Into<Machine>) -> usize {
 /// such levels run Batched or RCR.
 pub const AUTO_PLANE_WAVE_MAX_IM_KAPPA: f64 = 5.0 * std::f64::consts::PI;
 
+/// F of [`WaveFloor::Below`], the default (Helmholtz CH2.3j): on Yukawa at ε below
+/// [`AUTO_WAVE_FLOOR_MAX_TOLERANCE`], [`HelmholtzM2l::Auto`] takes no waves on a level whose ε_l
+/// lies below ε / F. The term's tightening ε_l / ε (a property of the tree and the level, not of
+/// ε) puts the one level whose waves' floor reached the output at 4.5·10⁻⁴ (level 7 of W1 at 10⁵
+/// with 2 points per leaf, κD = 1000) and every other wave level of the measured trees at
+/// 9.4·10⁻⁴ or above (CH2.3i's sparse W1 trees at κD 30–1000, W1 and W3 at the default and 16
+/// points per leaf, W4); 1 / F = 6.7·10⁻⁴ lies between. F = 100 changed every sparse W1 tree,
+/// widening its worst box for nothing (Kathleen 694095). Measured at Helmholtz CH2.3j
+/// (tetraleaf-validate/results/helmholtz-ch2-3j.md).
+pub const AUTO_WAVE_FLOOR_FACTOR: f64 = 1500.0;
+
+/// The FMM tolerance below which [`WaveFloor::Below`] reads the levels (Helmholtz CH2.3j): twice
+/// `RESOLVING_MIN_TOLERANCE`. At their floor Yukawa's waves deliver about 1.3·10⁻⁸ of the field
+/// whatever the level's degree (∇φ 1.26·10⁻⁸ at the samples on W1 at 10⁵ with 2 points per
+/// leaf, κD = 1000, the worst of CH2.3i's set), within 0.63 ε from here up.
+pub const AUTO_WAVE_FLOOR_MAX_TOLERANCE: f64 = 2.0 * RESOLVING_MIN_TOLERANCE;
+
+/// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose tolerance ε_l (the degree rule's
+/// term's) lies far below the FMM's ε near the exponential M2L's floor (Helmholtz CH2.3j). The
+/// waves take their precision at min(ε, `RESOLVING_MIN_TOLERANCE`) = 10⁻⁸ or above
+/// (`HelmholtzOperator::plane_wave_tolerance`), so a level's waves deliver their floor, about
+/// 10⁻⁸ of the field, whatever its degree; on a level that carries most of the field (ε_l ≪ ε)
+/// that floor reaches the output where ε lies near it (W1 at 10⁵ with 2 points per leaf, κD =
+/// 1000, ε = 10⁻⁸: ∇φ 1.26 ε). A function of k, the level and ε alone (proposal §2, constraint
+/// 9). Real k (ε_l = ε) and complex k never change: on complex k RCR at the level's degree meets
+/// the samples but not every point (W1@2 at kD = 30 + 1000i, ε = 10⁻⁸: 4.1 ε over every point and
+/// a worst box of 444 ε, against the waves' 2.75 ε and 53 ε), so its waves keep their floor (a
+/// limit of the defaults, CH2.3j's report). Under [`HelmholtzM2l::PlaneWave`] the waves run as
+/// named.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WaveFloor {
+    /// The waves at their floor, as before Helmholtz CH2.3j (the records' runs).
+    Kept,
+    /// The default, with F = [`AUTO_WAVE_FLOOR_FACTOR`]: on Yukawa at ε <
+    /// [`AUTO_WAVE_FLOOR_MAX_TOLERANCE`] a level whose ε_l lies below ε / F takes no waves, and
+    /// Auto runs Batched or Rotation there at the level's own degree. F ≥ 1.
+    Below(f64),
+}
+
+impl Default for WaveFloor {
+    fn default() -> Self {
+        Self::Below(AUTO_WAVE_FLOOR_FACTOR)
+    }
+}
+
+impl WaveFloor {
+    /// Whether a Yukawa level of tolerance `level_tolerance` (its ε_l before the waves' floor) in
+    /// an FMM at tolerance `epsilon` leaves its waves out under this setting.
+    pub fn below_range(self, epsilon: f64, level_tolerance: f64) -> bool {
+        match self {
+            Self::Kept => false,
+            Self::Below(factor) => {
+                epsilon < AUTO_WAVE_FLOOR_MAX_TOLERANCE && level_tolerance * factor < epsilon
+            }
+        }
+    }
+}
+
 /// A level's matrix M2L tables, as the device operator reads them (Helmholtz CH7.1c;
 /// [`HelmholtzOperator`]'s `matrix_device_level`).
 #[cfg(feature = "gpu")]
@@ -995,6 +1053,9 @@ pub(crate) struct WaveSettings<'a> {
     /// with the degree rule's term each level's waves take [`wave_tolerance`]'s tolerance in place
     /// of ε (Helmholtz CH2.1d2b, CH5.1b).
     pub(crate) tolerances: Option<&'a LevelTolerances>,
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level near the waves' floor
+    /// ([`HelmholtzOperator::with_wave_floor`]; Helmholtz CH2.3j).
+    pub(crate) floor: WaveFloor,
 }
 
 impl WaveSettings<'_> {
@@ -1006,6 +1067,17 @@ impl WaveSettings<'_> {
     /// The tolerance the waves of `level` are chosen for ([`wave_tolerance`]).
     pub(crate) fn level_tolerance(&self, level: usize) -> Option<f64> {
         wave_tolerance(self.tolerances, level)
+    }
+
+    /// Whether Auto leaves `level`'s waves out on Yukawa ([`WaveFloor`]); never without a
+    /// tolerance.
+    fn below_range(&self, level: usize) -> bool {
+        match (self.tolerance(), term_tolerance(self.tolerances, level)) {
+            (Some(epsilon), Some(level_tolerance)) => {
+                self.floor.below_range(epsilon, level_tolerance)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -1129,9 +1201,10 @@ pub(crate) fn wave_levels<T>(
                 .enumerate()
                 .map(|(l, precision)| {
                     precision.filter(|_| {
-                        yukawa
+                        (yukawa
                             || (base[l] >= settings.min_degree
-                                && kappa(l).im < AUTO_PLANE_WAVE_MAX_IM_KAPPA)
+                                && kappa(l).im < AUTO_PLANE_WAVE_MAX_IM_KAPPA))
+                            && !(yukawa && settings.below_range(l))
                     })
                 })
                 .collect(),
@@ -1652,6 +1725,8 @@ struct Kernel<T: SimdScalar> {
     max_degree: Option<usize>,
     /// Whether [`HelmholtzM2l::Auto`] takes the exponential M2L (Helmholtz CH6.2h).
     auto_plane_wave: bool,
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level near the waves' floor (Helmholtz CH2.3j).
+    wave_floor: WaveFloor,
     /// The smallest degree at which Auto takes the exponential M2L if named, else `None`
     /// for the rule's ([`auto_plane_wave_min_degree`]).
     plane_wave_min_degree: Option<usize>,
@@ -1889,6 +1964,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             dense_budget: DEFAULT_DENSE_BUDGET,
             max_degree: None,
             auto_plane_wave: true,
+            wave_floor: WaveFloor::default(),
             plane_wave_min_degree: None,
             shapes: None,
             min_columns: None,
@@ -2313,6 +2389,37 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             }
         }
         self
+    }
+
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose ε_l lies far below ε near the
+    /// exponential M2L's floor ([`WaveFloor`]; default [`WaveFloor::Below`] at
+    /// [`AUTO_WAVE_FLOOR_FACTOR`]; Helmholtz CH2.3j). Before or after
+    /// [`with_m2l`](Self::with_m2l); under Auto with the exponential M2L the levels are chosen
+    /// again; the other settings ignore it.
+    ///
+    /// # Panics
+    ///
+    /// If a factor is below 1 or not finite.
+    pub fn with_wave_floor(mut self, floor: WaveFloor) -> Self {
+        if let WaveFloor::Below(factor) = floor {
+            assert!(
+                factor.is_finite() && factor >= 1.0,
+                "the waves' floor factor must be finite and at least 1, got {factor}"
+            );
+        }
+        if self.kernel.wave_floor != floor {
+            self.kernel.wave_floor = floor;
+            if self.kernel.auto_takes_plane_waves() {
+                self.select_tables();
+            }
+        }
+        self
+    }
+
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level near the waves' floor
+    /// ([`with_wave_floor`](Self::with_wave_floor)).
+    pub fn wave_floor(&self) -> WaveFloor {
+        self.kernel.wave_floor
     }
 
     /// Names the smallest degree at which [`HelmholtzM2l::Auto`] takes the exponential M2L
@@ -4637,6 +4744,7 @@ impl<T: SimdScalar> Kernel<T> {
                 auto_plane_wave: kernel.auto_plane_wave,
                 min_degree: kernel.auto_plane_wave_min_degree(),
                 tolerances: kernel.tolerances.as_ref(),
+                floor: kernel.wave_floor,
             },
             k_root,
             &base,
@@ -6351,8 +6459,9 @@ mod tests {
     use tetraleaf_tables::helmholtz::plane_wave::Precision;
 
     use super::{
-        DEFAULT_BLOCK_BUDGET, DiagonalCosts, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-        PlaneWavePrecision, WaveSettings, YukawaM2lCosts, wave_levels,
+        AUTO_WAVE_FLOOR_FACTOR, AUTO_WAVE_FLOOR_MAX_TOLERANCE, DEFAULT_BLOCK_BUDGET, DiagonalCosts,
+        HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, PlaneWavePrecision, WaveFloor,
+        WaveSettings, YukawaM2lCosts, wave_levels,
     };
     use crate::geometry::{Domain, radius};
     use crate::helmholtz::{ChargeKind, DegreeRule, Densities, LevelTolerances, Wavenumber};
@@ -6382,6 +6491,7 @@ mod tests {
             .with_level_tolerances(settings.tolerances.cloned())
             .with_m2l_plane_wave_min_degree(Some(settings.min_degree))
             .with_auto_plane_wave(settings.auto_plane_wave)
+            .with_wave_floor(settings.floor)
             .with_plane_wave_precision(settings.precision.clone())
             // On Yukawa under Auto free waves keep every candidate (Helmholtz CH2.1d3b); the
             // machine's costs, below, keep some.
@@ -6461,6 +6571,7 @@ mod tests {
             auto_plane_wave: false,
             min_degree: 0,
             tolerances,
+            floor: WaveFloor::Kept,
         });
         let auto =
             [(true, 0), (true, 6), (false, 0)].map(|(auto_plane_wave, min_degree)| WaveSettings {
@@ -6469,6 +6580,7 @@ mod tests {
                 auto_plane_wave,
                 min_degree,
                 tolerances,
+                floor: WaveFloor::Kept,
             });
         let rotation = WaveSettings {
             m2l: HelmholtzM2l::Rotation,
@@ -6476,6 +6588,7 @@ mod tests {
             auto_plane_wave: true,
             min_degree: 0,
             tolerances,
+            floor: WaveFloor::Kept,
         };
         plane_wave
             .into_iter()
@@ -6566,6 +6679,67 @@ mod tests {
                 });
                 for settings in settings(tolerances.as_ref(), [&rule, &named, &mixed]) {
                     check::<f64>(k, &settings);
+                }
+            }
+        }
+    }
+
+    /// Auto's waves near their floor (Helmholtz CH2.3j): under [`WaveFloor::Below`] a Yukawa level
+    /// whose ε_l times F lies below ε takes no waves at ε < 2·10⁻⁸, each other level keeps
+    /// [`WaveFloor::Kept`]'s precision; at ε ≥ 2·10⁻⁸, on complex k and under PlaneWave nothing
+    /// changes; the operator agrees with `wave_levels`. ε_l by hand.
+    #[test]
+    fn levels_near_the_waves_floor_take_no_waves() {
+        let rule = PlaneWavePrecision::Rule;
+        assert!(!WaveFloor::Kept.below_range(1e-8, 1e-20));
+        let floor = WaveFloor::default();
+        assert_eq!(floor, WaveFloor::Below(AUTO_WAVE_FLOOR_FACTOR));
+        assert_eq!(AUTO_WAVE_FLOOR_MAX_TOLERANCE, 2e-8);
+        assert!(floor.below_range(1e-8, 6.6e-12));
+        assert!(floor.below_range(1.99e-8, 1.3e-11));
+        assert!(!floor.below_range(1e-8, 6.7e-12));
+        assert!(!floor.below_range(2e-8, 1e-20));
+        for k in [
+            Wavenumber::new(0.0, 30.0).unwrap(),
+            Wavenumber::new(10.0, 30.0).unwrap(),
+        ] {
+            let yukawa = k.re() == 0.0;
+            for (epsilon, below) in [(1e-8, true), (1.5e-8, true), (2e-8, false), (1e-7, false)] {
+                // Levels 3 and 5 below ε / F, level 4 above it.
+                let levels = vec![
+                    epsilon,
+                    epsilon,
+                    epsilon,
+                    5e-4 * epsilon,
+                    1e-3 * epsilon,
+                    1e-4 * epsilon,
+                ];
+                let tolerances = LevelTolerances::new(epsilon, levels.clone());
+                for m2l in [HelmholtzM2l::Auto, HelmholtzM2l::PlaneWave] {
+                    let settings = |floor| WaveSettings {
+                        m2l,
+                        precision: &rule,
+                        auto_plane_wave: true,
+                        min_degree: 0,
+                        tolerances: Some(&tolerances),
+                        floor,
+                    };
+                    let r0 = radius(0, &unit_domain());
+                    let k_root = Complex::new(k.re() * r0, k.im() * r0);
+                    let kept = wave_levels::<f64>(&settings(WaveFloor::Kept), k_root, &DEGREES)
+                        .expect("waves");
+                    let chosen =
+                        wave_levels::<f64>(&settings(floor), k_root, &DEGREES).expect("waves");
+                    let case = format!("k {k:?}, ε {epsilon:e}, {m2l:?}");
+                    assert!(kept[2..].iter().all(Option::is_some), "{case}: {kept:?}");
+                    for (l, (kept, chosen)) in kept.iter().zip(&chosen).enumerate() {
+                        let left = below
+                            && yukawa
+                            && m2l == HelmholtzM2l::Auto
+                            && levels[l] * AUTO_WAVE_FLOOR_FACTOR < epsilon;
+                        assert_eq!(*chosen, kept.filter(|_| !left), "{case}, level {l}");
+                    }
+                    check::<f64>(k, &settings(floor));
                 }
             }
         }

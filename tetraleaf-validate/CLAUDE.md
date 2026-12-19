@@ -229,6 +229,9 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
   `Case::defaults`), `--pruning-spacing`, `--wave-halving`; `--yukawa-v predicted`, `Row::yukawa_predicted_differs` (`/vpred`); `--rule ch2-3h` and `--sparse-leaves n,β|off` (Helmholtz CH2.3i: Yukawa's term on sparse trees;
   `tools/helmholtz/tasks/ch2-3i-runs.sh`, `ch2-3i-tables.py`); `--rule ch2-3i`, `--sparse-leaves n,β,g` and the "Leaves" table's
   last column `Row::tree_growth` (Helmholtz CH2.3k: the factor on surface trees alone; `ch2-3k-runs.sh`, `ch2-3k-tables.py`);
+  `Case::wave_floor` (`Kept` in `Case::new`, the library's in `Case::defaults`), `--wave-floor kept|F|default` and "M2L per
+  level"'s last column `Row::term_tolerances` (Helmholtz CH2.3j: Auto's Yukawa waves near their floor; `ch2-3j-runs.sh`,
+  `ch2-3j-tables.py`);
   `helmholtz_accuracy` starts each run's case from `HarnessFlags::case` (a shared flag its loop does not copy reached no run
   before group D); `tools/helmholtz/tasks/group-d-runs.sh`, `group-d-campaign.sh`, `group-d-tables.py`, `group-d-fit.py`.
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,

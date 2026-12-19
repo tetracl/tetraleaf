@@ -1134,6 +1134,7 @@ impl HelmholtzFmmBuilder {
             auto_plane_wave: self.tuning.auto_plane_wave,
             min_degree: usize::try_from(plane_wave_min_degree).unwrap_or(usize::MAX),
             tolerances: tolerances.as_ref(),
+            floor: self.tuning.wave_floor,
         };
         let wave_precisions = wave_levels::<T>(&wave_settings, k_root, &degrees);
         let waves: Vec<bool> = match &wave_precisions {
@@ -1659,6 +1660,7 @@ impl HelmholtzFmmBuilder {
             usize::try_from(levels.plane_wave_min_degree).unwrap_or(usize::MAX),
         ))
         .with_auto_plane_wave(self.tuning.auto_plane_wave)
+        .with_wave_floor(self.tuning.wave_floor)
         .with_plane_wave_precision(self.tuning.plane_wave_precision.clone())
         .with_level_tolerances(levels.tolerances.clone())
         .with_counted_quadratures(

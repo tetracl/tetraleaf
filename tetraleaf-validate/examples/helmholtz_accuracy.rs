@@ -213,7 +213,8 @@
 //!   level's rotation blocks are stored or formed per V pair (`Row::m2l_blocks_stored`),
 //!   and (Helmholtz CH2.1d2b) on a level with waves the tolerance its precision and resolving
 //!   degree read (`Row::plane_wave_tolerances`: on Yukawa the degree rule's term's, else ε;
-//!   `–` without waves); then a row `Σ` with the levels' seconds summed and the evaluation's (with several
+//!   `–` without waves), and (Helmholtz CH2.3j) the degree rule's ε_l before the waves'
+//!   floor (`Row::term_tolerances`); then a row `Σ` with the levels' seconds summed and the evaluation's (with several
 //!   evaluations also the first's).
 //!   Then (Helmholtz CH4.1b) a table "Diagonal-form scratch", a row per run and level with V
 //!   pairs: the diagonal form's scratch as if every V pair of the level ran it
@@ -1522,9 +1523,13 @@ fn main() {
                             (Some(_), Some(epsilon)) => format!("{epsilon:.2e}"),
                             _ => "–".into(),
                         };
+                        let term = match row.term_tolerances.get(l).copied().flatten() {
+                            Some(epsilon) => format!("{epsilon:.2e}"),
+                            None => "–".into(),
+                        };
                         format!(
                             "{head} | {l} | {} | {} | {} | {:.6} | {:.0} | {passes} | {waves} \
-                             | {parts} | {} | {:.2} | {} | {:.2} | {} | {tolerance} |",
+                             | {parts} | {} | {:.2} | {} | {:.2} | {} | {tolerance} | {term} |",
                             row.degrees[l],
                             level_m2l(row, l),
                             row.v_pairs[l],
@@ -2849,12 +2854,12 @@ fn main() {
             "| Workload | N | kD | degrees | M2L | ranks × threads | level | p | ran | V pairs \
              | M2L s | ns per pair | waves s | merge and shift s | waves | busy s | shifts s \
              | children s | conversions s | threads busy | boxes | m̂ | visits | columns per read \
-             | blocks | waves ε |"
+             | blocks | waves ε | ε_l |"
         );
         println!(
             "| --- | ---: | --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: \
              | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- \
-             | ---: |"
+             | ---: | ---: |"
         );
         for line in &levels {
             println!("{line}");

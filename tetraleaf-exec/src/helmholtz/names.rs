@@ -17,7 +17,7 @@ use thiserror::Error;
 use super::{
     BatchedRows, DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzM2l,
     HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, VAfterPlan, VNear,
-    VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
+    VRaisedPrice, WaveFloor, WorkPerThread, WxNear, YukawaVPrice,
 };
 
 /// The error of parsing a Helmholtz setting from text it does not name.
@@ -495,6 +495,32 @@ impl FromStr for WorkPerThread {
                     },
                     Ok,
                 ),
+        }
+    }
+}
+
+/// `kept`, or the factor F of [`WaveFloor::Below`] (`100`).
+impl fmt::Display for WaveFloor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Kept => f.write_str("kept"),
+            Self::Below(factor) => write!(f, "{factor}"),
+        }
+    }
+}
+
+/// Parses `kept` or a factor F ≥ 1, the [`Display`](fmt::Display) form.
+impl FromStr for WaveFloor {
+    type Err = UnknownSetting;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        const EXPECTED: &str = "`kept` or a factor of at least 1";
+        if s == "kept" {
+            return Ok(Self::Kept);
+        }
+        match s.parse::<f64>() {
+            Ok(factor) if factor.is_finite() && factor >= 1.0 => Ok(Self::Below(factor)),
+            _ => unknown("waves' floor", s, EXPECTED),
         }
     }
 }

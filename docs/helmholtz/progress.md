@@ -10653,3 +10653,33 @@ request, using this template:
 - **Laplace:** bits and code unchanged: every existing `tetraleaf-simd` entry point, Laplace's included, `main`'s instruction
   for instruction; `p2p_skeleton`, `Laplace`, `p2p_many_body` untouched; no D9 (no Laplace instruction changes).
 - **Follow-ups:** CH9.3 (on the roadmap, off the list).
+
+## 2026-12-19: CH2.3j Yukawa's waves below their quadrature range
+- **Done** (`/next-task CH2.3j`, a solo session, the M6 and Kathleen): on Yukawa at ε < 2·10⁻⁸ `HelmholtzM2l::Auto` takes no waves on a
+  level whose term's ε_l lies below ε / 1500 (`WaveFloor::Below`, `AUTO_WAVE_FLOOR_FACTOR`, `AUTO_WAVE_FLOOR_MAX_TOLERANCE`;
+  `HelmholtzTuning::wave_floor`, `HelmholtzOperator::with_wave_floor`; `WaveFloor::Kept` the rule before); the harness's
+  `--wave-floor`, `Case::wave_floor` and "M2L per level"'s column ε_l (`Row::term_tolerances`). Record `docs/helmholtz/tasks/CH2.3j.md`,
+  report `tetraleaf-validate/results/helmholtz-ch2-3j.md` (Kathleen 694095, 694100; the M6 by hand).
+- **Findings:**
+  - The waves deliver their 10⁻⁸ floor whatever the degree; on W1@2 at κD = 1000 level 7 carries the far field at ε_l / ε =
+    4.5·10⁻⁴, and ∇φ sat at 1.26·10⁻⁸. Every other wave level of the measured trees lies at 9.4·10⁻⁴ or above (two censuses on the
+    M6), so F = 1500.
+  - F = 100, read from the first census (dense trees only), changed every sparse W1 tree on Kathleen (694095): better samples, wider
+    boxes (W1@4 at κD = 1000: 4.4 → 91.8 ε), 1.2–2.7× the evaluation. Refuted.
+  - F = 1500 (694100, 114 launches): the miss 0.31 ε at 10⁻⁸ and 0.20 ε at 1.5·10⁻⁸ (from 1.26, 0.84 ε) on AVX-512 and AVX2, the
+    same on the M6; W1@2 at κD 500 and 700 closer; CH2.3i's other trees and all 48 default-leaf runs bit for bit; the changed runs
+    1.09–1.34× Kept's evaluation (one launch each).
+  - Complex k (CH2.3k's Also): RCR on W1@2 at 30 + 1000i meets the samples (0.037 ε) but is worse over every point (4.13 ε against
+    2.75 ε) and in the box (444 ε against 53 ε); the waves kept, a limit.
+- **Tests:** `levels_near_the_waves_floor_take_no_waves` (operator); `check_wave_floor` in `helmholtz_yukawa` (every Yukawa wave
+  candidate kept: the default leaves the sparse sphere's level 7 out at 10⁻⁸, keeps Kept's bits at 10⁻⁷ and on the dense sphere; 2
+  threads, the one-rank FMM; the first CI run failed on x86, whose costs had taken that level off the waves already);
+  `WaveFloor`'s names round trip; `default_builder` names `WaveFloor::Kept`.
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace), docs, `cargo test` and `--workspace` at opt-level 1, the six
+  Helmholtz MPI executables at 2 and 4 ranks, `helmholtz_yukawa` after the last test change at 1, 2, 4 ranks (134, 126, 115 s),
+  `repo-checks.py`, the tables script's `selftest`. Nothing pending.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): Yukawa alone, the band ε < 2·10⁻⁸, the tightening against ε;
+  F = 1500 as measured after F = 100's refutation; complex k a limit (CH6.1j); `check_wave_floor` under a named F. The decision
+  table's row "CH2.3j"; proposal §3.5 and §6 amended (Appendix A).
+- **Laplace:** not touched.
+- **Follow-ups:** CH6.1j (a quadrature below 10⁻⁸, complex k's floor), off the list.

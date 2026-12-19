@@ -67,6 +67,7 @@
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
 //! | `--form-choice` | `machine`, `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
 //! | `--work-per-thread` | `off`, `machine`, seconds, `default` (the library's) | `work_per_thread` |
+//! | `--wave-floor` | `kept`, a factor ≥ 1, `default` (the library's) | `wave_floor` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
 //! | `--diagonal` | `off`, `rule`, `auto`, a tolerance (list) | `diagonal` |
@@ -100,7 +101,7 @@ use tetraleaf_exec::helmholtz::{
     DipolePricing, FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep,
     MultipoleBuffers, NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread,
     PotentialDegrees, Pruning, RcrSplit, SourceType, SparseLeaves, TopBytes, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
+    VAfterPlan, VNear, VRaisedPrice, WaveFloor, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -356,6 +357,8 @@ pub struct HarnessFlags {
     pub form_choice: Option<Option<FormChoice>>,
     /// `--work-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7b2d1).
     pub work_per_thread: Option<Option<WorkPerThread>>,
+    /// `--wave-floor` (Helmholtz CH2.3j; `Some(None)`: `default`).
+    pub wave_floor: Option<Option<WaveFloor>>,
     /// `--routing`.
     pub routing: Option<MultipoleRouting>,
     /// `--global-assignment` (`Some(None)`: `default`).
@@ -643,6 +646,7 @@ impl HarnessFlags {
         "--points-per-thread",
         "--form-choice",
         "--work-per-thread",
+        "--wave-floor",
         "--routing",
         "--global-assignment",
         "--multipole-buffers",
@@ -850,6 +854,12 @@ impl HarnessFlags {
                 choice => choice.parse::<FormChoice>().ok().map(Some),
             }
             .map(|c| self.form_choice = Some(c))
+            .is_some(),
+            "--wave-floor" => match value {
+                "default" => Some(None),
+                floor => floor.parse::<WaveFloor>().ok().map(Some),
+            }
+            .map(|f| self.wave_floor = Some(f))
             .is_some(),
             "--work-per-thread" => match value {
                 "default" => Some(None),
@@ -1173,6 +1183,7 @@ impl HarnessFlags {
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
         set(&mut case.work_per_thread, &self.work_per_thread);
+        set(&mut case.wave_floor, &self.wave_floor);
         if let Some(routing) = self.routing {
             case.routing = Some(routing);
         }
@@ -1399,6 +1410,12 @@ mod tests {
             (
                 "--work-per-thread default",
                 Box::new(|c| c.work_per_thread = None),
+            ),
+            ("--wave-floor default", Box::new(|c| c.wave_floor = None)),
+            ("--wave-floor kept", Box::new(|_| {})),
+            (
+                "--wave-floor 30",
+                Box::new(|c| c.wave_floor = Some(WaveFloor::Below(30.0))),
             ),
             ("--work-per-thread off", Box::new(|_| {})),
             (
