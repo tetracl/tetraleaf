@@ -4465,7 +4465,9 @@ impl<T: SimdScalar> Scratch<T> {
         Self {
             leaf: LeafScratch::with_vectors(p_max, kernel.densities.vectors()),
             workspace: Workspace::new(p_max),
-            tables: kernel.tables.scratch(),
+            // The column buffers of the vectors the tables take (Helmholtz CH9.2a): m, or
+            // Yukawa's real columns.
+            tables: kernel.tables.scratch_for(kernel.multipole_columns().1),
             classes: kernel
                 .classes
                 .as_ref()

@@ -174,6 +174,18 @@
 //! This crate otherwise never restates an operator formula; like [`rotation`] and
 //! [`plane_wave`], this module does, and its tests pin it to `rcr` to rounding.
 //!
+//! # Several vectors
+//!
+//! With a scratch of [`HelmholtzTables::scratch_for`] (Helmholtz CH9.2a) a call of m > 1
+//! vectors runs each step once over the m · planes columns of a group of up to
+//! [`COLUMN_VECTORS`] vectors, the columns innermost: the expansions gathered into rows of
+//! columns, each 2 × 2 rotation, y-block entry and coaxial entry read once and applied to every
+//! column, the outputs scattered back. Each value of each column takes exactly the operations of
+//! the one-vector form in the same order (each sum from zero, term by term; the complex product
+//! as above), so every vector's output is the one-vector call's bit for bit; the columns are
+//! independent chains instead of one serial chain per plane. With [`HelmholtzTables::scratch`] the
+//! vectors run one after the other, the trusted form.
+//!
 //! # Dense
 //!
 //! [`dense`] holds the same M2L as one complex matrix per level and offset, built from these
@@ -256,6 +268,11 @@ use store::{LevelBuild, PartKey, PolarKey, Stored, TableBuild, TableStore};
 
 /// The default byte budget of the stored M2L y-blocks, 512 MiB.
 pub const DEFAULT_BLOCK_BUDGET: usize = 512 << 20;
+
+/// The most vectors a group of the column form holds (Helmholtz CH9.2a; module documentation,
+/// "Several vectors"): [`HelmholtzTables::scratch_for`] sizes its column buffers for at most this
+/// many, 3 · 2 (p_max + 1)² values each, and a call of more runs them group by group.
+pub const COLUMN_VECTORS: usize = 8;
 
 /// The RCR tables of an octree's levels for one wavenumber and the degrees p_l (the
 /// [module documentation](self)).
@@ -968,6 +985,10 @@ struct OffsetKeys<T> {
 /// The y-blocks formed per call are kept with their degree and angle (Helmholtz CH4.0i), so
 /// that the next M2L of the same degree and angle reads them instead of forming them
 /// again: the same function of the same inputs, so the same bits.
+///
+/// A scratch of [`HelmholtzTables::scratch_for`] also holds the column buffers of several
+/// vectors (Helmholtz CH9.2a; module documentation, "Several vectors"); one of
+/// [`HelmholtzTables::scratch`] holds none.
 pub struct HelmholtzScratch<T: RealScalar> {
     rotated: Vec<T>,
     work: Vec<T>,
@@ -975,6 +996,11 @@ pub struct HelmholtzScratch<T: RealScalar> {
     block_scratch: BlockScratch<T>,
     /// The degree and (cos θ, sin θ) of the blocks in `blocks`, if any.
     held: Option<(usize, T, T)>,
+    /// The column buffers of up to `column_vectors` vectors (Helmholtz CH9.2a): each
+    /// (p_max + 1)² rows of 2 · `column_vectors` columns, empty without.
+    columns: [Vec<T>; 3],
+    /// The vectors a group of the column form holds: 0 without column buffers.
+    column_vectors: usize,
 }
 
 impl<T: RealScalar> HelmholtzTables<T> {
@@ -1421,7 +1447,8 @@ impl<T: RealScalar> HelmholtzTables<T> {
         &self.report
     }
 
-    /// A scratch set for the applications on every level.
+    /// A scratch set for the applications on every level, for one vector at a time: a call of
+    /// several vectors with it runs them one after the other.
     pub fn scratch(&self) -> HelmholtzScratch<T> {
         let len = Layout::new(self.p_max).len();
         HelmholtzScratch {
@@ -1430,7 +1457,26 @@ impl<T: RealScalar> HelmholtzTables<T> {
             blocks: vec![T::zero(); compact_blocks_len(self.p_max)],
             block_scratch: BlockScratch::new(self.p_max),
             held: None,
+            columns: [Vec::new(), Vec::new(), Vec::new()],
+            column_vectors: 0,
         }
+    }
+
+    /// A scratch set for the applications on every level with calls of `vectors` vectors
+    /// (Helmholtz CH9.2a; module documentation, "Several vectors"): for `vectors` > 1 it holds
+    /// the column buffers of min(`vectors`, [`COLUMN_VECTORS`]) vectors, 3 · 2 (p_max + 1)²
+    /// values per vector, and a call of several vectors with it runs each step once over
+    /// their columns; for one vector it is [`scratch`](Self::scratch)'s. Every output is the
+    /// same bits with either scratch.
+    pub fn scratch_for(&self, vectors: usize) -> HelmholtzScratch<T> {
+        let mut scratch = self.scratch();
+        let group = vectors.min(COLUMN_VECTORS);
+        if group > 1 {
+            let size = Layout::new(self.p_max).len() * 2 * group;
+            scratch.columns = core::array::from_fn(|_| vec![T::zero(); size]);
+            scratch.column_vectors = group;
+        }
+        scratch
     }
 
     /// Panics on a translation of the pair `level` ↔ `level` + 1 that the tables do not hold.
@@ -1695,6 +1741,8 @@ impl<T: RealScalar> HelmholtzTables<T> {
             blocks: block_buffer,
             block_scratch,
             held,
+            columns,
+            column_vectors,
         } = scratch;
         let blocks: &[T] = match blocks {
             Blocks::Stored(blocks) => blocks,
@@ -1711,6 +1759,29 @@ impl<T: RealScalar> HelmholtzTables<T> {
                 out
             }
         };
+        if vectors > 1 && *column_vectors > 1 {
+            // Several vectors by columns (Helmholtz CH9.2a), in groups the scratch holds.
+            let steps = ColumnSteps {
+                shift,
+                blocks,
+                azimuth,
+                degrees: (p_in, p_out),
+                real,
+            };
+            let group = *column_vectors;
+            for (input, output) in input
+                .chunks(group * size_in)
+                .zip(output.chunks_mut(group * size_out))
+            {
+                steps.apply(
+                    (input, in_planes, stride_in),
+                    (output, out_planes, stride_out),
+                    step3,
+                    columns,
+                );
+            }
+            return;
+        }
         for (input, output) in input
             .chunks_exact(size_in)
             .zip(output.chunks_exact_mut(size_out))
@@ -1890,6 +1961,196 @@ impl<T: RealScalar> Shift<T> {
 enum Step3 {
     Add,
     Store,
+}
+
+/// The three steps of [`HelmholtzTables::translate`] by columns (Helmholtz CH9.2a; module
+/// documentation, "Several vectors"): one shift, its blocks and azimuth, for a group of vectors.
+struct ColumnSteps<'a, T: RealScalar> {
+    shift: &'a Shift<T>,
+    blocks: &'a [T],
+    azimuth: Azimuth<T>,
+    /// p_in and p_out.
+    degrees: (usize, usize),
+    /// Whether the shift is real (one product per plane).
+    real: bool,
+}
+
+impl<T: RealScalar> ColumnSteps<'_, T> {
+    /// The steps for the g vectors of `input` (g expansions of `in_planes` planes of stride
+    /// `stride_in`) into `output` (g of `out_planes` of stride `stride_out`), the columns in
+    /// `columns`' buffers (at least (p + 1)² · 2g values each, p = max(p_in, p_out)).
+    fn apply(
+        &self,
+        (input, in_planes, stride_in): (&[T], usize, usize),
+        (output, out_planes, stride_out): (&mut [T], usize, usize),
+        step3: Step3,
+        columns: &mut [Vec<T>; 3],
+    ) {
+        let (p_in, p_out) = self.degrees;
+        let (len_in, len_out) = (Layout::new(p_in).len(), Layout::new(p_out).len());
+        let g = input.len() / (in_planes * stride_in);
+        let (c_in, c_out) = (g * in_planes, g * out_planes);
+        let [a, b, c] = columns;
+        // 1. Gather the planes into rows of columns, rotate them: z by −φ, then the transposed
+        //    y-block.
+        let x = &mut a[..len_in * c_in];
+        for (u, vector) in input.chunks_exact(in_planes * stride_in).enumerate() {
+            for plane in 0..in_planes {
+                let column = u * in_planes + plane;
+                let values = &vector[plane * stride_in..plane * stride_in + len_in];
+                for (i, &v) in values.iter().enumerate() {
+                    x[i * c_in + column] = v;
+                }
+            }
+        }
+        rotate_z_columns(p_in, self.azimuth, -T::one(), x, c_in);
+        let rotated = &mut b[..len_in * c_in];
+        apply_y_columns(p_in, self.blocks, true, x, rotated, c_in);
+
+        // 2. The coaxial step, per order, into `shifted`: each row's sums from zero.
+        let shifted = &mut c[..len_out * c_out];
+        shifted.fill(T::zero());
+        let (shift_re, shift_im) = self.shift.parts();
+        for n_out in 0..=p_out {
+            for m in 0..=n_out.min(p_in) {
+                let row = self.shift.row(m, n_out);
+                for slot in slots(m) {
+                    let i_out = index(n_out, slot);
+                    let sum = &mut shifted[i_out * c_out..(i_out + 1) * c_out];
+                    let terms = (m..=p_in).map(|n_in| index(n_in, slot));
+                    if self.real {
+                        for (&e, i_in) in shift_re[row.clone()].iter().zip(terms) {
+                            let x = &rotated[i_in * c_in..(i_in + 1) * c_in];
+                            for (s, &x) in sum.iter_mut().zip(x) {
+                                *s = *s + e * x;
+                            }
+                        }
+                    } else {
+                        let entries = shift_re[row.clone()].iter().zip(&shift_im[row.clone()]);
+                        for ((&re, &im), i_in) in entries.zip(terms) {
+                            let x = &rotated[i_in * c_in..(i_in + 1) * c_in];
+                            if in_planes == 2 {
+                                for (s, &[x_re, x_im]) in sum
+                                    .as_chunks_mut::<2>()
+                                    .0
+                                    .iter_mut()
+                                    .zip(x.as_chunks::<2>().0)
+                                {
+                                    s[0] = s[0] + (re * x_re - im * x_im);
+                                    s[1] = s[1] + (re * x_im + im * x_re);
+                                }
+                            } else {
+                                for (s, &x_re) in sum.as_chunks_mut::<2>().0.iter_mut().zip(x) {
+                                    let x_im = T::zero();
+                                    s[0] = s[0] + (re * x_re - im * x_im);
+                                    s[1] = s[1] + (re * x_im + im * x_re);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Rotate back: the y-block, then z by φ, and scatter: add or write.
+        let y = &mut a[..len_out * c_out];
+        apply_y_columns(p_out, self.blocks, false, shifted, y, c_out);
+        rotate_z_columns(p_out, self.azimuth, T::one(), y, c_out);
+        for (u, vector) in output.chunks_exact_mut(out_planes * stride_out).enumerate() {
+            for plane in 0..out_planes {
+                let column = u * out_planes + plane;
+                let out = &mut vector[plane * stride_out..plane * stride_out + len_out];
+                match step3 {
+                    Step3::Add => {
+                        for (i, o) in out.iter_mut().enumerate() {
+                            *o = *o + y[i * c_out + column];
+                        }
+                    }
+                    Step3::Store => {
+                        for (i, o) in out.iter_mut().enumerate() {
+                            *o = y[i * c_out + column];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// [`rotate_z`] on each of the `columns` columns of `x` (rows of `columns` values; Helmholtz
+/// CH9.2a): the same phases, and the same two products and sum per value.
+fn rotate_z_columns<T: RealScalar>(
+    p: usize,
+    azimuth: Azimuth<T>,
+    sigma: T,
+    x: &mut [T],
+    columns: usize,
+) {
+    let step = (azimuth.cos, sigma * azimuth.sin);
+    let mut phase = (T::one(), T::zero());
+    for m in 1..=p {
+        phase = (
+            phase.0 * step.0 - phase.1 * step.1,
+            phase.1 * step.0 + phase.0 * step.1,
+        );
+        let (c, s) = phase;
+        for n in m..=p {
+            let (plus, minus) = (index(n, m as isize), index(n, -(m as isize)));
+            let (low, high) = x.split_at_mut(plus * columns);
+            let minus = &mut low[minus * columns..(minus + 1) * columns];
+            let plus = &mut high[..columns];
+            for (p, q) in plus.iter_mut().zip(minus.iter_mut()) {
+                let (a, b) = (*p, *q);
+                *p = c * a - s * b;
+                *q = s * a + c * b;
+            }
+        }
+    }
+}
+
+/// [`apply_y`] on each of the `columns` columns of `x` into `out` (rows of `columns` values;
+/// Helmholtz CH9.2a): each value its sum from zero over the same terms in the same order.
+fn apply_y_columns<T: RealScalar>(
+    p: usize,
+    blocks: &[T],
+    transpose: bool,
+    x: &[T],
+    out: &mut [T],
+    columns: usize,
+) {
+    let row = |i: usize| i * columns..(i + 1) * columns;
+    for n in 0..=p {
+        let block = &blocks[compact_offset(n)..compact_offset(n + 1)];
+        let (cos, sin) = block.split_at((n + 1) * (n + 1));
+        for a in 0..=n {
+            let sum = &mut out[row(index(n, a as isize))];
+            sum.fill(T::zero());
+            for b in 0..=n {
+                let e = if transpose {
+                    cos[b * (n + 1) + a]
+                } else {
+                    cos[a * (n + 1) + b]
+                };
+                for (s, &x) in sum.iter_mut().zip(&x[row(index(n, b as isize))]) {
+                    *s = *s + e * x;
+                }
+            }
+        }
+        for a in 1..=n {
+            let sum = &mut out[row(index(n, -(a as isize)))];
+            sum.fill(T::zero());
+            for b in 1..=n {
+                let e = if transpose {
+                    sin[(b - 1) * n + (a - 1)]
+                } else {
+                    sin[(a - 1) * n + (b - 1)]
+                };
+                for (s, &x) in sum.iter_mut().zip(&x[row(index(n, -(b as isize)))]) {
+                    *s = *s + e * x;
+                }
+            }
+        }
+    }
 }
 
 /// Adds an M2L contribution of [`HelmholtzTables::m2l_contribution`] to a local of the same
