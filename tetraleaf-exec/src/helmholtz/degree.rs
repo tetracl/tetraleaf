@@ -736,9 +736,10 @@ pub struct TreeShape {
     /// n̄, the mean source points per leaf holding a source (CH2.3i; 0 without a source).
     pub mean_points: f64,
     /// g, the growth of the occupied boxes per level (Helmholtz CH2.3k): M_l / M_{l−1}, M_l the boxes of
-    /// level l whose subtree holds a source point, at the deepest level l ≥ 1 whose occupied boxes hold at least
-    /// [`TreeShape::WELL_FILLED`] source points on average (counting the points of leaves at level l and below);
-    /// about 4 on a surface and 8 in a volume. `None` where no level is so filled.
+    /// level l whose subtree holds a source point, at the deepest level l ≥ [`TreeShape::FIRST_LEVEL`] whose
+    /// occupied boxes hold at least [`TreeShape::WELL_FILLED`] source points on average (counting the points of
+    /// leaves at level l and below); about 4 on a surface and 8 in a volume. `None` where no such level is so
+    /// filled.
     pub growth: Option<f64>,
 }
 
@@ -746,6 +747,11 @@ impl TreeShape {
     /// n_g, the mean source points per occupied box of the level the growth is read at: an empty box there is
     /// a sampling accident (e^{−4}, about 2 %, for a box in a uniform volume).
     pub const WELL_FILLED: u64 = 4;
+
+    /// The coarsest level the growth is read at: above it a body that spans the cube occupies nearly every box
+    /// (a sphere of diameter D in its cube 56 of level 2's 64), so a surface grows there as a volume does. A
+    /// tree too small to fill level 3 has no growth and is read as a surface.
+    pub const FIRST_LEVEL: usize = 3;
 
     /// A tree known by its mean points alone, without a growth (read as a surface).
     pub const fn points(mean_points: f64) -> Self {
@@ -757,10 +763,10 @@ impl TreeShape {
 
     /// The tree of the occupied boxes per level `occupied` (M_l for l = 0, 1, …) and the source points in the
     /// leaves of each level and below `points` (S_l), both summed over the ranks, and the mean source points
-    /// per occupied leaf: [`TreeShape::growth`] at the deepest level l ≥ 1 with S_l ≥ n_g M_l > 0 and
-    /// M_{l−1} > 0.
+    /// per occupied leaf: [`TreeShape::growth`] at the deepest level l ≥ [`TreeShape::FIRST_LEVEL`] with
+    /// S_l ≥ n_g M_l > 0 and M_{l−1} > 0.
     pub fn of_counts(mean_points: f64, occupied: &[u64], points: &[u64]) -> Self {
-        let growth = (1..occupied.len().min(points.len()))
+        let growth = (Self::FIRST_LEVEL..occupied.len().min(points.len()))
             .rev()
             .find(|&l| {
                 occupied[l] > 0

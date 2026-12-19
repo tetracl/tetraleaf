@@ -1646,9 +1646,10 @@ fn check_pruning_spacing(scenario: &Scenario, comm: &SimpleCommunicator) -> bool
 /// growth that of the one-rank FMM over the union of the points (the counts are the tree's on any rank count),
 /// below g_c on a surface and at least g_c in a volume (`volume`). The default rule's degrees
 /// `DegreeRule::for_leaves`' at those counts. On a surface they are at least the rule before CH2.3i's
-/// (`DegreeRule::CH2_3H`) on every level, within the bound against the direct sum, and 2 threads and on P ranks the
-/// one-rank FMM bit for bit; at the scenario's own 32-point leaves (mean above the factor's reference) the
-/// default's output is CH2.3h's bit for bit. In a volume the default's output is CH2.3h's bit for bit, and CH2.3i's
+/// (`DegreeRule::CH2_3H`) on every level, within the bound against the direct sum, and 2 threads the one-thread
+/// output bit for bit; at the scenario's own 32-point leaves (mean above the factor's reference) the
+/// default's output is CH2.3h's bit for bit. In a volume the default's output is CH2.3h's bit for bit. On P ranks
+/// both the one-rank FMM bit for bit. In a volume CH2.3i's
 /// rule (`DegreeRule::CH2_3I`, the factor on every tree) has degrees at least the default's. Returns whether a
 /// level's degree rose: above CH2.3h's on a surface, under CH2.3i's rule in a volume.
 fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunicator) -> bool {
@@ -1722,13 +1723,14 @@ fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunica
                 .collect(),
         };
         let one = SimpleCommunicator::self_comm();
-        let (single, _) = run(&sparse, &union_inputs, kind, &one);
+        let (single, _) = run(&sparse.clone().threads(1), &union_inputs, kind, &one);
         assert_eq!(
             single.report().tree_shape(),
             tree,
             "{name}: the counts on one rank"
         );
     }
+    check_one_rank(&name, &sparse, &inputs, kind, &output, comm);
     let want = Degrees::Tolerance(epsilon)
         .resolve_levels(
             &DegreeRule::CALIBRATED.for_leaves(tree),
@@ -1785,7 +1787,6 @@ fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunica
     );
     let (_, threaded) = run(&sparse.clone().threads(2), &inputs, kind, comm);
     assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
-    check_one_rank(&name, &sparse, &inputs, kind, &output, comm);
     rose
 }
 

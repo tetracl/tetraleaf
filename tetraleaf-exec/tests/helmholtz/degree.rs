@@ -1618,6 +1618,7 @@ fn the_named_rules_keep_their_fields() {
     };
     assert_eq!(CH2_3K_SPARSE, ch2_3k_sparse);
     assert_eq!(TreeShape::WELL_FILLED, 4);
+    assert_eq!(TreeShape::FIRST_LEVEL, 3);
     let cases = [
         (
             "CH3_3",
@@ -1953,8 +1954,18 @@ fn the_factor_on_volume_trees() {
     assert_eq!(surface.growth, Some(4.0));
     // A tree whose every level holds fewer than n_g points per box, or a single level: no growth.
     assert_eq!(
-        TreeShape::of_counts(1.0, &[1, 8, 64], &[3, 3, 3]).growth,
+        TreeShape::of_counts(1.0, &[1, 8, 64, 512], &[3, 3, 3, 3]).growth,
         None
+    );
+    // A small sphere filled only to level 2, where it occupies 56 of 64 boxes: no growth read there.
+    assert_eq!(
+        TreeShape::of_counts(1.1, &[1, 8, 56, 300], &[1000, 1000, 1000, 1000]).growth,
+        None
+    );
+    // With 1,200 points level 3 holds 4 per box, and the growth is read there: 300 / 56.
+    assert_eq!(
+        TreeShape::of_counts(1.1, &[1, 8, 56, 300], &[1200, 1200, 1200, 1200]).growth,
+        Some(300.0 / 56.0)
     );
     assert_eq!(TreeShape::of_counts(1.0, &[1], &[100]).growth, None);
     assert_eq!(TreeShape::of_counts(0.0, &[], &[]), TreeShape::points(0.0));

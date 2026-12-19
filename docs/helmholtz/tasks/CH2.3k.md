@@ -32,7 +32,9 @@ boxes are well filled: there the occupied boxes multiply by about 2^d per level,
   One scan and one all-reduce of integers, on every rank, whatever the settings: the counts are the tree's, the same on any
   number of ranks (constraints 2, 9; the test asserts them at 1, 2, 4 ranks).
 - **The growth.** g = M_l / M_{l−1} at l, the deepest level whose occupied boxes hold at least n_g = 4 source points on
-  average (S_l / M_l ≥ 4: an empty box there is a sampling accident, e^{−4} ≈ 2 %), l ≥ 1; none if no such level.
+  average (S_l / M_l ≥ 4: an empty box there is a sampling accident, e^{−4} ≈ 2 %), l ≥ 3; none if no such level. Above level 3
+  a body that spans the cube fills nearly every box (a sphere 56 of level 2's 64), so a small surface would read as a volume
+  there (the self-review's finding 1): a tree too small to fill level 3 has no growth and keeps the factor.
 - **The rule.** The factor applies unless g ≥ g_c: a tree read as a volume keeps CH2.3i's rule before (`CH2_3H`), a surface or
   a tree without a growth keeps CH2.3i's factor. g_c = 6 (d ≈ 2.58), read from the census below before any accuracy run: it must
   lie between every surface tree's g and every volume tree's.
@@ -48,7 +50,7 @@ boxes are well filled: there the occupied boxes multiply by about 2^d per level,
 - `tetraleaf-exec/src/helmholtz/degree.rs`: `SparseLeaves::volume_growth`; `TreeShape { mean_points, growth }` (the build's
   counts); `DegreeRule::for_leaves(TreeShape)`; `CH2_3K_SPARSE` (n_c 3.3, β 2.5, g_c 6) in `CALIBRATED`; `CH2_3I_SPARSE` keeps
   `None` and `DegreeRule::CH2_3I` names CH2.3i's default for the records' runs. `rules.rs` re-exports.
-- `fmm/build.rs`: `tree_shape` (the count above), read in `levels`; the report gets the growth (`HelmholtzReport::tree_growth`,
+- `fmm/build.rs`: `tree_shape` (the count above), read in `levels`; the report gets the counts (`HelmholtzReport::tree_shape`,
   doc-hidden) so the harness prints it.
 - `tetraleaf-validate`: `--rule ch2-3i`; `--sparse-leaves n,β[,g]|off`; `helmholtz_accuracy`'s "Leaves" table a last column
   "growth"; `Case::defaults` unchanged (the library's).
@@ -82,6 +84,12 @@ A23 reading (the same measures). The volume test passes if every W3 launch of `v
 `before` and every W1 launch those of CH2.3i's `verify` (Kathleen 694016, the same node class), or, where `main` moved since
 (#430, #432 changed code, not bits), the degrees equal and the errors within rounding.
 
+## Calibrations under the old default
+The change only removes CH2.3i's factor on trees read as volumes with n̄ < 3.3: every tree at n̄ ≥ 3.3 (the defaults' leaves,
+n̄ ≈ 24–38 in the census, and every calibration tree of the degree rule, the near rules, the cost models and Auto's crossovers)
+keeps its degrees and bits, so no calibration re-opens; the sparse volumes return to the degrees before CH2.3i, which CH2.3i's
+`before` runs verified.
+
 ## Constraints and risks
 - Constraint 9: the counts are the tree's, all-reduced; never the charges or the partition.
 - Constraint 2: one scan and one all-reduce in step 7 on every rank; the counts asserted rank-invariant.
@@ -94,6 +102,10 @@ A23 reading (the same measures). The volume test passes if every W3 launch of `v
 2. Complex k: run first on `main`'s build; mend only on a miss.
 3. Complex k's runs on the constant density alone (the density its field-norm term serves; random charges never needed a term,
    group D §4), at 2 and 4 points per leaf.
+4. The self-review's finding 1 (a small surface reads as a volume at level 2): the growth read from level 3 down
+   (`TreeShape::FIRST_LEVEL`), a smaller tree keeping the factor (CH2.3i's rule), over stating it as a limit. The census adds
+   W1 and W3 at 300 and 10³ points with 2 per leaf. The queued `verify` (built before the guard) reads trees whose growth level is
+   4 or deeper at 10⁵ points, so its degrees are the final code's.
 
 ## Members of the work (checkpoint)
 - Done: the volume test (`TreeShape`, `CH2_3K_SPARSE`, `tree_shape` in the build, `HelmholtzReport::tree_shape`), its unit tests

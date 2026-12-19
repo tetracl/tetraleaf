@@ -22,7 +22,7 @@
 #            that W3's rows are CH2.3i's `before` and W1's CH2.3i's `verify`
 #   census   the volume test's input per tree (`helmholtz_accuracy`'s "Leaves" table, its last column): Yukawa at
 #            κD = 300, ε = 10⁻³, the trees of CENSUS (default W1, W2, W3 and W4's distributions at 10⁵ with 2, 4, 16 points
-#            per leaf and the default leaves, W1 and W3 at 3·10³ and 10⁴ with 2 points per leaf, the grid at 46³)
+#            per leaf and the default leaves, W1 and W3 at 300, 10³, 3·10³ and 10⁴ with 2 points per leaf, the grid at 46³)
 # `complex` and `verify` share each case's direct sum through `--reference-cache` in REFS (default
 # <out-dir>/../refs/<case>). ONLY (a regular expression on the launch names), DRY_RUN (print the launches only),
 # TIMEOUT per launch (default 3600 s). Each launch writes <out-dir>/<name>.md and .err and a line in
@@ -63,7 +63,7 @@ if [ -z "$CENSUS" ]; then
     for w in w1:$N w2:$N w3:$N w4-plummer:$N w4-clusters:$N; do
         for leaf in 2 4 16 default; do CENSUS="$CENSUS $w@$leaf"; done
     done
-    CENSUS="$CENSUS w1:3000@2 w1:10000@2 w3:3000@2 w3:10000@2 grid:97336@2 grid:97336@default"
+    CENSUS="$CENSUS w1:300@2 w1:1000@2 w1:3000@2 w1:10000@2 w3:300@2 w3:1000@2 w3:3000@2 w3:10000@2 grid:97336@2 grid:97336@default"
 fi
 
 # `record <name> <command…>`: one launch under the timeout, its output in <name>.md and .err.
