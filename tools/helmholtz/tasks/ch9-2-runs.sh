@@ -20,6 +20,12 @@
 #           sync restores; the files are restored at the end), builds `p2p_blocks` and runs it on one core
 #           (`taskset -c 2` on Linux) per ISA of ISAS (default the machine's: avx512 avx2 on x86_64, neon on
 #           aarch64) at BLOCK_SOURCES (default 64,1728): groups-<vg>-<vgg>-<isa>.md
+#   v8      CH9.2b's reruns of the `v8-*` rows (`v8-w1-100`, `v8-w1-500`, `v8-w3-100`) as CH9.1d1's step `c` ran
+#           them: `tools/helmholtz/ch9-1-runs.sh <out-dir> problems ours` at T3, REPEAT 1, launches a and b, at
+#           V8_SPLITS (default on Kathleen `4x10 1x40`, CH9.1d1's; elsewhere `4x18`, locust's cut of 2026-12-18), after
+#           copying the campaign's FMM3D times (CAMPAIGN: `time/`, `time-eps.txt`, `time-v8-*.md`; on Kathleen default
+#           runs/ch9-1d/c) into <out-dir>, so that `ch9-1c-tables.py` sets ours beside them and `versus` beside the
+#           campaign's ours; other settings pass through (GATE=1 on locust)
 # The problem files (`<name>.bin`, `<name>-v8.bin`) and the sampled direct sums are those of CH9.1's store
 # (FMM3D_STORE, default $TETRALEAF_KATHLEEN_ROOT/fmm3d/store); a missing problem is written by the first binary.
 # DRY_RUN prints the launches only. Each launch writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log.
@@ -124,10 +130,31 @@ do_groups() {
     rm -rf "$saved"
 }
 
+do_v8() {
+    local here splits campaign
+    here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+        splits=${V8_SPLITS:-4x10 1x40}
+        campaign=${CAMPAIGN:-${TETRALEAF_KATHLEEN_ROOT:-/scratch/scratch/ucahtbe/fmm}/runs/ch9-1d/c}
+    else
+        splits=${V8_SPLITS:-4x18}
+        campaign=${CAMPAIGN:?CAMPAIGN, the out-dir of the campaign with its FMM3D times}
+    fi
+    if ! { cp -r "$campaign/time" "$out/" && cp "$campaign"/time-v8-*.md "$out/"; }; then
+        note "v8: no FMM3D times in $campaign"
+        return 1
+    fi
+    [ -f "$campaign/time-eps.txt" ] && cp "$campaign/time-eps.txt" "$out/"
+    note "v8: splits $splits, FMM3D's times from $campaign"
+    EPS=T3 TIER='1 2 3 4 5 6' ROWS='^(v8-w1-100|v8-w1-500|v8-w3-100)$' REPEAT=1 SPLITS=$splits \
+        "$here/../ch9-1-runs.sh" "$out" problems ours
+}
+
 for stage in "$@"; do
     case $stage in
     levels) do_levels ;;
     groups) do_groups ;;
-    *) echo "ch9-2-runs.sh: unknown stage $stage (levels groups)" >&2 && exit 1 ;;
+    v8) do_v8 ;;
+    *) echo "ch9-2-runs.sh: unknown stage $stage (levels groups v8)" >&2 && exit 1 ;;
     esac
 done
