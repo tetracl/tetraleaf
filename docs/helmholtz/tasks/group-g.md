@@ -49,7 +49,8 @@ boxes of Laplace's trees counted to decide whether Laplace takes Helmholtz's emp
   `Octree::new` timed, then the map built and timed, its heap bytes counted (keys, values, the table's capacity), each the
   slowest rank's and the sum. Then, by decision 1, `neighbours: OnceLock<HashMap<…>>` filled by `neighbour_map()` on first
   use; `new` and `repartition` no longer build it. The public API is unchanged (`neighbour_map(&self) -> &HashMap<…>`).
-- **G2 (tetraleaf-validate):** an example `laplace_empty_boxes` (counts, no timing; runs anywhere): Laplace's tree as
+- **G2 (tetraleaf-plan, tetraleaf-exec):** an example `tetraleaf-plan/examples/empty_box_counts.rs` (counts, no timing; its
+  check line prints DIFFER rather than failing): Laplace's tree as
   `FmmBuilder` builds it (`OctreeOptions` with `default_max_points_per_leaf(p, Host)` and the max level), the plan without
   the rule and with `PlanRules::empty_boxes` on the same index, and per level the leaves and boxes without points and the
   V, W, X and M2M entries the rule leaves out; on the cube, Plummer, clusters and a sphere's surface (the `scaling`
@@ -81,7 +82,7 @@ boxes of Laplace's trees counted to decide whether Laplace takes Helmholtz's emp
    (recommended) / the steps run inside `pool.install` (refused: the plan's collectives would run on a pool thread, against
    MPI's `Funneled` and tetraleaf-exec's rule) / `std::thread::scope` with a thread count in the rules / none. Amended at the
    code (2026-12-18): the plan first read "inside the caller's pool (`current_thread_index`)", which the collectives rule
-   out. This adds rayon to tetraleaf-plan's dependencies (root `CLAUDE.md`'s list for tetraleaf-exec says "no other crate
+   out. This adds rayon to tetraleaf-plan's dependencies (tetraleaf-exec `CLAUDE.md`'s "Allowed dependencies" said "no other crate
    gets it": amended with it), makes `NearRule`'s predicates `Sync` (an interface change of tetraleaf-plan) and adds
    `PlanRules::pool`. Each threaded step joins its pieces in the serial order, so every output is the serial one bit for
    bit.

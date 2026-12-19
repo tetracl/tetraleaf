@@ -286,6 +286,27 @@ The build column (`group-g-tables.py d9build`), second set, Kathleen then locust
 Every error equal between the sides in every set. D9 passes: the evaluation within the spread or faster once code placement
 is separated, the build 0.28–0.33× `main`'s.
 
+## 5a. CH4.0g's other checks, the device and the ranks
+
+- **The output under the rule.** `mpi_exec`'s `check_empty_boxes` (every scenario and precision): the rule's output the rule
+  off's as values (−0 = +0), two evaluations, 8 threads overlapped and the one-rank FMM bit for bit, the plan the rule off's
+  where nothing is left out; at 1, 2, 4 and 8 ranks on the M6 (opt-level 1), at 1 and 2 ranks with CUDA on dps31 (21 and 24
+  device comparisons, the rule off's values, with the rule as the default). Metal: `device_metal`'s sphere scenario (134,926
+  V entries left out on one rank: the rule off's values; within 3.3·10⁻⁷ of the host).
+- **The work cut's counts.** `cost::block_weights` prices the plan it is given, so on a tree with empty boxes the rows the rule
+  leaves out are no longer priced and the second cut may move blocks; only the partition depends on it, and the output on P ranks
+  stays the one-rank FMM's bit for bit (`check_one_rank` under the rule, `mpi_exec`'s work-weighted-cut scenario, `invariance`).
+- **The device tuner's pair buckets.** The device picks a GEMM per level call by its shape (`DeviceGemm::Auto`) or, with a
+  tuning cache, by a pair-count bucket (`tune::bucket`): the rule lowers a level's pairs, so a device FMM may resolve another
+  GEMM than with the rule off, and its output is then within the device path's bounds rather than the rule off's values. The
+  guarantee is stated per resolved choice (`FmmBuilder::empty_boxes`, tetraleaf-exec `CLAUDE.md`); `device_tune` and
+  `device_cuda` pass on dps31 with the rule on.
+- **Batched's columns per read.** `check_batched` runs under the rule in every scenario (Batched bit for bit Dense in its
+  separate mode); on the cube (D9's Batched rows) nothing is left out, so Batched's blocks are `main`'s; on the sphere its rows
+  are shorter and its evaluation 0.62–0.83× (Batched is the `auto` strategy at p = 3 and 6, §3).
+- **The ranks.** `mpi_exec` at 8 ranks and the ignored `multi_rank` at 2, 4 and 8 in release (the M6).
+- **D9 on the M6** is not run: no timed run on the M6 (the user, 2026-12-12; D9 amended the same day): locust and Kathleen only.
+
 ## 6. What it leaves
 
 - CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d: the build at p = 8 2.75× p = 12's): rerun after this group; an "Also"
