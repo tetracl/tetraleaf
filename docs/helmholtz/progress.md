@@ -10431,6 +10431,24 @@ request, using this template:
 - **Laplace:** no code touched.
 - **Follow-ups:** none new.
 
+## 2026-12-19: CH4.0m Auto's Batched term on 64-box levels on AVX-512
+- **Done** (`/next-task CH4.0m`, a solo session, Kathleen only): a level of one block (at most 64 boxes; level 2 of a full
+  tree) runs Rotation under Auto's term on every machine class and kind of k (`AUTO_BATCHED_MIN_TARGETS` = 65,
+  `LevelShape::batched_term`, read by `select_tables` and Yukawa's waves choice). Record `docs/helmholtz/tasks/CH4.0m.md`, report
+  `tetraleaf-validate/results/helmholtz-ch4-0m.md` (Kathleen jobs 693990, 694000).
+- **Findings:**
+  - Group F's two misses were the level call's parallelism, not m*: at 40 threads a one-block level runs as 8 narrowed blocks
+    that each re-read the tables, so Batched scaled 2.5× over 40 threads (W3 kD = 10, p = 7: 3.0 → 1.2 ms) and Rotation 17×
+    (8.6 → 0.5 ms). No m*(p) refit separates a 64-box level from the 512-box ones Batched wins at the same p.
+  - 1 × 40: W1 kD = 30 and W3 kD = 10 at 10⁻³ at 0.984 and 0.943 of the per-level best (`main` 2.141, 1.286); 40 × 1 0.53× and
+    0.84× `main`. CH6.2h's matrix: unchanged cases bit for bit, the six moved ones' errors to three digits; under the library's
+    defaults no level moves and every checksum is `main`'s. Complex k unchanged; Yukawa's level 2 moves, at its best.
+  - Cost: 1 × 1 W3 kD = 10 1.30× `main` (its full block wins at one thread); the choice reads no thread count (§5.3).
+  - `helmholtz_node`'s "library's Auto" case had its only Batched level on level 2: now at 8 points per leaf (level 3 Batched).
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, the workspace tests at opt-level 1, the MPI list at 2 and 4 ranks).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): option 1 of the plan; the decision table's row "CH4.0m".
+- **Laplace:** untouched (the Helmholtz operator's term only).
+
 ## 2026-12-19: CHA.22a The redistribution's pack and unpack out of place on ranks that exchange
 - **Done** (`/next-task CHA.22a`, a solo session off the lanes): tetraleaf-plan's `Redistribution` keeps each side's
   permutation as index arrays (slots and their inverse, `Order::Gathers`); where items move, `forward` and `backward`

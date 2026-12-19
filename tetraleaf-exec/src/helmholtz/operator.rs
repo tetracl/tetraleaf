@@ -187,7 +187,11 @@
 //! block) it reads n² values for few columns and loses to Rotation. A level then runs
 //! Batched only where the estimate of its columns per table read,
 //! [`LevelShape::batched_columns`], is at least [`auto_batched_min_columns`] of the ISA, the
-//! planes and its degree (and p_l at most the crossover, as before). The shapes are integers
+//! planes and its degree (and p_l at most the crossover, as before). Since Helmholtz CH4.0m a
+//! level of one block (at most [`M2L_BLOCK_TARGETS`] boxes; level 2 of a full tree) runs Rotation
+//! whatever its estimate ([`AUTO_BATCHED_MIN_TARGETS`], [`LevelShape::batched_term`]): its level
+//! call has at most eight narrowed blocks to share among the threads, and lost to Rotation by
+//! 2.1–60× at full threads on both machine classes of record. The shapes are integers
 //! summed over the ranks, so this term is a function of the global tree (constraint 9) and
 //! every rank chooses alike. Batched's level call also narrows its blocks on a level with
 //! fewer blocks than threads ([`batched_block_targets`]; or a width named by
@@ -1187,7 +1191,28 @@ impl LevelShape {
         let visited = offsets * (1.0 - (1.0 - row / offsets).powf(per_block));
         pairs / (blocks * visited)
     }
+
+    /// Whether [`HelmholtzM2l::Auto`]'s term gives this level Batched at m* = `min_columns`
+    /// (the operator module documentation, "M2L"): the level holds at least
+    /// [`AUTO_BATCHED_MIN_TARGETS`] boxes (more than one block of [`M2L_BLOCK_TARGETS`]) and
+    /// [`batched_columns`](Self::batched_columns) is at least m*. A function of the two counts
+    /// and m* alone, so every rank decides alike (proposal §2, constraint 9).
+    pub fn batched_term(&self, min_columns: f64) -> bool {
+        self.targets >= AUTO_BATCHED_MIN_TARGETS && self.batched_columns() >= min_columns
+    }
 }
+
+/// The fewest boxes of a level to which [`HelmholtzM2l::Auto`]'s term gives Batched, 65: more
+/// than one block of [`M2L_BLOCK_TARGETS`] (Helmholtz CH4.0m,
+/// tetraleaf-validate/results/helmholtz-ch4-0m.md). A level of one block (level 2 of a full tree
+/// holds 64 boxes) runs Batched's level call on at most [`M2L_BLOCK_TARGETS`] /
+/// [`M2L_MIN_BLOCK_TARGETS`] = 8 narrowed blocks, each reading its tables for a fraction of
+/// [`LevelShape::batched_columns`]' columns, while Rotation runs on every thread: forced Batched
+/// ran 2.1–31× Rotation's on every 64-box level of CH6.2h's matrix on Kathleen (AVX-512, 1 × 40)
+/// and 2.8–60× on locust (NEON, 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md §1). The
+/// term reads no thread count (proposal §2, constraint 9), so such a level runs Rotation on every
+/// machine class, also at one thread, where its one full block may beat Rotation's.
+pub const AUTO_BATCHED_MIN_TARGETS: u64 = M2L_BLOCK_TARGETS as u64 + 1;
 
 /// m*, the fewest columns per table read at which [`HelmholtzM2l::Auto`] runs Batched on a
 /// level of degree p (Helmholtz CH4.0), for the column kernel's ISA and the multipole's
@@ -1200,7 +1225,8 @@ impl LevelShape {
 /// reaches the margin. NEON's is the larger of the two NEON machines measured (at p = 11 with
 /// one plane the one whose pairs are monotone in c); the scalar kernel (the reference path)
 /// takes NEON's, unmeasured. Auto runs Batched on a level only where
-/// [`LevelShape::batched_columns`] is at least this and p_l at most its crossover
+/// [`LevelShape::batched_columns`] is at least this on a level of at least
+/// [`AUTO_BATCHED_MIN_TARGETS`] boxes ([`LevelShape::batched_term`]) and p_l at most its crossover
 /// ([`auto_batched_max_degree`] or the degree named), a condition of its own. A function of
 /// the machine class and p alone (proposal §2, constraint 9).
 pub fn auto_batched_min_columns(machine: impl Into<Machine>, planes: usize, p: usize) -> f64 {
@@ -2170,8 +2196,9 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// Gives [`HelmholtzM2l::Auto`] the levels' V lists over the whole tree, one
     /// [`LevelShape`] per level (Helmholtz CH4.0; module documentation, "M2L"): a level then
-    /// runs Batched only where its [`LevelShape::batched_columns`] is at least
-    /// [`auto_batched_min_columns`] of the ISA, the planes and its degree. `None` (the
+    /// runs Batched only where [`LevelShape::batched_term`] admits it, its
+    /// [`LevelShape::batched_columns`] at least [`auto_batched_min_columns`] of the ISA, the
+    /// planes and its degree on a level of more than one block (Helmholtz CH4.0m). `None` (the
     /// operator's default): no such term, CH3.2d's rule. Under Auto the levels are chosen
     /// again; the other settings ignore it.
     ///
@@ -4525,9 +4552,10 @@ impl<T: SimdScalar> Kernel<T> {
                     // A level the diagonal form took from the waves stays the form's.
                     let waves =
                         precisions.as_ref().is_some_and(|w| w[l].is_some()) || from_waves[l];
-                    let sparse = kernel.shapes.as_ref().is_some_and(|shapes| {
-                        shapes[l].batched_columns() < kernel.auto_min_columns(p)
-                    });
+                    let sparse = kernel
+                        .shapes
+                        .as_ref()
+                        .is_some_and(|shapes| !shapes[l].batched_term(kernel.auto_min_columns(p)));
                     if waves || sparse || p > max_degree {
                         continue;
                     }
@@ -4646,7 +4674,7 @@ impl<T: SimdScalar> Kernel<T> {
                 // walks from the finest level up, is not modelled (a level it refuses runs
                 // Rotation, whose model is the larger: the waves are then judged against Batched).
                 let batched = p <= kernel.auto_max_degree()
-                    && (kernel.shapes.is_none() || columns >= kernel.auto_min_columns(p));
+                    && (kernel.shapes.is_none() || level.batched_term(kernel.auto_min_columns(p)));
                 let shape = YukawaLevelShape {
                     targets: diagonal.targets,
                     pairs: diagonal.pairs(),

@@ -55,18 +55,18 @@ pub use super::fmm::{
 #[cfg_attr(docsrs, doc(cfg(feature = "fftw")))]
 pub use super::operator::fftw_version;
 pub use super::operator::{
-    AUTO_PLANE_WAVE_MAX_IM_KAPPA, DEFAULT_DENSE_BUDGET, DEFAULT_DIAGONAL_BUILD,
-    DEFAULT_DIAGONAL_DAMPING, DEFAULT_RCR_BUFFER, DIAGONAL_AUTO_MIN_KA, DIAGONAL_COST_CONSTANTS,
-    DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DIAGONAL_F32_MIN_TOLERANCE, M2L_MIN_BLOCK_TARGETS,
-    M2L_ROW_GROUP, MIN_BUFFER_BOXES, PLANE_WAVE_SOURCE_SHARE, RCR_PAIR_FEW_DEGREE,
-    RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RUSTFFT_VERSION, YUKAWA_M2L_COST_CONSTANTS,
-    YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512, YUKAWA_M2L_COSTS_NEON, auto_batched_max_degree,
-    auto_batched_min_columns, auto_m2l_mul_add, auto_plane_wave_min_degree,
-    auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns, batched_block_targets,
-    batched_row_cuts, batched_row_slices, diagonal_auto_in_range, diagonal_beats_plane_waves,
-    diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs, diagonal_rule_classes,
-    offset_class, rcr_by_pairs, rustfft_cpu_features, wave_level_choice, yukawa_m2l_costs,
-    yukawa_wave_choice,
+    AUTO_BATCHED_MIN_TARGETS, AUTO_PLANE_WAVE_MAX_IM_KAPPA, DEFAULT_DENSE_BUDGET,
+    DEFAULT_DIAGONAL_BUILD, DEFAULT_DIAGONAL_DAMPING, DEFAULT_RCR_BUFFER, DIAGONAL_AUTO_MIN_KA,
+    DIAGONAL_COST_CONSTANTS, DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, DIAGONAL_F32_MIN_TOLERANCE,
+    M2L_MIN_BLOCK_TARGETS, M2L_ROW_GROUP, MIN_BUFFER_BOXES, PLANE_WAVE_SOURCE_SHARE,
+    RCR_PAIR_FEW_DEGREE, RCR_PAIR_MIN_DEGREE, RCR_PAIR_SHARE, RUSTFFT_VERSION,
+    YUKAWA_M2L_COST_CONSTANTS, YUKAWA_M2L_COSTS_AVX2, YUKAWA_M2L_COSTS_AVX512,
+    YUKAWA_M2L_COSTS_NEON, auto_batched_max_degree, auto_batched_min_columns, auto_m2l_mul_add,
+    auto_plane_wave_min_degree, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
+    batched_block_targets, batched_row_cuts, batched_row_slices, diagonal_auto_in_range,
+    diagonal_beats_plane_waves, diagonal_beats_rcr, diagonal_chunk_targets, diagonal_costs,
+    diagonal_rule_classes, offset_class, rcr_by_pairs, rustfft_cpu_features, wave_level_choice,
+    yukawa_m2l_costs, yukawa_wave_choice,
 };
 pub use super::pruning::{DEFAULT_PRUNING_THRESHOLD, pruned_levels, pruned_levels_by_spacing};
 
