@@ -10559,3 +10559,30 @@ request, using this template:
   `leaf_l2p_*_gradient` changed: D9 passes on Kathleen (0.929–0.984×) and on locust (the final NEON code, 0.997–0.999×).
 - **Follow-ups:** none (the remaining entries are named with their costs; a form that removes them without moving the source
   loops was not found).
+
+## 2026-12-19: CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees
+- **Done** (`/next-task CH2.3k`, a solo session, the M6 and Kathleen): CH2.3i's factor on Yukawa's term only on trees read as
+  surfaces: the occupied boxes per level counted exactly over the ranks in the build (an exclusive max-scan and an all-reduce,
+  `tree_shape`), their growth at the deepest level from 3 down with at least 4 points per box (`TreeShape`,
+  `HelmholtzReport::tree_shape`), the factor dropped at a growth of 6 or more (`SparseLeaves::volume_growth`, `CH2_3K_SPARSE` in
+  `CALIBRATED`; `DegreeRule::CH2_3I` CH2.3i's rule; the harness's `--rule ch2-3i`, `--sparse-leaves n,β,g`, `Row::tree_growth`).
+  Record `docs/helmholtz/tasks/CH2.3k.md`, report `tetraleaf-validate/results/helmholtz-ch2-3k.md` (Kathleen 694024, 694028; the
+  M6 by hand).
+- **Findings:**
+  - The census (the M6): sparse surfaces grow 3.70–4.73 per level (W1, W2, W4 clusters), Plummer 2, sparse volumes 7.98–8.00 (W3,
+    the grid); trees below level 3's filling (300 and 10³ points) have no growth and keep the factor.
+  - Verification (CH2.3i's 64 launches under the new default): W3 bit for bit CH2.3i's `before` (96 runs, every printed error), W1
+    CH2.3i's `verify` (96); W3's evaluation 0.66–0.74× CH2.3i's (one launch each, reported).
+  - Complex k on W1 at 2 and 4 points per leaf (35 pairs of CH5.4b2's ends and CH5.1b's grid, constant density, six ε): within the
+    gated range ∇φ ≤ 0.78 ε, box ≤ 30.0 ε; above it boxes up to 105.9 ε (|k|D ≥ 1000, reported) and one miss, 30 + 1000i at 10⁻⁸
+    (3.14 ε): the waves' floor (∇φ 3.2·10⁻⁸ at every ε from 10⁻⁵, Rotation 0.088 ε at the same degrees), CH2.3j's mechanism.
+- **Tests:** `the_factor_on_volume_trees`, the named rules' fields (`CH2_3I`, `CH2_3K_SPARSE`, `TreeShape`'s constants);
+  `check_sparse_leaves` on the sparse sphere (growth 3.41, the factor) and a sparse cube (growth 7.98, CH2.3h's output bit for
+  bit, CH2.3i's degrees higher), the counts the one-rank FMM's at 2 and 4 ranks; the flags' parse.
+- **Checks:** the M6: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1, `helmholtz_yukawa` at 1, 2 and 4
+  ranks (127, 126, 111 s), `repo-checks.py`, the tables script's `selftest`. Nothing pending.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the growth test (option 1); g_c from the census; the growth
+  from level 3 (the self-review); complex k's runs on the constant density; its 10⁻⁸ miss a stated limit, added to CH2.3j; no
+  factor on complex k. The decision table's row "CH2.3k"; proposal §3.5 amended.
+- **Laplace:** not touched.
+- **Follow-ups:** CH2.3j's line gains complex k's 10⁻⁸ miss (an Also); no new task.

@@ -78,7 +78,7 @@ use super::super::rules::{
 };
 use super::super::{
     Degrees, Densities, DiagonalCosts, DiagonalShape, HelmholtzM2l, HelmholtzOperator, LevelM2l,
-    LevelShape, LevelTolerances, NodeTables, Pruning, ResolvedDegrees, WavenumberKind,
+    LevelShape, LevelTolerances, NodeTables, Pruning, ResolvedDegrees, TreeShape, WavenumberKind,
     YukawaM2lCosts,
 };
 use super::{
@@ -173,6 +173,9 @@ pub(super) struct Tree<'o, C: CommunicatorCollectives> {
 pub(super) struct Levels {
     /// The largest number of sources in a leaf, over every rank (P2P's scratch).
     pub(super) max_leaf_points: usize,
+    /// The tree's counts that Yukawa's term reads on sparse trees (Helmholtz CH2.3i, CH2.3k), summed over the
+    /// ranks.
+    pub(super) tree: TreeShape,
     /// The degrees, with the overrides' (before the exponential M2L's raise).
     pub(super) degrees: Vec<usize>,
     /// The FMM's tolerance and the levels' ε_l, the rule's degrees' (`Degrees::resolve_levels`;
@@ -317,6 +320,60 @@ fn mean_source_points<C: CommunicatorCollectives>(sources: &[usize], comm: &C) -
     }
 }
 
+/// The tree's counts that Yukawa's term reads (Helmholtz CH2.3k, [`TreeShape`]): the occupied boxes of every
+/// level (boxes whose subtree holds a source point) and the source points of the leaves of each level and
+/// below, over the whole tree, and the mean source points per occupied leaf. One exclusive scan and one
+/// all-reduce of integers on every rank. Each rank counts the distinct ancestors on each level of its leaves
+/// holding a source, in key order; the ranks hold consecutive key ranges, so a box shared by several ranks is
+/// the first ancestor of each later sharer and the last of an earlier one, and only its first sharer counts it
+/// (the scan's largest last ancestor of the earlier ranks). So the counts are the tree's on any number of ranks
+/// and any partition (constraints 2, 9). `index` is the box index whose local leaves `sources` counts.
+fn tree_shape<C: CommunicatorCollectives>(
+    index: &BoxIndex,
+    sources: &[usize],
+    nlevels: usize,
+    mean_points: f64,
+    comm: &C,
+) -> TreeShape {
+    let leaves = index.leaves();
+    let mut keys: Vec<(MortonKey, usize)> = (0..sources.len().min(leaves.nlocal()))
+        .filter(|&j| sources[j] > 0)
+        .map(|j| (leaves.key(j), sources[j]))
+        .collect();
+    keys.sort_unstable();
+    // Per level: the occupied boxes, the points of the leaves at or below it, and the first and last
+    // ancestor (+ 1, 0 for none) of this rank's leaves.
+    let mut counts = vec![0u64; 2 * nlevels];
+    let mut first = vec![0u64; nlevels];
+    let mut last = vec![0u64; nlevels];
+    for &(key, n) in &keys {
+        for l in 0..nlevels.min(morton::level(key) + 1) {
+            let ancestor =
+                morton::ancestor_at_level(key, l).expect("a level at or above the key's") + 1;
+            counts[nlevels + l] += n as u64;
+            if last[l] != ancestor {
+                counts[l] += 1;
+                if first[l] == 0 {
+                    first[l] = ancestor;
+                }
+                last[l] = ancestor;
+            }
+        }
+    }
+    let mut earlier = vec![0u64; nlevels];
+    comm.exclusive_scan_into(&last[..], &mut earlier[..], SystemOperation::max());
+    if comm.rank() > 0 {
+        for l in 0..nlevels {
+            if first[l] != 0 && first[l] == earlier[l] {
+                counts[l] -= 1;
+            }
+        }
+    }
+    let counts = reduced(comm, &counts, SystemOperation::sum());
+    let (occupied, points) = counts.split_at(nlevels);
+    TreeShape::of_counts(mean_points, occupied, points)
+}
+
 /// The leaves and V entries of `local`, summed over the ranks (one all-reduce).
 fn summed_v_shapes<C: CommunicatorCollectives>(comm: &C, local: &[LeafVShape]) -> Vec<LeafVShape> {
     let local: Vec<u64> = local.iter().flat_map(|s| [s.leaves, s.pairs]).collect();
@@ -440,7 +497,7 @@ where
             None => {
                 let nlevels = index.nlevels();
                 let levels = builder.levels::<T, C>(
-                    points,
+                    (&index, points),
                     self.densities,
                     self.domain,
                     nlevels,
@@ -971,7 +1028,7 @@ impl HelmholtzFmmBuilder {
     /// before they move (Helmholtz CHA.7e1).
     pub(super) fn levels<T: SimdScalar, C: CommunicatorCollectives>(
         &self,
-        (sources, _): &LeafPoints,
+        (index, (sources, _)): (&BoxIndex, &LeafPoints),
         densities: &Densities,
         domain: &Domain,
         nlevels: usize,
@@ -986,6 +1043,9 @@ impl HelmholtzFmmBuilder {
         // sparser than its calibration's (Helmholtz CH2.3i): counted on every rank, whatever the
         // setting.
         let mean_points = mean_source_points(sources, comm);
+        // And whether the tree is a volume, read by the occupied boxes' growth (Helmholtz CH2.3k): counted on
+        // every rank, whatever the setting.
+        let tree = tree_shape(index, sources, nlevels, mean_points, comm);
         // The degrees and the levels' tolerances ε_l they meet, derived once (Helmholtz CHA.7f).
         let ResolvedDegrees {
             mut degrees,
@@ -997,12 +1057,12 @@ impl HelmholtzFmmBuilder {
                     // The rule for the outputs asked (Helmholtz CH2.3h): without gradients it may
                     // drop the terms that serve ∇φ.
                     // And on a tree sparser than the term's calibration, its scale raised
-                    // (Helmholtz CH2.3i).
+                    // unless the tree is a volume (Helmholtz CH2.3i, CH2.3k).
                     &self
                         .tuning
                         .degree_rule
                         .for_outputs(self.gradients)
-                        .for_leaves(mean_points),
+                        .for_leaves(tree),
                     &self.k,
                     domain,
                     nlevels,
@@ -1093,6 +1153,7 @@ impl HelmholtzFmmBuilder {
         let yukawa_auto = yukawa && self.m2l == HelmholtzM2l::Auto;
         Ok(Levels {
             max_leaf_points,
+            tree,
             degrees,
             tolerances,
             yukawa,

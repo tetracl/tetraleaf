@@ -115,7 +115,11 @@
 //! that level lies at κ a 2–7, and there the constant density's ∇φ missed the box bound (597 ε at κD = 1000
 //! and 10⁻⁶, all of it on that level; 109 ε at κD = 300). [`SparseLeaves`] multiplies the term's scale by
 //! max(1, n_c / n̄)^β ([`CH2_3I_SPARSE`]: n_c = 3.3, β = 2.5; [`DegreeRule::for_leaves`], n̄ all-reduced
-//! in the build), so a tree at least as dense as n_c keeps the term as fitted, bit for bit.
+//! in the build), so a tree at least as dense as n_c keeps the term as fitted, bit for bit. n̄ does not tell
+//! a surface from a volume, and W3's sparse volume trees met ε and the bound without the factor (Helmholtz
+//! CH2.3k, docs/helmholtz/tasks/CH2.3k.md): the factor applies unless the tree's occupied boxes grow by at least
+//! [`SparseLeaves::volume_growth`] per level at its deepest well-filled level ([`TreeShape`]; [`CH2_3K_SPARSE`]:
+//! g_c = 6, between a surface's 4 and a volume's 8).
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
@@ -427,7 +431,8 @@ pub struct DegreeRule {
     /// the outputs asked. [`DegreeRule::for_outputs`] gives the rule a build uses.
     pub potentials: PotentialDegrees,
     /// The Yukawa term's factor on trees sparser than its calibration's (Helmholtz CH2.3i,
-    /// [`SparseLeaves`]), applied by [`DegreeRule::for_leaves`]; `None` in every rule before CH2.3i.
+    /// [`SparseLeaves`]; on volume trees none since Helmholtz CH2.3k), applied by
+    /// [`DegreeRule::for_leaves`]; `None` in every rule before CH2.3i.
     /// The other methods read the rule as given, the term as for a tree at least as dense as n_c.
     pub sparse: Option<SparseLeaves>,
 }
@@ -686,12 +691,21 @@ impl YukawaTerm {
 /// with n̄ ≥ n_c, the defaults' leaves among them, keeps the term as fitted, bit for bit. The factor
 /// reads the tree's counts alone, never the charges (constraint 9), and is applied once, by
 /// [`DegreeRule::for_leaves`].
+///
+/// With [`volume_growth`](Self::volume_growth) g_c (Helmholtz CH2.3k) the factor applies only to a tree read as a
+/// surface: one whose [`TreeShape::growth`] is below g_c, or which has none. W1 at 2 points per leaf needed it;
+/// W3, a volume, at 2 and 4 points per leaf met ε and the bound without it (CH2.3i §6), and n̄ does not tell the
+/// two apart (1.31 and 1.22).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SparseLeaves {
     /// n_c, the mean points per occupied leaf at and above which the term stands as fitted.
     pub reference: f64,
     /// β, the factor's exponent.
     pub exponent: f64,
+    /// g_c, the growth of the occupied boxes per level ([`TreeShape::growth`]) at and above which a tree is
+    /// read as a volume and keeps the term as fitted (Helmholtz CH2.3k); `None` reads every tree as a surface
+    /// (CH2.3i's factor, [`CH2_3I_SPARSE`]).
+    pub volume_growth: Option<f64>,
 }
 
 impl SparseLeaves {
@@ -704,9 +718,70 @@ impl SparseLeaves {
             1.0
         }
     }
+
+    /// The factor on `tree`: [`SparseLeaves::factor`] at its mean points, unless its growth is at least
+    /// [`volume_growth`](Self::volume_growth) (a volume: 1).
+    pub fn factor_on(&self, tree: TreeShape) -> f64 {
+        match (self.volume_growth, tree.growth) {
+            (Some(limit), Some(growth)) if growth >= limit => 1.0,
+            _ => self.factor(tree.mean_points),
+        }
+    }
 }
 
-/// The default's factor on sparse trees ([`DegreeRule::CALIBRATED`]; Helmholtz CH2.3i,
+/// The counts of a tree that [`DegreeRule::for_leaves`] reads (Helmholtz CH2.3i, CH2.3k), each summed over the
+/// ranks, so every rank of a build reads the same (constraint 9).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TreeShape {
+    /// n̄, the mean source points per leaf holding a source (CH2.3i; 0 without a source).
+    pub mean_points: f64,
+    /// g, the growth of the occupied boxes per level (Helmholtz CH2.3k): M_l / M_{l−1}, M_l the boxes of
+    /// level l whose subtree holds a source point, at the deepest level l ≥ [`TreeShape::FIRST_LEVEL`] whose
+    /// occupied boxes hold at least [`TreeShape::WELL_FILLED`] source points on average (counting the points of
+    /// leaves at level l and below); about 4 on a surface and 8 in a volume. `None` where no such level is so
+    /// filled.
+    pub growth: Option<f64>,
+}
+
+impl TreeShape {
+    /// n_g, the mean source points per occupied box of the level the growth is read at: an empty box there is
+    /// a sampling accident (e^{−4}, about 2 %, for a box in a uniform volume).
+    pub const WELL_FILLED: u64 = 4;
+
+    /// The coarsest level the growth is read at: above it a body that spans the cube occupies nearly every box
+    /// (a sphere of diameter D in its cube 56 of level 2's 64), so a surface grows there as a volume does. A
+    /// tree too small to fill level 3 has no growth and is read as a surface.
+    pub const FIRST_LEVEL: usize = 3;
+
+    /// A tree known by its mean points alone, without a growth (read as a surface).
+    pub const fn points(mean_points: f64) -> Self {
+        Self {
+            mean_points,
+            growth: None,
+        }
+    }
+
+    /// The tree of the occupied boxes per level `occupied` (M_l for l = 0, 1, …) and the source points in the
+    /// leaves of each level and below `points` (S_l), both summed over the ranks, and the mean source points
+    /// per occupied leaf: [`TreeShape::growth`] at the deepest level l ≥ [`TreeShape::FIRST_LEVEL`] with
+    /// S_l ≥ n_g M_l > 0 and M_{l−1} > 0.
+    pub fn of_counts(mean_points: f64, occupied: &[u64], points: &[u64]) -> Self {
+        let growth = (Self::FIRST_LEVEL..occupied.len().min(points.len()))
+            .rev()
+            .find(|&l| {
+                occupied[l] > 0
+                    && occupied[l - 1] > 0
+                    && points[l] >= Self::WELL_FILLED * occupied[l]
+            })
+            .map(|l| occupied[l] as f64 / occupied[l - 1] as f64);
+        Self {
+            mean_points,
+            growth,
+        }
+    }
+}
+
+/// The default's factor on sparse trees until Helmholtz CH2.3k ([`DegreeRule::CH2_3I`]; Helmholtz CH2.3i,
 /// `tetraleaf-validate/results/helmholtz-ch2-3i.md`): n_c = 3.3, the least n̄ of the term's calibration
 /// trees (W3 at 10⁵ with 16 points per leaf, 3.33), and β = 2.5, which puts W1 at 10⁵ with 2 points per
 /// leaf (n̄ = 1.31) at a factor of 10.1, where the measured need on the constant density at κD = 1000 was
@@ -714,6 +789,16 @@ impl SparseLeaves {
 pub const CH2_3I_SPARSE: SparseLeaves = SparseLeaves {
     reference: 3.3,
     exponent: 2.5,
+    volume_growth: None,
+};
+
+/// The default's factor on sparse trees ([`DegreeRule::CALIBRATED`]; Helmholtz CH2.3k,
+/// `tetraleaf-validate/results/helmholtz-ch2-3k.md`): [`CH2_3I_SPARSE`] on trees read as surfaces, none on trees
+/// whose occupied boxes grow by g_c = 6 or more per level ([`TreeShape::growth`]): W1's trees grow by about 4,
+/// W3's and the grid's by about 8.
+pub const CH2_3K_SPARSE: SparseLeaves = SparseLeaves {
+    volume_growth: Some(6.0),
+    ..CH2_3I_SPARSE
 };
 
 impl DegreeRule {
@@ -730,8 +815,8 @@ impl DegreeRule {
     ///   [`CH5_4B_COMPLEX`] before);
     /// - without gradients no term ([`PotentialDegrees::Plateau`]: Yukawa on the plateau at ε, complex k
     ///   at Re(k) a and ε; Helmholtz CH2.3h);
-    /// - on trees sparser than the term's calibration its scale raised by [`CH2_3I_SPARSE`]
-    ///   ([`DegreeRule::for_leaves`]; Helmholtz CH2.3i).
+    /// - on trees sparser than the term's calibration its scale raised by [`CH2_3K_SPARSE`] where the tree is
+    ///   read as a surface ([`DegreeRule::for_leaves`]; Helmholtz CH2.3i, CH2.3k).
     ///
     /// The superseded rules below are this one with the fields that differed, kept for the
     /// records' runs; those before CH2.3h derive from [`DegreeRule::CH5_4B`] (the terms read with and
@@ -749,7 +834,14 @@ impl DegreeRule {
         yukawa: Some(CH2_3D2_YUKAWA),
         complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
         potentials: PotentialDegrees::Plateau,
+        sparse: Some(CH2_3K_SPARSE),
+    };
+
+    /// The default before Helmholtz CH2.3k (CH2.3i's rule): [`DegreeRule::CALIBRATED`] with the factor on every
+    /// sparse tree, surface or volume ([`CH2_3I_SPARSE`]; `--rule ch2-3i`).
+    pub const CH2_3I: Self = Self {
         sparse: Some(CH2_3I_SPARSE),
+        ..Self::CALIBRATED
     };
 
     /// The default before Helmholtz CH2.3i (group D's rule): [`DegreeRule::CALIBRATED`] without the
@@ -877,17 +969,17 @@ impl DegreeRule {
         }
     }
 
-    /// The rule a build uses on a tree of `mean_points` source points per occupied leaf (summed
-    /// over the ranks; Helmholtz CH2.3i, [`SparseLeaves`]): with a Yukawa term and a factor, the
-    /// term's scale c multiplied by [`SparseLeaves::factor`]; the result has no factor, so it is its
+    /// The rule a build uses on `tree` (its counts summed over the ranks; Helmholtz CH2.3i, CH2.3k,
+    /// [`SparseLeaves`], [`TreeShape`]): with a Yukawa term and a factor, the
+    /// term's scale c multiplied by [`SparseLeaves::factor_on`]; the result has no factor, so it is its
     /// own `for_leaves`. A rule without either is returned without its factor and otherwise as it
     /// is. The term is Yukawa's, so the factor reaches complex k only under the measurement settings
     /// [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`], which read it there. A function of the rule and the agreed count alone, so every rank of a build resolves the
     /// same degrees (constraint 9).
-    pub fn for_leaves(&self, mean_points: f64) -> Self {
+    pub fn for_leaves(&self, tree: TreeShape) -> Self {
         let yukawa = match (self.yukawa, self.sparse) {
             (Some(term), Some(sparse)) => Some(YukawaTerm {
-                scale: term.scale * sparse.factor(mean_points),
+                scale: term.scale * sparse.factor_on(tree),
                 ..term
             }),
             (yukawa, _) => yukawa,

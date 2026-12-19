@@ -10,12 +10,12 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::rules::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH2_3I_SPARSE, CH5_1B_COMPLEX, CH5_4B_COMPLEX,
-    degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH2_3I_SPARSE, CH2_3K_SPARSE, CH5_1B_COMPLEX,
+    CH5_4B_COMPLEX, degree, s7_degree,
 };
 use tetraleaf_exec::helmholtz::{
     ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, PotentialDegrees,
-    SparseLeaves, Wavenumber, WavenumberKind, YukawaTerm,
+    SparseLeaves, TreeShape, Wavenumber, WavenumberKind, YukawaTerm,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -976,12 +976,20 @@ fn complex_degrees_by_rule() {
             ..DegreeRule::CH2_3D2
         }
     );
-    // The default since CH2.3i: CH2.3h's with the term's factor on sparse trees.
+    // CH2.3i's: CH2.3h's with the term's factor on sparse trees.
     assert_eq!(
-        DegreeRule::CALIBRATED,
+        DegreeRule::CH2_3I,
         DegreeRule {
             sparse: Some(CH2_3I_SPARSE),
             ..DegreeRule::CH2_3H
+        }
+    );
+    // The default since CH2.3k: CH2.3i's with the factor on surface trees alone.
+    assert_eq!(
+        DegreeRule::CALIBRATED,
+        DegreeRule {
+            sparse: Some(CH2_3K_SPARSE),
+            ..DegreeRule::CH2_3I
         }
     );
     assert_eq!(
@@ -1600,8 +1608,17 @@ fn the_named_rules_keep_their_fields() {
     let ch2_3i_sparse = SparseLeaves {
         reference: 3.3,
         exponent: 2.5,
+        volume_growth: None,
     };
     assert_eq!(CH2_3I_SPARSE, ch2_3i_sparse);
+    let ch2_3k_sparse = SparseLeaves {
+        reference: 3.3,
+        exponent: 2.5,
+        volume_growth: Some(6.0),
+    };
+    assert_eq!(CH2_3K_SPARSE, ch2_3k_sparse);
+    assert_eq!(TreeShape::WELL_FILLED, 4);
+    assert_eq!(TreeShape::FIRST_LEVEL, 3);
     let cases = [
         (
             "CH3_3",
@@ -1676,11 +1693,26 @@ fn the_named_rules_keep_their_fields() {
             },
         ),
         (
+            "CH2_3I",
+            DegreeRule::CH2_3I,
+            DegreeRule {
+                potentials: PotentialDegrees::Plateau,
+                sparse: Some(ch2_3i_sparse),
+                ..rule_of(
+                    plateau_branch,
+                    Some(0.82),
+                    1,
+                    Some(ch2_3d2_yukawa),
+                    ComplexDegrees::Scaled(ComplexTerm { cap: 1.0, ..ch5_4b }),
+                )
+            },
+        ),
+        (
             "CALIBRATED",
             DegreeRule::CALIBRATED,
             DegreeRule {
                 potentials: PotentialDegrees::Plateau,
-                sparse: Some(ch2_3i_sparse),
+                sparse: Some(ch2_3k_sparse),
                 ..rule_of(
                     plateau_branch,
                     Some(0.82),
@@ -1738,12 +1770,14 @@ fn the_degrees_without_gradients() {
     assert_eq!(
         DegreeRule::CALIBRATED.for_outputs(false),
         DegreeRule {
-            sparse: Some(CH2_3I_SPARSE),
+            sparse: Some(CH2_3K_SPARSE),
             ..DegreeRule::CH4_8B
         }
     );
     assert_eq!(
-        DegreeRule::CALIBRATED.for_outputs(false).for_leaves(1.0),
+        DegreeRule::CALIBRATED
+            .for_outputs(false)
+            .for_leaves(TreeShape::points(1.0)),
         DegreeRule::CH4_8B,
         "without a term the factor changes nothing"
     );
@@ -1830,16 +1864,23 @@ fn the_term_on_sparse_trees() {
         last = factor;
     }
     let rule = DegreeRule::CALIBRATED;
-    assert_eq!(rule.for_leaves(n_c), DegreeRule::CH2_3H);
-    assert_eq!(rule.for_leaves(100.0), DegreeRule::CH2_3H);
-    let thin = rule.for_leaves(1.0);
+    assert_eq!(rule.for_leaves(TreeShape::points(n_c)), DegreeRule::CH2_3H);
+    assert_eq!(
+        rule.for_leaves(TreeShape::points(100.0)),
+        DegreeRule::CH2_3H
+    );
+    let thin = rule.for_leaves(TreeShape::points(1.0));
     let term = thin.yukawa.expect("a term");
     assert_eq!(term.damping, CH2_3D2_YUKAWA.damping);
     assert!((term.scale - CH2_3D2_YUKAWA.scale * sparse.factor(1.0)).abs() <= 1e-15 * term.scale);
     assert_eq!(thin.sparse, None);
-    assert_eq!(thin.for_leaves(0.5), thin, "its own for_leaves");
     assert_eq!(
-        DegreeRule::CH2_3H.for_leaves(1.0),
+        thin.for_leaves(TreeShape::points(0.5)),
+        thin,
+        "its own for_leaves"
+    );
+    assert_eq!(
+        DegreeRule::CH2_3H.for_leaves(TreeShape::points(1.0)),
         DegreeRule::CH2_3H,
         "no factor"
     );
@@ -1848,7 +1889,7 @@ fn the_term_on_sparse_trees() {
         ..rule
     };
     assert_eq!(
-        no_term.for_leaves(1.0),
+        no_term.for_leaves(TreeShape::points(1.0)),
         DegreeRule {
             sparse: None,
             ..no_term
@@ -1856,7 +1897,7 @@ fn the_term_on_sparse_trees() {
     );
     // Without gradients no term, so no factor either.
     assert_eq!(
-        rule.for_outputs(false).for_leaves(1.0),
+        rule.for_outputs(false).for_leaves(TreeShape::points(1.0)),
         DegreeRule::CH2_3H.for_outputs(false)
     );
     let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
@@ -1867,7 +1908,9 @@ fn the_term_on_sparse_trees() {
             let a = 3f64.sqrt() * radius(l, &domain);
             let mut last = 0;
             for mean in [64.0, 3.0, 2.0, 1.31, 1.0] {
-                let p = rule.for_leaves(mean).degree_for(&yukawa, a, a0, epsilon);
+                let p = rule
+                    .for_leaves(TreeShape::points(mean))
+                    .degree_for(&yukawa, a, a0, epsilon);
                 assert!(p >= last, "level {l} at {epsilon:e}: {p} below {last}");
                 last = p;
             }
@@ -1879,11 +1922,95 @@ fn the_term_on_sparse_trees() {
             for l in 2..10 {
                 let a = 3f64.sqrt() * radius(l, &domain);
                 assert_eq!(
-                    rule.for_leaves(1.0).degree_for(&k, a, a0, epsilon),
+                    rule.for_leaves(TreeShape::points(1.0))
+                        .degree_for(&k, a, a0, epsilon),
                     rule.degree_for(&k, a, a0, epsilon),
                     "{k:?} level {l} at {epsilon:e}"
                 );
             }
         }
     }
+}
+
+/// Helmholtz CH2.3k: the factor on volume trees. `TreeShape::of_counts` reads the growth at the deepest level
+/// whose occupied boxes hold at least n_g points on average (a uniform cube's 8, a sphere's about 4, none where
+/// no level is so filled); `SparseLeaves::factor_on` drops the factor at a growth of g_c and above and keeps it
+/// below and without a growth; the default's `for_leaves` of a sparse volume is the rule before CH2.3i
+/// (`CH2_3H`) and of a sparse surface CH2.3i's; CH2.3i's own rule (`CH2_3I`) keeps the factor on both.
+#[test]
+fn the_factor_on_volume_trees() {
+    // A uniform cube of 8⁵ points, one per leaf of level 5: levels 0–5 full.
+    let cube_boxes: Vec<u64> = (0..6).map(|l| 8u64.pow(l)).collect();
+    let cube_points = vec![8u64.pow(5); 6];
+    let cube = TreeShape::of_counts(1.0, &cube_boxes, &cube_points);
+    // Level 4 is the deepest with at least 4 points per box (8), so the growth is 8⁴ / 8³.
+    assert_eq!(cube.growth, Some(8.0));
+    assert_eq!(cube.mean_points, 1.0);
+    // A surface: the occupied boxes grow by 4 from level 2, with 2·4⁶ points at level 6's leaves.
+    let surface_boxes = [1u64, 8, 56, 224, 896, 3584, 14336];
+    let surface_points = [28672u64; 7];
+    let surface = TreeShape::of_counts(1.3, &surface_boxes, &surface_points);
+    // Level 6 holds 2 per box, level 5 holds 8: the growth is read at level 5.
+    assert_eq!(surface.growth, Some(4.0));
+    // A tree whose every level holds fewer than n_g points per box, or a single level: no growth.
+    assert_eq!(
+        TreeShape::of_counts(1.0, &[1, 8, 64, 512], &[3, 3, 3, 3]).growth,
+        None
+    );
+    // A small sphere filled only to level 2, where it occupies 56 of 64 boxes: no growth read there.
+    assert_eq!(
+        TreeShape::of_counts(1.1, &[1, 8, 56, 300], &[1000, 1000, 1000, 1000]).growth,
+        None
+    );
+    // With 1,200 points level 3 holds 4 per box, and the growth is read there: 300 / 56.
+    assert_eq!(
+        TreeShape::of_counts(1.1, &[1, 8, 56, 300], &[1200, 1200, 1200, 1200]).growth,
+        Some(300.0 / 56.0)
+    );
+    assert_eq!(TreeShape::of_counts(1.0, &[1], &[100]).growth, None);
+    assert_eq!(TreeShape::of_counts(0.0, &[], &[]), TreeShape::points(0.0));
+
+    let sparse = CH2_3K_SPARSE;
+    let g_c = sparse.volume_growth.expect("a volume growth");
+    let at = |growth| TreeShape {
+        mean_points: 1.3,
+        growth,
+    };
+    assert_eq!(sparse.factor_on(at(Some(g_c))), 1.0, "at g_c a volume");
+    assert_eq!(sparse.factor_on(at(Some(8.0))), 1.0);
+    assert_eq!(sparse.factor_on(at(Some(5.99))), sparse.factor(1.3));
+    assert_eq!(
+        sparse.factor_on(at(None)),
+        sparse.factor(1.3),
+        "no growth: a surface"
+    );
+    assert_eq!(
+        CH2_3I_SPARSE.factor_on(at(Some(8.0))),
+        CH2_3I_SPARSE.factor(1.3),
+        "CH2.3i's factor reads no growth"
+    );
+    // A dense tree keeps the term as fitted whatever its growth.
+    assert_eq!(
+        sparse.factor_on(TreeShape {
+            mean_points: 10.0,
+            growth: Some(4.0)
+        }),
+        1.0
+    );
+
+    let rule = DegreeRule::CALIBRATED;
+    assert_eq!(rule.for_leaves(cube), DegreeRule::CH2_3H);
+    assert_eq!(
+        rule.for_leaves(surface),
+        DegreeRule::CH2_3I.for_leaves(surface)
+    );
+    assert_eq!(
+        rule.for_leaves(surface),
+        DegreeRule::CH2_3I.for_leaves(TreeShape::points(1.3))
+    );
+    assert_ne!(
+        DegreeRule::CH2_3I.for_leaves(cube),
+        DegreeRule::CH2_3H,
+        "CH2.3i's rule raises a sparse volume"
+    );
 }
