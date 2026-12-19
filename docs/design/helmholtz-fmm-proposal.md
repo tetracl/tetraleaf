@@ -1188,7 +1188,11 @@ over its blocks' table reads estimated from the global tree, reaches m*(p) of th
 (measured per pair and per level, agreed over the ranks), and p_l is at most its crossover;
 Rotation else. The choice reads no thread count (constraint 2); instead Batched's level call
 narrows its blocks on levels of fewer blocks than threads, with no bit changed (constraint 9 as
-amended at H6.G). The dense, class and Batched tables of a rank take at most the node budget
+amended at H6.G). Since CH4.0m a level of one block (at most 64 boxes; level 2 of a full tree) runs
+Rotation whatever m̂ (amended at CH4.0m): narrowed to eight blocks its level call re-reads the tables
+per block and lost to Rotation by 2.1–60× at full threads on AVX-512 and NEON; at one thread such a level
+can favour Batched (1.30× on W3 kD = 10 at 10⁻³ under the harness's settings), which a choice that reads
+no thread count gives up (`tetraleaf-validate/results/helmholtz-ch4-0m.md`). The dense, class and Batched tables of a rank take at most the node budget
 over the ranks per node (8 GiB by default, at most 1 GiB a rank), so the levels a rank batches
 depend on the ranks per node, as for Laplace's node rule (amended at CH6.2h and CH4.0). Since
 CH8.0d the tables (the matrix families', the diagonal form's and RCR's) are by default one copy per
@@ -2620,6 +2624,11 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   `docs/helmholtz/tasks/group-e.md`; taken as recommended under the standing rule, the user, 2026-12-17: "whenever the agents
   have questions about the implementation the recommended option should be chosen"): Section 5.5, "Pruning" (the pruned
   levels moved by no exchange, with the measured share and time).
+
+- **Amended at CH4.0m, 2026-12-19** (`tetraleaf-validate/results/helmholtz-ch4-0m.md`, record `docs/helmholtz/tasks/CH4.0m.md`;
+  taken as recommended under the standing rule, the user, 2026-12-17: "whenever the agents have questions about the
+  implementation the recommended option should be chosen"): Section 5.3 (Auto's Batched term: a level of one block runs
+  Rotation; its measured gain at 1 × 40 and 40 × 1, its cost at one thread).
 
 ## Appendix B. The stability check behind Section 3.6
 

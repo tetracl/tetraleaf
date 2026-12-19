@@ -8,8 +8,8 @@
 matrix, kinds, one  per case, kD, ε: the levels whose M2L differs between A (`main`) and B (the branch) under `--m2l
           auto` (level:boxes:p A→B), the evaluation's median over the launches on A and on B, the per-level best (B's
           Rotation evaluation with each level's M2L the smaller of Rotation's and Batched's, medians), B ÷ best,
-          A ÷ best, B ÷ A, and whether A's and B's checksums are equal (bit for bit) and their φ errors (sampled,
-          against the direct sum). The acceptance reads B ÷ best ≤ 1.10 on W1 kD 30 and W3 kD 10 at 1e-3.
+          A ÷ best, B ÷ A, and whether A's and B's checksums are equal (bit for bit) and their φ and ∇φ errors
+          (sampled, against the direct sum). The acceptance reads B ÷ best ≤ 1.10 on W1 kD 30 and W3 kD 10 at 1e-3.
 defaults  per case, kD, ε under `--settings defaults`: the levels whose M2L differs, A's and B's φ and ∇φ errors
           (sampled, against the direct sum), the checksums equal or not, and B's evaluation ÷ A's (one launch a side,
           reported only).
@@ -69,8 +69,8 @@ def compare(out, stage):
     parsed = {key: [m2l_levels(p) for p in paths] for key, paths in runs.items()}
     sums = {key: [summary(p) for p in paths] for key, paths in runs.items()}
     lines = ["| case | kD | ε | levels moved (level:boxes:p A→B) | A s | B s | per-level best s | B ÷ best | A ÷ best | "
-             "B ÷ A | checksums | φ A | φ B |",
-             "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |"]
+             "B ÷ A | checksums | φ A | φ B | ∇φ A | ∇φ B |",
+             "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |"]
     for case in sorted({c for c, _ in runs}):
         keys = sorted({k for p in parsed.get((case, "B"), []) for k in p}, key=order)
         for key in keys:
@@ -98,7 +98,8 @@ def compare(out, stage):
                 "differ" if len(checks_a) == 1 and len(checks_b) == 1 else f"A {len(checks_a)}, B {len(checks_b)}")
             lines.append(f"| {case} | {key[0]} | {key[1]} | {moved(first['A'], first['B'])} | {fmt(a)} | {fmt(b)} | "
                          f"{fmt(best)} | {fmt(ratio(b, best), 3)} | {fmt(ratio(a, best), 3)} | {fmt(ratio(b, a), 3)} | "
-                         f"{same} | {sa[0]['φ'] if sa else '–'} | {sb[0]['φ'] if sb else '–'} |")
+                         f"{same} | {sa[0]['φ'] if sa else '–'} | {sb[0]['φ'] if sb else '–'} | "
+                         f"{sa[0]['∇φ'] if sa else '–'} | {sb[0]['∇φ'] if sb else '–'} |")
     return lines
 
 

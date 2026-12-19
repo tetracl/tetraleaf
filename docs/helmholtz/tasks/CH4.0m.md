@@ -107,12 +107,17 @@ The one-thread stage is reported, not gated: the level's cost of the rule at 1 �
 - Risk: a one-thread or one-rank-per-core run (40 × 1) loses Batched on a level of ≤ 64 boxes where it won; measured at 1 × 1.
 
 ## Pending runs
-None yet.
+None. Done: Kathleen job 693990 (node-c11a-047; build, matrix, defaults, kinds, one; 8 min; the `kinds` Yukawa case exited 1,
+W3's N being 0 at kD 0) and job 694000 (node-c11a-030; yukawa at `w3:4032`, ranks at 40 × 1). Raw outputs
+`~/projects/fmm-archive/kathleen/runs/ch4-0m/`. Added after the first job's one-thread cost: the `ranks` stage (40 × 1, Kathleen's
+split of record), to see which side of the thread trade-off the default split lies on (the many-core side: 0.53× and 0.84×).
 
 ## Members, decisions and checkpoints
 - Decisions taken as recommended (standing rule, 2026-12-17): the rule's form: option 1 (recommended; standing rule,
-  2026-12-17); every class and kind (recommended; standing rule, 2026-12-17).
-- Done: plan.
+  2026-12-17); every class and kind (recommended; standing rule, 2026-12-17); the measured 1 × 1 cost accepted (recommended;
+  standing rule, 2026-12-17), since the choice reads no thread count.
+- Done: plan; the rule and its tests; `helmholtz_node`'s Auto case at 8 points per leaf; the runs; the report; roadmap, progress,
+  the proposal's §5.3 and Appendix A.
 
 ## Open questions
 None (the standing rule).
