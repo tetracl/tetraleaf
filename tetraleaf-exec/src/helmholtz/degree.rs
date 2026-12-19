@@ -109,6 +109,14 @@
 //! 16.4 ε (worst box) on CH2.3d2's worst trees, CH2.1b's cases, CH5.4b2's ends and CH5.1b's grid on AVX-512,
 //! AVX2 and NEON, the evaluation 0.867× the terms' on W1 and W3 at 10⁶.
 //!
+//! Trees sparser than the calibration's (Helmholtz CH2.3i, docs/helmholtz/tasks/CH2.3i.md): Yukawa's term
+//! was fitted on trees of 16 points per leaf and more (mean points per occupied leaf n̄ ≥ 3.33), whose
+//! deepest level with an M2L lies where the damping relieves it. At 2 points per leaf (W1 at 10⁵, n̄ = 1.31)
+//! that level lies at κ a 2–7, and there the constant density's ∇φ missed the box bound (597 ε at κD = 1000
+//! and 10⁻⁶, all of it on that level; 109 ε at κD = 300). [`SparseLeaves`] multiplies the term's scale by
+//! max(1, n_c / n̄)^β ([`CH2_3I_SPARSE`]: n_c = 3.3, β = 2.5; [`DegreeRule::for_leaves`], n̄ all-reduced
+//! in the build), so a tree at least as dense as n_c keeps the term as fitted, bit for bit.
+//!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
 //! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
 //! misses on the constant density (CH2.1b, CH2.1c: W1's ∇φ up to 2.84 ε at N = 10⁵ with 16 points
