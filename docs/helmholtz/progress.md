@@ -10671,11 +10671,12 @@ request, using this template:
     1.09–1.34× Kept's evaluation (one launch each).
   - Complex k (CH2.3k's Also): RCR on W1@2 at 30 + 1000i meets the samples (0.037 ε) but is worse over every point (4.13 ε against
     2.75 ε) and in the box (444 ε against 53 ε); the waves kept, a limit.
-- **Tests:** `levels_near_the_waves_floor_take_no_waves` (operator); `check_wave_floor` in `helmholtz_yukawa` (F = 1000 on the sparse
-  sphere leaves level 6 out; the default keeps Kept's bits at 10⁻⁷ and on the dense sphere; 2 threads, the one-rank FMM);
+- **Tests:** `levels_near_the_waves_floor_take_no_waves` (operator); `check_wave_floor` in `helmholtz_yukawa` (every Yukawa wave
+  candidate kept: the default leaves the sparse sphere's level 7 out at 10⁻⁸, keeps Kept's bits at 10⁻⁷ and on the dense sphere; 2
+  threads, the one-rank FMM; the first CI run failed on x86, whose costs had taken that level off the waves already);
   `WaveFloor`'s names round trip; `default_builder` names `WaveFloor::Kept`.
 - **Checks:** the M6: fmt, Clippy (default, examples, workspace), docs, `cargo test` and `--workspace` at opt-level 1, the six
-  Helmholtz MPI executables at 2 and 4 ranks, `helmholtz_yukawa` after the last test change at 1, 2, 4 ranks (130, 121, 109 s),
+  Helmholtz MPI executables at 2 and 4 ranks, `helmholtz_yukawa` after the last test change at 1, 2, 4 ranks (134, 126, 115 s),
   `repo-checks.py`, the tables script's `selftest`. Nothing pending.
 - **Decisions:** taken as recommended (standing rule, 2026-12-17): Yukawa alone, the band ε < 2·10⁻⁸, the tightening against ε;
   F = 1500 as measured after F = 100's refutation; complex k a limit (CH6.1j); `check_wave_floor` under a named F. The decision

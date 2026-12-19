@@ -113,10 +113,11 @@ degree is lower, and these levels' are higher).
    second census, taken as measured (the standing rule: where a run refutes a recommended option, take the measured one).
 2. Complex k's miss (W1@2, 30 + 1000i, 10⁻⁸, and at 3·10⁻⁸, 1.04 ε at the samples): a limit of the defaults, the waves kept (RCR
    worse over every point), and a follow-up roadmap line for a tighter quadrature below 10⁻⁸ (CH6.1j, off the list).
-4. `check_wave_floor` exercises the mechanics under a named F = 1000 on the sparse sphere (its tightest wave level t = 8.2·10⁻⁴;
-   F = 1500 leaves nothing out on a tree that small, and at κD = 2000 the tightest levels are pruned or past the damping bound);
-   the default's value is the unit test's and the campaign's.
-3. The census measure `Row::term_tolerances` kept in the harness (a column after the existing ones).
+4. `check_wave_floor` runs the default with every Yukawa wave candidate kept (`FREE_YUKAWA_WAVES`): CI's x86 class took the small
+   sphere's tightest level off the waves under the machine's costs, leaving the check nothing to leave out (the first CI run of
+   #437 failed there); with every candidate the sphere's level 7 (ε_l / ε = 4.2·10⁻⁴) leaves the waves on every class. Its output
+   there equals Kept's (the level holds no M2L work on a tree that small), so the check proves the selection, the threads and the
+   one-rank FMM; the errors are the campaign's.
 
 ## Members of the work (checkpoint)
 - Done: everything: the rule (F = 1500), its tests, `/verify` on the M6, Kathleen 694095 (F = 100, refuted) and 694100 (F = 1500:

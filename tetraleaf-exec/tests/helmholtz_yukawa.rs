@@ -2155,11 +2155,9 @@ fn helmholtz_yukawa() {
         check_sparse_leaves(&cube, true, &comm),
         "CH2.3i's rule raised no level of the sparse volume"
     );
-    // Auto's waves near their floor (CH2.3j): the sparse sphere at κD = 1000 and 10⁻⁸ under F = 1000
-    // leaves some levels' waves out (its tightest wave level reads ε_l / ε = 8.2·10⁻⁴: the default's
-    // F = 1500 leaves none on a tree this small, and at κD = 2000 the tightest levels are pruned or
-    // past the damping bound); under the default at 10⁻⁷, and the dense sphere at 10⁻⁸, none
-    // (Kept's bits).
+    // Auto's waves near their floor (CH2.3j): the sparse sphere at κD = 1000 and 10⁻⁸, every Yukawa
+    // wave candidate kept, leaves its tightest level's waves out under the default (ε_l / ε = 4.2·10⁻⁴,
+    // below 1 / 1500); at 10⁻⁷, and the dense sphere at 10⁻⁸, none (Kept's bits).
     let floor = Scenario {
         name: "Yukawa, sphere, κD = 1000, ε = 1e-8, real charges, gradients, 2 per leaf",
         k: (0.0, 1000.0),
@@ -2168,7 +2166,7 @@ fn helmholtz_yukawa() {
         ..sparse.clone()
     };
     assert!(
-        check_wave_floor(&floor, 2, WaveFloor::Below(1000.0), &comm),
+        check_wave_floor(&floor, 2, WaveFloor::default(), &comm),
         "no level's waves were left out below their range"
     );
     for scenario in [

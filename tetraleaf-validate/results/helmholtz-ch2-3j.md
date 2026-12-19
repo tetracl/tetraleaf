@@ -175,6 +175,6 @@ CH6.1j, off the list.
 
 - The M6: `cargo fmt --check`; `cargo clippy` (default, `--examples`, `--workspace --all-targets`) with `-D warnings`; `cargo doc`
   with `-D warnings`; `cargo test` and `cargo test --workspace` at opt-level 1 (`target/opt1`); the Helmholtz MPI executables at 2
-  and 4 ranks (`run-mpi-tests.sh`): all passed. `helmholtz_yukawa` after F = 1500's test change at 1, 2 and 4 ranks (opt-level
-  1): 130, 121, 109 s, passed. `repo-checks.py`; `bash -n` of the runs script; the tables script's `selftest`.
+  and 4 ranks (`run-mpi-tests.sh`): all passed. `helmholtz_yukawa` after the last test change at 1, 2 and 4 ranks (opt-level
+  1): 134, 126, 115 s, passed. `repo-checks.py`; `bash -n` of the runs script; the tables script's `selftest`.
 - Laplace: not touched (the Helmholtz operator, builder and harness).
