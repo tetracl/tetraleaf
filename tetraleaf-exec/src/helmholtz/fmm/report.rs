@@ -606,6 +606,13 @@ where
         self.fmm.max_leaf_points
     }
 
+    /// The tree's counts the degree rule read (Helmholtz CH2.3i, CH2.3k): the mean source points per
+    /// occupied leaf and the occupied boxes' growth per level, summed over the ranks
+    /// (`DegreeRule::for_leaves`).
+    pub fn tree_shape(&self) -> TreeShape {
+        self.fmm.tree
+    }
+
     /// The maximum leaf width in wavelengths as built (`HelmholtzTuning::c_leaf`;
     /// Helmholtz CH4.0d3).
     pub fn c_leaf(&self) -> f64 {

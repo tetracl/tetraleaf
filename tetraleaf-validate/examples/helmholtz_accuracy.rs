@@ -170,7 +170,9 @@
 //!   the M2P's and the other kinds' seconds (`Row::kind_seconds`), the X and W entries
 //!   (`Row::far_leaf_entries`), the bound
 //!   on the P2P's phase Re(k) r (`Row::phase_bound`, CH3.4b's contract range 22 c_leaf
-//!   without V pairs made near) and over c_leaf, the build, the evaluation and the errors.
+//!   without V pairs made near) and over c_leaf, the build, the evaluation and the errors, and last the
+//!   occupied boxes' growth per level that Yukawa's term reads on sparse trees (`Row::tree_growth`, `–` for
+//!   none; Helmholtz CH2.3k).
 //! - `--near-wx off|cost|n|inf,…` (Helmholtz CH4.0d3, `HelmholtzTuning::near_wx`): the W
 //!   pairs whose finer leaf holds fewer than n source points and the X pairs whose finer leaf
 //!   holds fewer than n target points become near pairs (`off`, the default, the library's;
@@ -1828,7 +1830,7 @@ fn main() {
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{} | {} × {} | {} | {} | {} | {} \
                      | {} | {} | {} | {:.1} | {} | {:.4} | {:.2} | {:.4} | {:.4} | {:.4} | {:.4} \
-                     | {} | {} | {:.1} | {:.1} | {:.3} | {:.3} | {:.2e} | {:.2e} |",
+                     | {} | {} | {:.1} | {:.1} | {:.3} | {:.3} | {:.2e} | {:.2e} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -1858,6 +1860,8 @@ fn main() {
                     row.evaluate,
                     all[0],
                     all[1],
+                    row.tree_growth
+                        .map_or_else(|| "–".to_string(), |g| format!("{g:.2}")),
                 )
             };
             // The row of the table "Build" (Helmholtz CH4.0h): the build by part.
@@ -3009,12 +3013,13 @@ fn main() {
             "| Workload | N | kD | degrees | M2L | ranks × threads | leaf size | c_leaf | levels \
              | leaf level | leaves | occupied | occupied/leaves by level | N per occupied \
              | largest p | P2P s | P2P share | M2L s | P2L s | M2P s | P2M, M2M, L2L, L2P s \
-             | X entries | W entries | Re(k) r bound | ÷ c_leaf | build s | evaluate s | φ | ∇φ |"
+             | X entries | W entries | Re(k) r bound | ÷ c_leaf | build s | evaluate s | φ | ∇φ \
+             | growth |"
         );
         println!(
             "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- \
              | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: \
-             | ---: | ---: | ---: | ---: | ---: |"
+             | ---: | ---: | ---: | ---: | ---: | ---: |"
         );
         for line in &leaf_rows {
             println!("{line}");
