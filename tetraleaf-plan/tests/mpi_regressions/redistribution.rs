@@ -311,7 +311,7 @@ fn check_paths<C: CommunicatorCollectives>(
     let nsent = redistribution.nsent();
     let nreceived = redistribution.nreceived();
     let salt = rank as usize * 1_000_003;
-    for per_item in [1, 3, 4] {
+    for per_item in [1, 3, 4, 7] {
         let payload: Vec<f64> = (0..nsent * per_item)
             .map(|i| (i + salt) as f64 * 0.5 + 0.125)
             .collect();

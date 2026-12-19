@@ -150,7 +150,9 @@ the contract; the points that matter most when changing them:
   all-to-all-v of the same payloads (the test oracle). Since Helmholtz CHA.22 (the module docs,
   "Paths") a rank that `stays_local` (one rank, the items on their owners) moves the values in one
   pass between the caller's slices, and values already in send order are sent from the caller's
-  slice; `with_full_paths` (doc-hidden) runs every part as before and is the trusted path
+  slice; since CHA.22a a rank that exchanges packs by a gather into the send buffer and unpacks by a gather out of a
+  receive scratch (one pass each, index arrays of the permutation and its inverse); `with_full_paths` (doc-hidden) runs
+  every part as before, the copy and the reorders in place by cycles, and is the trusted path
   (`check_paths` in `tests/mpi_regressions/`, bit for bit); `forward_into_timed`,
   `backward_into_timed` and `RedistributionTimes` (doc-hidden) time the parts.
 
