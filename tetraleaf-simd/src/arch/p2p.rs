@@ -42,8 +42,8 @@
 
 use super::exp::exp;
 use super::sincos::sincos;
-use super::{MAX_LANES, Simd, featured};
-use crate::SimdScalar;
+use super::{MAX_LANES, Simd};
+use crate::{Isa, SimdScalar};
 
 /// P2P on the vector layer `s`: adds into `potential` and, if `G`, into `gradient`
 /// the potential and gradient of `sources` with `charges` at `targets` (module
@@ -769,30 +769,6 @@ fn block<
 ) {
     let w = S::W;
     let at = |o: usize, k: usize| o * stride + k * w;
-    if (QP > 1 || OP > 1) && featured::<T, S>() {
-        // Several planes (the Helmholtz family) on AVX2 and AVX-512: the set-up in loops, not
-        // closures through `core::array::from_fn`. A closure here inherits no target feature, and
-        // LLVM kept these out of line there, every load a call (Helmholtz CHA.24; crate CLAUDE.md,
-        // "Inlining check"). One plane keeps CH2.4b's set-up below, which LLVM inlines, so that
-        // Laplace's entry points stay `main`'s (constraint 1), and so does NEON (`featured`).
-        let zero = s.splat(T::zero());
-        let mut x = [[zero; 3]; KB];
-        let mut phi = [[zero; OP]; KB];
-        let mut g = [[[zero; 3]; OP]; KB];
-        for k in 0..KB {
-            x[k] = s.load3(&targets[k * w..]);
-            for o in 0..OP {
-                phi[k][o] = s.load(&potential[at(o, k)..]);
-                if G {
-                    g[k][o] = s.load3(&gradient[at(o, k)..]);
-                }
-            }
-        }
-        sources_and_store::<T, S, P, QP, OP, KB, G>(
-            s, pair, sources, charges, x, &mut phi, &mut g, potential, gradient, stride,
-        );
-        return;
-    }
     let x: [[S::V; 3]; KB] = core::array::from_fn(|k| s.load3(&targets[k * w..]));
     let mut phi: [[S::V; OP]; KB] =
         core::array::from_fn(|k| core::array::from_fn(|o| s.load(&potential[at(o, k)..])));
@@ -802,40 +778,6 @@ fn block<
     } else {
         [[[zero; 3]; OP]; KB]
     };
-    sources_and_store::<T, S, P, QP, OP, KB, G>(
-        s, pair, sources, charges, x, &mut phi, &mut g, potential, gradient, stride,
-    );
-}
-
-/// [`block`]'s source loop and stores, from its loaded targets `x`, potentials `phi` and
-/// gradients `g`.
-#[inline(always)]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the shape of `P2pKernel::evaluate` and the vector layer"
-)]
-fn sources_and_store<
-    T: SimdScalar,
-    S: Simd<T>,
-    P: PairKernel<T, S, QP, OP>,
-    const QP: usize,
-    const OP: usize,
-    const KB: usize,
-    const G: bool,
->(
-    s: S,
-    pair: P,
-    sources: &[[T; 3]],
-    charges: &[[T; QP]],
-    x: [[S::V; 3]; KB],
-    phi: &mut [[S::V; OP]; KB],
-    g: &mut [[[S::V; 3]; OP]; KB],
-    potential: &mut [T],
-    gradient: &mut [[T; 3]],
-    stride: usize,
-) {
-    let w = S::W;
-    let at = |o: usize, k: usize| o * stride + k * w;
     for (y, q) in sources.iter().zip(charges) {
         let (y, q0) = s.broadcast(y, q[0]);
         let q: [S::V; QP] = core::array::from_fn(|i| if i == 0 { q0 } else { s.splat(q[i]) });
@@ -1039,33 +981,13 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
     stride: usize,
     start: usize,
 ) {
+    if matches!(S::ISA, Isa::Avx512) {
+        return block_many_avx512::<T, S, KB, VG, G>(
+            s, sources, group, targets, potential, gradient, stride, start,
+        );
+    }
     let w = S::W;
     let at = |u: usize, k: usize| u * stride + start + k * w;
-    if featured::<T, S>() {
-        // AVX2, AVX-512: the set-up in loops, not closures through `core::array::from_fn`,
-        // which LLVM kept out of line there, every load a call (Helmholtz CHA.24; crate
-        // CLAUDE.md, "Inlining check"). NEON keeps the closures below: the loops cost its
-        // source loops 14-17 % with gradients (CHA.24's locust runs).
-        let zero = s.splat(T::zero());
-        let mut x = [[zero; 3]; KB];
-        for (k, xk) in x.iter_mut().enumerate() {
-            *xk = s.load3(&targets[k * w..]);
-        }
-        let mut phi = [[zero; KB]; VG];
-        let mut g = [[[zero; 3]; KB]; VG];
-        for u in 0..VG {
-            for k in 0..KB {
-                phi[u][k] = s.load(&potential[at(u, k)..]);
-                if G {
-                    g[u][k] = s.load3(&gradient[at(u, k)..]);
-                }
-            }
-        }
-        many_sources_and_store::<T, S, KB, VG, G>(
-            s, sources, group, x, &mut phi, &mut g, potential, gradient, stride, start,
-        );
-        return;
-    }
     let x: [[S::V; 3]; KB] = core::array::from_fn(|k| s.load3(&targets[k * w..]));
     let mut phi: [[S::V; KB]; VG] =
         core::array::from_fn(|u| core::array::from_fn(|k| s.load(&potential[at(u, k)..])));
@@ -1075,31 +997,63 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
     } else {
         [[[zero; 3]; KB]; VG]
     };
-    many_sources_and_store::<T, S, KB, VG, G>(
-        s, sources, group, x, &mut phi, &mut g, potential, gradient, stride, start,
-    );
+    let Group { charges, m, v0 } = group;
+    for (y, q) in sources.iter().zip(charges.chunks_exact(m)) {
+        let q = &q[v0..v0 + VG];
+        let (y, q0) = s.broadcast(y, q[0]);
+        for k in 0..KB {
+            let dx = s.sub(x[k][0], y[0]);
+            let dy = s.sub(x[k][1], y[1]);
+            let dz = s.sub(x[k][2], y[2]);
+            let r2 = s.fma(dz, dz, s.fma(dy, dy, s.mul(dx, dx)));
+            let rho = s.rsqrt_masked(r2);
+            if G {
+                let rho2 = s.mul(rho, rho);
+                for u in 0..VG {
+                    let qu = if u == 0 { q0 } else { s.splat(q[u]) };
+                    let t = s.mul(qu, rho);
+                    phi[u][k] = s.add(phi[u][k], t);
+                    let t3 = s.mul(t, rho2);
+                    g[u][k][0] = s.fnma(t3, dx, g[u][k][0]);
+                    g[u][k][1] = s.fnma(t3, dy, g[u][k][1]);
+                    g[u][k][2] = s.fnma(t3, dz, g[u][k][2]);
+                }
+            } else {
+                for u in 0..VG {
+                    let qu = if u == 0 { q0 } else { s.splat(q[u]) };
+                    phi[u][k] = s.fma(qu, rho, phi[u][k]);
+                }
+            }
+        }
+    }
+    for u in 0..VG {
+        for k in 0..KB {
+            s.store(phi[u][k], &mut potential[at(u, k)..]);
+            if G {
+                s.store3(g[u][k], &mut gradient[at(u, k)..]);
+            }
+        }
+    }
 }
 
-/// [`block_many`]'s source loop and stores, from its loaded targets `x`, potentials `phi`
-/// and gradients `g`.
+/// [`block_many`] on AVX-512, its set-up in loops, not closures through
+/// `core::array::from_fn`, which LLVM kept out of line there, every load an intrinsic called
+/// (Helmholtz CHA.24; crate CLAUDE.md, "Inlining check"): 0.14–0.27× of a call at 64 sources,
+/// 0.77–1.34× at 8. The source loop and the stores are [`block_many`]'s, operation for
+/// operation (the same bits; `src/arch/tests.rs` checks every K and group). Elsewhere
+/// `block_many` keeps its closures: NEON calls nothing out of line and the loops cost its
+/// source loops 14–17 % with gradients, AVX2's 2–4.5 % at 1,728 sources (CHA.24's runs,
+/// tetraleaf-validate/results/helmholtz-cha-24.md); a copy keeps their code `main`'s.
 #[inline(always)]
 #[expect(
     clippy::too_many_arguments,
     reason = "the shape of `P2pKernel::evaluate_many` and the vector layer"
 )]
-fn many_sources_and_store<
-    T: SimdScalar,
-    S: Simd<T>,
-    const KB: usize,
-    const VG: usize,
-    const G: bool,
->(
+fn block_many_avx512<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const G: bool>(
     s: S,
     sources: &[[T; 3]],
     group: Group<'_, T>,
-    x: [[S::V; 3]; KB],
-    phi: &mut [[S::V; KB]; VG],
-    g: &mut [[[S::V; 3]; KB]; VG],
+    targets: &[[T; 3]],
     potential: &mut [T],
     gradient: &mut [[T; 3]],
     stride: usize,
@@ -1107,6 +1061,21 @@ fn many_sources_and_store<
 ) {
     let w = S::W;
     let at = |u: usize, k: usize| u * stride + start + k * w;
+    let zero = s.splat(T::zero());
+    let mut x = [[zero; 3]; KB];
+    for (k, xk) in x.iter_mut().enumerate() {
+        *xk = s.load3(&targets[k * w..]);
+    }
+    let mut phi = [[zero; KB]; VG];
+    let mut g = [[[zero; 3]; KB]; VG];
+    for u in 0..VG {
+        for k in 0..KB {
+            phi[u][k] = s.load(&potential[at(u, k)..]);
+            if G {
+                g[u][k] = s.load3(&gradient[at(u, k)..]);
+            }
+        }
+    }
     let Group { charges, m, v0 } = group;
     for (y, q) in sources.iter().zip(charges.chunks_exact(m)) {
         let q = &q[v0..v0 + VG];
