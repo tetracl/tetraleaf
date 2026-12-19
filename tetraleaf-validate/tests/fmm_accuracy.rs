@@ -27,7 +27,7 @@ use tetraleaf_validate::calibration::{
     self, Measure, Precision, Reached, Reference, floor, leaf_study, smallest_p, sweep,
 };
 use tetraleaf_validate::fmm_accuracy::{
-    Config, Distribution, Execution, Oracle, Problem, prediction, run,
+    Config, Distribution, Execution, Oracle, Problem, builder, measure, prediction, run,
 };
 
 const SMOKE: Config = Config {
@@ -178,14 +178,12 @@ fn fmm_accuracy_at_p_2_and_4(comm: &SimpleCommunicator) {
         };
         let problem = Problem::new(&config);
         let oracle = Oracle::new(&problem, &problem.charges);
-        let r = run::<f64>(
-            &config,
-            &problem,
-            &problem.charges,
-            &oracle,
-            (4, Execution::threads(1)),
-            comm,
-        );
+        // The empty-box rule off (Laplace's default since Helmholtz CH4.0g): on the sphere's
+        // surface every W entry the near rule leaves names an empty box, and this smoke
+        // checks the W and X lists' counts.
+        let builder = builder::<f64>(&config, 4, Execution::threads(1)).empty_boxes(false);
+        let (r, _) = measure(&config, &problem, &problem.charges, &oracle, &builder, comm)
+            .expect("the FMM builds");
         let name = distribution.name();
         eprintln!("{name}: {r:?}");
         assert_eq!(r.distribution, distribution);

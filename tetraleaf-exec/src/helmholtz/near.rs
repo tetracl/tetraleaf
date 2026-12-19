@@ -5,8 +5,8 @@
 //! operator's buffer sizes from a plan ([`PlanBuffers`]). Crate-private; moved out of the `fmm`
 //! module at Helmholtz CHA.7a1 (review 2026-12-03, C12), unchanged.
 
-use std::cell::Cell;
 use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 
 use mpi::collective::SystemOperation;
 use mpi::traits::CommunicatorCollectives;
@@ -77,7 +77,7 @@ pub(super) fn leaf_v_shapes(
         let mut shapes = vec![LeafVShape::default(); levels.len()];
         let mut candidates: Vec<(MortonKey, [usize; 3])> = Vec::new();
         let mut current = None;
-        let parent_cache = Cell::new(None);
+        let parent_cache = ParentCache::default();
         // The V rule at the per-pair crossover, as the plan would decide the pair.
         let first = |pair: VPair| {
             counts.is_some_and(|counts| {
@@ -241,7 +241,7 @@ pub(super) fn predicted_v_shapes(
         let mut shapes = vec![PredictedVShape::default(); nlevels];
         let mut candidates: Vec<(MortonKey, [usize; 3])> = Vec::new();
         let mut current = None;
-        let parent_cache = Cell::new(None);
+        let parent_cache = ParentCache::default();
         for &target in boxes {
             let (level, t) = morton::decode(target);
             shapes[level].boxes += 1;
@@ -425,13 +425,55 @@ pub(super) fn v_rule(
     crossovers: &[f64],
     grouped: &[bool],
     (keys, counts): (&HashMap<MortonKey, KeyType>, Option<&LeafCounts>),
-    parent: &Cell<Option<(MortonKey, u8, Option<usize>)>>,
+    parent: &ParentCache,
 ) -> bool {
     let level = morton::level(pair.target);
     if grouped[level] {
         counts.is_some_and(|counts| v_group(pair, crossovers[level], (keys, counts), parent))
     } else {
         ((pair.sources * pair.targets) as f64) < crossovers[level]
+    }
+}
+
+/// What [`ParentCache`] keeps of a parent P: its key, its leaf mask and n_P.
+type ParentEntry = (MortonKey, u8, Option<usize>);
+
+/// The slots of a [`ParentCache`]: one for the calling thread and one per thread of a pool of
+/// up to 256 threads (a larger pool's threads share slots, which costs hits only).
+const PARENT_SLOTS: usize = 257;
+
+/// [`v_group`]'s cache of the last parent's leaf mask and target count, one slot per thread
+/// (the calling thread's, and each of the build's pool threads by `rayon::current_thread_index`),
+/// so that the plan's build on a pool (`PlanRules::pool`, Helmholtz CH4.0k), which offers each
+/// range of a level's targets in key order on one thread, keeps the serial build's hits. A pure
+/// memo: every decision is the same with or without it, on any thread.
+pub(super) struct ParentCache {
+    slots: Box<[Mutex<Option<ParentEntry>>]>,
+}
+
+impl Default for ParentCache {
+    fn default() -> Self {
+        Self {
+            slots: (0..PARENT_SLOTS).map(|_| Mutex::new(None)).collect(),
+        }
+    }
+}
+
+impl ParentCache {
+    /// This thread's slot.
+    fn slot(&self) -> &Mutex<Option<ParentEntry>> {
+        let i = rayon::current_thread_index().map_or(0, |i| i + 1);
+        &self.slots[i % self.slots.len()]
+    }
+
+    /// The entry this thread cached last.
+    fn get(&self) -> Option<ParentEntry> {
+        *self.slot().lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Cache `entry` for this thread.
+    fn set(&self, entry: ParentEntry) {
+        *self.slot().lock().unwrap_or_else(PoisonError::into_inner) = Some(entry);
     }
 }
 
@@ -448,7 +490,7 @@ pub(super) fn v_group(
     pair: VPair,
     crossover: f64,
     (keys, counts): (&HashMap<MortonKey, KeyType>, &LeafCounts),
-    parent: &Cell<Option<(MortonKey, u8, Option<usize>)>>,
+    parent: &ParentCache,
 ) -> bool {
     let Some(p) = morton::parent(pair.target) else {
         return false;
@@ -477,7 +519,7 @@ pub(super) fn v_group(
                     targets.is_some(),
                     "the target count of a local leaf's parent"
                 );
-                parent.set(Some((p, leaves, targets)));
+                parent.set((p, leaves, targets));
                 (leaves, targets)
             }
         };

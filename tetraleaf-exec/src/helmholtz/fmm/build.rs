@@ -45,7 +45,6 @@
 //! the order `build` ran it, whatever the settings (the settings and every value a branch reads
 //! are agreed), and a step returns an error where `build` returned it.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::{Arc, Mutex};
@@ -93,7 +92,9 @@ use crate::fmm::OperatorKind;
 use crate::fmm::{Backend, FmmError, PointSet};
 use crate::geometry::{Domain, radius};
 use crate::helmholtz::machine::Machine;
-use crate::helmholtz::near::{PlanBuffers, leaf_v_shapes, predicted_v_shapes, v_group, v_rule};
+use crate::helmholtz::near::{
+    ParentCache, PlanBuffers, leaf_v_shapes, predicted_v_shapes, v_group, v_rule,
+};
 use crate::helmholtz::operator::{
     PlannedBuild, TableState, Unbuilt, WaveSettings, level_quadrature, wave_levels,
 };
@@ -104,12 +105,9 @@ use crate::pipeline::{
 
 /// The near rule's W and X predicate and its V predicate, each where the plan applies it.
 type NearPredicates<'a> = (
-    Option<&'a dyn Fn(LeafPair) -> bool>,
-    Option<&'a dyn Fn(VPair) -> bool>,
+    Option<&'a (dyn Fn(LeafPair) -> bool + Sync)>,
+    Option<&'a (dyn Fn(VPair) -> bool + Sync)>,
 );
-
-/// The V rule's cache of a parent's leaf mask and target count ([`v_group`]).
-type ParentCache = Cell<Option<(MortonKey, u8, Option<usize>)>>;
 
 /// The share of the work cap's count within which the pool built after step 2 stays (Helmholtz
 /// CH4.7b2d1, [`HelmholtzFmmBuilder::work_pool`]): a pool built after the plan starts its threads
@@ -318,16 +316,17 @@ fn summed_v_shapes<C: CommunicatorCollectives>(comm: &C, local: &[LeafVShape]) -
 
 /// The plan of `octree` on `index` with the empty-box rule (where `empty_boxes`), the near
 /// rule of `leaf_pairs` and `v_pairs` from `counts` (none without counts or W and X predicate)
-/// and the assigned `Global` locals of `global` (Helmholtz CH8.6b; given on every rank or on none).
+/// and the assigned `Global` locals of `global` (Helmholtz CH8.6b; given on every rank or on none),
+/// its local loops on `pool` (Helmholtz CH4.0k; the same plan without).
 pub(super) fn plan_on<C: CommunicatorCollectives>(
     octree: &Octree<'_, C>,
     index: BoxIndex,
     counts: Option<&LeafCounts>,
     empty_boxes: bool,
     predicates: NearPredicates<'_>,
-    global: Option<&GlobalLocals<'_>>,
+    (global, pool): (Option<&GlobalLocals<'_>>, Option<&ThreadPool>),
 ) -> Result<Plan, FmmError> {
-    with_plan_rules(counts, empty_boxes, predicates, global, |rules| {
+    with_plan_rules(counts, empty_boxes, predicates, (global, pool), |rules| {
         Plan::with_rules_on(octree, index, rules)
     })
 }
@@ -342,20 +341,21 @@ fn assign_on<C: CommunicatorCollectives>(
     counts: Option<&LeafCounts>,
     empty_boxes: bool,
     predicates: NearPredicates<'_>,
-    global: Option<&GlobalLocals<'_>>,
+    (global, pool): (Option<&GlobalLocals<'_>>, Option<&ThreadPool>),
 ) -> Result<Plan, FmmError> {
-    with_plan_rules(counts, empty_boxes, predicates, global, |rules| {
+    with_plan_rules(counts, empty_boxes, predicates, (global, pool), |rules| {
         plan.with_global_locals_on(octree, index, rules)
     })
 }
 
 /// `build` on the plan rules of the counts, the empty-box rule (where `empty_boxes`), the near
-/// rule of `leaf_pairs` and `v_pairs` (none without counts or W and X predicate) and `global`.
+/// rule of `leaf_pairs` and `v_pairs` (none without counts or W and X predicate) and `global`,
+/// the plan's loops on `pool`.
 fn with_plan_rules(
     counts: Option<&LeafCounts>,
     empty_boxes: bool,
     (leaf_pairs, v_pairs): NearPredicates<'_>,
-    global: Option<&GlobalLocals<'_>>,
+    (global, pool): (Option<&GlobalLocals<'_>>, Option<&ThreadPool>),
     build: impl FnOnce(&PlanRules<'_>) -> Result<Plan, PlanError>,
 ) -> Result<Plan, FmmError> {
     let near = counts.zip(leaf_pairs).map(|(counts, leaf_pairs)| {
@@ -369,6 +369,7 @@ fn with_plan_rules(
         near: near.as_ref(),
         empty_boxes: counts.filter(|_| empty_boxes),
         global_locals: global,
+        pool,
     };
     build(&rules).map_err(FmmError::Plan)
 }
@@ -459,7 +460,7 @@ where
                 };
                 let near = NearPrices {
                     counts,
-                    parent: Cell::new(None),
+                    parent: ParentCache::default(),
                     ..near
                 };
                 (levels, near)
@@ -471,7 +472,13 @@ where
             .prediction
             .as_ref()
             .map(|p| (&p.crossovers[..], &p.runs_waves[..]));
-        let plan = builder.first_plan(octree, index, &levels, &near, rule)?;
+        let plan = builder.first_plan(
+            octree,
+            index,
+            (&levels, &near),
+            rule,
+            agreed.pool.as_deref(),
+        )?;
         self.plan_time += start.elapsed();
         self.rules = Some((levels, near));
         Ok(plan)
@@ -916,11 +923,11 @@ impl HelmholtzFmmBuilder {
     /// first plan's (every plan of the octree has its local leaves; Helmholtz CHA.7e1: after
     /// the plan, as in Laplace's build). Three coordinates per point move now, and on every
     /// evaluation c m strengths per source and the output values per target. The keys and the
-    /// coordinates go once routed.
+    /// coordinates go once routed. The arrivals' leaves are looked up on `pool` (Helmholtz CH4.0k).
     pub(super) fn routes<C: CommunicatorCollectives>(
         &self,
         densities: &Densities,
-        (tree, index): (&Tree<'_, C>, &BoxIndex),
+        (tree, index, pool): (&Tree<'_, C>, &BoxIndex, Option<&ThreadPool>),
         keys: Vec<MortonKey>,
         nsources: usize,
         coordinates: Vec<f64>,
@@ -930,7 +937,7 @@ impl HelmholtzFmmBuilder {
         let per_item = output_values.max(3).max(densities.strengths());
         let routed = Points::route(
             &tree.octree,
-            index,
+            (index, pool),
             (&keys, nsources),
             &coordinates,
             domain,
@@ -1119,7 +1126,7 @@ impl HelmholtzFmmBuilder {
             raised_waves: vec![false; n],
             crossovers: vec![0.0; n],
             raised_v_shapes: None,
-            parent: Cell::new(None),
+            parent: ParentCache::default(),
         }
     }
 
@@ -1257,7 +1264,7 @@ impl HelmholtzFmmBuilder {
             raised_waves,
             crossovers,
             raised_v_shapes,
-            parent: Cell::new(None),
+            parent: ParentCache::default(),
         })
     }
 
@@ -1301,14 +1308,15 @@ impl HelmholtzFmmBuilder {
     }
 
     /// The plan, once, on the index, with the empty-box rule, the W and X rule and the V rule
-    /// of `near`'s crossovers (the rules the settings turn on).
+    /// of `near`'s crossovers (the rules the settings turn on), its local loops on `pool` (Helmholtz
+    /// CH4.0k).
     pub(super) fn first_plan<C: CommunicatorCollectives>(
         &self,
         octree: &Octree<'_, C>,
         index: BoxIndex,
-        levels: &Levels,
-        near: &NearPrices,
+        (levels, near): (&Levels, &NearPrices),
         rule: Option<(&[f64], &[bool])>,
+        pool: Option<&ThreadPool>,
     ) -> Result<Plan, HelmholtzFmmError> {
         let all_keys = octree.all_keys();
         let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
@@ -1330,10 +1338,11 @@ impl HelmholtzFmmBuilder {
             near.counts.as_ref(),
             self.tuning.empty_boxes,
             (
-                near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
-                (self.tuning.near_v != VNear::Off).then_some(&v_pairs as &dyn Fn(VPair) -> bool),
+                near_on.then_some(&leaf_pairs as &(dyn Fn(LeafPair) -> bool + Sync)),
+                (self.tuning.near_v != VNear::Off)
+                    .then_some(&v_pairs as &(dyn Fn(VPair) -> bool + Sync)),
             ),
-            None,
+            (None, pool),
         )?;
         Ok(plan)
     }
@@ -1806,7 +1815,7 @@ impl HelmholtzFmmBuilder {
             // the ghost leaves numbered, so the second takes a fresh index of the octree.
             drop(plan);
             let index = BoxIndex::of_octree(&tree.octree).map_err(FmmError::Plan)?;
-            let parent = Cell::new(None);
+            let parent = ParentCache::default();
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
             let v_pairs = |pair: VPair| {
                 v_rule(
@@ -1823,7 +1832,7 @@ impl HelmholtzFmmBuilder {
                 near.counts.as_ref(),
                 self.tuning.empty_boxes,
                 (Some(&leaf_pairs), Some(&v_pairs)),
-                None,
+                (None, pool),
             )?;
             let buffers = PlanBuffers::of(&plan, comm, node);
             operator = operator
@@ -2120,7 +2129,7 @@ impl HelmholtzFmmBuilder {
         };
         let replanned = raised.contains(&true);
         // The V rule the plan was built on (the first plan's, or `YukawaVPrice::Chosen`'s).
-        let final_parent = Cell::new(None);
+        let final_parent = ParentCache::default();
         let v_final =
             |pair: VPair| v_rule(pair, crossovers, grouped, (all_keys, counts), &final_parent);
         let after_levels = after.as_deref().unwrap_or(crossovers);
@@ -2227,7 +2236,7 @@ impl HelmholtzFmmBuilder {
                 counts,
                 self.tuning.empty_boxes,
                 rules,
-                global,
+                (global, agreed.pool.as_deref()),
             )?
         } else if assign {
             // Without a raised level the rule goes on the plan in hand (Helmholtz CH8.7), with
@@ -2241,8 +2250,9 @@ impl HelmholtzFmmBuilder {
             let leaf_pairs = |pair: LeafPair| near.leaf_pair(pair);
             let near_on = self.tuning.near_v != VNear::Off || self.tuning.near_wx != WxNear::Off;
             let rules: NearPredicates<'_> = (
-                near_on.then_some(&leaf_pairs as &dyn Fn(LeafPair) -> bool),
-                (self.tuning.near_v != VNear::Off).then_some(&v_final as &dyn Fn(VPair) -> bool),
+                near_on.then_some(&leaf_pairs as &(dyn Fn(LeafPair) -> bool + Sync)),
+                (self.tuning.near_v != VNear::Off)
+                    .then_some(&v_final as &(dyn Fn(VPair) -> bool + Sync)),
             );
             assign_on(
                 plan,
@@ -2250,7 +2260,7 @@ impl HelmholtzFmmBuilder {
                 counts,
                 self.tuning.empty_boxes,
                 rules,
-                global,
+                (global, agreed.pool.as_deref()),
             )?
         } else {
             plan

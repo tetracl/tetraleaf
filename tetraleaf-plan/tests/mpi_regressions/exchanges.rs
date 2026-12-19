@@ -284,20 +284,29 @@ fn check_slots<C: CommunicatorCollectives>(
 /// computes; forwarded deepest first it writes their owners' values into those slots and
 /// nothing else; the non-blocking reduction (sends posted level by level, `test` calls,
 /// waits deepest first, on a second exchange) delivers the same bits; and messages and
-/// values sent equal those received over all ranks. Returns the reduction and the
+/// values sent equal those received over all ranks. With `zero_levels` n (Helmholtz CH2.3e)
+/// the same with no child on a level below n received or sent. Returns the reduction and the
 /// traffic (keys and values received). Collective.
 pub fn check_reduction<C: CommunicatorCollectives>(
     name: &str,
     octree: &Octree<'_, C>,
     held: &HashMap<u64, KeyType>,
     plan: &Plan,
-    sizes: &[usize],
+    (sizes, zero_levels): (&[usize], usize),
     empty: Option<&EmptyOracle>,
 ) -> (ReductionExchange<u64>, Traffic) {
     let comm = octree.comm();
     let index = plan.index();
-    let mut exchange = ReductionExchange::<u64>::new(plan, comm, sizes)
-        .unwrap_or_else(|error| panic!("{name}: reduction: {error}"));
+    let build = || {
+        ReductionExchange::<u64>::with_zero_levels(plan, comm, sizes, zero_levels)
+            .unwrap_or_else(|error| panic!("{name}: reduction: {error}"))
+    };
+    let mut exchange = build();
+    assert_eq!(
+        exchange.zero_levels(),
+        zero_levels.min(index.nlevels()),
+        "{name}: zero levels"
+    );
     let deepest = octree
         .partition_map()
         .blocks()
@@ -316,7 +325,7 @@ pub fn check_reduction<C: CommunicatorCollectives>(
     for (&key, &kind) in held {
         if kind == KeyType::Global && computes(octree, held, key) {
             for child in kept_children(empty, key).0 {
-                if !computes(octree, held, child) {
+                if !computes(octree, held, child) && morton::level(child) >= zero_levels {
                     expected[morton::level(child)].push(child);
                 }
             }
@@ -354,8 +363,7 @@ pub fn check_reduction<C: CommunicatorCollectives>(
     }
     check_slots(name, octree, held, plan, &multipoles, &expected);
 
-    let mut second = ReductionExchange::<u64>::new(plan, comm, sizes)
-        .unwrap_or_else(|error| panic!("{name}: reduction: {error}"));
+    let mut second = build();
     let mut overlapped = seeded;
     let levels = second.levels();
     let (current, _) = second.forward_all_overlapped(&mut overlapped, |flight, multipoles| {
@@ -401,6 +409,7 @@ fn top_needs<C: CommunicatorCollectives>(
         .flat_map(|[_, v, w, _]| v.iter().chain(w))
         .copied()
         .filter(|&key| map.top_kind(key).is_some() && !computes(octree, held, key))
+        .filter(|&key| morton::level(key) >= reduction.zero_levels())
         .filter(|&key| {
             let (level, i) = index.find(key).unwrap();
             !reduction.receives(level, i)
@@ -810,7 +819,7 @@ pub fn check_multipole_exchange<C: CommunicatorCollectives>(
     // multipole exchange receives are the rest after the reduction and the top.
     let mut needed = vec![Vec::new(); nlevels];
     for &entry in oracle.values().flat_map(|[_, v, w, _]| v.iter().chain(w)) {
-        if !computes(octree, all_keys, entry) {
+        if !computes(octree, all_keys, entry) && morton::level(entry) >= reduction.zero_levels() {
             needed[morton::level(entry)].push(entry);
         }
     }
@@ -861,6 +870,13 @@ pub fn check_multipole_exchange<C: CommunicatorCollectives>(
         delivered[morton::level(key)].push(key);
     }
     for (level, delivered) in delivered.iter_mut().enumerate() {
+        // A zero level (Helmholtz CH2.3e): nothing received, nothing sent.
+        if level < reduction.zero_levels() {
+            assert!(
+                delivered.is_empty() && exchange.send_boxes(level).is_empty(),
+                "{name}: zero level {level} exchanged"
+            );
+        }
         delivered.sort_unstable();
         let unique = delivered.len();
         delivered.dedup();
@@ -877,4 +893,56 @@ pub fn check_multipole_exchange<C: CommunicatorCollectives>(
         }
     }
     (traffic, total_forwarded)
+}
+
+/// Check the zero levels (Helmholtz CH2.3e) at n = 3 and n = the level count: the reduction
+/// ([`check_reduction`]), the replicated top ([`check_top`], R chosen among the boxes of levels
+/// ≥ n) and the multipole exchange ([`check_multipole_exchange`]) deliver every multipole of a
+/// level ≥ n that a list reads exactly once and none of a level below n; and ranks passing
+/// different zero levels fail on every rank, before any exchange. Returns the multipoles the
+/// exchange receives at n = 3, summed over the ranks. Collective.
+pub fn check_zero_levels<C: CommunicatorCollectives>(
+    name: &str,
+    octree: &Octree<'_, C>,
+    (held, oracle): (&HashMap<u64, KeyType>, &OracleLists),
+    plan: &Plan,
+    sizes: &[usize],
+) -> Traffic {
+    let comm = octree.comm();
+    let nlevels = plan.nlevels();
+    let mut received = Traffic::default();
+    for zero_levels in [3, nlevels] {
+        let name = &format!("{name}, zero levels {zero_levels}");
+        let (reduction, _) = check_reduction(name, octree, held, plan, (sizes, zero_levels), None);
+        let (top, _) = check_top(
+            name,
+            octree,
+            held,
+            oracle,
+            plan,
+            sizes,
+            (&reduction, TopCap::default()),
+        );
+        assert!(
+            top.keys()
+                .iter()
+                .all(|&key| morton::level(key) >= zero_levels),
+            "{name}: R holds a box of a zero level"
+        );
+        let (traffic, _) =
+            check_multipole_exchange(name, octree, held, oracle, plan, sizes, (&reduction, &top));
+        if zero_levels == 3 {
+            received = traffic.total(comm);
+        }
+    }
+    // Different zero levels on different ranks: an error on every rank.
+    let result =
+        ReductionExchange::<u64>::with_zero_levels(plan, comm, sizes, comm.rank() as usize);
+    if comm.size() > 1 && nlevels > 1 {
+        assert!(
+            matches!(result, Err(ExchangeError::SizesDisagree)),
+            "{name}: different zero levels accepted"
+        );
+    }
+    received
 }

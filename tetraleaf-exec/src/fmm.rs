@@ -35,7 +35,9 @@
 //! 4. Builds one octree from the finest-level keys (`points_to_morton` at level 16) of
 //!    this rank's sources and targets together, with `max_level`, `max_points_per_leaf`
 //!    (`OctreeOptions::with_max_fine_keys`) and the ghost-children layer, and the plan
-//!    of its box index and lists. The octree's partition weighs every key it is passed,
+//!    of its box index and lists, by default with the empty-box rule
+//!    ([`FmmBuilder::empty_boxes`], Helmholtz CH4.0g: the points per leaf and box counted
+//!    first, the plan built once on the octree's box index). The octree's partition weighs every key it is passed,
 //!    so the points (`tetraleaf-octree`'s default since Phase 5 T4; docs/design/distributed-fmm.md
 //!    §3.5). On several ranks with [`FmmBuilder::work_cut`] (the default; Phase 5S T7,
 //!    docs/design/scale-out.md §6) it then cuts the blocks a second time by the modelled
@@ -861,6 +863,7 @@ impl OtherRank for FmmError {
 /// | [`work_cut`](Self::work_cut) | on: the blocks cut again by modelled cost on several ranks |
 /// | [`cost_model`](Self::cost_model) | [`CostModel::calibrated`] for the strategy, precision and p |
 /// | [`near_rule`](Self::near_rule) | [`NearRuleChoice::CostModel`]: W and X pairs below the cost model's crossovers by P2P |
+/// | [`empty_boxes`](Self::empty_boxes) | on: no row reads or writes a box without points |
 ///
 /// For `T = f32`, p > 8 is accepted but lies beyond the useful range (design §4): the
 /// error is then at the f32 floor already.
@@ -900,6 +903,7 @@ pub struct FmmBuilder<T> {
     work_cut: bool,
     cost_model: Option<CostModel>,
     near_rule: NearRuleChoice,
+    empty_boxes: bool,
     multipole_routing: MultipoleRouting,
     #[cfg(feature = "gpu")]
     tuning_hook: crate::tune::TuningHook,
@@ -944,6 +948,7 @@ impl<T> FmmBuilder<T> {
             work_cut: true,
             cost_model: None,
             near_rule: NearRuleChoice::CostModel,
+            empty_boxes: true,
             multipole_routing: MultipoleRouting::default(),
             #[cfg(feature = "gpu")]
             tuning_hook: crate::tune::TuningHook::default(),
@@ -1329,6 +1334,25 @@ impl<T> FmmBuilder<T> {
         self
     }
 
+    /// The empty-box rule (Helmholtz CH4.0g; `tetraleaf_plan::plan::PlanRules::empty_boxes`,
+    /// the rule of the Helmholtz FMM since CH4.0d1): a box whose subtree holds no target
+    /// loses its V, X, W and L2L rows, and a box whose subtree holds no source leaves the V, W
+    /// and M2M rows that name it. Only exact zeros are left out (a zero multipole, a local
+    /// that no target reads), so on the host the output is the rule off's as values, −0 and +0
+    /// equal; on P ranks it is the one-rank output of the same rule bit for bit. On a device the
+    /// same where its choices per level call (the GEMM by a level's shape, or a tuned pair-count
+    /// bucket) resolve as with the rule off, otherwise within the device path's bounds. The plan is then built
+    /// once, on the octree's box index, from the points per leaf and box counted where the
+    /// points are (one all-to-all-v and the counts' exchange up the tree), with the near rule
+    /// in the same build. On by default since Helmholtz CH4.0g (group G): on a sphere's surface
+    /// the evaluation 0.62–0.83× and the build 0.51–0.60× the rule off's, the cube's plan and
+    /// evaluation the same (tetraleaf-validate/results/helmholtz-group-g.md). Off, every box has
+    /// its rows. Every rank must pass the same setting.
+    pub fn empty_boxes(mut self, on: bool) -> Self {
+        self.empty_boxes = on;
+        self
+    }
+
     /// How the multipole exchange moves each multipole to the ranks that read it (Phase 5S
     /// T8s, S8; tetraleaf-validate/results/phase5s-t8s.md §1): by default
     /// [`MultipoleRouting::Tree`] with [`TREE_FAN_OUT`], a box with more ranks reading it
@@ -1544,11 +1568,13 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         let crossovers = self.near_rule.crossovers(&cost_model);
         let model_time = start.elapsed();
         let work_cut = self.work_cut && comm.size() > 1;
-        let mut counts = PointCounts::new((&keys, sources.len()));
+        let mut counts = PointCounts::new((&keys, sources.len()), pool.as_deref());
         let planned = pipeline::cut_plan(
             &mut LaplacePlan {
                 crossovers,
                 cost_model: &cost_model,
+                empty_boxes: self.empty_boxes,
+                pool: pool.as_deref(),
             },
             octree,
             &mut counts,
@@ -1579,7 +1605,7 @@ impl<T: Stored + SimdScalar + Equivalence + Default> FmmBuilder<T> {
         // Step 6: the points of every local leaf, its radius, and the output order.
         let (points, owned) = Points::route(
             &octree,
-            plan.index(),
+            (plan.index(), pool.as_deref()),
             (&keys, sources.len()),
             &coordinates,
             &domain,
@@ -2294,6 +2320,10 @@ struct LaplacePlan<'m> {
     crossovers: Option<[f64; 2]>,
     /// The second cut's constants.
     cost_model: &'m CostModel,
+    /// The empty-box rule ([`FmmBuilder::empty_boxes`], Helmholtz CH4.0g).
+    empty_boxes: bool,
+    /// The FMM's pool, for the plan's local loops (`PlanRules::pool`, Helmholtz CH4.0k).
+    pool: Option<&'m ThreadPool>,
 }
 
 impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
@@ -2305,11 +2335,19 @@ impl<'o, C: CommunicatorCollectives> CutPlan<'o, C> for LaplacePlan<'_> {
         counts: &mut PointCounts<'_>,
         comm: &C,
     ) -> Result<Plan, FmmError> {
-        let plan = Plan::new(octree).map_err(FmmError::Plan)?;
+        if self.empty_boxes {
+            return empty_box_plan(octree, counts, self.crossovers, self.pool, comm);
+        }
+        // `Plan::new`'s plan, its loops on the pool.
+        let rules = PlanRules {
+            pool: self.pool,
+            ..PlanRules::default()
+        };
+        let plan = Plan::with_rules(octree, &rules).map_err(FmmError::Plan)?;
         match self.crossovers {
             Some(crossovers) => {
                 let counts = counts.get(octree, plan.index(), comm);
-                near_plan(octree, &plan, counts, crossovers, comm)
+                near_plan(octree, &plan, counts, crossovers, self.pool, comm)
             }
             None => Ok(plan),
         }
@@ -2341,6 +2379,7 @@ fn near_plan<C: CommunicatorCollectives>(
     plan: &Plan,
     (sources, targets): &(Vec<usize>, Vec<usize>),
     [w, x]: [f64; 2],
+    pool: Option<&ThreadPool>,
     comm: &C,
 ) -> Result<Plan, FmmError> {
     let counts = LeafCounts::exchange(plan, comm, sources, targets)
@@ -2353,6 +2392,48 @@ fn near_plan<C: CommunicatorCollectives>(
         octree,
         &PlanRules {
             near: Some(&NearRule::new(&counts, &predicate)),
+            pool,
+            ..PlanRules::default()
+        },
+    )
+    .map_err(FmmError::Plan)
+}
+
+/// The plan of `octree` with the empty-box rule and, where `crossovers` are given, the near
+/// rule of [`near_plan`] (Helmholtz CH4.0g; [`FmmBuilder::empty_boxes`]): built once on the
+/// octree's box index (`Plan::with_rules_on`), the points per local leaf from `counts` and
+/// every held box's and the W rows' ghost leaves' counts by `LeafCounts::exchange_with_boxes`.
+/// The near rule decides each pair from the same leaf counts as [`near_plan`]'s, so its rows
+/// are those of [`near_plan`] less the entries the empty-box rule leaves out.
+///
+/// # Collective operation
+///
+/// `BoxIndex::of_octree`, the counts' all-to-all-v (where not taken yet),
+/// `LeafCounts::exchange_with_boxes` and `Plan::with_rules_on`; every rank must enter.
+fn empty_box_plan<C: CommunicatorCollectives>(
+    octree: &Octree<'_, C>,
+    counts: &mut PointCounts<'_>,
+    crossovers: Option<[f64; 2]>,
+    pool: Option<&ThreadPool>,
+    comm: &C,
+) -> Result<Plan, FmmError> {
+    let index = BoxIndex::of_octree(octree).map_err(FmmError::Plan)?;
+    let (sources, targets) = counts.get(octree, &index, comm);
+    let boxes = LeafCounts::exchange_with_boxes(octree, &index, sources, targets)
+        .map_err(|error| FmmError::Evaluator(EvaluatorError::Exchange(error)))?;
+    let [w, x] = crossovers.unwrap_or([0.0; 2]);
+    let predicate = |pair: LeafPair| match pair {
+        LeafPair::W { sources, .. } => (sources as f64) < w,
+        LeafPair::X { targets, .. } => (targets as f64) < x,
+    };
+    let near = crossovers.map(|_| NearRule::new(&boxes, &predicate));
+    Plan::with_rules_on(
+        octree,
+        index,
+        &PlanRules {
+            near: near.as_ref(),
+            empty_boxes: Some(&boxes),
+            pool,
             ..PlanRules::default()
         },
     )

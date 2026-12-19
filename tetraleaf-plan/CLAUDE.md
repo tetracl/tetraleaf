@@ -41,15 +41,17 @@ the distributed passes are checked by the FMMs in `tetraleaf-exec`.
 | `src/global.rs` | The assigned `Global` locals (CH8.6a, CH8.7): `GlobalBox`, `GlobalLocals`, `FIRST_ASSIGNED_LEVEL`, the private `assign`. |
 | `src/plan.rs` | `Plan::new`, `with_rules`, `with_rules_on` (collective), `from_key_types_with_rules` (local), `with_global_locals_on`, `PlanError`; held keys H and owners (Phase 5S T4, T5). |
 | `src/store.rs` | `LevelBuffers` (locals windowed per level, CH8.1d), `LeafStore` and their slice types. |
-| `src/exchange.rs` | `SourceExchange`, `ReductionExchange`, `TopExchange` (`TopCap`, CH8.1b), `MultipoleExchange` (`MultipoleBuffers`, CH8.8), `LocalExchange` (CH8.6a), `Traffic`; non-blocking forms (Phase 5 T9). |
+| `src/exchange.rs` | The exchanges' module docs, `ExchangeError`, `Traffic`, `ExchangeTimes`, the shared helpers; one private submodule per exchange in `src/exchange/`, re-exported (Helmholtz group E). |
+| `src/exchange/*.rs` | `source.rs`, `reduction.rs`, `top.rs` (`TopCap`, CH8.1b), `multipole.rs` (routing, `MultipoleBuffers`, CH8.8), `local.rs` (CH8.6a), `level.rs` (`LevelExchange`, the three's per-level exchange), `flight.rs` (non-blocking, Phase 5 T9). |
 | `src/exchange_tree.rs` | The multipole exchange's forwarding tree (Phase 5S T8s; `tetraleaf-validate/results/phase5s-t8s.md`), `MultipoleRouting::Tree`. |
 | `src/operator.rs` | `FmmSizes`, the level-batched `FmmOperator` and its batches, `PairOperator`, `PerPair`, `HostData` (Phase 5 T7). |
 | `src/evaluator.rs` | `Evaluator`: the pass order, the host-data events, `ExchangeOptions`, the owned top tree (Phase 5S T5), the overlapped path (Phase 5 T9). |
 | `src/redistribute.rs` | `Redistribution`: points to the owners of their leaves and results back (Phase 5 T5, Phase 5S T8). |
-| `src/*_tests.rs` | Serial unit tests (73 in all), included by `#[path]`, one file per module; no MPI. |
+| `src/*_tests.rs` | Serial unit tests (74 in all), included by `#[path]`, one file per module; no MPI. |
 | `tests/mpi_regressions/` | The one MPI-owning `#[test]` (`main.rs`, one module per family): the scenarios (`cases`), each against brute-force oracles; its module docs list the checks. |
 | `tests/overlap_stress.rs` | One ignored MPI-owning test: 100 overlapped evaluations bit for bit the blocking one (by hand, 8 ranks, release). |
 | `examples/plan_build_cost.rs` | Time and heap use of `Plan::new` (release, one rank); its counting allocator is the crate's one `unsafe`. |
+| `examples/empty_box_counts.rs` | The empty boxes of Laplace's trees and the entries the empty-box rule leaves out, per level (CH4.0g; counts, no timing; not registered for `run-examples`). |
 | `examples/redistribution_cost.rs` | Time and traffic of `Redistribution`, each part of `forward` and `backward` on the full and the library's path (CHA.22; not registered for `run-examples`). |
 
 Read `src/plan.rs`, `src/lists.rs`, `src/evaluator.rs`, `src/redistribute.rs` and
@@ -96,6 +98,13 @@ the contract; the points that matter most when changing them:
   block (the held-key check; no rank holds another rank's block unless H names it).
 - **Listed boxes are routinely ghosts** — V and W entries are children of remote
   neighbours. `exchange` moves their data; the plan provides topology only.
+- **The pool** (`PlanRules::pool`, Helmholtz CH4.0k): the held keys' checks and each level's rows built
+  in contiguous ranges of boxes on the caller's pool, joined in order on the calling thread (which allocates every array, CH4.0k's D9);
+  the serial plan bit for bit and its first error (`a_plan_on_a_pool_is_the_serial_plan`, whose unit-test
+  build splits levels from 8 boxes; `mpi_regressions`' empty-box plan on 3 threads, whose levels split from
+  4096 boxes only). No collective runs on
+  the pool, so `NearRule`'s predicates are `Sync`; a predicate's memo is per thread (tetraleaf-exec's
+  `ParentCache`).
 - **The rules are optional and change nothing when off.** `Plan::new` is `with_rules` with no rule,
   bit for bit; `with_rules_on` on a prebuilt `BoxIndex::of_octree` is `with_rules`' plan bit for bit
   (`PlanError::IndexMismatch` for an index of other keys).
@@ -128,6 +137,9 @@ the contract; the points that matter most when changing them:
 - `MultipoleBuffers::Shared` (one scratch and one receive buffer, each the largest level's;
   `PerLevel` the default, Laplace's): a level's `receive_buffer` is valid until the next level's
   forward; the overlapped exchange and stages refuse it on every rank before any communication.
+- Zero levels (`ExchangeOptions::zero_levels`, Helmholtz CH2.3e; the `exchange` module docs): the
+  operator promises the multipoles and locals of levels 0..n stay zero; no exchange moves them (no
+  ghost, no call, no need of R), agreed at build. 0 (Laplace's) changes no list, call or bit.
 - `TopCap`: the replicated top is capped in boxes and, as an option Laplace does not take, in bytes
   per rank (`TopExchange::with_cap`).
 - `LocalExchange` runs only under the assigned `Global` locals (after each level of
@@ -206,6 +218,7 @@ exchanges", are the contract.
 - All dependencies come from the root `[workspace.dependencies]`, and the package
   fields `edition`, `license`, `homepage` and `repository` from `[workspace.package]`.
   The crate adds the features it needs (`rlst` with `mpi`).
+- `rayon` (Helmholtz CH4.0k) for `PlanRules::pool` only: the caller's pool, never the global one.
 - `tetraleaf-octree` is the workspace path dependency on `../tetraleaf-octree`. Keep it that way: do not
   switch to a git or crates.io source, which can diverge from the workspace copy.
 - `rlst` and `mpi` (rsmpi) come from crates.io. The crate uses rlst's `distributed_tools`

@@ -536,12 +536,13 @@ pub fn expected_events<C: CommunicatorCollectives>(
         node,
         top_cap,
         multipole_buffers,
+        zero_levels,
     } = options;
     let nlevels = plan.nlevels();
     let sizes = vec![1; nlevels];
     let sources = SourceExchange::<u32>::new(plan, comm, counts, 1)
         .unwrap_or_else(|error| panic!("{name}: source exchange: {error}"));
-    let reduction = ReductionExchange::<u32>::new(plan, comm, &sizes)
+    let reduction = ReductionExchange::<u32>::with_zero_levels(plan, comm, &sizes, zero_levels)
         .unwrap_or_else(|error| panic!("{name}: reduction: {error}"));
     let top = TopExchange::<u32>::with_cap(plan, comm, &sizes, &reduction, top_cap)
         .unwrap_or_else(|error| panic!("{name}: replicated top: {error}"));

@@ -152,8 +152,8 @@
 //! too. That is one step of closure, not a fixed point, and it is what a fast
 //! multipole method needs to resolve V- and W-list entries locally.
 //!
-//! [`Octree::neighbour_map`] has entries only for non-ghost keys. Its values are
-//! distinct adjacent keys, which may include ghosts. Interior-key neighbours are
+//! [`Octree::neighbour_map`] (built on its first call) has entries only for
+//! non-ghost keys. Its values are distinct adjacent keys, which may include ghosts. Interior-key neighbours are
 //! at the same level. Each leaf entry contains, for every neighbouring cell,
 //! either the same-level neighbour (which may be an interior key) or that
 //! neighbour's parent, one level coarser; a coarser neighbour is listed once
@@ -167,6 +167,7 @@
 //! | [`octree::compute_global_bounding_box`] | collective | All ranks contribute a padded cubic box. |
 //! | [`Octree::new`] | collective | All ranks in the communicator construct one distributed topology, also ranks without keys or blocks. The coarse tree costs one all-reduce per refinement round. Optional layers selected by [`OctreeOptions`] enlarge the exchanged payload but add no round. |
 //! | [`Octree::repartition`] | collective | The blocks cut again by the caller's weights: an all-gather-v of one weight per block, then, unless the cut stays (the same, or less gain than asked), the leaves moved to their new owners (a sparse exchange) and the push of the locally essential keys. The leaves stay the same. |
+//! | [`Octree::neighbour_map`] | local | Built from the held keys on the first call, then kept. |
 //! | [`Octree::owner_rank`] | local | Valid finest-level key to its owner, without communication. |
 //! | [`octree::PartitionMap`] lookups | local | The owner, sharers and kind of any key, from the replicated blocks. |
 //! | [`Octree::local_leaf`] | local | Finds a containing leaf only when this rank owns the key. |

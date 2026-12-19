@@ -459,6 +459,7 @@ mod batched;
 mod common;
 mod device;
 mod dipoles;
+mod empty;
 mod evaluate;
 mod hook;
 mod near;
@@ -473,6 +474,7 @@ use batched::*;
 use common::*;
 use device::*;
 use dipoles::*;
+use empty::*;
 use evaluate::*;
 use hook::*;
 use near::*;
@@ -504,6 +506,8 @@ struct Tally {
     /// an error against the direct sum with the rule to the error without it (φ and ∇φ); and
     /// the seconds the checks took.
     near_checks: std::sync::Mutex<NearTally>,
+    /// The empty-box rule's checks (Helmholtz CH4.0g), for the closing line ([`EmptyTally`]).
+    empty_checks: std::sync::Mutex<EmptyTally>,
     /// The plane-wave M2L's checks (Phase 6 T13, C6.5), for the closing line: the checks per
     /// precision (f32, f64), the largest ratio of an error against the direct sum under
     /// `PlaneWave` to the scenario's own (φ and ∇φ) per precision, and the seconds.
@@ -680,6 +684,18 @@ fn distributed_scenarios() {
     assert!(
         mid_checks > 0 && w_converted < w && x_converted < x,
         "the crossovers within the leaf sizes converted every pair"
+    );
+    let (checks, reached, [v, w, x, m2m], devices, empty_seconds) =
+        *tally.empty_checks.lock().unwrap();
+    eprintln!(
+        "rank {}: empty-box rule (Helmholtz CH4.0g): {checks} checks, the rule off's values; {reached} \
+         of them with entries left out (V {v}, W {w}, X {x}, M2M {m2m}); {devices} device \
+         comparisons; {empty_seconds:.1} s",
+        comm.rank()
+    );
+    assert!(
+        checks > 0 && reached > 0 && v > 0 && m2m > 0,
+        "the empty-box rule left nothing out"
     );
     eprintln!(
         "rank {}: near rule (Phase 6 T12): {seconds:.1} s",

@@ -391,14 +391,14 @@ pub struct VPair {
 /// ([`PlanError::MissingCount`](crate::plan::PlanError::MissingCount)).
 pub struct NearRule<'a> {
     counts: &'a LeafCounts,
-    predicate: &'a dyn Fn(LeafPair) -> bool,
-    v_predicate: Option<&'a dyn Fn(VPair) -> bool>,
+    predicate: &'a (dyn Fn(LeafPair) -> bool + Sync),
+    v_predicate: Option<&'a (dyn Fn(VPair) -> bool + Sync)>,
 }
 
 impl<'a> NearRule<'a> {
     /// The rule of `predicate` over `counts`: a W or X pair becomes a near pair where the
     /// predicate holds. No V pair is offered.
-    pub fn new(counts: &'a LeafCounts, predicate: &'a dyn Fn(LeafPair) -> bool) -> Self {
+    pub fn new(counts: &'a LeafCounts, predicate: &'a (dyn Fn(LeafPair) -> bool + Sync)) -> Self {
         Self {
             counts,
             predicate,
@@ -412,7 +412,7 @@ impl<'a> NearRule<'a> {
     /// order; a ghost s is named in the leaf numbering, so the source exchange delivers its
     /// points. Interior V entries are never offered (their points lie in leaves no list
     /// names).
-    pub fn with_v_pairs(self, predicate: &'a dyn Fn(VPair) -> bool) -> Self {
+    pub fn with_v_pairs(self, predicate: &'a (dyn Fn(VPair) -> bool + Sync)) -> Self {
         Self {
             v_predicate: Some(predicate),
             ..self
@@ -466,4 +466,25 @@ pub struct NearPairs {
     pub v_leaf_pairs: usize,
     /// Of those, the V pairs the rule made near pairs.
     pub v_converted: usize,
+}
+
+impl NearPairs {
+    /// Add the counts of `other` (a range of a level's boxes, Helmholtz CH4.0k).
+    pub(crate) fn add(&mut self, other: Self) {
+        // Destructured, so that a new field cannot be left out of the sum.
+        let Self {
+            w_leaf_pairs,
+            w_converted,
+            x_leaf_pairs,
+            x_converted,
+            v_leaf_pairs,
+            v_converted,
+        } = other;
+        self.w_leaf_pairs += w_leaf_pairs;
+        self.w_converted += w_converted;
+        self.x_leaf_pairs += x_leaf_pairs;
+        self.x_converted += x_converted;
+        self.v_leaf_pairs += v_leaf_pairs;
+        self.v_converted += v_converted;
+    }
 }

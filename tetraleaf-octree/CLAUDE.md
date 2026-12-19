@@ -30,6 +30,7 @@ on them, live outside this crate.
 | `src/tools.rs` | `#[cfg(test)]`: `seeded_rng` (ChaCha8) and `generate_random_keys` for the unit tests. |
 | `src/vtk.rs` | Dependency-free ASCII VTK/PVTU writer: serial `write_vtu` and collective `write_pvtu`. |
 | `tests/` | `mpi_edge_cases.rs` (one-rank construction regression), `vtk.rs` (serial VTK writer tests against the public `tetraleaf_octree::vtk` API). |
+| `examples/neighbour_map_cost.rs` | The time of `Octree::new` and of the neighbour map's first build, and the map's heap, per rank (CHA.14; a timing tool, not registered for `run-examples`). |
 | `examples/test_mpi_*.rs` | Executable, assertion-based MPI integration tests; each that needs random keys defines its own `seeded_rng` (and `generate_random_keys` where used) at the top of the file, a copy of `src/tools.rs`. |
 
 ## Features
@@ -143,7 +144,8 @@ since Phase 5S T8: every own key to the ranks with
 a same-level neighbour cell of it in their S, with its children under the layer), and
 the receiver keeps what lies in H. No key list is gathered to every rank.
 `neighbour_map` has entries only for non-ghost keys, though its *values* may be
-ghosts. Interior-key neighbours are at the same level; a leaf entry holds, per
+ghosts; it is built on its first call (a `OnceLock`, Helmholtz CHA.14), never by `new` or
+`repartition`, since no product crate reads it. Interior-key neighbours are at the same level; a leaf entry holds, per
 neighbouring cell, either its same-level neighbour or that neighbour's parent,
 one level coarser, with each key listed once.
 

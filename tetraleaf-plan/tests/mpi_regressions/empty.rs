@@ -221,6 +221,11 @@ pub fn check_empty_boxes<C: CommunicatorCollectives>(
         NearRule::new(&counts, &near_predicate),
         NearRule::new(&truth, &near_predicate),
     );
+    // On a pool of three threads (Helmholtz CH4.0k): the serial build's plan bit for bit.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(3)
+        .build()
+        .expect("a pool of three threads");
     let both = Plan::with_rules_on(
         octree,
         index_of.clone(),
@@ -228,6 +233,7 @@ pub fn check_empty_boxes<C: CommunicatorCollectives>(
             near: Some(&near),
             empty_boxes: Some(&counts),
             global_locals: None,
+            pool: Some(&pool),
         },
     )
     .unwrap_or_else(|error| panic!("{rule_name}, near rule: {error}"));
@@ -237,6 +243,7 @@ pub fn check_empty_boxes<C: CommunicatorCollectives>(
             near: Some(&near_truth),
             empty_boxes: Some(&truth),
             global_locals: None,
+            pool: None,
         },
     )
     .unwrap_or_else(|error| panic!("{rule_name}, near rule: {error}"));
@@ -266,7 +273,14 @@ pub fn check_empty_boxes<C: CommunicatorCollectives>(
     let points_of = |key| points_in(points.0, key);
     check_source_exchange(rule_name, comm, &rule_plan, points_of);
     let sizes: Vec<usize> = (0..rule_plan.nlevels()).map(|level| level + 1).collect();
-    let (reduction, _) = check_reduction(rule_name, octree, held, &rule_plan, &sizes, Some(&empty));
+    let (reduction, _) = check_reduction(
+        rule_name,
+        octree,
+        held,
+        &rule_plan,
+        (&sizes, 0),
+        Some(&empty),
+    );
     let (top, _) = check_top(
         rule_name,
         octree,

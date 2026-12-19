@@ -180,6 +180,7 @@ fn distributed_tree_regressions() {
     // The chunks the narrow forwarding tree forwarded over every scenario, summed over the
     // ranks (Phase 5S T8s).
     let mut tree_forwarded = 0usize;
+    let mut zero_left_out = 0usize;
     let mut top_left_out = 0usize;
     // The held boxes outside the local windows and the ghosts, over every scenario, on this
     // rank (Helmholtz CH8.1d).
@@ -293,7 +294,7 @@ fn distributed_tree_regressions() {
                 }
             })
             .collect();
-        let (reduction, reduced) = check_reduction(name, &octree, &held, &plan, &sizes, None);
+        let (reduction, reduced) = check_reduction(name, &octree, &held, &plan, (&sizes, 0), None);
         let reduced = reduced.total(&comm);
         for level in 0..plan.nlevels() {
             let index = plan.index();
@@ -330,6 +331,13 @@ fn distributed_tree_regressions() {
         );
         let multipoles = multipoles.total(&comm);
         tree_forwarded += forwarded;
+        // The zero levels (Helmholtz CH2.3e): fewer multipoles received than without.
+        let zeroed_multipoles = check_zero_levels(name, &octree, (&held, &oracle), &plan, &sizes);
+        assert!(
+            zeroed_multipoles.keys <= multipoles.keys,
+            "{name}: more multipoles received with zero levels"
+        );
+        zero_left_out += multipoles.keys - zeroed_multipoles.keys;
         if comm.size() > 1 && name == "graded corner blob" {
             assert!(
                 ones.keys > 0 && multipoles.keys > 0,
@@ -416,6 +424,16 @@ fn distributed_tree_regressions() {
             &plan,
             false,
             default_routing(&comm),
+        );
+        // The evaluator under zero levels (Helmholtz CH2.3e): the same batches, the events'
+        // lists those of exchanges built with them.
+        check_batches(
+            &format!("{name}, zero levels"),
+            &octree,
+            (&oracle, None),
+            &plan,
+            false,
+            zeroed(default_routing(&comm), 3),
         );
         check_batches(
             name,
@@ -567,6 +585,17 @@ fn distributed_tree_regressions() {
     assert_eq!(any_short, 0, "a rank holds a ghost's local");
     if comm.size() > 1 {
         assert!(windows[1] > 0, "no ghost on several ranks");
+    }
+    // The zero levels (Helmholtz CH2.3e): on several ranks levels 0..3 hold multipoles the
+    // exchange would otherwise move in some scenario.
+    if rank == 0 {
+        println!(
+            "zero levels on {} ranks: {zero_left_out} multipoles left out under 3 zero levels",
+            comm.size()
+        );
+    }
+    if comm.size() > 1 {
+        assert!(zero_left_out > 0, "the zero levels left no multipole out");
     }
     // The byte cap (Helmholtz CH8.1b): from 4 ranks R holds boxes in some scenario, and half
     // its bytes leave some of them out.

@@ -121,17 +121,23 @@ pub(crate) struct PointCounts<'k> {
     target_keys: &'k [MortonKey],
     /// The counts per local leaf of the octree's current cut, once taken.
     counts: Option<LeafPoints>,
+    /// The FMM's pool, for the counts' sorts and lookups (Helmholtz CH4.0k).
+    pool: Option<&'k ThreadPool>,
 }
 
 impl<'k> PointCounts<'k> {
     /// No counts yet, of the points with the leaf keys `keys` (the `nsources` sources, then
-    /// the targets).
-    pub(crate) fn new((keys, nsources): (&'k [MortonKey], usize)) -> Self {
+    /// the targets), counted on `pool` where there is one.
+    pub(crate) fn new(
+        (keys, nsources): (&'k [MortonKey], usize),
+        pool: Option<&'k ThreadPool>,
+    ) -> Self {
         let (source_keys, target_keys) = keys.split_at(nsources);
         Self {
             source_keys,
             target_keys,
             counts: None,
+            pool,
         }
     }
 
@@ -149,7 +155,13 @@ impl<'k> PointCounts<'k> {
         comm: &C,
     ) -> &LeafPoints {
         self.counts.get_or_insert_with(|| {
-            cost::leaf_point_counts(octree, index, self.source_keys, self.target_keys, comm)
+            cost::leaf_point_counts(
+                octree,
+                index,
+                (self.source_keys, self.target_keys),
+                self.pool,
+                comm,
+            )
         })
     }
 
@@ -296,7 +308,8 @@ impl Points {
     /// docs/design/distributed-fmm.md §4.4), one redistribution for the sources and one
     /// for the targets, routed by their `keys` (the `nsources` sources, then the targets,
     /// as [`octree`] gave them) on the box index `index` of `octree` (a plan's, or
-    /// `BoxIndex::of_octree`'s before the plan: Helmholtz CH4.0d1b), and the f64 `coordinates` of
+    /// `BoxIndex::of_octree`'s before the plan: Helmholtz CH4.0d1b; the arrivals' leaves looked up
+    /// on `pool`, Helmholtz CH4.0k, the same routes), and the f64 `coordinates` of
     /// [`domain`] forwarded into the received order, which is leaf order; then the points
     /// of every local leaf, its radius and the output order. `per_item` is the largest
     /// number of values per point that a move of the build's evaluations carries.
@@ -311,7 +324,7 @@ impl Points {
     /// errors, and `max_per_item` is the same on every rank.
     pub(crate) fn route<C: CommunicatorCollectives>(
         octree: &Octree<'_, C>,
-        index: &BoxIndex,
+        (index, pool): (&BoxIndex, Option<&ThreadPool>),
         (keys, nsources): (&[MortonKey], usize),
         coordinates: &[f64],
         domain: &Domain,
@@ -319,9 +332,9 @@ impl Points {
     ) -> Result<(Self, OwnedCoordinates), FmmError> {
         let nlocal = index.leaves().nlocal();
         let (source_keys, target_keys) = keys.split_at(nsources);
-        let source_route = Redistribution::with_index(octree, index, source_keys)
+        let source_route = Redistribution::with_index_and_pool(octree, index, source_keys, pool)
             .map_err(FmmError::Redistribution)?;
-        let target_route = Redistribution::with_index(octree, index, target_keys)
+        let target_route = Redistribution::with_index_and_pool(octree, index, target_keys, pool)
             .map_err(FmmError::Redistribution)?;
         if source_route.max_per_item().min(target_route.max_per_item()) < per_item {
             return Err(FmmError::Redistribution(RedistributionError::Overflow));

@@ -10319,3 +10319,62 @@ request, using this template:
 - **Laplace:** not touched (tetraleaf-tables' change is in `helmholtz::plane_wave`; exec's in `helmholtz`, `cost/helmholtz.rs`).
 - **Coordination:** Kathleen in `small` jobs beside CH9.1d's `singlenode` chain; locust 06:45–13:12, then queued for the NEON fit.
 - **Follow-ups:** CH2.3i (Yukawa's degrees on sparse trees), off the list.
+
+## 2026-12-18: Group E (CHA.8's C22, CH2.3e, CH8.6c) the exchanges split, the pruned levels' zeros left out of the exchanges
+- **Done** (`/next-task group-e`, the Kathleen lane's last group):
+  - `tetraleaf-plan/src/exchange.rs` (2,875 lines) into `src/exchange/{flight,source,level,multipole,reduction,local,top}.rs`,
+    re-exported at the same paths. Moves only: `tools/helmholtz/tasks/group-h-check.py moves` finds 176 items; two
+    signatures were re-wrapped and the doc links point to the parent module.
+  - `LevelExchange::new` takes `Sends` (`Computed` or `Assigned`) and checks a buffer against the level's window;
+    `LocalLevel` is removed (review C22).
+  - `ExchangeOptions::zero_levels`, `ReductionExchange::with_zero_levels` and `LocalExchange::with_zero_levels`: no ghost,
+    no call and no need of R on a zero level, agreed at build (CH2.3e). The Helmholtz FMM passes its pruned levels;
+    `HelmholtzTuning::exchange_zeros` (doc-hidden) brings back the old exchanges.
+  - The harness: `--exchange-zeros` and the table Pruning's "values sent". Scripts `tools/helmholtz/tasks/group-e-runs.sh`
+    and `group-e-tables.py`.
+  - CH8.6c closed unbuilt (E-1).
+  - Report `tetraleaf-validate/results/helmholtz-group-e.md`, record `docs/helmholtz/tasks/group-e.md`.
+- **Findings:**
+  - The zero levels change no bit: one checksum per κD over 1 × 40, 40, 80 and 160 ranks, old and new.
+  - They save little time: 0.972–1.004× at 40 and 160 ranks (W3 at 10⁶, κD = 100, 300, 1000, 10⁻⁶; three launches a
+    side; one case rerun by the plan's rule).
+  - As values moved, the zeros were 0.3–2.6 % at κD = 100 and 300, against CH2.3c's 8–33 % of the multipoles read.
+  - At κD = 1000 every level is pruned (group D's spacing clause), and 5.2–5.6 M values per evaluation no longer move:
+    0.979–0.994×.
+- **Checks:** see the PR.
+  - The M6: fmt; Clippy of plan, exec and validate; plan's unit tests and docs; `mpi_regressions` and `helmholtz_yukawa`
+    at 1, 2 and 4 ranks (opt-level 1); `repo-checks.py`.
+  - Kathleen: `check.sbatch root strict` (693843) and `mpi.sbatch 1 2 4 8` (693848), every step passed.
+  - dps31: CUDA `helmholtz_device` at 1, 2 and 4 ranks, and `mpi_exec` with `cuda` at 2 and 4.
+  - D9 on Kathleen (693842) and locust.
+- **Decisions:** E-1 to E-7, taken as recommended under the standing rule (2026-12-17); none to the user.
+- **Deviations:** `check_pruned_exchanges` runs Yukawa only (complex k reaches the evaluator by the same `shapes.pruned`).
+  The device path's pruning case prunes level 0 alone, so no device check meets a zero level that held exchanged boxes.
+- **Laplace:** `zero_levels` 0 changes no list, call or bit; the split is moves only; D9 is within the spread on Kathleen
+  and locust.
+- **Follow-ups:** none.
+
+## 2026-12-19: Group G (CHA.14, CH4.0g, CH4.0k) Laplace's octree and plan build
+- **Done** (`/next-task group-g`, the locust lane, moved from the Kathleen lane on 2026-12-18): CHA.14 (the octree's neighbour
+  map built on first use, `OnceLock`, after its measurement), CH4.0g (Laplace's trees counted; `FmmBuilder::empty_boxes`, the
+  plan built once on the octree's box index, Laplace's default), CH4.0k (the plan's local loops, the routes' leaf lookups and the
+  points per leaf on the FMM's pool: `PlanRules::pool`, `Redistribution::with_index_and_pool`; every collective on the calling
+  thread). Record `docs/helmholtz/tasks/group-g.md`, report `tetraleaf-validate/results/helmholtz-group-g.md`.
+- **Findings:**
+  - The map cost 0.57–0.94 of `Octree::new` at 10⁶ on one rank and up to 32 MB per rank at 10⁸ on 80 ranks.
+  - A sphere's surface leaves 79–83 % of Laplace's V entries naming an empty box; the rule makes its evaluation 0.62–0.83× and
+    its build 0.51–0.60×, the clusters' evaluation unchanged, the cube's plan the rule off's.
+  - W1 at kD = 500's build at 1 × 40 / 1 × 72 is 0.18–0.20 of one core (`main` 0.28–0.55); Laplace's bench build 0.28–0.33×.
+  - D9's first set read 2–8 % slower evaluations on identical plans: each level's arrays came from a pool thread's buffers
+    (another allocator arena, on Kathleen possibly the other socket); joined on the calling thread, the rest of the moving rows
+    were code placement (`-align-loops=64` within the spread on both machines).
+  - A test's W lists under the rule: the W entries the near rule leaves on surfaces and graded trees name empty boxes only, so six
+    scenarios and `fmm_accuracy`'s smoke name the rule off to keep checking W and X.
+- **Checks:** see the PR (the M6: fmt, Clippy all targets with and without `cuda`/`metal`, docs, `repo-checks.py`, `cargo deny`,
+  the workspace tests at opt-level 1, the MPI list at 1, 2, 4 ranks, Metal's device test; dps31: CUDA `mpi_exec` at 1 and 2
+  ranks, `device_cuda`, `device_tune`; Kathleen and locust: the timings and D9).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–5; the decision table's row "Group G".
+- **Laplace:** outputs bit for bit (the rule leaves out exact zeros: the rule off's values, −0 = +0; the threaded build the serial
+  one); D9 passes; the empty-box rule a new Laplace default.
+- **Follow-ups:** an Also on CH9.1d (its B14/B15 sphere rows rerun after G); CHA.23 (`multi_rank`'s run time: about an hour at 2
+  ranks on Kathleen on `main` and here alike, against its documented 30 min), off the lanes.
