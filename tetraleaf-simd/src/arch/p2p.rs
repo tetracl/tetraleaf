@@ -101,6 +101,34 @@ pub(crate) trait PairKernel<T: SimdScalar, S: Simd<T>, const QP: usize, const OP
     );
 }
 
+/// A [`PairKernel`] split into the values of a pair that do not depend on the charge and the
+/// steps that do (Helmholtz CH9.2b): its `pair` is [`shared`](Self::shared) then
+/// [`add`](Self::add), so that [`p2p_shared_many`] forms the shared values once per source and
+/// target vector and adds every vector's term from them, each by the one-vector instruction
+/// sequence. The shared values hold no state of an output.
+pub(crate) trait SharedPair<T: SimdScalar, S: Simd<T>, const QP: usize, const OP: usize>:
+    PairKernel<T, S, QP, OP>
+{
+    /// The values of a pair that do not depend on the charge.
+    type Shared: Copy;
+
+    /// The shared values for r² (`r2`), with or without what the gradient needs.
+    fn shared<const G: bool>(self, s: S, r2: S::V) -> Self::Shared;
+
+    /// Adds the term of the broadcast charge planes `q` from the pair's `shared` values and
+    /// d = x − y (`d`), as [`PairKernel::pair`] after its shared values.
+    #[allow(clippy::too_many_arguments)]
+    fn add<const G: bool>(
+        self,
+        s: S,
+        shared: &Self::Shared,
+        d: &[S::V; 3],
+        q: &[S::V; QP],
+        phi: &mut [S::V; OP],
+        g: &mut [[S::V; 3]; OP],
+    );
+}
+
 /// Laplace's pair arithmetic, q/r and −q d/r³ (CONVENTIONS §3.1; module documentation):
 /// ρ = rsqrt_masked(r²); potential only φ = fma(q, ρ, φ); with gradients t = q ρ, φ = φ + t,
 /// t₃ = t · (ρ ρ), gₖ = fnma(t₃, dₖ, gₖ). Zero-sized; one charge and one output plane.
@@ -180,16 +208,54 @@ impl<T: SimdScalar, S: Simd<T>> PairKernel<T, S, 1, 1> for Yukawa<S::V> {
         phi: &mut [S::V; 1],
         g: &mut [[S::V; 3]; 1],
     ) {
-        let (q, phi, g) = (q[0], &mut phi[0], &mut g[0]);
+        let shared = SharedPair::<T, S, 1, 1>::shared::<G>(self, s, r2);
+        SharedPair::<T, S, 1, 1>::add::<G>(self, s, &shared, d, q, phi, g);
+    }
+}
+
+/// Yukawa's values of a pair that do not depend on the charge (Helmholtz CH9.2b): ρ, e and,
+/// with gradients, f and ρ ρ.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct YukawaShared<V> {
+    rho: V,
+    e: V,
+    f: V,
+    rho2: V,
+}
+
+impl<T: SimdScalar, S: Simd<T>> SharedPair<T, S, 1, 1> for Yukawa<S::V> {
+    type Shared = YukawaShared<S::V>;
+
+    #[inline(always)]
+    fn shared<const G: bool>(self, s: S, r2: S::V) -> Self::Shared {
         let rho = s.rsqrt_masked(r2);
         let r = s.mul(r2, rho);
         let e = exp(s, s.mul(self.minus_kappa, r));
+        let (f, rho2) = if G {
+            (s.fma(self.kappa, r, self.one), s.mul(rho, rho))
+        } else {
+            (rho, rho)
+        };
+        YukawaShared { rho, e, f, rho2 }
+    }
+
+    #[inline(always)]
+    fn add<const G: bool>(
+        self,
+        s: S,
+        shared: &Self::Shared,
+        d: &[S::V; 3],
+        q: &[S::V; 1],
+        phi: &mut [S::V; 1],
+        g: &mut [[S::V; 3]; 1],
+    ) {
+        let YukawaShared { rho, e, f, rho2 } = *shared;
+        let (q, phi, g) = (q[0], &mut phi[0], &mut g[0]);
         let qe = s.mul(q, e);
         if G {
             let t = s.mul(qe, rho);
             *phi = s.add(*phi, t);
-            let f = s.fma(self.kappa, r, self.one);
-            let t3 = s.mul(s.mul(t, f), s.mul(rho, rho));
+            let t3 = s.mul(s.mul(t, f), rho2);
             g[0] = s.fnma(t3, d[0], g[0]);
             g[1] = s.fnma(t3, d[1], g[1]);
             g[2] = s.fnma(t3, d[2], g[2]);
@@ -262,6 +328,31 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
         phi: &mut [S::V; 2],
         g: &mut [[S::V; 3]; 2],
     ) {
+        let shared = SharedPair::<T, S, QP, 2>::shared::<G>(self, s, r2);
+        SharedPair::<T, S, QP, 2>::add::<G>(self, s, &shared, d, q, phi, g);
+    }
+}
+
+/// Helmholtz's values of a pair that do not depend on the charge (Helmholtz CH9.2b): ρ, θ,
+/// sin θ and cos θ, E (DAMPED) and, with gradients, f (DAMPED) and ρ ρ.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HelmholtzShared<V> {
+    rho: V,
+    theta: V,
+    sin: V,
+    cos: V,
+    e: V,
+    f: V,
+    rho2: V,
+}
+
+impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> SharedPair<T, S, QP, 2>
+    for Helmholtz<S::V, DAMPED>
+{
+    type Shared = HelmholtzShared<S::V>;
+
+    #[inline(always)]
+    fn shared<const G: bool>(self, s: S, r2: S::V) -> Self::Shared {
         let rho = s.rsqrt_masked(r2);
         let r = s.mul(r2, rho);
         let theta = s.mul(self.re_k, r);
@@ -271,6 +362,42 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
         } else {
             self.one
         };
+        let f = if G && DAMPED {
+            s.fma(self.im_k, r, self.one)
+        } else {
+            self.one
+        };
+        let rho2 = if G { s.mul(rho, rho) } else { rho };
+        HelmholtzShared {
+            rho,
+            theta,
+            sin,
+            cos,
+            e,
+            f,
+            rho2,
+        }
+    }
+
+    #[inline(always)]
+    fn add<const G: bool>(
+        self,
+        s: S,
+        shared: &Self::Shared,
+        d: &[S::V; 3],
+        q: &[S::V; QP],
+        phi: &mut [S::V; 2],
+        g: &mut [[S::V; 3]; 2],
+    ) {
+        let HelmholtzShared {
+            rho,
+            theta,
+            sin,
+            cos,
+            e,
+            f,
+            rho2,
+        } = *shared;
         let u: [S::V; QP] = core::array::from_fn(|i| if DAMPED { s.mul(q[i], e) } else { q[i] });
         let (pr, pi) = if QP == 1 {
             (s.mul(u[0], cos), s.mul(u[0], sin))
@@ -287,7 +414,6 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
             phi[0] = s.add(phi[0], tr);
             phi[1] = s.add(phi[1], ti);
             let (hr, hi) = if DAMPED {
-                let f = s.fma(self.im_k, r, self.one);
                 (
                     s.fma(ti, theta, s.mul(tr, f)),
                     s.fnma(tr, theta, s.mul(ti, f)),
@@ -295,7 +421,6 @@ impl<T: SimdScalar, S: Simd<T>, const QP: usize, const DAMPED: bool> PairKernel<
             } else {
                 (s.fma(ti, theta, tr), s.fnma(tr, theta, ti))
             };
-            let rho2 = s.mul(rho, rho);
             let t3r = s.mul(hr, rho2);
             let t3i = s.mul(hi, rho2);
             for k in 0..3 {
@@ -1110,6 +1235,280 @@ fn block_many_avx512<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize
             s.store(phi[u][k], &mut potential[at(u, k)..]);
             if G {
                 s.store3(g[u][k], &mut gradient[at(u, k)..]);
+            }
+        }
+    }
+}
+
+/// P2P of m charge vectors with a [`SharedPair`] kernel (Helmholtz CH9.2b;
+/// `P2pKernel::evaluate_helmholtz_many`, `evaluate_yukawa_many`) on the vector layer `s`:
+/// `charges` holds the m vectors' `QP` charge planes of each source one after the other
+/// (`charges[(j m + v) QP + i]`, the leaf chunk's order), `potential` and, if `G`, `gradient`
+/// the m vectors' `OP` output planes one after the other (plane o of vector v of target i at
+/// `(v OP + o) n + i` for n targets).
+///
+/// The vectors run in groups of `VG` (then `VG / 2`, …, 1 for the rest), the targets of a
+/// group in blocks of `K` vectors as [`p2p_skeleton`]'s, with its padded tail. For each source
+/// a block forms d, r² and the pair's [`SharedPair::shared`] values once per target vector and
+/// then, for every vector u of the group, [`SharedPair::add`] with that vector's charge
+/// planes: every (target, vector) so gets exactly the instruction sequence of
+/// [`p2p_skeleton`] with the same kernel on that vector's charges (the shared values are the
+/// same however often they are formed), and vector v of the result equals the one-vector
+/// call of vector v bit for bit, whatever `K`, `VG` and the grouping.
+///
+/// `K` is 1, 2 or 4, `VG` 1, 2, 4 or 8. Without gradients `gradient` is ignored (pass
+/// `&mut []`).
+///
+/// # Panics
+///
+/// If `m` is zero, or `charges` does not hold m · `QP` values per source, `potential` (or, with
+/// gradients, `gradient`) m · `OP` per target. The public entry points check these first.
+#[inline(always)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of `P2pKernel::evaluate_helmholtz_many` and the vector layer"
+)]
+pub(crate) fn p2p_shared_many<
+    T: SimdScalar,
+    S: Simd<T>,
+    P: SharedPair<T, S, QP, OP>,
+    const QP: usize,
+    const OP: usize,
+    const K: usize,
+    const VG: usize,
+    const G: bool,
+>(
+    s: S,
+    pair: P,
+    sources: &[[T; 3]],
+    charges: &[T],
+    m: usize,
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    gradient: &mut [[T; 3]],
+) {
+    const { assert!(K == 1 || K == 2 || K == 4) };
+    const { assert!(VG == 1 || VG == 2 || VG == 4 || VG == 8) };
+    const { assert!(QP == 1 || QP == 2) };
+    const { assert!(OP == 1 || OP == 2) };
+    const { assert!(S::W <= MAX_LANES) };
+    assert!(m > 0, "at least one charge vector");
+    assert_eq!(
+        sources.len() * m * QP,
+        charges.len(),
+        "`sources` and `charges`"
+    );
+    assert_eq!(
+        targets.len() * m * OP,
+        potential.len(),
+        "`targets` and `potential`"
+    );
+    if G {
+        assert_eq!(
+            targets.len() * m * OP,
+            gradient.len(),
+            "`targets` and `gradient`"
+        );
+    }
+    let group = SharedGroup { charges, m, v0: 0 };
+    let mut v0 = 0;
+    while m - v0 >= VG {
+        let g = SharedGroup { v0, ..group };
+        shared_group::<T, S, P, QP, OP, K, VG, G>(
+            s, pair, sources, g, targets, potential, gradient,
+        );
+        v0 += VG;
+    }
+    if VG >= 8 && m - v0 >= 4 {
+        let g = SharedGroup { v0, ..group };
+        shared_group::<T, S, P, QP, OP, K, 4, G>(s, pair, sources, g, targets, potential, gradient);
+        v0 += 4;
+    }
+    if VG >= 4 && m - v0 >= 2 {
+        let g = SharedGroup { v0, ..group };
+        shared_group::<T, S, P, QP, OP, K, 2, G>(s, pair, sources, g, targets, potential, gradient);
+        v0 += 2;
+    }
+    if VG >= 2 && m - v0 >= 1 {
+        let g = SharedGroup { v0, ..group };
+        shared_group::<T, S, P, QP, OP, K, 1, G>(s, pair, sources, g, targets, potential, gradient);
+    }
+}
+
+/// The charges of a vector group of [`p2p_shared_many`]: plane i of vector `v0 + u` of source j at
+/// `charges[(j m + v0 + u) QP + i]`.
+#[derive(Clone, Copy)]
+struct SharedGroup<'a, T> {
+    charges: &'a [T],
+    m: usize,
+    v0: usize,
+}
+
+/// The vectors `v0 .. v0 + VG` of [`p2p_shared_many`]: every target, in blocks of `K` vectors,
+/// then `K / 2`, …, 1 and a padded tail, as [`p2p_skeleton`].
+#[inline(always)]
+fn shared_group<
+    T: SimdScalar,
+    S: Simd<T>,
+    P: SharedPair<T, S, QP, OP>,
+    const QP: usize,
+    const OP: usize,
+    const K: usize,
+    const VG: usize,
+    const G: bool,
+>(
+    s: S,
+    pair: P,
+    sources: &[[T; 3]],
+    group: SharedGroup<'_, T>,
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    gradient: &mut [[T; 3]],
+) {
+    let w = S::W;
+    let n = targets.len();
+    let first = group.v0 * OP * n;
+    let potential = &mut potential[first..];
+    let gradient = if G { &mut gradient[first..] } else { &mut [] };
+    let mut start = 0;
+    while n - start >= K * w {
+        let block = &targets[start..start + K * w];
+        shared_block::<T, S, P, QP, OP, K, VG, G>(
+            s, pair, sources, group, block, potential, gradient, n, start,
+        );
+        start += K * w;
+    }
+    if K >= 4 && n - start >= 2 * w {
+        let block = &targets[start..start + 2 * w];
+        shared_block::<T, S, P, QP, OP, 2, VG, G>(
+            s, pair, sources, group, block, potential, gradient, n, start,
+        );
+        start += 2 * w;
+    }
+    if K >= 2 && n - start >= w {
+        let block = &targets[start..start + w];
+        shared_block::<T, S, P, QP, OP, 1, VG, G>(
+            s, pair, sources, group, block, potential, gradient, n, start,
+        );
+        start += w;
+    }
+    let rest = n - start;
+    if rest > 0 {
+        // A stack copy of one vector of targets, padded with the last target, and of the
+        // group's planes there (zero in the padding), plane c = u OP + o at c W.
+        let mut padded_targets = [targets[n - 1]; MAX_LANES];
+        padded_targets[..rest].copy_from_slice(&targets[start..]);
+        let mut padded_potential = [T::zero(); MAX_LANES * MAX_GROUP * 2];
+        let mut padded_gradient = [[T::zero(); 3]; MAX_LANES * MAX_GROUP * 2];
+        for c in 0..VG * OP {
+            padded_potential[c * w..c * w + rest]
+                .copy_from_slice(&potential[c * n + start..(c + 1) * n]);
+            if G {
+                padded_gradient[c * w..c * w + rest]
+                    .copy_from_slice(&gradient[c * n + start..(c + 1) * n]);
+            }
+        }
+        shared_block::<T, S, P, QP, OP, 1, VG, G>(
+            s,
+            pair,
+            sources,
+            group,
+            &padded_targets[..w],
+            &mut padded_potential[..VG * OP * w],
+            if G {
+                &mut padded_gradient[..VG * OP * w]
+            } else {
+                &mut []
+            },
+            w,
+            0,
+        );
+        for c in 0..VG * OP {
+            potential[c * n + start..(c + 1) * n]
+                .copy_from_slice(&padded_potential[c * w..c * w + rest]);
+            if G {
+                gradient[c * n + start..(c + 1) * n]
+                    .copy_from_slice(&padded_gradient[c * w..c * w + rest]);
+            }
+        }
+    }
+}
+
+/// One block of `KB` target vectors for the `VG` vectors of a group of [`p2p_shared_many`]:
+/// `targets` holds exactly `KB · W` targets, and plane o of vector u of target `start + i` lies
+/// at `potential[(u OP + o) stride + start + i]` (and `gradient`, if `G`).
+#[inline(always)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of `P2pKernel::evaluate_helmholtz_many` and the vector layer"
+)]
+fn shared_block<
+    T: SimdScalar,
+    S: Simd<T>,
+    P: SharedPair<T, S, QP, OP>,
+    const QP: usize,
+    const OP: usize,
+    const KB: usize,
+    const VG: usize,
+    const G: bool,
+>(
+    s: S,
+    pair: P,
+    sources: &[[T; 3]],
+    group: SharedGroup<'_, T>,
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    gradient: &mut [[T; 3]],
+    stride: usize,
+    start: usize,
+) {
+    let w = S::W;
+    let at = |u: usize, o: usize, k: usize| (u * OP + o) * stride + start + k * w;
+    let zero = s.splat(T::zero());
+    let mut x = [[zero; 3]; KB];
+    for (k, xk) in x.iter_mut().enumerate() {
+        *xk = s.load3(&targets[k * w..]);
+    }
+    let mut phi = [[[zero; OP]; KB]; VG];
+    let mut g = [[[[zero; 3]; OP]; KB]; VG];
+    for u in 0..VG {
+        for k in 0..KB {
+            for o in 0..OP {
+                phi[u][k][o] = s.load(&potential[at(u, o, k)..]);
+                if G {
+                    g[u][k][o] = s.load3(&gradient[at(u, o, k)..]);
+                }
+            }
+        }
+    }
+    let SharedGroup { charges, m, v0 } = group;
+    for (y, q) in sources.iter().zip(charges.chunks_exact(m * QP)) {
+        let q = &q[v0 * QP..(v0 + VG) * QP];
+        let (y, q0) = s.broadcast(y, q[0]);
+        for k in 0..KB {
+            let dx = s.sub(x[k][0], y[0]);
+            let dy = s.sub(x[k][1], y[1]);
+            let dz = s.sub(x[k][2], y[2]);
+            let r2 = s.fma(dz, dz, s.fma(dy, dy, s.mul(dx, dx)));
+            let shared = pair.shared::<G>(s, r2);
+            for u in 0..VG {
+                let mut qu = [q0; QP];
+                for (i, qi) in qu.iter_mut().enumerate() {
+                    if u + i > 0 {
+                        *qi = s.splat(q[u * QP + i]);
+                    }
+                }
+                pair.add::<G>(s, &shared, &[dx, dy, dz], &qu, &mut phi[u][k], &mut g[u][k]);
+            }
+        }
+    }
+    for u in 0..VG {
+        for k in 0..KB {
+            for o in 0..OP {
+                s.store(phi[u][k][o], &mut potential[at(u, o, k)..]);
+                if G {
+                    s.store3(g[u][k][o], &mut gradient[at(u, o, k)..]);
+                }
             }
         }
     }

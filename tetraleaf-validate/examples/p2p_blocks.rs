@@ -15,7 +15,9 @@
 //! gradients: `laplace` (`evaluate`, the control), `many 4` and `many 8` (`evaluate_many` with 4 and
 //! 8 vectors), `helmholtz q` and `helmholtz cq` (`evaluate_helmholtz` with real and complex charges,
 //! k = 2), `helmholtz d` and `helmholtz cd` (`evaluate_helmholtz_dipoles`, real and complex moments,
-//! k = 2) and `yukawa d` (`evaluate_yukawa_dipoles`, κ = 2). Each row gives the ns per call
+//! k = 2), `yukawa d` (`evaluate_yukawa_dipoles`, κ = 2), and since Helmholtz CH9.2b `helmholtz cq 8`
+//! (`evaluate_helmholtz_many`, 8 vectors of complex charges, k = 2), `yukawa` and `yukawa 8`
+//! (`evaluate_yukawa` and `evaluate_yukawa_many` with 8 columns, κ = 2). Each row gives the ns per call
 //! (`bench::median_time_per_call`: the median of 15 batches of at least 20 ms), the ns per pair
 //! (per call over targets × sources × vectors) and `bits`, an FNV-1a hash of every output bit of
 //! one call into zeroed outputs, equal between two builds exactly when their outputs are.
@@ -120,15 +122,15 @@ fn hash<T: SimdScalar>(values: &[T]) -> u64 {
 struct Inputs<T> {
     sources: Vec<[T; 3]>,
     targets: Vec<[T; 3]>,
-    /// Eight values per source: the real charges, `evaluate_many`'s vectors (point-major) and the
-    /// complex charges (Re, Im) take what they need from the front.
+    /// Sixteen values per source: the real charges, `evaluate_many`'s vectors (point-major), the
+    /// complex charges (Re, Im) and the several-vector kinds' take what they need from the front.
     charges: Vec<T>,
     dipoles: Vec<[T; 3]>,
     complex_dipoles: Vec<[T; 6]>,
 }
 
 /// The kinds, each one call into `potential` and `gradient` (sized for the kind).
-const KINDS: [(&str, usize, usize); 8] = [
+const KINDS: [(&str, usize, usize); 11] = [
     // (name, vectors, output planes)
     ("laplace", 1, 1),
     ("many 4", 4, 1),
@@ -138,6 +140,10 @@ const KINDS: [(&str, usize, usize); 8] = [
     ("helmholtz d", 1, 2),
     ("helmholtz cd", 1, 2),
     ("yukawa d", 1, 1),
+    // Helmholtz CH9.2b: the several-vector kernels, against `helmholtz cq` and `yukawa` per pair.
+    ("helmholtz cq 8", 8, 2),
+    ("yukawa", 1, 1),
+    ("yukawa 8", 8, 1),
 ];
 
 fn call<T: SimdScalar>(
@@ -203,6 +209,32 @@ fn call<T: SimdScalar>(
         ),
         "yukawa d" => kernel
             .evaluate_yukawa_dipoles(two, &x.sources, &x.dipoles, &x.targets, potential, gradient),
+        "helmholtz cq 8" => kernel.evaluate_helmholtz_many(
+            k,
+            &x.sources,
+            HelmholtzCharges::Complex(&x.charges[..16 * n_s]),
+            8,
+            &x.targets,
+            potential,
+            gradient,
+        ),
+        "yukawa" => kernel.evaluate_yukawa(
+            two,
+            &x.sources,
+            &x.charges[..n_s],
+            &x.targets,
+            potential,
+            gradient,
+        ),
+        "yukawa 8" => kernel.evaluate_yukawa_many(
+            two,
+            &x.sources,
+            &x.charges[..8 * n_s],
+            8,
+            &x.targets,
+            potential,
+            gradient,
+        ),
         _ => unreachable!("a kind of KINDS"),
     }
 }
@@ -217,7 +249,7 @@ fn run<T: SimdScalar>(precision: &str, options: &Options, isas: &[Isa], rng: &mu
         let x = Inputs {
             sources: (0..n_s).map(|_| point(rng)).collect(),
             targets: targets.clone(),
-            charges: (0..8 * n_s)
+            charges: (0..16 * n_s)
                 .map(|_| T::from_f64(rng.range(-1.0, 1.0)))
                 .collect(),
             dipoles: (0..n_s)

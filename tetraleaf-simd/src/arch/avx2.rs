@@ -466,6 +466,21 @@ pub(crate) const YUKAWA_K: usize = 1;
 /// exponential's constants take most of the registers), not timed against two on AVX2's 16
 /// registers.
 pub(crate) const HELMHOLTZ_K: usize = 1;
+/// Vectors per group of the Helmholtz P2P of several charge vectors
+/// (`arch::p2p::p2p_shared_many` with `arch::p2p::Helmholtz`; Helmholtz CH9.2b), potential only:
+/// the pair's shared values (ρ, θ, sin θ, cos θ, E) once per source and target vector, then two
+/// accumulators per vector (tetraleaf-validate/results/helmholtz-ch9-2.md).
+pub(crate) const HELMHOLTZ_VG: usize = 4;
+/// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
+/// accumulators per vector (as [`HELMHOLTZ_VG`]).
+pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 2;
+/// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`
+/// with `arch::p2p::Yukawa`; Helmholtz CH9.2b), potential only: ρ and e once per source and
+/// target vector (as [`HELMHOLTZ_VG`]).
+pub(crate) const YUKAWA_VG: usize = 4;
+/// Vectors per group of the Yukawa P2P of several charge columns with gradients (as
+/// [`YUKAWA_VG`]).
+pub(crate) const YUKAWA_VG_GRADIENT: usize = 2;
 /// Target vectors per block of the P2P of several charge vectors (`arch::p2p::p2p_many_body`;
 /// Phase 6 T5), potential only: measured on one core of Kathleen's Xeon Gold 6248 (64
 /// sources and targets, m = 8 and 32, Kathleen job 604422), 1 target vector with groups of

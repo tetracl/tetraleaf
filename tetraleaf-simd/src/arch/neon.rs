@@ -394,6 +394,21 @@ pub(crate) const YUKAWA_K: usize = 1;
 /// `tetraleaf-validate/results/helmholtz-ch3-4b.md` §5.3): two are up to 1.19× slower with
 /// gradients and equal without.
 pub(crate) const HELMHOLTZ_K: usize = 1;
+/// Vectors per group of the Helmholtz P2P of several charge vectors
+/// (`arch::p2p::p2p_shared_many` with `arch::p2p::Helmholtz`; Helmholtz CH9.2b), potential only:
+/// the pair's shared values (ρ, θ, sin θ, cos θ, E) once per source and target vector, then two
+/// accumulators per vector (tetraleaf-validate/results/helmholtz-ch9-2.md).
+pub(crate) const HELMHOLTZ_VG: usize = 4;
+/// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
+/// accumulators per vector (as [`HELMHOLTZ_VG`]).
+pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 2;
+/// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`
+/// with `arch::p2p::Yukawa`; Helmholtz CH9.2b), potential only: ρ and e once per source and
+/// target vector (as [`HELMHOLTZ_VG`]).
+pub(crate) const YUKAWA_VG: usize = 4;
+/// Vectors per group of the Yukawa P2P of several charge columns with gradients (as
+/// [`YUKAWA_VG`]).
+pub(crate) const YUKAWA_VG_GRADIENT: usize = 2;
 /// Target vectors per block of the P2P of several charge vectors (`arch::p2p::p2p_many_body`;
 /// Phase 6 T5), potential only: measured on the M3 Max (64 sources and targets, m = 8 and
 /// 32), 2 target vectors with groups of 8 vectors ran 4.6× (f32) and 4.1× (f64) faster per
