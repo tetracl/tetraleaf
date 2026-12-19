@@ -322,8 +322,8 @@ The root rules apply ("MPI").
   the oracle where no one-rank run fits; its at-scale form is `tetraleaf_validate::scaling::invariance`.
 - CI runs `mpi_exec`, `mpi_threading`, `invariance`, the four Helmholtz FMM executables,
   `helmholtz_node` and `helmholtz_device` at 2 and 4 ranks (`run-tests-mpi`). 8 ranks and the ignored
-  tests run by hand, under an external timeout (`multi_rank` at 1, 2, 4 and 8 ranks in release, `timeout 2700`,
-  its bound, CHA.23: Kathleen 1,062–1,739 s; its module docs give the command).
+  tests run by hand, under an external timeout (`multi_rank` at 1, 2, 4 and 8 ranks in release; its
+  module docs give the command).
 - Tests name their error measure (docs/phase1/README.md, "Error measures"; docs/phase3/README.md).
   Operators are compared with tetraleaf-ref in a dyadic domain for tight tolerances.
 - Test time: the tests are sized for CI's opt-level 1 (`CARGO_PROFILE_DEV_OPT_LEVEL=1`). A case too
@@ -400,7 +400,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec`. Tasks that add ignored tests also
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --release -- --ignored`.
 - A change to `Fmm`, the moves or the evaluator: `tests/mpi_exec/` at 2, 4 and 8 ranks and the
-  ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under `timeout 2700` (its bound, CHA.23).
+  ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under `timeout 2700`.
 - A change to the Helmholtz FMM: its four MPI executables at 2 and 4 ranks (`run-mpi-tests.sh`), and
   with `--features rustfft,fftw` where the φ step is touched (CI's `run-tests-fft`), and Clippy with
   `fftw` alone.

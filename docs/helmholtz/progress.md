@@ -10572,7 +10572,7 @@ request, using this template:
   - Now (Kathleen, one node, every check passing): 1 rank 1,540 s, 2 ranks 1,739 s (0.45× of 3,832), 4 ranks 1,272 s (0.37×),
     8 ranks 1,062 s and 1,007 s (0.31–0.32×), 16 ranks 777 s. At 8 ranks the references take 780 s, the Plummer sphere at
     p = 18 most (170–190 s each); a flush waits for its slowest.
-  - The bound: `timeout 2700` (2 ranks × 1.3, rounded up to the quarter hour), in the module docs and tetraleaf-exec `CLAUDE.md`.
+  - The bound: `timeout 2700` (2 ranks × 1.3, rounded up to the quarter hour), in the module docs and tetraleaf-exec `CLAUDE.md`'s "Before finishing" (its 40,000-byte cap left no room on the "Tests and MPI" line).
   - The self-review found the reuse broken from 16 ranks (a one-vector run still queued when its eight-vector variant looked for
     it): a flush before each eight-vector variant; 16 ranks passed after it.
 - **Tests:** the test itself at 1, 2, 4, 8 (694025) and 8, 16 (694044) ranks, 70 of 70 rows each; on the M6 a reduced set at 1,

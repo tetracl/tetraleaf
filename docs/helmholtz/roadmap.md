@@ -1691,7 +1691,7 @@ item is removed only where the task names it.
   rule, 2026-12-17).
 - [x] **CHA.23 `multi_rank`'s run time.** Its two one-rank references per run spread over the ranks and reused for the
   eight-vector variants, every case and check kept: Kathleen 1, 2, 4, 8, 16 ranks 1,540, 1,739, 1,272, 1,007, 777 s (before
-  3,291–3,832); the bound `timeout 2700` (module docs, tetraleaf-exec `CLAUDE.md`). Record `docs/helmholtz/tasks/CHA.23.md`
+  3,291–3,832); the bound `timeout 2700` (module docs; tetraleaf-exec `CLAUDE.md`, "Before finishing"). Record `docs/helmholtz/tasks/CHA.23.md`
   (Kathleen 694025, 694044); decisions taken as recommended (standing rule, 2026-12-17).
 - [x] **CHA.24 Intrinsics out of line on x86.** Measured per call (`p2p_blocks`): the out-of-line set-ups cost 0.08–1.34× of a call
   at 8 sources, but the loop form moved the source loops' registers (Helmholtz gradients up to 16 % slower at 64–1,728 sources,
