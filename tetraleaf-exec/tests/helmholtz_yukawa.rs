@@ -1792,7 +1792,8 @@ fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunica
 }
 
 /// Auto's waves near their floor (Helmholtz CH2.3j) on a Yukawa `scenario` at a tolerance, at
-/// `leaf` points per leaf, under Auto with the waves and the calibrated degree rule: under `floor`
+/// `leaf` points per leaf, under Auto with the waves (every candidate kept, `FREE_YUKAWA_WAVES`) and
+/// the calibrated degree rule: under `floor`
 /// (the default [`WaveFloor`], or a named factor) each level keeps [`WaveFloor::Kept`]'s precision but where `below_range` reads its
 /// ε_l (Kept's own tolerances) below the waves' range, where it has none; Kept's output bit for bit
 /// where no level is left out; within the scenario's bound against the direct sum (ERROR_FACTOR ε;
@@ -1817,6 +1818,9 @@ fn check_wave_floor(
             t.degree_rule(DegreeRule::CALIBRATED)
                 .auto_plane_wave(true)
                 .wave_floor(floor)
+                // Every candidate level keeps its waves, so the levels do not read the machine class
+                // (on x86 the class's costs take the sphere's tightest level off the waves).
+                .yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES))
         });
     let kept = auto.clone().tune(|t| t.wave_floor(WaveFloor::Kept));
     let (fmm, kept_output) = run(&kept, &inputs, kind, comm);
