@@ -1,0 +1,194 @@
+# tetraleaf design
+
+## 1. Purpose
+
+tetraleaf evaluates potential and gradient fields for large point sets.
+The [Laplace design](design/laplace-fmm-plan.md) and
+[Helmholtz proposal](design/helmholtz-fmm-proposal.md) describe the methods.
+This index gives stable section numbers to the contracts used by the
+[roadmap](roadmap.md). The [workspace map](design/workspace-structure.md)
+explains how the crates fit together.
+
+## 2. Glossary
+
+- N counts points. D is the domain diameter, k the wavenumber and ε the
+  requested relative error. A level may require a smaller tolerance εₗ.
+- W1 is a quasi-uniform sphere, W2 a sphere with a denser polar cap, W3 a
+  uniform cube and W4 a Laplace benchmark distribution. See the
+  [workload definitions](../tetraleaf-validate/src/helmholtz_workloads.rs).
+- M2L translates multipoles into local expansions. RCR rotates, translates
+  along an axis and rotates back. The waves use an exponential expansion.
+  The form uses a diagonal representation. The waves resolve degree p_w
+  with a quadrature precision class called iprec.
+- A layout R × T uses R MPI ranks with T threads each. A node is a shared
+  memory domain. D9 compares Laplace performance against a repeated baseline.
+
+## 3. Conventions
+
+[CONVENTIONS](CONVENTIONS.md) specifies basis, phase, indexing, units,
+storage and scaling. Geometry uses f64 coordinates and integer box keys.
+The operators accumulate in a fixed order. Apply the output scale once.
+For fixed inputs, settings and hardware, thread scheduling and partitioning
+must preserve every output bit. All ranks agree on errors before the next
+collective, including ranks without points. Keep backend precision refusals
+explicit. Use the direct sum and the relative ℓ₂ norm of proposal §9.1 for
+accuracy checks. Check performance from saved measurements outside Rust
+unit tests. A missing measurement cannot pass a comparison.
+
+## 4. Distributed construction and memory
+
+### Purpose
+
+Share point routing, partitioning and timing between both FMMs while
+preserving the operators' separate near rules and cost models.
+
+### Interface
+
+The [Laplace builder](../tetraleaf-exec/src/fmm.rs) and
+[Helmholtz builder](../tetraleaf-exec/src/helmholtz/fmm.rs) retain these
+signatures, respectively.
+
+```rust
+pub fn build<'o, C: CommunicatorCollectives>(
+    &self, sources: &[[f64; 3]], targets: &[[f64; 3]], comm: &'o C,
+) -> Result<Fmm<'o, T, C>, FmmError>
+
+pub fn build<'o, T, C>(
+    &self, sources: &[[f64; 3]], targets: &[[f64; 3]], comm: &'o C,
+) -> Result<HelmholtzFmm<'o, T, C>, HelmholtzFmmError>
+where T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives
+```
+
+### Behaviour and invariants
+
+- Verify the work counts, fitted costs, architecture selection, Yukawa
+  constants and NEON diagonal cache term against CHA.7d1–d5. Use
+  `level_counts(&self) -> Vec<LevelCounts>` and
+  `level_costs(&self, costs: &HelmholtzCosts) -> Vec<LevelCosts>`.
+- The shared cut in [pipeline.rs](../tetraleaf-exec/src/pipeline.rs)
+  can change the owner of a box. Node routing, the work cut and timing
+  must preserve the direct route's output at 1, 2 and 4 ranks. Check W1
+  at kD = 500 on 10, 20, 40 and 80 ranks as in CHA.7e2.
+- For the [group C](../tetraleaf-validate/results/helmholtz-group-c.md)
+  drift comparison use W3, N = 10⁶, kD = 200, ε ∈ {10⁻⁶, 10⁻⁸}, four
+  builds per process at 1 × 40 and 2 × 20. Compare page placement and
+  evaluation drift after pool first touch against one rank per socket.
+- Compare the one-rank CUDA build at 1 × 72 to
+  [group B §3](../tetraleaf-validate/results/helmholtz-group-b.md) and
+  CH7.6. Keep MPI outside pool threads. Measure routes, plan and octree
+  separately before attributing any change to the device.
+
+### Out of scope
+
+New public builders, a replacement octree or a different MPI threading contract.
+
+## 5. Accuracy and translation choices
+
+### Purpose
+
+Resolve the sparse complex-k case and choose a translation at matched
+accuracy, accounting for the cost of sharing tables and batching work.
+
+### Interface
+
+The [Helmholtz facade](../tetraleaf-exec/src/helmholtz/fmm.rs) keeps
+`pub fn evaluate(&mut self, charges: &[Charges<'_, T>]) -> Result<Output<T>, HelmholtzFmmError>`.
+Explicit choices remain available as comparison paths.
+
+### Behaviour and invariants
+
+- [CH2.3j §5](../tetraleaf-validate/results/helmholtz-ch2-3j.md) defines
+  the stress case W1, N = 10⁵, 2 points per leaf, kD = 30 + 1000i.
+  Test ε ∈ {10⁻⁸, 3·10⁻⁸} at the 1,000 samples and over all targets.
+  A precision above iprec 3 must meet ε in both gradient norms to claim
+  support. Otherwise quantify the limit and explain why the quadrature
+  cannot be adopted.
+- At iprec 3 and p_w ≥ 41 compare waves and form at the same resolving
+  degree as [CH4.3b2a](../tetraleaf-validate/results/helmholtz-ch4-3b2a.md).
+  Include W3 at N = 10⁶, kD = 500, ε ∈ {10⁻⁷, 10⁻⁸}, at 1 × C and
+  C × 1 for C = 40 (AVX-512) and 72 (NEON). Recheck the choice after
+  sharing wave tables. Repeat the [group C ranks stage](../tools/helmholtz/tasks/group-c-runs.sh)
+  at 1 × C, 2 × (C/2), 4 × (C/4) and C × 1 on each system. At
+  kD = 500 compare W3 (10⁶ points, ε = 10⁻⁸) and W1 (ε ∈ {10⁻⁶, 10⁻⁸})
+  with one copy per node and private copies using identical settings.
+- For RCR compare W1 level 2 at kD = 500, p = 131 with one core and
+  the S6 prototype. Target at least 70% parallel efficiency. Explain a
+  shortfall. Bound each new FMM error by 1.1 times its reference run
+  and preserve bit identity between equivalent RCR implementations.
+- Compare each of 8 vectors with an independent single-vector evaluation
+  for `v8-w1-500` and `v8-w3-100` at ε ∈ {10⁻⁶, 10⁻⁸}, as in
+  [CH9.2](../tetraleaf-validate/results/helmholtz-ch9-2.md). Account
+  for modes, merges, shifts, sums, conversions and products individually.
+
+### Out of scope
+
+A general extension of the accuracy range, changes to Laplace arithmetic
+or relaxed determinism.
+
+## 6. Leaf selection
+
+### Purpose
+
+Compare build cost and evaluation cost together before changing defaults.
+
+### Interface
+
+Keep `pub fn max_points_per_leaf(mut self, max_points_per_leaf: usize) -> Self`
+as an explicit override on the Helmholtz builder.
+
+### Behaviour and invariants
+
+- On NEON compare 128 and 256 points per leaf for build plus one evaluation
+  over [CH4.0d3](../tetraleaf-validate/results/helmholtz-ch4-0d3.md) and
+  group C §10 (W1 and W2 at kD ∈ {250, 500, 1000}). Identify calibrations
+  that assume 128 before recommending a rule by kD.
+- On CUDA compare W1, W3 and W4 (cube and clusters) at 10⁵, 10⁶ and
+  10⁷ points. For W2 the generator replaces the cap with a denser one.
+  Use `w2:62387`, `w2:623875` and `w2:6238748` for 99,999, 1,000,000
+  and 10,000,000 points respectively. The smaller of the two nearest
+  counts keeps the first case inside the full-error check.
+- Use the group B §5 forward and reverse sweep at ε = 10⁻⁶ with
+  64, 128, 256, 512 and 1024 points per leaf. Use W1 and W2 at kD = 500
+  and W3 at kD = 200 for each size above.
+- For confirmation use the nine group B §5 cases from the
+  [comparison matrix](../tools/helmholtz/ch9-1-matrix.txt) with the three
+  fixed counts per workload above. Use complex charges at kD ∈ {100, 500}
+  for W1 and W2, {100, 200} for W3 and 10 for both W4 distributions.
+  Include W1 complex dipoles at kD = 100. Test each at ε ∈ {10⁻³, 10⁻⁶}
+  for 54 comparisons. Use three fresh launches per side in A B B A A B
+  order, A the default and B the candidate. For each case divide B's
+  median evaluation time by A's median. Use A's range divided by its
+  median for relative noise. Require the median fractional gain across
+  cases to exceed the median relative noise and every ratio to be ≤ 1.03.
+  Check ε on changed cases at the samples and, for N ≤ 10⁵, over every
+  point. Record build cost separately. See the
+  [group B decision rule](helmholtz/tasks/group-b.md#decision-rules-stated-before-the-runs).
+
+### Out of scope
+
+Changing explicit overrides or tuning on the development machine.
+
+## 7. Protected paths
+
+| Path | Invariant | Check |
+| --- | --- | --- |
+| `docs/CONVENTIONS.md`, `tetraleaf-math/src/lib.rs` | Formulas, layouts and version agree | `cargo test -p tetraleaf-math --test convention_version` and fixture tests |
+| `tetraleaf-*/fixtures/`, `tetraleaf-test-support/src/` | Reference values and seeded draws | Compare with main and run workspace tests |
+| Laplace and shared paths in `tetraleaf-*/src/` | Identical bits, table formats and compile-time dispatch, performance within baseline spread | Proposal §2 constraint 1, MPI comparisons and [D9](../AGENTS.md#measurement), including C3S.4 at ≥90% of the spike |
+| `tetraleaf-exec/src/`, `tetraleaf-plan/src/` | Fixed settings give identical outputs across layouts | [MPI suite](../.github/scripts/run-mpi-tests.sh) and §4 |
+
+## 8. Documentation
+
+Module docs describe the algorithm, its assumptions and invariants. Keep
+history in the design records and reports. Check every workspace crate's
+`src/` module docs and private comments for dates, benchmark timings and
+superseded rules. Retain mathematical constants, algorithmic time limits,
+safety arguments and explanations of constraints.
+
+## 9. Open questions
+
+- Is a quadrature beyond iprec 3 justified for the sparse complex-k case?
+- Which proposed performance changes warrant adoption after measurement?
+  In particular, does RCR batching help where the diagonal form already applies?
+
+See the [decision index](adr/README.md) for amendments.
