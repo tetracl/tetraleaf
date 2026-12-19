@@ -13,8 +13,11 @@
 #             settings (`Case::new`: the diagonal form off), `--m2l auto` on A and B, `rotation` and `batched` on B
 #   defaults  the same matrix under `--settings defaults --levels --evaluations 2`, A and B, one launch a side
 #   kinds     the wider scope: W1 kD 30 + 3i (two planes) and W3 Yukawa kappa D 10 (`--kd 0 --kim 10`) at eps 1e-3 and 1e-6,
-#             as `matrix`
+#             as `matrix` (W3's N comes from kD, so N = 0 at kD 0: the Yukawa case is the stage `yukawa`)
+#   yukawa    W3 at N = 4032 (W3 kD 10's) as Yukawa kappa D 10 (`--workload w3:4032 --kd 0 --kim 10`), as `kinds`
 #   one       the one-thread cost: W1 kD 30 and W3 kD 10 at eps 1e-3, `--threads 1`, as `matrix`
+#   ranks     the same at 40 ranks x 1 thread (Kathleen's split of record, CH8.7), `mpirun --map-by ppr:20:socket:PE=1
+#             --bind-to core -n RANKS` (default 40)
 # ONLY (a regular expression on the launch names), DRY_RUN=1 (print the launches), TIMEOUT per launch (default 1800 s).
 # Each launch writes <out-dir>/<stage>/<name>.md and .err, a line in <out-dir>/runs.log. <out-dir> outside every tree
 # (sync.sh deletes what exists only remotely). Tables: tools/helmholtz/tasks/ch4-0m-tables.py.
@@ -61,6 +64,7 @@ launch() {
 }
 
 example() { echo "$1/target/release/examples/helmholtz_accuracy"; }
+LAUNCHER=()
 
 # `sweep <stage> <threads> <extra> <case...>`: each case ("name|arguments") under the four settings, REPEATS rounds,
 # the order reversed every other round.
@@ -78,7 +82,7 @@ sweep() {
             for setting in "${list[@]}"; do
                 side=${setting%%|*} x=${setting#*|} args=${x#*|} x=${x%%|*}
                 # shellcheck disable=SC2086
-                launch "$stage" "${entry%%|*}-$side-$r" "$x" ${entry#*|} $extra --levels --evaluations 2 \
+                launch "$stage" "${entry%%|*}-$side-$r" ${LAUNCHER[@]+"${LAUNCHER[@]}"} "$x" ${entry#*|} $extra --levels --evaluations 2 \
                     --threads "$threads" $args
             done
         done
@@ -110,7 +114,14 @@ for stage in "$@"; do
             done
             ;;
         kinds) sweep kinds "$T" "--eps 1e-3,1e-6" "w1c|--workload w1 --kd 30 --kim 3" "w3y|--workload w3 --kd 0 --kim 10" ;;
+        yukawa) sweep yukawa "$T" "--eps 1e-3,1e-6" "w3y|--workload w3:4032 --kd 0 --kim 10" ;;
         one) sweep one 1 "--eps 1e-3" "w1|--workload w1 --kd 30" "w3|--workload w3 --kd 10" ;;
+        ranks)
+            R=${RANKS:-40}
+            LAUNCHER=(mpirun --map-by "ppr:$((R / 2)):socket:PE=1" --bind-to core -n "$R")
+            sweep ranks 1 "--eps 1e-3" "w1|--workload w1 --kd 30" "w3|--workload w3 --kd 10"
+            LAUNCHER=()
+            ;;
         *) echo "unknown stage $stage" >&2; exit 2 ;;
     esac
 done
