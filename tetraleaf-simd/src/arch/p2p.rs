@@ -769,6 +769,30 @@ fn block<
 ) {
     let w = S::W;
     let at = |o: usize, k: usize| o * stride + k * w;
+    if QP > 1 || OP > 1 {
+        // Several planes (the Helmholtz family): the set-up in loops, not closures through
+        // `core::array::from_fn`. A closure here inherits no target feature, and LLVM kept these
+        // out of line on x86_64, every load a call (Helmholtz CHA.24; crate CLAUDE.md, "Inlining
+        // check"). One plane keeps CH2.4b's set-up below, which LLVM inlines, so that Laplace's
+        // entry points stay `main`'s (constraint 1).
+        let zero = s.splat(T::zero());
+        let mut x = [[zero; 3]; KB];
+        let mut phi = [[zero; OP]; KB];
+        let mut g = [[[zero; 3]; OP]; KB];
+        for k in 0..KB {
+            x[k] = s.load3(&targets[k * w..]);
+            for o in 0..OP {
+                phi[k][o] = s.load(&potential[at(o, k)..]);
+                if G {
+                    g[k][o] = s.load3(&gradient[at(o, k)..]);
+                }
+            }
+        }
+        sources_and_store::<T, S, P, QP, OP, KB, G>(
+            s, pair, sources, charges, x, &mut phi, &mut g, potential, gradient, stride,
+        );
+        return;
+    }
     let x: [[S::V; 3]; KB] = core::array::from_fn(|k| s.load3(&targets[k * w..]));
     let mut phi: [[S::V; OP]; KB] =
         core::array::from_fn(|k| core::array::from_fn(|o| s.load(&potential[at(o, k)..])));
@@ -778,6 +802,40 @@ fn block<
     } else {
         [[[zero; 3]; OP]; KB]
     };
+    sources_and_store::<T, S, P, QP, OP, KB, G>(
+        s, pair, sources, charges, x, &mut phi, &mut g, potential, gradient, stride,
+    );
+}
+
+/// [`block`]'s source loop and stores, from its loaded targets `x`, potentials `phi` and
+/// gradients `g`.
+#[inline(always)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of `P2pKernel::evaluate` and the vector layer"
+)]
+fn sources_and_store<
+    T: SimdScalar,
+    S: Simd<T>,
+    P: PairKernel<T, S, QP, OP>,
+    const QP: usize,
+    const OP: usize,
+    const KB: usize,
+    const G: bool,
+>(
+    s: S,
+    pair: P,
+    sources: &[[T; 3]],
+    charges: &[[T; QP]],
+    x: [[S::V; 3]; KB],
+    phi: &mut [[S::V; OP]; KB],
+    g: &mut [[[S::V; 3]; OP]; KB],
+    potential: &mut [T],
+    gradient: &mut [[T; 3]],
+    stride: usize,
+) {
+    let w = S::W;
+    let at = |o: usize, k: usize| o * stride + k * w;
     for (y, q) in sources.iter().zip(charges) {
         let (y, q0) = s.broadcast(y, q[0]);
         let q: [S::V; QP] = core::array::from_fn(|i| if i == 0 { q0 } else { s.splat(q[i]) });
@@ -983,15 +1041,23 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
 ) {
     let w = S::W;
     let at = |u: usize, k: usize| u * stride + start + k * w;
-    let x: [[S::V; 3]; KB] = core::array::from_fn(|k| s.load3(&targets[k * w..]));
-    let mut phi: [[S::V; KB]; VG] =
-        core::array::from_fn(|u| core::array::from_fn(|k| s.load(&potential[at(u, k)..])));
+    // The set-up in loops, not closures through `core::array::from_fn` (as `block`'s;
+    // Helmholtz CHA.24).
     let zero = s.splat(T::zero());
-    let mut g: [[[S::V; 3]; KB]; VG] = if G {
-        core::array::from_fn(|u| core::array::from_fn(|k| s.load3(&gradient[at(u, k)..])))
-    } else {
-        [[[zero; 3]; KB]; VG]
-    };
+    let mut x: [[S::V; 3]; KB] = [[zero; 3]; KB];
+    for (k, xk) in x.iter_mut().enumerate() {
+        *xk = s.load3(&targets[k * w..]);
+    }
+    let mut phi: [[S::V; KB]; VG] = [[zero; KB]; VG];
+    let mut g: [[[S::V; 3]; KB]; VG] = [[[zero; 3]; KB]; VG];
+    for u in 0..VG {
+        for k in 0..KB {
+            phi[u][k] = s.load(&potential[at(u, k)..]);
+            if G {
+                g[u][k] = s.load3(&gradient[at(u, k)..]);
+            }
+        }
+    }
     let Group { charges, m, v0 } = group;
     for (y, q) in sources.iter().zip(charges.chunks_exact(m)) {
         let q = &q[v0..v0 + VG];
