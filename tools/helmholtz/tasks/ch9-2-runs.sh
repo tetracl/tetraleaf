@@ -14,7 +14,7 @@
 #           binary of BINS (`name=path …`, default `branch=<the tree's build>`), LAUNCHES (default 3) rounds, the
 #           binaries' order reversed every other round, one setting per launch, SPLIT (default 4x10) ranks × threads,
 #           two evaluations each (the second read): <name>-<vectors>-<round>.md with compare's "Levels" table.
-#   groups  CH9.2b's group sizes: for each `vg,vgg` of GROUPS (default `4,2 8,4 8,8`), sets every vector ISA's
+#   groups  CH9.2b's group sizes: for each `vg,vgg` of VG_SETS (default `4,2 8,4 8,8`), sets every vector ISA's
 #           `HELMHOLTZ_VG`, `YUKAWA_VG` to vg and `HELMHOLTZ_VG_GRADIENT`, `YUKAWA_VG_GRADIENT` to vgg in the tree's
 #           `tetraleaf-simd/src/arch/{neon,avx2,avx512}.rs` (IN PLACE: run it only in a synced copy, which the next
 #           sync restores; the files are restored at the end), builds `p2p_blocks` and runs it on one core
@@ -100,7 +100,7 @@ do_groups() {
     [ "$(uname)" = Linux ] && pin="taskset -c 2"
     saved=$(mktemp -d)
     cp "${files[@]}" "$saved/"
-    for g in ${GROUPS:-4,2 8,4 8,8}; do
+    for g in ${VG_SETS:-4,2 8,4 8,8}; do
         vg=${g%,*} vgg=${g#*,}
         for f in "${files[@]}"; do
             sed -i.bak -E "s/^(pub\(crate\) const (HELMHOLTZ|YUKAWA)_VG: usize = )[0-9]+;/\1$vg;/;
