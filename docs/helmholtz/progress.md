@@ -10410,3 +10410,23 @@ request, using this template:
 - **Coordination:** Kathleen beside the Kathleen lane's group D jobs (its OK); locust after group F's hold (agreed), handed to
   group G at 22:48; paused 23:55–07:35 for the usage limit (the trace and the M6 ran unattended).
 - **Follow-ups:** CH9.2 (several charge vectors per call), off the list; CH9.1d2 (Yukawa, complex k, CH6.1i, group G's Also).
+
+## 2026-12-19: CH9.1d2 Yukawa, complex k and CH6.1i (and A22)
+- **Done** (`/next-task CH9.1d`, the solo session; overlapped with d1 by the user): the matrix's rows at Yukawa and complex k
+  under group D's defaults on Kathleen and locust, group G's Also (B14/B15's sphere rows), M26 at Yukawa and M33 crosschecked
+  on both and box-measured on the M6, CH6.1i and A22; `ch9-1d-runs.sh`'s `d2-*` steps (the grid in four `srun` streams on a
+  4-node job), `tools/helmholtz/tasks/ch6-1i-runs.sh`. Report `helmholtz-ch9-1d.md` §10, record `tasks/CH9.1d.md`.
+- **Findings:**
+  - Ours ÷ FMM3D 0.36 (Kathleen, 39 runs) and 0.30 (locust, 39), none flagged; a third off matched (FMM3D's error steps,
+    and Yukawa at κD = 100 where FMM3D misses its eps).
+  - M33 within ε (≤ 0.009 ε at every target); M26 at Yukawa within ε against the direct sum (the M6: 0.022 ε, worst box 1.79 ε),
+    while the crosscheck's FMM3D reference at 10⁻¹² floors at 3.3·10⁻⁸ at κD = 100: not a trusted path at strong damping.
+  - Group G's rule: Laplace's sphere build 1.82 → 0.37 s at p = 8 (Kathleen); ours ÷ `lfmm3d` now 0.17–0.34 (`default`).
+  - CH6.1i: the rule kept, ≤ 1.138× Rotation (AVX-512) and 1.112× (NEON), ≤ 0.264 ε; the excess the deepest wave level's
+    truncation (iprec 3 no better).
+  - A22: 12.5 ε off → 65.5 ε on, level 5 (the form on 25/34 classes), a face box with 8 targets, on AVX-512 and AVX2 alike.
+- **Checks:** see the PR (the selftests, `repo-checks.py`, `bash -n`, `shellcheck`; no Rust changed).
+- **Decisions:** as d1's 1–10 (decision 10: separate PRs); CH6.1i's reading fixed before its runs (kept by it).
+- **Deviations:** A22 first ran random charges (rerun on the constant density); CH6.1i's pair chain not rerun (the plan).
+- **Laplace:** no code touched.
+- **Follow-ups:** none new.

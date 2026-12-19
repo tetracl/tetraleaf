@@ -700,13 +700,9 @@ task's full line is in its record or report and its progress entry
 - [x] **CH6.2i Laplace's plane-wave M2L on the coarse levels.** Report:
   `tetraleaf-validate/results/helmholtz-ch6-2i.md`. The split by child in Laplace's level call, bit
   for bit, D9 on three machines; signed off 2026-11-09 ("ok, 1–3 as recommended").
-- [ ] **CH6.1i The rule's iprec 2 near Laplace at 10⁻⁶.** *Done when:* CH6.1e's precision at
-  ε ≥ 10⁻⁶ (iprec 2 at the level's degree) re-checked on W1 and W4's clusters at 10⁵ points at kD and
-  κD ≤ 1, where the FMM errs 1.107–1.156× Rotation's on both paths (CH2.1d2b's report §3.3; CH6.1e
-  measured at most 1.070 on CH3.1c's cases), with the pair evidence and the FMM's (the H6 gate's §7);
-  the rule kept with the ratio stated, or changed, for sign-off (Auto takes these waves by default, D8). Also (the H5 gate's second run, its triage, the user, 2026-12-08: "Accept all (Recommended)"; review 2026-12-08, A22): the form's worst box beside its ℓ2 (W1@16 500 + 3i, 10⁻⁸, AVX-512: 12.5 ε with the form off, 65.5 ε at ε_l), its level and class named by one `helmholtz_boxes --levels` run with the form off and on; the `form` tables gain the box ratio.
-  *Needs:* CH6.1e. Added at CH2.1d2b (its question 3, signed off 2026-12-02: "Q1-3 as
-  recommended"), off the priority list.
+- [x] **CH6.1i The rule's iprec 2 near Laplace at 10⁻⁶.** With CH9.1d2, `helmholtz-ch9-1d.md` §10.4–§10.5. The rule kept:
+  ≤ 1.138× Rotation (AVX-512), 1.112× (NEON), ≤ 0.26 ε; the excess the deepest wave level's truncation, iprec 3 no better. A22:
+  the worst box level 5's (the form on 25/34 classes), 65.5 ε; `ch5-4-tables.py form` prints the box ratio. No sign-off.
 - [x] **H6.G Gate.** `/milestone-gate H6`. Report: `docs/helmholtz/gates/H6.md`. Closed
   2026-11-12 (the user: "Run first, then close (Recommended)", then all as recommended): the
   large cases at 10⁻⁷ and 10⁻⁸ verified (Kathleen job 633000: errors 0.45–0.84× Rotation's,
@@ -1325,38 +1321,16 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
 - [x] **CH9.1c1 The report's tools.** `tasks/CH9.1c1.md`. `compare`'s "Levels", `ch9-1c-tables.py`, the stage `trace`.
 - [x] **CH9.1c2 The report from the campaign.** `helmholtz-ch9-1c.md`. Ours rerun at 94e4059f on both machines (B38):
   ours ÷ FMM3D 0.44 / 0.46 (Kathleen), 0.33 / 0.34 (locust); all 9 flags the build, follow-up CH4.7.
-- [ ] **CH9.1d The matrix beyond the two-hour budget.** Added at CH9.1a1 (the user on #344, 2026-12-13, given in the Kathleen lane and relayed by it: Q1 "Yes", Q2 "Yes", Q3 "the two-hour budget (Kathleen lane's proposal)"), off the priority list and not
-  in H9.G's *Needs*. *Done when:* the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run
-  or each closed with a reason, among them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D
-  builds on the density cases), B14 and B15 (Laplace at p = 8 and 12 under its defaults beside `lfmm3d`, a sphere's
-  surface and the constant density), B16 (CH4.4b's mapping under the default), M16 (W1 constant at kD = 350, 700), M21
-  (W2 constant at kD = 750, 1000, the worst box in §9.1's measure, with B24), M22 (W1 constant near kD = 2πn); the H2
-  gate's M26 (the volume grid's constant density, real k and Yukawa) and B19 (the constant density's all-target ℓ2);
-  the H5 gate's M33 (the grid under complex k) and M18 (real k at 30–40 points per wavelength); A18's and A20's other
-  rows; tier 1's kD = 30, 250 and W3 at N = 10⁶, kD = 500, W4 at kD = 1 and 100; the rest of tier 2; tier 6; D1's six ε
-  and the four splits on the core rows. Report CH9.1a1's dry-run times (`helmholtz-ch9-1a.md`). *Needs:* CH9.1a2 (for its
-  rows), CH9.1b, CH7.6. *Machines:* Kathleen, locust. Also (CH9.1c2): CH9.1b's multi-node rows rerun at the closing
-  defaults (the top's cap 1 GiB, `MultipoleBuffers::Shared`; CH9.1b ran 4 GiB and `PerLevel`); its rows read as CH9.1c2's
-  (µs below 0.1 s, one run at several ε counted once); FMM3D's locust reference with SCTL vectorised there, or stated
-  scalar (CH9.1c2 §5: `fastker`'s direct kernels compile to scalar code and libm calls on aarch64). Also (the H9 gate, G9; the user, 2026-12-17: "1-4 as recommended"): proposal §9.2's H6 row, per level at 10⁻⁷ and
-  10⁻⁸: the per-level table of the exponential M2L against FMM3D's from CH9.1b's `lv-w1-100` (FMM3D's timed builds
-  per level at the matched eps, in the archive) beside ours' "Levels" at 10⁻⁸, then the rows `lv-w1-500` and `lv-w3-100`.
-  Also (CH9.1a2a §3): `v8-w1-500` and `v8-w3-100` on `fastker` alone (FMM3D's `default` cannot allocate its plane-wave
-  workspace with 8 vectors at N ≥ 2·10⁶), Kathleen's `v8-w1-500` grid without its 3·10⁻³ (killed at 188 GB): its matches
-  from the remaining eps, named in the report; the `memory` rows beside FMM3D's launch peak, two measures (CH9.1c).
-  Also (group G): the B14/B15 Laplace sphere rows rerun after group G (its empty-box rule and the threaded plan: the build at p = 8
-  was 2.75× p = 12's on Kathleen, the leaf size 64 against 128 and the empty boxes' entries; `helmholtz-group-g.md` §2, §3).
-  Also (CH9.1a2b2): `ch9-1c-tables.py`'s `expected_outputs` taught the `laplace` run (`laplace-<id>/`,
-  `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
-  On the priority list from 2026-12-17, item 7 (the H9 gate, question 4). Split on 2026-12-18 at its plan
-  (`tasks/CH9.1d.md`, decision 1, taken as recommended; standing rule, 2026-12-17) into CH9.1d1 and CH9.1d2.
+- [x] **CH9.1d The matrix beyond the two-hour budget.** Done in CH9.1d1 (#425) and CH9.1d2, report `helmholtz-ch9-1d.md`,
+  record `tasks/CH9.1d.md` (its *Done when* and Alsos there, from CH9.1a1, CH9.1c2, the H9 gate's G9, CH9.1a2a, CH9.1a2b2 and
+  group G). Every row of `ch9-1-matrix.txt` run or closed with a reason; the user's cut of locust's run (2026-12-18).
 - [x] **CH9.1d1 Real k and Laplace.** `helmholtz-ch9-1d.md`. Ours ÷ FMM3D 0.35 on Kathleen (216 runs), 0.29 on locust (224;
   the user's cut of 2026-12-18, the NEON accuracy on the M6); every flag the build on small trees but 8 vectors (CH9.2); within
   ε at every target, worst box within D1 25.8 ε (M22 just past it 37.9 ε); G9, B11, B14–B16, M16, M18, M21, M22, M26
   (real k), B19, A20 answered. No sign-off.
-- [ ] **CH9.1d2 Yukawa, complex k and CH6.1i.** *Done when:* the `ck-*`, `ckc-*`, `yk-*`, `m26-yk-*` and `m33-*` rows
-  run under group D's defaults, and CH6.1i's runs (its *Done when* and A22's Also), in the same report. *Needs:* CH9.1d1,
-  group D, CH6.1e. *Machines:* Kathleen, locust.
+- [x] **CH9.1d2 Yukawa, complex k and CH6.1i.** `helmholtz-ch9-1d.md` §10. Ours ÷ FMM3D 0.36 (Kathleen) and 0.30 (locust),
+  none flagged; M33 within ε; M26 at Yukawa within ε against the direct sum (FMM3D's 10⁻¹² reference floors at κD = 100);
+  B14/B15's sphere after group G 0.17–0.34; CH6.1i's rule kept (≤ 1.14× Rotation); A22 named (level 5, 65.5 ε). No sign-off.
 - [ ] **CH9.2 Several charge vectors per call.** Added at CH9.1d1 (its trace of `v8-w3-100` at 10⁻³, taken as recommended;
   standing rule, 2026-12-17), off the list. With 8 vectors in one call ours' evaluation costs 7.7× one vector's on W3 at
   kD = 100 (Kathleen 4 × 10: P2P 11.3 s against FMM3D's 5.5 s, the RCR levels 4–5 9.3 s against FMM3D's 0.9 s at level 5),

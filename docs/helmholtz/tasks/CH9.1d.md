@@ -240,26 +240,9 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
 - The Laplace sphere's build at p = 8: the leaf of 64 points and the empty boxes (the locust lane's counts), group G's
   (CH4.0g, CH4.0k, in flight): a pointer in the report, no Also (the locust lane, 2026-12-18).
 
-## Pending runs (paused 2026-12-18 23:55 for the usage limit; fmm-8a resumes the session)
-- Kathleen: done (every step). No hold.
-- locust: the campaign done (16:09–22:48). **Not run yet: the trace of its 5 flagged cases** (the list at
-  `/data/ucahtbe/runs/ch9-1d/l/trace/trace.txt`; from the locust tree `/data/ucahtbe/fmm/tbetcke/h-ch9-1d`, built,
-  `GATE=1 tools/helmholtz/ch9-1-runs.sh /data/ucahtbe/runs/ch9-1d/l/trace trace`, ~10 min). Its ledger queue line was
-  dropped at the pause: re-add it on resume, run when locust is free, fetch into `fmm-archive/locust/runs/ch9-1d/l/trace`.
-- The M6 (accuracy only, untimed): `ch9-1d-runs.sh m6` running (PID 80978, in `m21-750`'s reference at the pause), then
-  `m6-t1` started by `fmm-archive/m6/runs/ch9-1d/m6-t1-chain.sh` (detached, PID 71087, the same watchdog; log `m6-t1.log`).
-  Both write into `fmm-archive/m6/runs/ch9-1d/m6`.
-
-## What is left (on resume)
-1. CH9.1d1: the locust trace (above); the M6's tables (`ch9-1c-tables.py boxes <m6> --cross-dir <Kathleen merged>`); the
-   report `tetraleaf-validate/results/helmholtz-ch9-1d.md` (the draft's PENDING marks: locust's traces, the M6 rows); its
-   builder, prose and tables copied to `fmm-archive/m6/runs/ch9-1d/report-builder/` (`build_report.py` reads its
-   `prose/`, `k-tables/`, `l-tables/`, `m6-tables/` beside it: copy it back to a scratch directory or point its `S` there;
-   the tables come from the archive's `merged/` directories by `ch9-1c-tables.py`); the
-   roadmap (tick CH9.1d1, the parent's line stays open for d2), the progress entry, `/verify`, the self-review, the PR
-   ready and merged on green.
-2. CH9.1d2 (after d1): the `ck-*`, `ckc-*`, `yk-*`, `m26-yk-*`, `m33-*` rows under group D's defaults (#420 merged) on
-   Kathleen and locust, `m26-yk-*` also on the M6 (NEON, ours only, as `m6`), and CH6.1i (its plan still to write).
+## Pending runs
+None. CH9.1d1 merged (#425); CH9.1d2's runs all done 2026-12-19 11:31 (Kathleen 693931, 693933, 693934, 693951, 693952;
+locust `l2`; the M6 `m6-d2` and CH6.1i), archived; the ledger's holds removed.
 
 ## Open questions
 None (each taken as recommended above).
