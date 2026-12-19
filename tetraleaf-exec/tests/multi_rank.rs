@@ -68,17 +68,18 @@
 //! near pairs (U pairs and each leaf with itself) and V pairs, and per run the build and
 //! the evaluation time (the slowest rank; the evaluation the median of the eight) with the
 //! share of the moves (`BuildTimings::redistribute`, `StageTimings::forward_charges` and
-//! `backward_output`), the slowest rank's time on the references and their checks per queue, and the test's
-//! wall time, reported and never asserted. A barrier precedes every timed build,
-//! so that no rank's time includes the references or checks.
+//! `backward_output`), the slowest rank's time on the references and their checks per
+//! queue, and the test's wall time, reported and never asserted. A barrier precedes every
+//! timed build, so that no rank's time includes the references or checks.
 //!
 //! Its own executable, because it initialises MPI; ignored, because it needs release
-//! mode. By hand at 1, 2, 4 and 8 ranks, under an external timeout (macOS loopback flags of
-//! the root `CLAUDE.md`):
+//! mode. By hand at 1, 2, 4 and 8 ranks, under an external timeout of 2,700 s, its bound
+//! (Helmholtz CHA.23: 1,540, 1,739, 1,272 and 1,062 s at 1, 2, 4 and 8 ranks on one
+//! Kathleen node; 2 ranks the slowest) (macOS loopback flags of the root `CLAUDE.md`):
 //!
 //! ```text
 //! cargo test -p tetraleaf-exec --release --test multi_rank --no-run
-//! RUST_MIN_STACK=8388608 timeout 1800 mpirun --mca btl_tcp_if_include lo0 \
+//! RUST_MIN_STACK=8388608 timeout 2700 mpirun --mca btl_tcp_if_include lo0 \
 //!     --mca oob_tcp_if_include lo0 -n 4 target/release/deps/multi_rank-<hash> \
 //!     --ignored --nocapture
 //! ```

@@ -38,7 +38,7 @@ Two waste terms:
   counter j; runs are queued until the queued references reach P (or the workload ends), then each rank computes its
   references for the queued runs (no collective inside), compares, and one all-reduce (sum; each slot written by one rank)
   brings the results (values differing, φ/∇φ relative L2 and max differences, one-rank errors) to rank 0, which prints and
-  checks exactly as before. Memory: the queued runs' gathered outputs, at most ⌈P/2⌉ runs × 25.6 MB per rank.
+  checks exactly as before. Memory: the queued runs' gathered outputs, at most P runs × 25.6 MB per rank (runs on kept references add none), and the kept references (at 8 ranks about 64 MB per rank; corrected at the self-review, the plan said ⌈P/2⌉ runs).
 - **References reused.** A rank keeps the references it computed for a single-vector run under the key (precision, p, the
   variant's strategy and mode, near rule, resolved strategy) until the eight-vector variant of the same key takes them (then
   dropped); at one rank a single-vector run is its own reference, kept the same way. The key holds everything the one-rank
@@ -85,18 +85,45 @@ Constraint 1: no library code changes; Laplace's outputs untouched (the test che
 the test checks; its oracle is unchanged. MPI rules: no collective inside a branch only some ranks take (the references run
 between collectives on every rank; each rank's verdict all-reduced as before).
 
-## Progress
-- Implemented in 4b3e9935 (the test file alone). On the M6 (correctness, a reduced variant set by a temporary edit, reverted):
-  1, 2 and 3 ranks pass; a fault in the point-order reference on rank 1 (2 ranks) and in the union reference on rank 2
-  (3 ranks) fails the test on every rank with rank 0 listing the failures.
+## Results
+- **Implemented** (4b3e9935; self-review fixes 36fcb0ad): the test file alone, as planned. The self-review (one subagent)
+  found no blocker; fixed: from 16 ranks a one-vector run could still be queued when its eight-vector variant looked for its
+  kept references (computed again, the kept ones never used, `cache.is_empty()` failing), now a flush before each
+  eight-vector variant; at one rank the kept entry held the outputs twice; module docs and field docs. Recorded, not changed:
+  at one rank the eight-vector runs are now checked against the one-vector runs of the same settings (the multi-rank `Fmm` on
+  a one-rank world, `Auto` resolved alike, overlap on odd vectors) rather than a separate one-rank build per vector; each is
+  the crate's guarantee, and at P ≥ 2 the references are the original's builds.
+- **Fault check** (the M6, a reduced variant set by a temporary edit, reverted): a fault in the point-order reference on rank 1
+  (2 ranks) and in the union reference on rank 2 (3 ranks) failed the test on every rank, rank 0 listing the failures; 1, 2, 3
+  ranks pass without the fault (also after 36fcb0ad).
+- **Kathleen job 694025** (node-c11a-011, `singlenode`, 4b3e9935, release, one thread per rank, `--bind-to core`, BLAS 1):
+  every check passes at every rank count, 70 of 70 rows each, 0 values differing from the union.
+
+  | ranks | before (s; group G, `main` 9390844a) | now (s) | now ÷ before |
+  | ---: | ---: | ---: | ---: |
+  | 1 | — | 1,540 | — |
+  | 2 | 3,757 / 3,832 | 1,739 | 0.45–0.46 |
+  | 4 | 3,410 | 1,272 | 0.37 |
+  | 8 | 3,291 | 1,062 | 0.32 |
+
+  The references' share (8 ranks): 780 s of 1,062, the slowest rank per flush; the Plummer sphere at p = 18 dominates (each
+  of its references 170–190 s: eight one-thread evaluations of N = 10⁵), and the first batched f64 p = 18 build fills the
+  table cache (53 s). The model's 21 R at 8 ranks assumed equal references; the flush waits for its slowest. A further cut
+  would need fewer cases (option 2), which changes the gate's measures; not taken.
+- **The bound**: `timeout 2700` (the slowest, 2 ranks' 1,739 s, × 1.3 rounded up to the quarter hour), in the module docs'
+  command and tetraleaf-exec `CLAUDE.md` ("Tests and MPI", "Before finishing").
+- **Kathleen job (final commit)**: pending, below.
 
 ## Pending runs
-- Kathleen job 694025 (`singlenode`, one node, `run.sbatch`): the release build, then `multi_rank` at 8, 4, 2 and 1 ranks in
-  turn, each under `timeout 3600`, `mpirun --bind-to core`, BLAS at 1 thread; output `logs/tetraleaf-run-694025.out` under the
-  Kathleen root. Decides the stated bound.
+- Kathleen, the final commit: `multi_rank` at 16 and 8 ranks (`run.sbatch`, `timeout 2700`): 16 is the case of the
+  self-review's fix.
 
 ## Decisions taken as recommended
 - The cut: option 1 (spread and reuse the references, every case kept) (recommended; standing rule, 2026-12-17).
+- The bound: 2,700 s, the slowest measured rank count × 1.3 rounded up to a quarter hour (recommended; standing rule,
+  2026-12-17).
+- One rank's eight-vector references: the one-vector runs' outputs, not a separate one-rank build (recommended; standing
+  rule, 2026-12-17): the crate's guarantee either way, and 20 references fewer at one rank.
 
 ## Open questions
 None (the standing rule).
