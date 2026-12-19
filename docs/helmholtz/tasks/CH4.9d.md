@@ -93,8 +93,17 @@ entry points' code may differ (checked by `entry_points.py diff`). D9 is the `ki
 evaluation at four degrees, A against B); the D9 anchor set is not rerun: no other entry point changes (shown by the diff).
 Risk: a closure written inline might still be outlined by LLVM; the `calls` check shows it.
 
+## Members and checkpoints
+- 836f96bb plan; 4ac3e6f7 the leaf bodies without closures over the layer (the x86_64 cross-build's `entry_points.py calls`
+  lists no leaf closure; AVX-512's `load3` `map` remains, CHA.24), `entry_points.py calls`, `laplace_leaf`, the runs script.
+  A first fix that kept closures (called directly) left them outlined: a closure defined in an `#[inline(always)]` body
+  inherits no target feature.
+
 ## Pending runs
-(filled in step 6)
+- Kathleen job 694009 (`singlenode`, 3 h, slow nodes excluded; submitted 2026-12-19 13:08): `run.sbatch
+  'tools/helmholtz/tasks/ch4-9d-runs.sh ../detached-3efc2bb2 . /scratch/scratch/ucahtbe/fmm/runs/ch4-9d build tests leaf
+  kinds'`, A = `src/detached-3efc2bb2` (`main` 3efc2bb2), B = `src/tbetcke_h-ch4-9d` (4ac3e6f7). Output
+  `/scratch/scratch/ucahtbe/fmm/runs/ch4-9d/`, log `logs/tetraleaf-run-694009.out`. Decides the acceptance (all of it).
 
 ## Open questions
 None (standing rule, 2026-12-17).
