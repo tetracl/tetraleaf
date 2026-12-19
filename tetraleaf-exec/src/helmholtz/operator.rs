@@ -26,7 +26,7 @@
 //! | M2L under [`HelmholtzM2l::PlaneWave`] | `tetraleaf_tables::helmholtz::plane_wave::merge::PlaneWaveM2l`, merge and shift on the levels with a quadrature, RCR on the others |
 //! | P2L | `tetraleaf_ref::helmholtz::leaf::p2l` in the source leaf's units, at (ĉ(t\|s), r̂(t\|s)) |
 //! | M2P | `tetraleaf_ref::helmholtz::leaf::m2p` in the target leaf's units, at (ĉ(s\|t), r̂(s\|t)) |
-//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz` on the ISA of the [`P2pChoice`], or `tetraleaf_ref::helmholtz::p2p::p2p` for [`P2pChoice::Reference`], in the target leaf's units, the sources mapped as ĉ(s\|t) + r̂(s\|t) u |
+//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_many` (every vector in one call, Helmholtz CH9.2b; Yukawa's `evaluate_yukawa_many` over its columns) on the ISA of the [`P2pChoice`], or `tetraleaf_ref::helmholtz::p2p::p2p` for [`P2pChoice::Reference`], in the target leaf's units, the sources mapped as ĉ(s\|t) + r̂(s\|t) u |
 //!
 //! A box of level l holds r_l φ̃ in its own units, as a leaf's chunk does (CONVENTIONS
 //! §3.13 and §3.15, "Level units"; `tetraleaf_tables::helmholtz`, "Levels and units"). P2L
@@ -79,11 +79,14 @@
 //! Laplace's operator does: `tetraleaf_simd::P2pKernel::evaluate_helmholtz` (Helmholtz CH3.4b)
 //! on the default ISA of the machine (`Isa::detect`) or on a named one, and
 //! [`P2pChoice::Reference`] keeps `tetraleaf_ref::helmholtz::p2p::p2p`, the trusted slower
-//! path. The kernel takes one vector of all the leaf's targets per call: the charges of
-//! vector v, Re q and Im q of a source together (the chunk's own strengths for one vector,
-//! gathered into scratch for several), and the output chunk's planes as they lie, since the
-//! potentials of output columns 2v and 2v + 1 are 2 n_t adjacent values and their gradients
-//! 2 n_t adjacent triples, the kernel's layout. Each ISA is within the kernel's accuracy
+//! path. The kernel takes every vector of all the leaf's targets in one call
+//! (`P2pKernel::evaluate_helmholtz_many`, Helmholtz CH9.2b; for one vector `evaluate_helmholtz`
+//! itself): the chunk's charges as they lie (each source's m vectors, Re q and Im q together),
+//! and the output chunk's planes as they lie, since the potentials of output columns 2v and
+//! 2v + 1 are 2 n_t adjacent values after vector v − 1's and their gradients 2 n_t adjacent
+//! triples, the kernel's layout; each vector's output is the one-vector call's bits (the pair's
+//! values that do not depend on the charge are formed once per pair and shared by the
+//! vectors). Each ISA is within the kernel's accuracy
 //! contract of the reference (docs/design/simd-p2p.md §4.12), and `Isa::Scalar` is the
 //! reference bit for bit. For one machine, ISA and build the output is deterministic, the
 //! same at every thread count and on P ranks (constraint 2);
@@ -493,7 +496,8 @@
 //! real vector of one plane, so the tables take one plane and c m vectors (m with real charges;
 //! 2m with complex ones, Re q⁰, Im q⁰, …, the storage of [`Densities`]' two planes per vector),
 //! and so do P2L (`leaf::p2l_yukawa`), M2P (`leaf::m2p_yukawa`, output column j for charge
-//! column j) and P2P (`P2pKernel::evaluate_yukawa`, or `p2p::p2p_yukawa` under
+//! column j) and P2P (`P2pKernel::evaluate_yukawa_many` over every column in one call, Helmholtz
+//! CH9.2b, each column `evaluate_yukawa`'s bits; or `p2p::p2p_yukawa` per column under
 //! [`P2pChoice::Reference`]); P2M is the batched kernel as for real and complex k (Helmholtz
 //! CH2.1c: `LeafP2m` restates `p2m_yukawa` per real column), and so is L2P (Helmholtz CH2.1e:
 //! `LeafL2p` restates `l2p_yukawa` per real local).
@@ -1810,7 +1814,8 @@ struct Scratch<T: SimdScalar> {
     mapped: Vec<[T; 3]>,
     /// One vector's charges.
     charges: Vec<Complex<T>>,
-    /// One vector's charges for the P2P kernel, Re q and Im q per source.
+    /// One real column's charges of a Yukawa chunk (Yukawa's P2L and its reference P2P; the P2P
+    /// kernels read the chunk itself since Helmholtz CH9.2b).
     strengths: Vec<T>,
     /// One leaf's dipole moments as complex triples (Helmholtz CH9.0b1); empty without dipoles.
     moments: Vec<[Complex<T>; 3]>,
@@ -5774,7 +5779,7 @@ impl<T: SimdScalar> Kernel<T> {
             return self.p2p_yukawa((k.im, scale), points, sources, targets, output, buffers);
         }
         if self.densities.sources().has_charges() {
-            self.p2p_charges(k, points, sources, targets, output, (charges, strengths));
+            self.p2p_charges(k, points, sources, targets, output, charges);
         }
         if self.densities.sources().has_dipoles() {
             // The dipoles' terms after the charges': by the kernel (Helmholtz CH9.0c2a), or by the
@@ -5856,7 +5861,7 @@ impl<T: SimdScalar> Kernel<T> {
         sources: &[T],
         targets: &[[T; 3]],
         output: &mut [T],
-        (charges, strengths): (&mut [Complex<T>], &mut [T]),
+        charges: &mut [Complex<T>],
     ) {
         let n = points.len();
         let Some(kernel) = &self.p2p else {
@@ -5873,41 +5878,31 @@ impl<T: SimdScalar> Kernel<T> {
         let (m, nt) = (d.vectors(), targets.len());
         // The real columns of a vector's charges: 1 (real) or 2 (complex).
         let c = d.columns() / m;
-        // The potentials of every output column, then their gradients (CONVENTIONS §3.13).
+        // Every vector in one call (Helmholtz CH9.2b): the chunk's charges, point-major, m
+        // vectors of c values per source; the outputs' columns c_out v + part, vector after
+        // vector, the potentials then the gradients (CONVENTIONS §3.13), each vector's two
+        // planes the one-vector call's bits.
+        let charges = &sources[3 * n..3 * n + c * m * n];
+        let charges = if c == 1 {
+            HelmholtzCharges::Real(charges)
+        } else {
+            HelmholtzCharges::Complex(charges)
+        };
         let (potentials, gradients) = output.split_at_mut(d.output_columns() * nt);
-        for v in 0..m {
-            let charges = if m == 1 {
-                &sources[3 * n..3 * n + c * n]
-            } else {
-                assert!(
-                    c * n <= strengths.len(),
-                    "a leaf has {n} source points, more than max_leaf_points = {}",
-                    strengths.len() / 2
-                );
-                let w = &mut strengths[..c * n];
-                for (j, q) in w.chunks_exact_mut(c).enumerate() {
-                    q.copy_from_slice(&sources[d.charge_index(n, j, v, 0)..][..c]);
-                }
-                &*w
-            };
-            let charges = if c == 1 {
-                HelmholtzCharges::Real(charges)
-            } else {
-                HelmholtzCharges::Complex(charges)
-            };
-            let re = d.output_column(v, 0);
-            let potential = &mut potentials[re * nt..(re + 2) * nt];
-            let gradient = self
-                .gradients
-                .then(|| &mut gradients.as_chunks_mut::<3>().0[re * nt..(re + 2) * nt]);
-            kernel.evaluate_helmholtz(k, points, charges, targets, potential, gradient);
-        }
+        debug_assert_eq!(d.output_column(m - 1, 1) + 1, 2 * m);
+        let potential = &mut potentials[..2 * m * nt];
+        let gradient = self
+            .gradients
+            .then(|| &mut gradients.as_chunks_mut::<3>().0[..2 * m * nt]);
+        kernel.evaluate_helmholtz_many(k, points, charges, m, targets, potential, gradient);
     }
 
-    /// Yukawa's P2P at κ̂ = `kappa` (module documentation, "Yukawa"): per real charge column j
-    /// into output column j, by the kernel or the reference; `points` the sources in the
-    /// target's units. With dipoles (Helmholtz CH9.0b1) then column j's moments times `scale`
-    /// (r̂(s|t)), by the kernel (Helmholtz CH9.0c2a) or the reference.
+    /// Yukawa's P2P at κ̂ = `kappa` (module documentation, "Yukawa"): every real charge column j
+    /// into output column j, by the kernel in one call over the columns (Helmholtz CH9.2b) or by
+    /// the reference column by column; `points` the sources in the target's units. With dipoles
+    /// (Helmholtz CH9.0b1) then column j's moments times `scale` (r̂(s|t)), by the kernel
+    /// (Helmholtz CH9.0c2a) or the reference: each column takes its charges' terms, then its
+    /// dipoles', as the one-column calls did.
     fn p2p_yukawa(
         &self,
         (kappa, scale): (T, T),
@@ -5920,21 +5915,39 @@ impl<T: SimdScalar> Kernel<T> {
         let d = &self.densities;
         let (n, nt, c) = (points.len(), targets.len(), d.columns());
         let (potentials, gradients) = output.split_at_mut(d.output_columns() * nt);
-        for j in 0..c {
-            if d.sources().has_dipoles() {
+        if d.sources().has_charges() {
+            match &self.p2p {
+                // The chunk's charges, point-major (c per source); the output columns one after
+                // the other.
+                Some(kernel) => kernel.evaluate_yukawa_many(
+                    kappa,
+                    points,
+                    &sources[3 * n..3 * n + c * n],
+                    c,
+                    targets,
+                    &mut potentials[..c * nt],
+                    self.gradients
+                        .then(|| &mut gradients.as_chunks_mut::<3>().0[..c * nt]),
+                ),
+                None => {
+                    for j in 0..c {
+                        let potential = &mut potentials[j * nt..(j + 1) * nt];
+                        let gradient = self
+                            .gradients
+                            .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
+                        let charges = Self::charge_column(sources, n, c, j, strengths);
+                        p2p::p2p_yukawa(kappa, points, charges, targets, potential, gradient);
+                    }
+                }
+            }
+        }
+        if d.sources().has_dipoles() {
+            for j in 0..c {
                 self.moment_column(sources, n, j, scale, real_moments);
-            }
-            let potential = &mut potentials[j * nt..(j + 1) * nt];
-            let mut gradient = self
-                .gradients
-                .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
-            if d.sources().has_charges() {
-                let gradient = gradient.as_deref_mut();
-                self.p2p_yukawa_charges(
-                    kappa, j, points, sources, targets, potential, gradient, strengths,
-                );
-            }
-            if d.sources().has_dipoles() {
+                let potential = &mut potentials[j * nt..(j + 1) * nt];
+                let gradient = self
+                    .gradients
+                    .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
                 // By the kernel (Helmholtz CH9.0c2a), or by the reference.
                 let moments = &real_moments[..n];
                 match &self.p2p {
@@ -5949,43 +5962,28 @@ impl<T: SimdScalar> Kernel<T> {
         }
     }
 
-    /// Yukawa's P2P of real charge column j into `potential` and `gradient`, by the kernel or the
-    /// reference.
-    #[allow(clippy::too_many_arguments)]
-    fn p2p_yukawa_charges(
-        &self,
-        kappa: T,
+    /// Real charge column j of a Yukawa chunk of n points with c columns: the chunk's own values
+    /// for one column, else copied into `strengths`.
+    fn charge_column<'a>(
+        sources: &'a [T],
+        n: usize,
+        c: usize,
         j: usize,
-        points: &[[T; 3]],
-        sources: &[T],
-        targets: &[[T; 3]],
-        potential: &mut [T],
-        gradient: Option<&mut [[T; 3]]>,
-        strengths: &mut [T],
-    ) {
-        let (n, c) = (points.len(), self.densities.columns());
-        {
-            let charges = if c == 1 {
-                &sources[3 * n..4 * n]
-            } else {
-                assert!(
-                    n <= strengths.len(),
-                    "a leaf has {n} source points, more than max_leaf_points = {}",
-                    strengths.len() / 2
-                );
-                let w = &mut strengths[..n];
-                for (i, q) in w.iter_mut().enumerate() {
-                    *q = sources[3 * n + i * c + j];
-                }
-                &*w
-            };
-            match &self.p2p {
-                Some(kernel) => {
-                    kernel.evaluate_yukawa(kappa, points, charges, targets, potential, gradient);
-                }
-                None => p2p::p2p_yukawa(kappa, points, charges, targets, potential, gradient),
-            }
+        strengths: &'a mut [T],
+    ) -> &'a [T] {
+        if c == 1 {
+            return &sources[3 * n..4 * n];
         }
+        assert!(
+            n <= strengths.len(),
+            "a leaf has {n} source points, more than max_leaf_points = {}",
+            strengths.len() / 2
+        );
+        let w = &mut strengths[..n];
+        for (i, q) in w.iter_mut().enumerate() {
+            *q = sources[3 * n + i * c + j];
+        }
+        w
     }
 
     /// For each of the `nt` targets of vector v: loads its two output columns as complex

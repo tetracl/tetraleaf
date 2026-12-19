@@ -355,6 +355,162 @@ impl<T: SimdScalar> P2pKernel<T> {
         );
     }
 
+    /// Helmholtz P2P of several charge vectors (Helmholtz CH9.2b): for each of `vectors` = m
+    /// charge vectors, the terms of [`evaluate_helmholtz`](Self::evaluate_helmholtz) at every
+    /// target. The charges are [`HelmholtzCharges`] holding each source's m vectors one after the
+    /// other (real: `q[j m + v]`; complex: Re q and Im q of vector v of source j at
+    /// `q[2 (j m + v)]` and `q[2 (j m + v) + 1]`), the order of CONVENTIONS §3.15's leaf chunks;
+    /// `potential` holds 2 m n values for n targets, vector after vector, each its real plane
+    /// then its imaginary one (`potential[2 v n + i]` = Re φᵢ of vector v, `potential[(2 v + 1)
+    /// n + i]` = Im φᵢ), and `gradient`, if given, likewise 2 m n gradients.
+    ///
+    /// Vector v of the result equals [`evaluate_helmholtz`](Self::evaluate_helmholtz) of vector
+    /// v's charges into its two planes bit for bit, on every ISA: each (target, source) pair forms
+    /// the values that do not depend on the charge (ρ, r, e^{ik r} and, with gradients, the
+    /// gradient's factors) once and then gives every vector exactly the steps
+    /// `evaluate_helmholtz` gives it, in source order (design §4.14). Every guarantee of
+    /// `evaluate_helmholtz`, its accuracy contract included, therefore holds per vector. The
+    /// vector kernels hold a group of up to 8 vectors (the ISAs' group constants, with and without
+    /// gradients); one vector runs `evaluate_helmholtz` itself.
+    ///
+    /// # Panics
+    ///
+    /// As [`evaluate_helmholtz`](Self::evaluate_helmholtz), with m times the values per source
+    /// and per target; and if `vectors` is zero.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "`evaluate_helmholtz`'s and `evaluate_yukawa`'s shape with the count of vectors"
+    )]
+    pub fn evaluate_helmholtz_many(
+        &self,
+        k: Complex<T>,
+        sources: &[[T; 3]],
+        charges: HelmholtzCharges<'_, T>,
+        vectors: usize,
+        targets: &[[T; 3]],
+        potential: &mut [T],
+        gradient: Option<&mut [[T; 3]]>,
+    ) {
+        assert!(
+            k.re.is_finite() && k.im.is_finite() && k.re >= T::zero() && k.im >= T::zero(),
+            "Helmholtz P2P needs a finite wavenumber k with Re k ≥ 0 and Im k ≥ 0, got {} + {}i",
+            k.re.to_f64(),
+            k.im.to_f64()
+        );
+        assert!(vectors > 0, "`vectors` must be at least 1");
+        let (charges, complex) = match charges {
+            HelmholtzCharges::Real(q) => {
+                check_pair(
+                    vectors * sources.len(),
+                    q.len(),
+                    "sources × vectors",
+                    "charges",
+                );
+                (q, false)
+            }
+            HelmholtzCharges::Complex(q) => {
+                check_pair(
+                    2 * vectors * sources.len(),
+                    q.len(),
+                    "sources × vectors × 2",
+                    "charges",
+                );
+                (q, true)
+            }
+        };
+        check_pair(
+            2 * vectors * targets.len(),
+            potential.len(),
+            "targets × vectors × 2",
+            "potential",
+        );
+        if let Some(gradient) = gradient.as_deref() {
+            check_pair(
+                2 * vectors * targets.len(),
+                gradient.len(),
+                "targets × vectors × 2",
+                "gradient",
+            );
+        }
+        if vectors == 1 {
+            T::p2p_helmholtz(
+                self.isa, k.re, k.im, complex, sources, charges, targets, potential, gradient,
+            );
+        } else {
+            T::p2p_helmholtz_many(
+                self.isa, k.re, k.im, complex, sources, charges, vectors, targets, potential,
+                gradient,
+            );
+        }
+    }
+
+    /// Yukawa P2P of several real charge columns (Helmholtz CH9.2b): for each of `columns` = m
+    /// columns, the terms of [`evaluate_yukawa`](Self::evaluate_yukawa) at every target, the
+    /// charges point-major (`charges[j m + v]`, the order of CONVENTIONS §3.15's Yukawa leaf
+    /// chunks), `potential` and `gradient`, if given, column after column (`potential[v n + i]`
+    /// for n targets).
+    ///
+    /// Column v of the result equals [`evaluate_yukawa`](Self::evaluate_yukawa) of column v bit
+    /// for bit, on every ISA: each (target, source) pair forms ρ, r, e^{−κr} and, with gradients,
+    /// its factors once and gives every column exactly the steps `evaluate_yukawa` gives it
+    /// (design §4.14); every guarantee of `evaluate_yukawa` holds per column. One column runs
+    /// `evaluate_yukawa` itself.
+    ///
+    /// # Panics
+    ///
+    /// As [`evaluate_yukawa`](Self::evaluate_yukawa), with m times the values per source and
+    /// per target; and if `columns` is zero.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "`evaluate_helmholtz`'s and `evaluate_yukawa`'s shape with the count of vectors"
+    )]
+    pub fn evaluate_yukawa_many(
+        &self,
+        kappa: T,
+        sources: &[[T; 3]],
+        charges: &[T],
+        columns: usize,
+        targets: &[[T; 3]],
+        potential: &mut [T],
+        gradient: Option<&mut [[T; 3]]>,
+    ) {
+        assert!(
+            kappa.is_finite() && kappa >= T::zero(),
+            "Yukawa P2P needs a finite wavenumber κ ≥ 0, got {}",
+            kappa.to_f64()
+        );
+        assert!(columns > 0, "`columns` must be at least 1");
+        check_pair(
+            columns * sources.len(),
+            charges.len(),
+            "sources × columns",
+            "charges",
+        );
+        check_pair(
+            columns * targets.len(),
+            potential.len(),
+            "targets × columns",
+            "potential",
+        );
+        if let Some(gradient) = gradient.as_deref() {
+            check_pair(
+                columns * targets.len(),
+                gradient.len(),
+                "targets × columns",
+                "gradient",
+            );
+        }
+        if columns == 1 {
+            T::p2p_yukawa(
+                self.isa, kappa, sources, charges, targets, potential, gradient,
+            );
+        } else {
+            T::p2p_yukawa_many(
+                self.isa, kappa, sources, charges, columns, targets, potential, gradient,
+            );
+        }
+    }
+
     /// Helmholtz dipole P2P (Helmholtz CH9.0c1): adds the potential d · ∇_y e^{ik|x−y|}/|x − y|
     /// of real or complex point dipoles, and optionally its gradient, at each target
     /// (CONVENTIONS §3.15, "Dipole sources"), as `tetraleaf_ref::helmholtz::p2p::p2p_dipoles`

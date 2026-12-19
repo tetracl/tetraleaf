@@ -403,6 +403,42 @@ mod sealed {
             gradient: Option<&mut [[Self; 3]]>,
         );
 
+        /// [`P2pKernel::evaluate_helmholtz_many`](crate::P2pKernel::evaluate_helmholtz_many) in
+        /// this precision, with lengths and k already checked (Helmholtz CH9.2b).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `P2pKernel::evaluate_helmholtz_many`, plus the ISA"
+        )]
+        fn p2p_helmholtz_many(
+            isa: AvailableIsa,
+            re_k: Self,
+            im_k: Self,
+            complex: bool,
+            sources: &[[Self; 3]],
+            charges: &[Self],
+            m: usize,
+            targets: &[[Self; 3]],
+            potential: &mut [Self],
+            gradient: Option<&mut [[Self; 3]]>,
+        );
+
+        /// [`P2pKernel::evaluate_yukawa_many`](crate::P2pKernel::evaluate_yukawa_many) in this
+        /// precision, with lengths and κ ≥ 0 already checked (Helmholtz CH9.2b).
+        #[expect(
+            clippy::too_many_arguments,
+            reason = "the shape of `P2pKernel::evaluate_yukawa_many`, plus the ISA"
+        )]
+        fn p2p_yukawa_many(
+            isa: AvailableIsa,
+            kappa: Self,
+            sources: &[[Self; 3]],
+            charges: &[Self],
+            m: usize,
+            targets: &[[Self; 3]],
+            potential: &mut [Self],
+            gradient: Option<&mut [[Self; 3]]>,
+        );
+
         /// [`P2pKernel::evaluate_helmholtz_dipoles`](crate::P2pKernel::evaluate_helmholtz_dipoles)
         /// in this precision, with lengths and k already checked (Helmholtz CH9.0c1):
         /// `moments` holds six values per source if `complex`, else three.
@@ -684,6 +720,40 @@ mod sealed {
         }
 
         #[inline]
+        fn p2p_helmholtz_many(
+            isa: AvailableIsa,
+            re_k: f32,
+            im_k: f32,
+            complex: bool,
+            sources: &[[f32; 3]],
+            charges: &[f32],
+            m: usize,
+            targets: &[[f32; 3]],
+            potential: &mut [f32],
+            gradient: Option<&mut [[f32; 3]]>,
+        ) {
+            arch::p2p_helmholtz_many_f32(
+                isa, re_k, im_k, complex, sources, charges, m, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
+        fn p2p_yukawa_many(
+            isa: AvailableIsa,
+            kappa: f32,
+            sources: &[[f32; 3]],
+            charges: &[f32],
+            m: usize,
+            targets: &[[f32; 3]],
+            potential: &mut [f32],
+            gradient: Option<&mut [[f32; 3]]>,
+        ) {
+            arch::p2p_yukawa_many_f32(
+                isa, kappa, sources, charges, m, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
         fn p2p_helmholtz_dipoles(
             isa: AvailableIsa,
             re_k: f32,
@@ -942,6 +1012,40 @@ mod sealed {
         ) {
             arch::p2p_helmholtz_f64(
                 isa, re_k, im_k, complex, sources, charges, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
+        fn p2p_helmholtz_many(
+            isa: AvailableIsa,
+            re_k: f64,
+            im_k: f64,
+            complex: bool,
+            sources: &[[f64; 3]],
+            charges: &[f64],
+            m: usize,
+            targets: &[[f64; 3]],
+            potential: &mut [f64],
+            gradient: Option<&mut [[f64; 3]]>,
+        ) {
+            arch::p2p_helmholtz_many_f64(
+                isa, re_k, im_k, complex, sources, charges, m, targets, potential, gradient,
+            );
+        }
+
+        #[inline]
+        fn p2p_yukawa_many(
+            isa: AvailableIsa,
+            kappa: f64,
+            sources: &[[f64; 3]],
+            charges: &[f64],
+            m: usize,
+            targets: &[[f64; 3]],
+            potential: &mut [f64],
+            gradient: Option<&mut [[f64; 3]]>,
+        ) {
+            arch::p2p_yukawa_many_f64(
+                isa, kappa, sources, charges, m, targets, potential, gradient,
             );
         }
 

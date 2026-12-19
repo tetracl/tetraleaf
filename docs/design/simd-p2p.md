@@ -1077,6 +1077,34 @@ padded tail's), real moments at real k, for f32 φ, f32 φ and ∇φ, f64 φ, an
 Complex moments and damping add up to 96 instructions; the record lists every entry point. No
 source loop contains a call. The kernel's cost per pair is CH9.0c2's to measure.
 
+### 4.14 The Helmholtz family's several charge vectors (Helmholtz CH9.2b)
+
+`P2pKernel::evaluate_helmholtz_many` and `evaluate_yukawa_many` add m charge vectors' terms (Yukawa: m real columns) in one
+call, the inputs and outputs in the leaf chunks' layout (CONVENTIONS §3.15): each source's m vectors one after the other
+(`QP` values each: 1 real, 2 complex), each vector's `OP` output planes after the previous vector's. They exist because one
+call per vector forms the pair's expensive values m times: in the FMM of CH9.1d1's `v8-w3-100` the P2P with 8 vectors cost
+8.1× one vector's (`tetraleaf-validate/results/helmholtz-ch9-2.md`).
+
+**The split.** The pair kernels `Helmholtz` and `Yukawa` implement `SharedPair`: `shared` forms what does not depend on the
+charge (Helmholtz: ρ, r, θ, sin θ, cos θ, E where damped, and with gradients f where damped and ρ²; Yukawa: ρ, r, e, and with
+gradients f and ρ²), `add` the rest (§4.10's and §4.12's steps after those values), and their `pair` is `shared` then `add`.
+The body `p2p_shared_many` runs the loop of Laplace's several vectors (`p2p_many_body`, Phase 6 T5: groups of VG vectors, blocks of K
+target vectors, the padded tail) with `shared` once per source and target vector and `add` per vector of the group.
+
+**Bits and contract.** A lane's values for vector v are the one-vector kernel's on v's charges, operation for operation: the
+shared values are the same function of r² however often they are formed, and `add` is the one-vector kernel's remaining
+steps. So vector v equals `evaluate_helmholtz` (`evaluate_yukawa`) of vector v bit for bit on every ISA, for every K, VG and
+grouping, and §4.10's and §4.12's contracts hold per vector unchanged; m = 1 runs the one-vector kernel itself. Tested by
+`tests/p2p/helmholtz_many.rs` (the public calls on every ISA) and `src/arch/tests.rs` (every K and VG against the skeleton).
+
+**Groups.** The accumulators are 2 (Helmholtz potential), 8 (with gradients), 1 or 4 (Yukawa) registers per vector and
+target vector, beside the sine and cosine's and the exponential's constants (§4.12). Groups of 8 vectors, with and
+without gradients (`HELMHOLTZ_VG`, `HELMHOLTZ_VG_GRADIENT`, `YUKAWA_VG`, `YUKAWA_VG_GRADIENT` = 8 on every vector ISA,
+K = 1: `HELMHOLTZ_K`, `YUKAWA_K`), measured against (4, 2) and (8, 4) by `tetraleaf-validate`'s `p2p_blocks` on AVX2,
+AVX-512 and NEON: with gradients the group spills its accumulators, yet forming the shared values once for 8 vectors
+instead of 4 times costs less (the report §2). The scalar
+path forms the reference's term once per pair and adds every vector's as the one-vector loop does.
+
 ## 5. The crate `tetraleaf-simd`
 
 Directory `tetraleaf-simd/`, package `tetraleaf-simd`, library `tetraleaf_simd`, a default member.

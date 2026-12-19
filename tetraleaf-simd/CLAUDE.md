@@ -22,6 +22,8 @@ Map (kernel: task, contract, tests):
 - `evaluate_yukawa` (CH2.4b, §4.10), `evaluate_helmholtz` with `HelmholtzCharges` (CH3.4b, §4.12),
   `evaluate_helmholtz_dipoles`/`evaluate_yukawa_dipoles` with `HelmholtzMoments` (CH9.0c1, §4.13), on
   the skeleton `arch::p2p::p2p_skeleton` with its pair kernels; scalar paths in `arch::scalar`.
+- `evaluate_helmholtz_many`, `evaluate_yukawa_many` (CH9.2b, §4.14; `arch::many`'s entry points, the body
+  `arch::p2p::p2p_shared_many` over `SharedPair`), `tests/p2p/helmholtz_many.rs`.
 
 ## Rules
 - Read docs/CONVENTIONS.md before changing any formula; never change a convention here.
@@ -39,6 +41,13 @@ Map (kernel: task, contract, tests):
   `tests/p2p/many.rs` against `evaluate`, `src/arch/tests.rs` every K and group against
   `p2p_body`); m = 1 runs `evaluate`. The charges are point-major (m per source), the
   outputs vector after vector.
+- `P2pKernel::evaluate_helmholtz_many` and `evaluate_yukawa_many` (Helmholtz CH9.2b; design §4.14) give every
+  (target, vector) exactly the instruction sequence `evaluate_helmholtz` (`evaluate_yukawa`) gives that vector: the pair
+  kernels' `SharedPair::shared` values (nothing that depends on the charge) are formed once per source and target vector
+  and shared by a group of vectors (`HELMHOLTZ_VG*`, `YUKAWA_VG*` per ISA), `add` is the rest of `pair`, and `pair` stays
+  `shared` then `add`; nothing per vector may contract or reorder. Vector v equals the one-vector call bit for bit on every
+  ISA, every K and group (tested); m = 1 runs the one-vector kernel. Keep a change to `Helmholtz` or `Yukawa` in `shared`
+  or `add`, never in `pair`.
 - `P2pKernel::evaluate_dipoles` (Phase 6 T8) keeps the semantics of
   `tetraleaf_ref::p2p::p2p_dipoles` as `evaluate` keeps `p2p`'s (+=, no 1/(4π), sources in
   input order, chunk and target-position invariance, r² = 0 skipped; the scalar path bit for

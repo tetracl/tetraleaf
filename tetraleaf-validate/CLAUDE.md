@@ -144,7 +144,9 @@ Laplace (records in `docs/phaseN/`, reports in `results/`):
 - P2P kernels (Phase 3S C3S.6; device rows Phase 4 T6; `--isa` Phase 6 T6): `p2p_kernels`,
   `p2p_device`; `tests/p2p_kernels.rs`. The leaf kernels against the reference per point, one thread, L2P bit-checked first
   (Helmholtz CH4.9d): `laplace_leaf`; `tools/helmholtz/tasks/ch4-9d-runs.sh`, `ch4-9d-tables.py`. The P2P kernels per call, one thread, every
-  ISA, with a hash of every output bit (Helmholtz CHA.24): `p2p_blocks`; `tools/helmholtz/tasks/cha-24-runs.sh`, `cha-24-tables.py`.
+  ISA, with a hash of every output bit (Helmholtz CHA.24): `p2p_blocks`; `tools/helmholtz/tasks/cha-24-runs.sh`, `cha-24-tables.py`;
+  its kinds `helmholtz cq 8`, `yukawa`, `yukawa 8` (Helmholtz CH9.2b, their charges from a stream of their own so the earlier
+  kinds' bits stay): `tools/helmholtz/tasks/ch9-2-runs.sh groups`, `ch9-2-tables.py groups`.
 - Device kernels and the device FMM (Phase 4 T5–T13, Phase 4S T7, Phase 6 T7; `results/phase4-m3max.md`,
   docs/design/device-path.md §18): `device_fmm`, `peaks`; the device examples; `tests/device_fmm.rs`
   (feature `cuda`; `cpu` until Helmholtz CHA.19). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`; CH7.5e: its part `auto` (the device
@@ -258,6 +260,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - The final comparison's report (CH9.1c2; `results/helmholtz-ch9-1c.md`): `compare` prints ours' seconds to the microsecond
   below 0.1 s; `ch9-1c-tables.py` reads FMM3D's seconds from the launch logs, counts one run at several ε once, and
   `versus` sets a rerun beside its campaign.
+- Several vectors per call (CH9.2; `results/helmholtz-ch9-2.md`): `tools/helmholtz/tasks/ch9-2-runs.sh` (`levels`, `groups`,
+  `v8`, `one`), `ch9-2-tables.py` (`levels`, `groups`, `kinds`).
 - The matrix beyond the two-hour budget (CH9.1d1; `results/helmholtz-ch9-1d.md`): `tools/helmholtz/tasks/ch9-1d-runs.sh`'s
   steps (SKIP, the M6's `m6`); `ch9-1-runs.sh`'s BOXES_STUDY and the stage `eps` taking EPS; `ch9-1c-tables.py`'s `levels`
   (G9), `memory`, `laplace`, `fft`, `boxes` and the potentials-only rows in `compare`.

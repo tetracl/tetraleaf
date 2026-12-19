@@ -28,8 +28,8 @@ use super::avx512::Avx512;
 #[cfg(target_arch = "aarch64")]
 use super::neon::Neon;
 use super::p2p::{
-    Helmholtz, HelmholtzDipole, Yukawa, YukawaDipole, p2p_body, p2p_dipoles_body, p2p_many_body,
-    p2p_skeleton,
+    Helmholtz, HelmholtzDipole, SharedPair, Yukawa, YukawaDipole, p2p_body, p2p_dipoles_body,
+    p2p_many_body, p2p_shared_many, p2p_skeleton,
 };
 use super::{Simd, scalar::Scalar};
 use crate::{Isa, SimdScalar};
@@ -1232,6 +1232,200 @@ fn p2p_many_body_is_the_single_body_vector_by_vector() {
         "p2p_many_body_is_the_single_body_vector_by_vector",
         f64,
         p2p_many_matches_single
+    );
+}
+
+/// A problem of several vectors for the shared body: `QP` charge planes and `OP` output planes
+/// per vector, m vectors.
+struct ManyProblem<'a, T> {
+    p: &'a P2pProblem<T>,
+    charges: &'a [T],
+    m: usize,
+    potential: &'a [T],
+    gradient: &'a [[T; 3]],
+}
+
+/// The one-vector skeleton with `pair` on each vector of `q` in turn: the bits of the outputs,
+/// vector after vector.
+#[inline(never)]
+fn single_vectors<T, S, P, const QP: usize, const OP: usize, const G: bool>(
+    s: S,
+    pair: P,
+    q: &ManyProblem<'_, T>,
+) -> Vec<u64>
+where
+    T: SimdScalar,
+    S: Simd<T>,
+    P: SharedPair<T, S, QP, OP>,
+{
+    let (n_s, n_t, m) = (q.p.sources.len(), q.p.targets.len(), q.m);
+    let mut want = (Vec::new(), Vec::new());
+    for v in 0..m {
+        let charges: Vec<[T; QP]> = (0..n_s)
+            .map(|j| core::array::from_fn(|i| q.charges[(j * m + v) * QP + i]))
+            .collect();
+        let planes = v * OP * n_t..(v + 1) * OP * n_t;
+        let mut phi = q.potential[planes.clone()].to_vec();
+        let mut g = if G {
+            q.gradient[planes].to_vec()
+        } else {
+            Vec::new()
+        };
+        p2p_skeleton::<T, S, P, QP, OP, 1, G>(
+            s,
+            pair,
+            &q.p.sources,
+            &charges,
+            &q.p.targets,
+            &mut phi,
+            &mut g,
+        );
+        want.0.extend(phi);
+        want.1.extend(g);
+    }
+    output_bits(&want)
+}
+
+/// The shared body with `pair`, K blocks and groups of VG: the bits of the outputs.
+#[inline(never)]
+fn shared_vectors<
+    T,
+    S,
+    P,
+    const QP: usize,
+    const OP: usize,
+    const K: usize,
+    const VG: usize,
+    const G: bool,
+>(
+    s: S,
+    pair: P,
+    q: &ManyProblem<'_, T>,
+) -> Vec<u64>
+where
+    T: SimdScalar,
+    S: Simd<T>,
+    P: SharedPair<T, S, QP, OP>,
+{
+    let (n_s, n_t, m) = (q.p.sources.len(), q.p.targets.len(), q.m);
+    let len = OP * m * n_t;
+    let mut phi = q.potential[..len].to_vec();
+    let mut g = if G {
+        q.gradient[..len].to_vec()
+    } else {
+        Vec::new()
+    };
+    p2p_shared_many::<T, S, P, QP, OP, K, VG, G>(
+        s,
+        pair,
+        &q.p.sources,
+        &q.charges[..QP * m * n_s],
+        m,
+        &q.p.targets,
+        &mut phi,
+        &mut g,
+    );
+    output_bits(&(phi, g))
+}
+
+/// Every (K, VG) of the shared body with `pair` against the one-vector skeleton.
+fn shared_kernel<T, S, P, const QP: usize, const OP: usize, const G: bool>(
+    s: S,
+    pair: P,
+    q: &ManyProblem<'_, T>,
+    what: &str,
+) where
+    T: SimdScalar,
+    S: Simd<T>,
+    P: SharedPair<T, S, QP, OP>,
+{
+    let want = single_vectors::<T, S, P, QP, OP, G>(s, pair, q);
+    let got = [
+        (
+            (1, 1),
+            shared_vectors::<T, S, P, QP, OP, 1, 1, G>(s, pair, q),
+        ),
+        (
+            (1, 2),
+            shared_vectors::<T, S, P, QP, OP, 1, 2, G>(s, pair, q),
+        ),
+        (
+            (1, 8),
+            shared_vectors::<T, S, P, QP, OP, 1, 8, G>(s, pair, q),
+        ),
+        (
+            (2, 4),
+            shared_vectors::<T, S, P, QP, OP, 2, 4, G>(s, pair, q),
+        ),
+        (
+            (4, 2),
+            shared_vectors::<T, S, P, QP, OP, 4, 2, G>(s, pair, q),
+        ),
+    ];
+    for ((k, vg), bits) in got {
+        assert_eq!(
+            bits,
+            want,
+            "{} {what}: K = {k}, VG = {vg}, n_t = {}, m = {}, gradients {G}",
+            S::ISA,
+            q.p.targets.len(),
+            q.m
+        );
+    }
+}
+
+/// The shared body of several vectors (Helmholtz CH9.2b) with Helmholtz's or Yukawa's pair
+/// kernel equals the one-vector skeleton with the same kernel vector by vector bit for bit,
+/// for every K (1, 2, 4) and group (1, 2, 4, 8), real and complex charges, real and damped k
+/// (Yukawa: κ), at target counts across every block and tail and vector counts across every
+/// group and its tails.
+fn shared_many_matches_single<T: SimdScalar, S: Simd<T>>(s: S) {
+    let mut rng = SplitMix64::new(0x5eed_092b);
+    let (re_k, im_k) = (T::from_f64(1.5), T::from_f64(0.5));
+    for n_t in [0, 1, S::W - 1, S::W, 2 * S::W + 1, 4 * S::W + 3] {
+        for m in [1, 2, 3, 5, 9] {
+            let p = rng.p2p_problem::<T>(11, n_t);
+            let n_s = p.sources.len();
+            let charges: Vec<T> = (0..2 * m * n_s).map(|_| rng.signed()).collect();
+            let potential: Vec<T> = (0..2 * m * n_t).map(|_| rng.signed()).collect();
+            let gradient: Vec<[T; 3]> = (0..2 * m * n_t)
+                .map(|_| [0; 3].map(|_| rng.signed::<T>()))
+                .collect();
+            let q = ManyProblem {
+                p: &p,
+                charges: &charges,
+                m,
+                potential: &potential,
+                gradient: &gradient,
+            };
+            let real = Helmholtz::<_, false>::new(s, re_k, T::zero());
+            let damped = Helmholtz::<_, true>::new(s, re_k, im_k);
+            let yukawa = Yukawa::new(s, im_k);
+            shared_kernel::<T, S, _, 1, 2, false>(s, real, &q, "real q, real k");
+            shared_kernel::<T, S, _, 1, 2, true>(s, real, &q, "real q, real k");
+            shared_kernel::<T, S, _, 2, 2, false>(s, real, &q, "complex q, real k");
+            shared_kernel::<T, S, _, 2, 2, true>(s, real, &q, "complex q, real k");
+            shared_kernel::<T, S, _, 1, 2, false>(s, damped, &q, "real q, damped k");
+            shared_kernel::<T, S, _, 1, 2, true>(s, damped, &q, "real q, damped k");
+            shared_kernel::<T, S, _, 2, 2, false>(s, damped, &q, "complex q, damped k");
+            shared_kernel::<T, S, _, 2, 2, true>(s, damped, &q, "complex q, damped k");
+            shared_kernel::<T, S, _, 1, 1, false>(s, yukawa, &q, "Yukawa");
+            shared_kernel::<T, S, _, 1, 1, true>(s, yukawa, &q, "Yukawa");
+        }
+    }
+}
+
+#[test]
+fn p2p_shared_many_is_the_single_skeleton_vector_by_vector() {
+    on_every_isa!(
+        "p2p_shared_many_is_the_single_skeleton_vector_by_vector",
+        f32,
+        shared_many_matches_single
+    );
+    on_every_isa!(
+        "p2p_shared_many_is_the_single_skeleton_vector_by_vector",
+        f64,
+        shared_many_matches_single
     );
 }
 
