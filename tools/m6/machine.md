@@ -20,7 +20,7 @@ Homebrew's hwloc 2.15.0 does not finish its `darwin` topology discovery on the M
 three core levels; `hwloc__darwin_build_perflevel_cache_level`): `lstopo` and every
 `MPI_Init` hang. Every MPI run and every `cargo test` of an MPI crate runs with
 `HWLOC_COMPONENTS=-darwin`. hwloc then reports no cores and Open MPI no slots, so launches
-map by slot (root `CLAUDE.md`, "MPI"):
+map by slot (root `AGENTS.md`, "MPI"):
 
 - correctness, the CI list (`.github/scripts/run-mpi-tests.sh`):
   `PRTE_MCA_rmaps_default_mapping_policy=slot:OVERSUBSCRIBE`;

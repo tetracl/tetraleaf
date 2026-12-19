@@ -11,7 +11,7 @@ redirect). Every crate was renamed, package, library and directory alike:
 | spike packages `nd-fmm-spike-<name>` | `tetraleaf-spike-<name>` |
 
 for `<name>` in math, ref, tables, plan, exec, simd, kernels, bench and validate. The live
-files (code, manifests, CI, tools, skills, the CLAUDE.md files, CONVENTIONS.md, the roadmap
+files (code, manifests, CI, tools, skills, the crate notes, CONVENTIONS.md, the roadmap
 and the other design documents) carry the new names. The records keep the old ones, and their
 paths: this document below this note, the progress log, the task plans, gate reports and
 reviews, the phase briefs, the spike reports and every `results/` file. Read `fmm-exec/src/…`
@@ -23,7 +23,7 @@ The workspace as its manifests have it on 2026-12-18 (Helmholtz CHA.9, group I,
 `docs/helmholtz/tasks/group-i.md`; reviews 2026-11-24 K1, 2026-12-08 K14, 2026-12-14 C16,
 `docs/reviews/`). This section is kept current; the text after it ("The record") is the record
 the rename note names, in the old names. On any conflict the manifests (the root `Cargo.toml`
-and its comments, each crate's `Cargo.toml`), root `CLAUDE.md` and the crates' CLAUDE.md files win.
+and its comments, each crate's `Cargo.toml`), root `AGENTS.md` and the crates' `NOTES.md` files win.
 
 Twelve members, every one a default member but tetraleaf-kernels (the default and `--workspace`
 checks build it without a backend); `spikes/` is a workspace of its own (`exclude`, Helmholtz
@@ -113,8 +113,8 @@ The Helmholtz modules:
   L2L, Rotation's M2L), `helmholtz_diagonal` (the diagonal form), `helmholtz_plane_wave` (the
   exponential M2L).
 
-The rules of §5.1, as they hold now, are root `CLAUDE.md`'s ("Working rules", "Layout", "MPI",
-"Checks") and each crate's CLAUDE.md. Among them: `unsafe` only in tetraleaf-simd's `arch` modules
+See `AGENTS.md` for workspace rules and each crate's `NOTES.md` for technical details.
+The workspace permits `unsafe` only in tetraleaf-simd's `arch` modules
 and ISA dispatch, in tetraleaf-kernels, in `tetraleaf-node/src/window.rs` and in `spikes/`, enforced
 by `[lints.rust] unsafe_code`: `"forbid"` in eight crates (octree, math, ref, tables, exec, validate,
 bench, test-support), `"deny"` in tetraleaf-plan (the counting allocator of

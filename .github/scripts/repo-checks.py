@@ -9,8 +9,8 @@ Usage: python3 .github/scripts/repo-checks.py   (from the repository root; exits
   (review 2026-12-14, T12).
 - CubeCL pins: `spikes/Cargo.toml`'s cubecl, cubek-matmul and cubek-std requirements equal the root
   `Cargo.toml`'s, and its cubek-fft is cubek-std's version (review 2026-12-14, U12).
-- CLAUDE.md sizes: every crate's CLAUDE.md at most MAX_BYTES and no line over MAX_LINE characters,
-  so that the harness loads it whole (review 2026-12-03, K11; review 2026-12-14, K15).
+- Documentation sizes: AGENTS.md and each crate's NOTES.md at most MAX_BYTES and no line
+  over MAX_LINE characters (review 2026-12-03, K11; review 2026-12-14, K15).
 - Tool paths: every `tools/helmholtz/…` and `tools/scaling/…` path a tracked text file names
   exists, so that each record's reproduction line stays valid (review 2026-11-12, K2).
 
@@ -108,9 +108,9 @@ def check_pins(root):
     return errors
 
 
-def check_claude_md(root):
+def check_doc_sizes(root):
     errors = []
-    for path in sorted(root.glob("tetraleaf-*/CLAUDE.md")):
+    for path in [root / "AGENTS.md", *sorted(root.glob("tetraleaf-*/NOTES.md"))]:
         data = path.read_bytes()
         if len(data) > MAX_BYTES:
             errors.append(f"{path.relative_to(root)}: {len(data)} bytes, more than {MAX_BYTES}")
@@ -151,7 +151,7 @@ def main():
     root = Path(__file__).resolve().parents[2]
     failed = False
     for title, check in (("MPI tests", check_mpi_tests), ("CubeCL pins", check_pins),
-                         ("CLAUDE.md sizes", check_claude_md), ("tool paths", check_tool_paths)):
+                         ("documentation sizes", check_doc_sizes), ("tool paths", check_tool_paths)):
         errors = check(root)
         print(f"{title}: {'ok' if not errors else f'{len(errors)} problem(s)'}")
         for error in errors:

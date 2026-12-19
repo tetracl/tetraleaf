@@ -1,5 +1,9 @@
 # Helmholtz FMM roadmap
 
+> Historical record. Use [the project roadmap](../roadmap.md) and
+> [AGENTS.md](../../AGENTS.md) for new work. The procedures, approvals
+> and checkboxes below describe the previous workflow.
+
 The tasks of `docs/design/helmholtz-fmm-proposal.md` (draft 0.8), Section 10, in the order
 `/next-task` takes them. The proposal is the full record: each task's *Done when* condenses
 its acceptance criterion in the §10 table, and where the two differ the proposal wins.

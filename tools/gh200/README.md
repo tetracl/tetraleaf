@@ -40,7 +40,7 @@ repository spack's newest `rust` is 1.96.0 (1.97.1 on `develop`), and the curren
 was 1.99.0. The version is the root `rust-toolchain.toml`'s, which CI, Kathleen and the
 development Mac read too (Helmholtz CHA.15): `env.sh` refuses to load without it, so source
 it in the repository root (the scripts that source it from elsewhere pass
-`TETRALEAF_REPO_ROOT`). To bump it, change the file (root `CLAUDE.md`, "Build environment")
+`TETRALEAF_REPO_ROOT`). To bump it, change the file (root `AGENTS.md`, "Measurement")
 and rerun `setup.sh`.
 
 ## The linker
@@ -168,7 +168,7 @@ dominated:
 
 ## The benchmark
 
-`tools/bench/run.sh` (Phase 4S T6, tetraleaf-bench/CLAUDE.md) builds `tetraleaf-bench` with the
+`tools/bench/run.sh` (Phase 4S T6, tetraleaf-bench/NOTES.md) builds `tetraleaf-bench` with the
 features of its `--backend` list, sets every BLAS thread variable to 1, sources
 `env.sh` if it is not active, and writes a Markdown report to `bench-results/` under the
 current directory. From the M3 Max, outside the sandbox, after the checks of "GPU

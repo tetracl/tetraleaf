@@ -8,9 +8,8 @@ scheduler and may be shared with other users. `machine.md` has the measured fact
 **Correctness only — never take timings on dps31.** The RTX A4000 runs f64 at about 1/64
 of f32, and the machine may be shared (another user's job ran there at load 53). Use it
 for f64/f32 CUDA correctness tests (x86 CubeCL CPU-runtime checks until Helmholtz CHA.19
-removed the runtime); every timing run stays on locust and Kathleen. It is the per-PR device
-check of `/verify` since CHA.19: a branch that changes device code runs the device suite
-here (`.claude/skills/verify/SKILL.md`, "Device check").
+removed the runtime); every timing run stays on locust and Kathleen. Run the CUDA checks in
+`AGENTS.md` here for changes to device code.
 
 **Everything lives under `/local/betcke`** (local NVMe, ext4). Nothing goes into
 `/home/betcke`, which is an NFS home directory that is nearly full. `env.sh` points
@@ -46,8 +45,7 @@ The scripts are POSIX `sh`, apart from `setup.sh` (bash).
 
 `env.sh` refuses to load without the root `rust-toolchain.toml`, so source it in the
 repository root (scripts that source it from elsewhere pass `TETRALEAF_REPO_ROOT`). To
-bump the Rust toolchain, edit `rust-toolchain.toml` (root `CLAUDE.md`, "Build
-environment") and rerun `setup.sh`.
+bump the Rust toolchain, edit `rust-toolchain.toml` (root `AGENTS.md`, "Measurement") and rerun `setup.sh`.
 
 ## The linker
 

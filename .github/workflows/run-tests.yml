@@ -67,7 +67,7 @@ concurrency:
 #
 # Time (2026-12-12, the user: halve the CI time): run-tests took 15–23 minutes on main, 8 m 43 s
 # of it the build and 7.3 minutes the one-rank runs of the five Helmholtz FMM executables,
-# which run-tests-mpi runs at 2 and 4 ranks and /verify's `cargo test --workspace` runs at one
+# which run-tests-mpi runs at 2 and 4 ranks and the full tier's `cargo test --workspace` runs at one
 # rank on every task. Since then:
 # - the `changes` job lists what a pull request changed (.github/scripts/changed-areas.py):
 #   a pull request of documentation alone runs no job (a skipped job passes the required
@@ -180,9 +180,9 @@ jobs:
         run: cargo doc --no-deps
 
   # The repository's own checks, without a build (Helmholtz CHA.10): every MPI test executable listed
-  # in run-mpi-tests.sh or named one-rank, the spikes' CubeCL pins equal the root's, each crate's
-  # CLAUDE.md within the harness's size, every tools/helmholtz/ and tools/scaling/ path a record names
-  # present. Not behind `changes`: a pull request of documentation alone (a CLAUDE.md, a record) runs
+  # in run-mpi-tests.sh or named one-rank, the spikes' CubeCL pins equal the root's, AGENTS.md and
+  # crate notes within size limits, every tools/helmholtz/ and tools/scaling/ path a record names
+  # present. Not behind `changes`: a pull request of documentation alone (AGENTS.md, a record) runs
   # it too, and a failure here must not skip run-tests (a skipped job passes the required check).
   run-repo-checks:
     name: run-repo-checks
@@ -341,8 +341,8 @@ jobs:
   # tests, tetraleaf-exec's `tests/operator` device tests and `helmholtz_device` on the CubeCL
   # CPU runtime (Phase 4 T4, the H1 gate, Helmholtz CH7.2a); since the runtime was removed no
   # CI job runs device code. CUDA and Metal are compiled and linted here (Metal's backend
-  # compiled out on Linux); the device tests run per pull request by hand on dps31 (CUDA, correctness only)
-  # through `/verify`, on locust, and Metal on the development Mac (root CLAUDE.md, "Checks").
+  # compiled out on Linux). For device changes, run the device tests by hand
+  # on CUDA and Metal hardware as part of the full tier (AGENTS.md, "Checks").
   run-tests-kernels:
     name: run-tests-kernels (device type-checks)
     needs: changes
