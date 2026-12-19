@@ -43,7 +43,8 @@
 //! product and sum apart, so the kernels agree with the host's steps to rounding (each value
 //! within 4 L u A, docs/helmholtz/tasks/CH7.5d1.md) and with a host `mul_add` replica of their
 //! order bit for bit (`tests/kernels/translate/helmholtz_plane_wave.rs`). Merge and gather are
-//! CH7.5a's kernels' arithmetic, restated here on blocks of 2W.
+//! CH7.5a's kernels, on blocks of 2W: shared with Laplace's module since Helmholtz CHA.19a, with
+//! the plan's validation and the scratch (`plane_wave::shared`).
 //!
 //! No atomics: an accumulator, an incoming block and a local column are written by one cube
 //! only, and the local columns of one launch are distinct (checked at the plan's build).
@@ -74,6 +75,9 @@ use crate::common::degree_of;
 use crate::device::{Device, DeviceInfo, Precision};
 use crate::error::KernelError;
 use crate::p2p::cube_grid;
+use crate::plane_wave::shared::{
+    WaveLists, WaveScratch, cube_item, gather_owners, launch_gather, launch_merge, merge_owners,
+};
 use crate::plane_wave::{CHILDREN, DIRECTIONS, NO_BLOCK, PlaneWaveLists, blocks_len};
 
 /// The comptime capacities: the degrees P whose (P + 1)² coefficients the staged multipole and
@@ -426,45 +430,12 @@ pub fn helmholtz_plane_wave_max_degree(info: &DeviceInfo) -> Option<usize> {
 /// The lists of one level call on the device, validated: built once ([`new`](Self::new)).
 #[derive(Debug)]
 pub struct HelmholtzPlaneWavePlan {
-    sources: IndexBuffer,
-    merge_offsets: IndexBuffer,
-    merge_entries: IndexBuffer,
-    gather_shifts: IndexBuffer,
-    gather_offsets: IndexBuffer,
-    gather_entries: IndexBuffer,
-    locals: IndexBuffer,
-    incoming: IndexBuffer,
+    lists: WaveLists,
     planes: usize,
-    nsources: usize,
-    naccumulators: usize,
-    nincoming: usize,
-    nlocals: usize,
-    sources_bound: usize,
-    locals_bound: usize,
-    /// The p, path, source shifts and block length of the tables the plan was validated
-    /// against.
+    /// The p and path of the tables the plan was validated against (their source shifts and
+    /// block length in `lists`).
     p: usize,
     yukawa: bool,
-    source_shifts: usize,
-    block_len: usize,
-}
-
-/// Panics unless `offsets` are CSR offsets from 0 over `entries` entries.
-fn check_csr(what: &str, offsets: &[u32], entries: usize) {
-    assert!(
-        offsets.first() == Some(&0),
-        "HelmholtzPlaneWavePlan: the {what} offsets do not start at 0"
-    );
-    assert!(
-        offsets.windows(2).all(|w| w[0] <= w[1]),
-        "HelmholtzPlaneWavePlan: the {what} offsets decrease"
-    );
-    assert_eq!(
-        *offsets.last().unwrap() as usize,
-        entries,
-        "HelmholtzPlaneWavePlan: the {what} offsets end at {}, not at the {entries} entries",
-        offsets.last().unwrap()
-    );
 }
 
 impl HelmholtzPlaneWavePlan {
@@ -498,147 +469,47 @@ impl HelmholtzPlaneWavePlan {
             },
             "HelmholtzPlaneWavePlan: {planes} multipole planes"
         );
-        let nsources = lists.sources.len();
-        assert!(
-            lists.sources.iter().all(|&s| (s as usize) < sources_bound),
-            "HelmholtzPlaneWavePlan: a source column lies outside the {sources_bound} multipoles"
-        );
-        let naccumulators = lists.merge_offsets.len().saturating_sub(1);
-        assert!(
-            lists.merge_entries.len().is_multiple_of(2),
-            "HelmholtzPlaneWavePlan: two values per merge entry"
-        );
-        check_csr("merge", lists.merge_offsets, lists.merge_entries.len() / 2);
-        for entry in lists.merge_entries.as_chunks::<2>().0 {
-            assert!(
-                (entry[0] as usize) < DIRECTIONS * nsources,
-                "HelmholtzPlaneWavePlan: wave block {} of {nsources} sources",
-                entry[0]
-            );
-            assert!(
-                (entry[1] as usize) < tables.source_shift_count,
-                "HelmholtzPlaneWavePlan: source shift {} of {}",
-                entry[1],
-                tables.source_shift_count
-            );
-        }
-        let nincoming = lists.gather_shifts.len();
-        assert_eq!(
-            lists.gather_offsets.len(),
-            nincoming + 1,
-            "HelmholtzPlaneWavePlan: G + 1 gather offsets"
-        );
-        check_csr("gather", lists.gather_offsets, lists.gather_entries.len());
-        assert!(
-            lists
-                .gather_shifts
-                .iter()
-                .all(|&c| (c as usize) < DIRECTIONS * CHILDREN),
-            "HelmholtzPlaneWavePlan: a child shift beyond the 48"
-        );
-        assert!(
-            lists
-                .gather_entries
-                .iter()
-                .all(|&a| (a as usize) < naccumulators),
-            "HelmholtzPlaneWavePlan: an accumulator beyond the {naccumulators}"
-        );
-        let nlocals = lists.locals.len();
-        assert_eq!(
-            lists.incoming.len(),
-            DIRECTIONS * nlocals,
-            "HelmholtzPlaneWavePlan: six incoming blocks per local item"
-        );
-        assert!(
-            lists
-                .incoming
-                .iter()
-                .all(|&g| g == NO_BLOCK || (g as usize) < nincoming),
-            "HelmholtzPlaneWavePlan: an incoming block beyond the {nincoming}"
-        );
-        assert!(
-            lists.locals.iter().all(|&t| (t as usize) < locals_bound),
-            "HelmholtzPlaneWavePlan: a local column lies outside the {locals_bound} locals"
-        );
         let n = (tables.p + 1) * (tables.p + 1);
-        let w = tables.block_len();
-        for (what, values) in [
-            ("multipoles", sources_bound * planes * n),
-            ("locals", locals_bound * tables.local_planes() * n),
-            ("waves", DIRECTIONS * nsources * w),
-            ("accumulators", naccumulators * w),
-            ("incoming blocks", nincoming * w),
-            ("source shifts", tables.source_shift_count * w),
-        ] {
-            assert!(
-                u32::try_from(values).is_ok(),
-                "HelmholtzPlaneWavePlan: {values} values of {what} exceed the 32-bit index range"
-            );
-        }
-        let mut columns = lists.locals.to_vec();
-        columns.sort_unstable();
-        assert!(
-            columns.windows(2).all(|w| w[0] < w[1]),
-            "HelmholtzPlaneWavePlan: a local column repeats"
-        );
         Ok(Self {
-            sources: device.upload_indices(lists.sources)?,
-            merge_offsets: device.upload_indices(lists.merge_offsets)?,
-            merge_entries: device.upload_indices(lists.merge_entries)?,
-            gather_shifts: device.upload_indices(lists.gather_shifts)?,
-            gather_offsets: device.upload_indices(lists.gather_offsets)?,
-            gather_entries: device.upload_indices(lists.gather_entries)?,
-            locals: device.upload_indices(lists.locals)?,
-            incoming: device.upload_indices(lists.incoming)?,
+            lists: WaveLists::new(
+                device,
+                lists,
+                "HelmholtzPlaneWavePlan",
+                tables.source_shift_count,
+                tables.block_len(),
+                sources_bound,
+                locals_bound,
+                [planes * n, tables.local_planes() * n],
+            )?,
             planes,
-            nsources,
-            naccumulators,
-            nincoming,
-            nlocals,
-            sources_bound,
-            locals_bound,
             p: tables.p,
             yukawa: tables.yukawa,
-            source_shifts: tables.source_shift_count,
-            block_len: w,
         })
     }
 
     /// The sources, each six wave blocks.
     pub fn sources(&self) -> usize {
-        self.nsources
+        self.lists.nsources
     }
 
     /// The accumulators, A.
     pub fn accumulators(&self) -> usize {
-        self.naccumulators
+        self.lists.naccumulators
     }
 
     /// The incoming blocks, G.
     pub fn incoming(&self) -> usize {
-        self.nincoming
+        self.lists.nincoming
     }
 
     /// The local items.
     pub fn locals(&self) -> usize {
-        self.nlocals
+        self.lists.nlocals
     }
 
     /// The bytes on the device.
     pub fn bytes(&self) -> u64 {
-        [
-            &self.sources,
-            &self.merge_offsets,
-            &self.merge_entries,
-            &self.gather_shifts,
-            &self.gather_offsets,
-            &self.gather_entries,
-            &self.locals,
-            &self.incoming,
-        ]
-        .iter()
-        .map(|b| Device::buffer_bytes::<u32>(b.len()))
-        .sum()
+        self.lists.bytes()
     }
 
     /// Panics unless the plan was validated against tables like `tables`.
@@ -646,8 +517,8 @@ impl HelmholtzPlaneWavePlan {
         assert!(
             self.p == tables.p
                 && self.yukawa == tables.yukawa
-                && self.source_shifts == tables.source_shift_count
-                && self.block_len == tables.block_len(),
+                && self.lists.source_shifts == tables.source_shift_count
+                && self.lists.block_len == tables.block_len(),
             "helmholtz_plane_wave: the plan was validated against other tables"
         );
     }
@@ -657,9 +528,7 @@ impl HelmholtzPlaneWavePlan {
 /// the incoming blocks, 2W values per block.
 #[derive(Debug)]
 pub struct HelmholtzPlaneWaveScratch<T: DeviceFloat> {
-    waves: DeviceBuffer<T>,
-    accumulators: DeviceBuffer<T>,
-    incoming: DeviceBuffer<T>,
+    buffers: WaveScratch<T>,
 }
 
 impl<T: DeviceFloat> HelmholtzPlaneWaveScratch<T> {
@@ -673,11 +542,9 @@ impl<T: DeviceFloat> HelmholtzPlaneWaveScratch<T> {
         plan: &HelmholtzPlaneWavePlan,
         tables: &HelmholtzPlaneWaveTables<T>,
     ) -> Result<Self, KernelError> {
-        Self::alloc(
-            device,
-            [plan.nsources, plan.naccumulators, plan.nincoming],
-            tables.block_len(),
-        )
+        Ok(Self {
+            buffers: WaveScratch::alloc(device, plan.lists.widths(), tables.block_len())?,
+        })
     }
 
     /// The buffers of the widest of `plans` with blocks of `block_len` values, which serve
@@ -691,59 +558,38 @@ impl<T: DeviceFloat> HelmholtzPlaneWaveScratch<T> {
         plans: impl IntoIterator<Item = &'a HelmholtzPlaneWavePlan>,
         block_len: usize,
     ) -> Result<Self, KernelError> {
-        let widest = plans.into_iter().fold([0; 3], |[s, a, g], plan| {
-            [
-                s.max(plan.nsources),
-                a.max(plan.naccumulators),
-                g.max(plan.nincoming),
-            ]
-        });
-        Self::alloc(device, widest, block_len)
-    }
-
-    fn alloc(
-        device: &mut Device,
-        [sources, accumulators, incoming]: [usize; 3],
-        w: usize,
-    ) -> Result<Self, KernelError> {
+        let widest = WaveScratch::<T>::widest(plans.into_iter().map(|plan| &plan.lists));
         Ok(Self {
-            waves: device.alloc(DIRECTIONS * sources * w)?,
-            accumulators: device.alloc(accumulators * w)?,
-            incoming: device.alloc(incoming * w)?,
+            buffers: WaveScratch::alloc(device, widest, block_len)?,
         })
     }
 
     /// The bytes of the buffers of a plan of `[sources, accumulators, incoming blocks]` with
     /// blocks of `block_len` values, which [`new`](Self::new) and
     /// [`covering`](Self::covering) allocate.
-    pub fn bytes_of([sources, accumulators, incoming]: [usize; 3], block_len: usize) -> u64 {
-        Device::buffer_bytes::<T>(DIRECTIONS * sources * block_len)
-            + Device::buffer_bytes::<T>(accumulators * block_len)
-            + Device::buffer_bytes::<T>(incoming * block_len)
+    pub fn bytes_of(widths: [usize; 3], block_len: usize) -> u64 {
+        WaveScratch::<T>::bytes_of(widths, block_len)
     }
 
     /// The waves, wave block b at b 2W.
     pub fn waves(&self) -> DeviceSlice<'_, T> {
-        self.waves.as_slice()
+        self.buffers.waves()
     }
 
     /// The accumulators, accumulator a at a 2W.
     pub fn accumulators(&self) -> DeviceSlice<'_, T> {
-        self.accumulators.as_slice()
+        self.buffers.accumulators()
     }
 
     /// The incoming blocks, block g at g 2W.
     pub fn incoming(&self) -> DeviceSlice<'_, T> {
-        self.incoming.as_slice()
+        self.buffers.incoming()
     }
 
-    /// Panics unless the buffers hold at least `plan`'s with blocks of `w` values.
+    /// Panics unless the buffers hold at least `plan`'s with its blocks.
     fn check(&self, plan: &HelmholtzPlaneWavePlan) {
-        let w = plan.block_len;
         assert!(
-            self.waves.len() >= DIRECTIONS * plan.nsources * w
-                && self.accumulators.len() >= plan.naccumulators * w
-                && self.incoming.len() >= plan.nincoming * w,
+            self.buffers.fits(&plan.lists, plan.lists.block_len),
             "helmholtz_plane_wave: the scratch is too small for the plan"
         );
     }
@@ -793,7 +639,7 @@ pub fn outgoing<T: DeviceFloat>(
     scratch: &mut HelmholtzPlaneWaveScratch<T>,
 ) -> Result<(), KernelError> {
     let owners = [
-        plan.sources.as_slice().device(),
+        plan.lists.sources.as_slice().device(),
         tables.nodes.as_slice().device(),
         tables.cos.as_slice().device(),
         tables.sin.as_slice().device(),
@@ -801,27 +647,27 @@ pub fn outgoing<T: DeviceFloat>(
         tables.outgoing_im.as_slice().device(),
         tables.frames.as_slice().device(),
         multipoles.device(),
-        scratch.waves.as_slice().device(),
+        scratch.buffers.waves.as_slice().device(),
     ];
     let (cap, units) = check_step(device, layout, plan, tables, scratch, &owners)?;
     let (p, n) = (tables.p, (tables.p + 1) * (tables.p + 1));
     assert_eq!(
         multipoles.len(),
-        plan.sources_bound * plan.planes * n,
+        plan.lists.sources_bound * plan.planes * n,
         "helmholtz_plane_wave::outgoing: the multipoles hold {} values, not {} columns of {}",
         multipoles.len(),
-        plan.sources_bound,
+        plan.lists.sources_bound,
         plan.planes * n
     );
     assert!(
         u32::try_from(multipoles.offset() + multipoles.len()).is_ok(),
         "helmholtz_plane_wave::outgoing: the multipoles exceed the 32-bit index range"
     );
-    let items = 3 * plan.nsources;
+    let items = 3 * plan.lists.nsources;
     if items == 0 {
         return Ok(());
     }
-    let (sh, sl) = plan.sources.as_slice().binding();
+    let (sh, sl) = plan.lists.sources.as_slice().binding();
     let (nh, nl) = tables.nodes.as_slice().binding();
     let (ch, cl) = tables.cos.as_slice().binding();
     let (zh, zl) = tables.sin.as_slice().binding();
@@ -829,7 +675,7 @@ pub fn outgoing<T: DeviceFloat>(
     let (ih, il) = tables.outgoing_im.as_slice().binding();
     let (fh, fl) = tables.frames.as_slice().binding();
     let (xh, xl) = multipoles.binding();
-    let (wh, wl) = scratch.waves.as_slice().binding();
+    let (wh, wl) = scratch.buffers.waves.as_slice().binding();
     let (x, y) = cube_grid(device.info(), items);
     let client = device.client().clone();
     // SAFETY: every handle is a whole buffer with its element count. Cube c < items reads
@@ -888,47 +734,16 @@ pub fn merge<T: DeviceFloat>(
     tables: &HelmholtzPlaneWaveTables<T>,
     scratch: &mut HelmholtzPlaneWaveScratch<T>,
 ) -> Result<(), KernelError> {
-    let owners = [
-        plan.merge_offsets.as_slice().device(),
-        plan.merge_entries.as_slice().device(),
-        tables.source_shifts.as_slice().device(),
-        scratch.waves.as_slice().device(),
-        scratch.accumulators.as_slice().device(),
-    ];
+    let owners = merge_owners(&plan.lists, &tables.source_shifts, &scratch.buffers);
     let (_, units) = check_step(device, layout, plan, tables, scratch, &owners)?;
-    let items = plan.naccumulators;
-    if items == 0 {
-        return Ok(());
-    }
-    let (oh, ol) = plan.merge_offsets.as_slice().binding();
-    let (eh, el) = plan.merge_entries.as_slice().binding();
-    let (th, tl) = tables.source_shifts.as_slice().binding();
-    let (wh, wl) = scratch.waves.as_slice().binding();
-    let (ah, al) = scratch.accumulators.as_slice().binding();
-    let (x, y) = cube_grid(device.info(), items);
-    let client = device.client().clone();
-    // SAFETY: every handle is a whole buffer with its element count. Accumulator a < A reads
-    // the offsets a and a + 1 (A + 1 offsets, validated CSR over the entries) and its entries'
-    // pairs, each a wave block < 6 nsources and a source shift < the shift count (checked at
-    // the plan's build against these tables, asserted by `check_tables`), read at block · 2W + j
-    // < their buffers' lengths (the waves checked against the plan, the shifts whole blocks of
-    // 2W at upload). It writes its own block a of the accumulators (at least A blocks, checked).
-    unsafe {
-        merge_kernel::launch_unchecked::<T>(
-            &client,
-            CubeCount::Static(x, y, 1),
-            CubeDim::new_1d(units),
-            BufferArg::from_raw_parts(oh, ol),
-            BufferArg::from_raw_parts(eh, el),
-            BufferArg::from_raw_parts(th, tl),
-            BufferArg::from_raw_parts(wh, wl),
-            BufferArg::from_raw_parts(ah, al),
-            items as u32,
-            tables.w as u32,
-            units as usize,
-        );
-    }
-    device.count_launch();
+    launch_merge(
+        device,
+        units,
+        &plan.lists,
+        &tables.source_shifts,
+        &mut scratch.buffers,
+        tables.w,
+    );
     Ok(())
 }
 
@@ -949,49 +764,16 @@ pub fn gather<T: DeviceFloat>(
     tables: &HelmholtzPlaneWaveTables<T>,
     scratch: &mut HelmholtzPlaneWaveScratch<T>,
 ) -> Result<(), KernelError> {
-    let owners = [
-        plan.gather_shifts.as_slice().device(),
-        plan.gather_offsets.as_slice().device(),
-        plan.gather_entries.as_slice().device(),
-        tables.child_shifts.as_slice().device(),
-        scratch.accumulators.as_slice().device(),
-        scratch.incoming.as_slice().device(),
-    ];
+    let owners = gather_owners(&plan.lists, &tables.child_shifts, &scratch.buffers);
     let (_, units) = check_step(device, layout, plan, tables, scratch, &owners)?;
-    let items = plan.nincoming;
-    if items == 0 {
-        return Ok(());
-    }
-    let (sh, sl) = plan.gather_shifts.as_slice().binding();
-    let (oh, ol) = plan.gather_offsets.as_slice().binding();
-    let (eh, el) = plan.gather_entries.as_slice().binding();
-    let (th, tl) = tables.child_shifts.as_slice().binding();
-    let (ah, al) = scratch.accumulators.as_slice().binding();
-    let (gh, gl) = scratch.incoming.as_slice().binding();
-    let (x, y) = cube_grid(device.info(), items);
-    let client = device.client().clone();
-    // SAFETY: every handle is a whole buffer with its element count. Incoming block g < G reads
-    // its child shift < 48 (checked; the child shifts hold 48 blocks of 2W, checked at upload),
-    // the offsets g and g + 1 (G + 1, validated CSR) and its accumulators, each < A (checked),
-    // whose blocks lie in the accumulators (at least A blocks, checked against the plan). It
-    // writes its own block g of the incoming blocks (at least G blocks, checked).
-    unsafe {
-        gather_kernel::launch_unchecked::<T>(
-            &client,
-            CubeCount::Static(x, y, 1),
-            CubeDim::new_1d(units),
-            BufferArg::from_raw_parts(sh, sl),
-            BufferArg::from_raw_parts(oh, ol),
-            BufferArg::from_raw_parts(eh, el),
-            BufferArg::from_raw_parts(th, tl),
-            BufferArg::from_raw_parts(ah, al),
-            BufferArg::from_raw_parts(gh, gl),
-            items as u32,
-            tables.w as u32,
-            units as usize,
-        );
-    }
-    device.count_launch();
+    launch_gather(
+        device,
+        units,
+        &plan.lists,
+        &tables.child_shifts,
+        &mut scratch.buffers,
+        tables.w,
+    );
     Ok(())
 }
 
@@ -1015,15 +797,15 @@ pub fn local<T: DeviceFloat>(
     locals: DeviceSliceMut<'_, T>,
 ) -> Result<(), KernelError> {
     let owners = [
-        plan.locals.as_slice().device(),
-        plan.incoming.as_slice().device(),
+        plan.lists.locals.as_slice().device(),
+        plan.lists.incoming.as_slice().device(),
         tables.nodes.as_slice().device(),
         tables.cos.as_slice().device(),
         tables.sin.as_slice().device(),
         tables.incoming_re.as_slice().device(),
         tables.incoming_im.as_slice().device(),
         tables.frames.as_slice().device(),
-        scratch.incoming.as_slice().device(),
+        scratch.buffers.incoming.as_slice().device(),
         locals.device(),
     ];
     let (cap, units) = check_step(device, layout, plan, tables, scratch, &owners)?;
@@ -1031,28 +813,28 @@ pub fn local<T: DeviceFloat>(
     let column = tables.local_planes() * n;
     assert_eq!(
         locals.len(),
-        plan.locals_bound * column,
+        plan.lists.locals_bound * column,
         "helmholtz_plane_wave::local: the locals hold {} values, not {} columns of {column}",
         locals.len(),
-        plan.locals_bound
+        plan.lists.locals_bound
     );
     assert!(
         u32::try_from(locals.offset() + locals.len()).is_ok(),
         "helmholtz_plane_wave::local: the locals exceed the 32-bit index range"
     );
-    let items = plan.nlocals;
+    let items = plan.lists.nlocals;
     if items == 0 {
         return Ok(());
     }
-    let (th, tl) = plan.locals.as_slice().binding();
-    let (gh, gl) = plan.incoming.as_slice().binding();
+    let (th, tl) = plan.lists.locals.as_slice().binding();
+    let (gh, gl) = plan.lists.incoming.as_slice().binding();
     let (nh, nl) = tables.nodes.as_slice().binding();
     let (ch, cl) = tables.cos.as_slice().binding();
     let (zh, zl) = tables.sin.as_slice().binding();
     let (rh, rl) = tables.incoming_re.as_slice().binding();
     let (ih, il) = tables.incoming_im.as_slice().binding();
     let (fh, fl) = tables.frames.as_slice().binding();
-    let (wh, wl) = scratch.incoming.as_slice().binding();
+    let (wh, wl) = scratch.buffers.incoming.as_slice().binding();
     let (lh, ll) = locals.binding();
     let (x, y) = cube_grid(device.info(), items);
     let client = device.client().clone();
@@ -1122,12 +904,6 @@ pub fn m2l<T: DeviceFloat>(
 }
 
 // --- The kernels ---------------------------------------------------------------------------
-
-/// The cube's item: its index in the launch's grid.
-#[cube]
-fn cube_item() -> usize {
-    CUBE_POS_Y as usize * CUBE_COUNT_X as usize + CUBE_POS_X as usize
-}
 
 /// The outgoing step: per (source, frame) the rotated multipole staged, then per node its
 /// modes staged and its waves written (module documentation).
@@ -1279,93 +1055,6 @@ fn outgoing_kernel<F: Float>(
                 j += units;
             }
             sync_cube();
-        }
-    }
-}
-
-/// The merge step: per accumulator, each value from zero over its entries in order,
-/// re ← fma(x_r, t_r), fma(−x_i, t_i), im ← fma(x_r, t_i), fma(x_i, t_r) (`shift_add`).
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn merge_kernel<F: Float>(
-    offsets: &[u32],
-    entries: &[u32],
-    shifts: &[F],
-    waves: &[F],
-    accumulators: &mut [F],
-    items: u32,
-    w: u32,
-    #[comptime] units: usize,
-) {
-    let a = cube_item();
-    if a < items as usize {
-        let w = w as usize;
-        let (begin, end) = (offsets[a] as usize, offsets[a + 1] as usize);
-        let out = a * 2 * w;
-        let mut j = UNIT_POS as usize;
-        while j < w {
-            let mut re = F::new(0.0f32);
-            let mut im = F::new(0.0f32);
-            for e in begin..end {
-                let x = entries[2 * e] as usize * 2 * w + j;
-                let t = entries[2 * e + 1] as usize * 2 * w + j;
-                let (xr, xi) = (waves[x], waves[x + w]);
-                let (tr, ti) = (shifts[t], shifts[t + w]);
-                re = fma(xr, tr, re);
-                re = fma(-xi, ti, re);
-                im = fma(xr, ti, im);
-                im = fma(xi, tr, im);
-            }
-            accumulators[out + j] = re;
-            accumulators[out + w + j] = im;
-            j += units;
-        }
-    }
-}
-
-/// The gather step: per incoming block, each value the sum of its accumulators in order from
-/// zero, then re = fma(−x_i, t_i, x_r t_r) and im = fma(x_r, t_i, x_i t_r) with its child
-/// shift (`add`, `shift`).
-#[cube(launch_unchecked)]
-#[allow(
-    clippy::too_many_arguments,
-    clippy::needless_range_loop,
-    reason = "a kernel's arguments are its buffers and scalars, and #[cube] code has no iterators"
-)]
-fn gather_kernel<F: Float>(
-    child: &[u32],
-    offsets: &[u32],
-    entries: &[u32],
-    shifts: &[F],
-    accumulators: &[F],
-    incoming: &mut [F],
-    items: u32,
-    w: u32,
-    #[comptime] units: usize,
-) {
-    let g = cube_item();
-    if g < items as usize {
-        let w = w as usize;
-        let (begin, end) = (offsets[g] as usize, offsets[g + 1] as usize);
-        let t0 = child[g] as usize * 2 * w;
-        let out = g * 2 * w;
-        let mut j = UNIT_POS as usize;
-        while j < w {
-            let mut xr = F::new(0.0f32);
-            let mut xi = F::new(0.0f32);
-            for e in begin..end {
-                let a = entries[e] as usize * 2 * w + j;
-                xr += accumulators[a];
-                xi += accumulators[a + w];
-            }
-            let (tr, ti) = (shifts[t0 + j], shifts[t0 + w + j]);
-            incoming[out + j] = fma(-xi, ti, xr * tr);
-            incoming[out + w + j] = fma(xr, ti, xi * tr);
-            j += units;
         }
     }
 }
