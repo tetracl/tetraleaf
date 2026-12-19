@@ -10628,3 +10628,28 @@ request, using this template:
   every m > 1 in groups of at most 8; no §10 row now.
 - **Laplace:** not touched (the Helmholtz `translate` alone; Laplace's tables, `rotation` and drivers unchanged).
 - **Follow-ups:** CH9.2b (on the roadmap).
+
+## 2026-12-19: CH9.2b The P2P of several vectors, and the reruns (CH9.2 done)
+- **Done** (`/next-task CH9.2`, a solo session, the M6, Kathleen and locust): the Helmholtz and Yukawa pair kernels of
+  `tetraleaf-simd` split into their charge-free values and per-charge steps (`SharedPair`; `pair` the two in turn), the body
+  `p2p_shared_many` (the shared values once per source and target vector for a group of 8 vectors), `P2pKernel::
+  evaluate_helmholtz_many` and `evaluate_yukawa_many` (entry points in `arch/many.rs`, scalar paths, design §4.14); the
+  operator's P2P on them (every vector, Yukawa every column, in one call, no copies). Record `docs/helmholtz/tasks/CH9.2.md`,
+  report `tetraleaf-validate/results/helmholtz-ch9-2.md` §2–§5 (Kathleen 694096, 694098, 694099, 694100; locust).
+- **Findings:**
+  - Groups of 8 vectors, with and without gradients, the fastest on AVX2, AVX-512 and NEON (`p2p_blocks`): with gradients the
+    accumulators spill, and forming sin, cos and exp once for 8 vectors still wins 1.46–2.56× over groups of 2. Per pair the
+    8-vector kernel runs 2.08–5.35× faster than the one-vector kernel at 1,728 sources.
+  - The `v8-*` rows rerun: P2P 2.3–2.8× less, ours ÷ FMM3D 0.41 → 0.28 (Kathleen) and 0.28 → 0.18 (locust), none flagged;
+    every checksum CH9.1d1's. On one build 8 vectors cost 3.4–8.3× one (`v8-w3-100` at 10⁻³ 3.5×, CH9.1d1 7.7×).
+  - The waves and the diagonal form still take one vector at a time (level 5's waves 7.6× one vector's at 10⁻⁸): CH9.3.
+- **Tests:** `tests/p2p/helmholtz_many.rs` (every ISA, the public API, every charge kind, damping, gradient, precision, m 1–9,
+  the panics) and `src/arch/tests.rs`' `p2p_shared_many_is_the_single_skeleton_vector_by_vector` (every K and group); the
+  FMM's `check_vectors`.
+- **Checks:** see the PR (the M6 `/verify`; Kathleen every tetraleaf-simd test on AVX2 and AVX-512; the entry points against
+  `main` on aarch64 and x86_64, default and one codegen unit: every existing one identical).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the roadmap's row "CH9.2": groups of 8 on the
+  measurement; the m = 1 rows on the same build; CH9.3 for the waves and the diagonal form.
+- **Laplace:** bits and code unchanged: every existing `tetraleaf-simd` entry point, Laplace's included, `main`'s instruction
+  for instruction; `p2p_skeleton`, `Laplace`, `p2p_many_body` untouched; no D9 (no Laplace instruction changes).
+- **Follow-ups:** CH9.3 (on the roadmap, off the list).

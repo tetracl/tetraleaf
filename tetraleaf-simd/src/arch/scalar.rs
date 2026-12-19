@@ -555,6 +555,107 @@ pub(crate) fn p2p_many<T: RealScalar>(
     }
 }
 
+/// Helmholtz P2P of m charge vectors with the scalar path
+/// (`P2pKernel::evaluate_helmholtz_many`; Helmholtz CH9.2b), with lengths and k already checked
+/// by the caller: `charges` holds each source's m vectors (Re q and Im q each if `complex`, else
+/// q), `potential` and `gradient` vector after vector, each the real plane, then the imaginary
+/// one. Each (target, source) pair forms [`p2p_helmholtz`]'s term once and adds every vector's
+/// contribution as it does, the vector's output read and written in place, so vector v equals
+/// [`p2p_helmholtz`] of vector v bit for bit.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of `P2pKernel::evaluate_helmholtz_many`"
+)]
+pub(crate) fn p2p_helmholtz_many<T: RealScalar>(
+    re_k: T,
+    im_k: T,
+    complex: bool,
+    sources: &[[T; 3]],
+    charges: &[T],
+    m: usize,
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    mut gradient: Option<&mut [[T; 3]]>,
+) {
+    let n = targets.len();
+    let c = if complex { 2 } else { 1 };
+    let charge = |j: usize, v: usize| {
+        let at = (j * m + v) * c;
+        if complex {
+            Complex::new(charges[at], charges[at + 1])
+        } else {
+            Complex::new(charges[at], T::zero())
+        }
+    };
+    for (i, &x) in targets.iter().enumerate() {
+        for (j, &y) in sources.iter().enumerate() {
+            let (d, r2) = separation(x, y);
+            if r2 == T::zero() {
+                continue;
+            }
+            // `p2p_helmholtz`'s term.
+            let r = r2.sqrt();
+            let damping = -(im_k * r);
+            let phase = re_k * r;
+            let decay = damping.exp();
+            let e = Complex::new(decay * phase.cos(), decay * phase.sin());
+            let factor = Complex::new(damping - T::one(), phase);
+            let r3 = r2 * r;
+            for v in 0..m {
+                let (re, im) = (2 * v * n + i, (2 * v + 1) * n + i);
+                let q = charge(j, v);
+                let phi = Complex::new(potential[re], potential[im]) + q * e / r;
+                (potential[re], potential[im]) = (phi.re, phi.im);
+                if let Some(gradient) = gradient.as_deref_mut() {
+                    let qg = q * (factor * e / r3);
+                    for (axis, &dk) in d.iter().enumerate() {
+                        let gk = Complex::new(gradient[re][axis], gradient[im][axis]) + qg * dk;
+                        (gradient[re][axis], gradient[im][axis]) = (gk.re, gk.im);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Yukawa P2P of m real charge columns with the scalar path (`P2pKernel::evaluate_yukawa_many`;
+/// Helmholtz CH9.2b), with lengths and κ ≥ 0 already checked by the caller: `charges[j m + v]`,
+/// `potential[v n + i]` and `gradient[v n + i]`. Each (target, source) pair forms
+/// [`p2p_yukawa`]'s r and e once and adds every column's term as it does, so column v equals
+/// [`p2p_yukawa`] of column v bit for bit.
+pub(crate) fn p2p_yukawa_many<T: RealScalar>(
+    kappa: T,
+    sources: &[[T; 3]],
+    charges: &[T],
+    m: usize,
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    mut gradient: Option<&mut [[T; 3]]>,
+) {
+    let n = targets.len();
+    for (i, &x) in targets.iter().enumerate() {
+        for (&y, q) in sources.iter().zip(charges.chunks_exact(m)) {
+            let (d, r2) = separation(x, y);
+            if r2 == T::zero() {
+                continue;
+            }
+            let r = r2.sqrt();
+            let damping = -(kappa * r);
+            let e = damping.exp();
+            for (v, &q) in q.iter().enumerate() {
+                let phi = &mut potential[v * n + i];
+                *phi = *phi + q * e / r;
+                if let Some(gradient) = gradient.as_deref_mut() {
+                    let qg = q * ((damping - T::one()) * e / (r2 * r));
+                    for (gk, dk) in gradient[v * n + i].iter_mut().zip(d) {
+                        *gk = *gk + qg * dk;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// d = x − y and r² = (d₀² + d₁²) + d₂².
 #[inline]
 fn separation<T: RealScalar>(x: [T; 3], y: [T; 3]) -> ([T; 3], T) {
