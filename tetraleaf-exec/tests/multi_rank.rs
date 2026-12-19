@@ -50,28 +50,41 @@
 //!   (`M2lStrategy::PlaneWave`) within 1.1 times the default run's (an exact M2L), on both
 //!   problems in both precisions, the ratio printed.
 //!
-//! Every rank builds and evaluates the multi-rank `Fmm`; rank 0 alone gathers the output
-//! (all-gathers in rank order), computes the oracles and the two one-rank runs, and
-//! checks. Its verdict is all-reduced before the test asserts, so the test fails on every
-//! rank or on none. It prints the ranks and threads, every rank's leaves, owned points,
+//! Every rank builds and evaluates the multi-rank `Fmm` and receives its output (all-gathers
+//! in rank order). The two one-rank runs of a run (its references, each N points and eight
+//! single-vector evaluations, most of the test's time) are spread over the ranks (Helmholtz
+//! CHA.23): the runs queue until their references reach one per rank or the queue holds a
+//! run per rank (and before each eight-vector variant, whose kept references must exist by
+//! then), then each rank
+//! computes the references assigned to it and checks the runs against them, and one
+//! all-reduce brings the results to rank 0, which prints and checks every run. An
+//! eight-vector variant takes the references of its one-vector variant (the same one-rank
+//! settings), kept on the ranks that computed them; on one rank a one-vector run is its own
+//! reference, so there the eight-vector runs are checked against the one-vector runs of
+//! the same settings rather than a separate one-rank build. The oracle's charge vectors are
+//! spread over the ranks too, vector k on rank k mod P. Rank 0's
+//! verdict is all-reduced before the test asserts, so the test fails on every rank or on
+//! none. It prints the ranks and threads, every rank's leaves, owned points,
 //! near pairs (U pairs and each leaf with itself) and V pairs, and per run the build and
 //! the evaluation time (the slowest rank; the evaluation the median of the eight) with the
 //! share of the moves (`BuildTimings::redistribute`, `StageTimings::forward_charges` and
-//! `backward_output`), reported and never asserted. A barrier precedes every timed build,
-//! so that no rank's time includes rank 0's checks.
+//! `backward_output`), the slowest rank's time on the references and their checks per
+//! queue, and the test's wall time, reported and never asserted. A barrier precedes every
+//! timed build, so that no rank's time includes the references or checks.
 //!
 //! Its own executable, because it initialises MPI; ignored, because it needs release
-//! mode. By hand at 1, 2, 4 and 8 ranks, under an external timeout (macOS loopback flags of
-//! the root `CLAUDE.md`):
+//! mode. By hand at 1, 2, 4 and 8 ranks, under an external timeout of 2,700 s, its bound
+//! (Helmholtz CHA.23: 1,540, 1,739, 1,272 and 1,062 s at 1, 2, 4 and 8 ranks on one
+//! Kathleen node; 2 ranks the slowest) (macOS loopback flags of the root `CLAUDE.md`):
 //!
 //! ```text
 //! cargo test -p tetraleaf-exec --release --test multi_rank --no-run
-//! RUST_MIN_STACK=8388608 timeout 1800 mpirun --mca btl_tcp_if_include lo0 \
+//! RUST_MIN_STACK=8388608 timeout 2700 mpirun --mca btl_tcp_if_include lo0 \
 //!     --mca oob_tcp_if_include lo0 -n 4 target/release/deps/multi_rank-<hash> \
 //!     --ignored --nocapture
 //! ```
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mpi::Threading;
 use mpi::collective::SystemOperation;
@@ -374,7 +387,7 @@ fn one_rank<T: Stored + SimdScalar + Equivalence + Default>(
     builder: &FmmBuilder<T>,
     points: &[[f64; 3]],
     charges: &[Vec<T>],
-) -> Vec<(Vec<f64>, Vec<f64>)> {
+) -> Outputs {
     let one = SimpleCommunicator::self_comm();
     let mut fmm = builder
         .build(points, points, &one)
@@ -401,18 +414,144 @@ fn slowest(local: Duration, comm: &SimpleCommunicator) -> Duration {
 /// The φ errors of a run, by (workload, precision, p, variant), for the C3.3 gate.
 type Errors = Vec<(&'static str, &'static str, usize, &'static str, f64)>;
 
-/// One run at degree `p` in `T` (module documentation): the multi-rank build and its
-/// evaluations on every rank, the checks on rank 0. Appends rank 0's failures and the
-/// φ error of the multi-rank run; prints every rank's tree if `first`.
-fn run<T: Stored + SimdScalar + Equivalence + Default>(
-    workload: &Workload,
+/// The outputs of a run per charge vector as f64: φ, and ∇φ flattened.
+type Outputs = Vec<(Vec<f64>, Vec<f64>)>;
+
+/// The union of every rank's points in rank order, the same on every rank: the point
+/// indices in that order, each point's position in it, and the points.
+struct Union {
+    /// The point indices in rank order.
+    order: Vec<usize>,
+    /// Each point's position in `order`.
+    position: Vec<usize>,
+    /// The points in rank order.
+    points: Vec<[f64; 3]>,
+}
+
+impl Union {
+    /// The union of the random share of `workload` over `size` ranks.
+    fn new(workload: &Workload, size: usize) -> Self {
+        let order: Vec<usize> = (0..size)
+            .flat_map(|r| (0..N).filter(move |&i| share_rank(SHARE_SEED, i, size) == r))
+            .collect();
+        let mut position = vec![0; N];
+        for (u, &i) in order.iter().enumerate() {
+            position[i] = u;
+        }
+        let points = order.iter().map(|&i| workload.points[i]).collect();
+        Self {
+            order,
+            position,
+            points,
+        }
+    }
+}
+
+/// What a run's one-rank references depend on: the precision, the degree, the variant's
+/// strategy and mode, its near rule, and the strategy the multi-rank run resolved. The
+/// one-rank builder is [`Workload::builder`] of these with that strategy named and
+/// `vectors` unset, so two runs of one key have the same references.
+#[derive(Clone, Copy, PartialEq)]
+struct Key {
+    /// "f64" or "f32".
+    precision: &'static str,
+    /// The degree.
+    p: usize,
+    /// The variant's strategy and multiply–add mode (the default without).
+    settings: Option<(M2lStrategy, MulAdd)>,
+    /// The variant's near rule.
+    near: NearRuleChoice,
+    /// The strategy the multi-rank run resolved.
+    strategy: M2lStrategy,
+}
+
+/// References kept for a later run of the same key (an eight-vector variant takes those of
+/// its one-vector variant): on every rank the key and the two ranks that hold them, the
+/// outputs on those ranks alone.
+struct Kept {
+    /// The key of the runs the references serve.
+    key: Key,
+    /// The ranks holding the union's reference and the point order's.
+    ranks: [usize; 2],
+    /// The union's reference, on its rank.
+    union: Option<Outputs>,
+    /// The point order's reference, on its rank (on one rank the union's serves).
+    points: Option<Outputs>,
+}
+
+/// Where a run's two references come from.
+enum Source<'a> {
+    /// Computed on the run's reference ranks: the one-rank FMM over the union in rank order
+    /// (`true`) or over the points in their own order (`false`).
+    Compute(Box<dyn Fn(bool) -> Outputs + 'a>),
+    /// The run itself: on one rank, one vector at a time, the run is its own one-rank FMM
+    /// and the union is the point order.
+    Own,
+    /// Kept from an earlier run of the same key ([`Kept`]).
+    Kept,
+}
+
+/// A run whose multi-rank part is done, waiting in the queue for its references.
+struct Pending<'a> {
+    /// The run's name in the failures.
+    what: String,
+    /// Its workload, precision, degree and variant.
+    row: (&'static str, &'static str, usize, &'static str),
+    /// The strategy the multi-rank run resolved.
+    strategy: M2lStrategy,
+    /// The single-translation prediction of the C3.2 gate (f64).
+    prediction: Option<f64>,
+    /// Every rank's output in rank order, on every rank.
+    gathered: Outputs,
+    /// The slowest rank's build, redistribution, evaluation and moves.
+    times: [Duration; 4],
+    /// What the run's references depend on.
+    key: Key,
+    /// Whether the references are kept for a later run of the key.
+    keep: bool,
+    /// The ranks of the union's reference and of the point order's.
+    ranks: [usize; 2],
+    /// Where the references come from.
+    source: Source<'a>,
+    /// The exact values at the sampled targets, for the run's charges.
+    oracle: &'a Oracle,
+    /// The tolerance between input distributions (100 u_T of the precision).
+    tolerance: f64,
+    /// The relative tolerance of the errors against the one-rank run's.
+    allowed: f64,
+}
+
+impl Pending<'_> {
+    /// The references this run computes.
+    fn computes(&self) -> usize {
+        if matches!(self.source, Source::Compute(_)) {
+            2
+        } else {
+            0
+        }
+    }
+}
+
+/// The multi-rank part of one run at degree `p` in `T` (module documentation): the build
+/// and its evaluations on every rank, the output gathered to every rank. Appends rank 0's
+/// failures of the overlapped evaluations; prints every rank's tree if `first`. The run's
+/// references are assigned to ranks `next` and `next + 1` (modulo the ranks) unless the
+/// run is its own reference or `cache` holds them.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the run's inputs, its queue state and the communicator"
+)]
+fn run<'a, T: Stored + SimdScalar + Equivalence + Default>(
+    workload: &'a Workload,
+    union_order: &'a Union,
     (p, prediction, (variant, settings, vectors, near)): (usize, Option<f64>, Variant),
-    (charges, oracle): (&[Vec<f64>], Option<&Oracle>),
+    (charges, oracle): (&[Vec<f64>], &'a Oracle),
     mine: &[usize],
     first: bool,
-    (failures, errors_by_run): (&mut Vec<String>, &mut Errors),
+    failures: &mut Vec<String>,
+    (cache, next): (&[Kept], &mut usize),
     comm: &SimpleCommunicator,
-) {
+) -> Pending<'a> {
     let (rank, size) = (comm.rank(), comm.size() as usize);
     let precision = if size_of::<T>() == 4 { "f32" } else { "f64" };
     let what = format!("{}, {precision}, p = {p}, {variant}", workload.name);
@@ -455,7 +594,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
         // Every vector at once (Phase 6 T5), blocking and then overlapped: the same bits;
         // the times per evaluation of all the vectors.
         let refs: Vec<&[T]> = local_charges.iter().map(Vec::as_slice).collect();
-        let mut first: Option<Vec<(Vec<f64>, Vec<f64>)>> = None;
+        let mut first: Option<Outputs> = None;
         for overlap in [false, true] {
             fmm.set_overlap(overlap);
             let output = fmm
@@ -464,8 +603,7 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
             let t = output.timings;
             totals.push(t.total());
             moves.push(t.forward_charges + t.backward_output);
-            let per_vector: Vec<(Vec<f64>, Vec<f64>)> =
-                (0..vectors).map(|v| as_f64_vector(&output, v)).collect();
+            let per_vector: Outputs = (0..vectors).map(|v| as_f64_vector(&output, v)).collect();
             match &first {
                 None => first = Some(per_vector),
                 Some(blocking) => {
@@ -532,87 +670,216 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
         slowest(median(totals), comm),
         slowest(median(moves), comm),
     ];
-    // Every rank's output in rank order: the order of the union.
-    let gathered: Vec<(Vec<f64>, Vec<f64>)> = outputs
+    // Every rank's output in rank order (the order of the union), on every rank.
+    let gathered: Outputs = outputs
         .iter()
         .map(|(phi, grad)| (union(phi, comm).0, union(grad, comm).0))
         .collect();
     drop(fmm);
 
-    if rank == 0 {
-        let oracle = oracle.expect("rank 0 has the oracle");
-        // The points in union order: rank 0's, then rank 1's, …
-        let order: Vec<usize> = (0..size)
-            .flat_map(|r| (0..N).filter(move |&i| share_rank(SHARE_SEED, i, size) == r))
-            .collect();
-        let mut position = vec![0; N];
-        for (u, &i) in order.iter().enumerate() {
-            position[i] = u;
+    // The references: kept from the one-vector variant of the key, the run itself, or
+    // computed on two ranks. The decision reads only what every rank holds alike.
+    let key = Key {
+        precision,
+        p,
+        settings,
+        near,
+        strategy: builder_strategy,
+    };
+    let keep = vectors == 1
+        && VARIANTS
+            .iter()
+            .any(|v| v.2 > 1 && v.1 == settings && v.3 == near);
+    let (source, ranks) = match cache.iter().find(|k| vectors > 1 && k.key == key) {
+        Some(kept) => (Source::Kept, kept.ranks),
+        None if size == 1 && vectors == 1 => (Source::Own, [0, 0]),
+        None => {
+            let ranks = [*next % size, (*next + 1) % size];
+            *next += 2;
+            let compute = move |in_rank_order: bool| {
+                if in_rank_order {
+                    let in_union: Vec<Vec<T>> = all_charges
+                        .iter()
+                        .map(|q| union_order.order.iter().map(|&i| q[i]).collect())
+                        .collect();
+                    one_rank(&builder, &union_order.points, &in_union)
+                } else {
+                    one_rank(&builder, &workload.points, &all_charges)
+                }
+            };
+            (Source::Compute(Box::new(compute)), ranks)
         }
-        let in_union = |values: &[Vec<T>]| -> Vec<Vec<T>> {
-            values
+    };
+    Pending {
+        what,
+        row: (workload.name, precision, p, variant),
+        strategy: builder_strategy,
+        prediction,
+        gathered,
+        times,
+        key,
+        keep,
+        ranks,
+        source,
+        oracle,
+        tolerance: distribution_tolerance::<T>(),
+        allowed: error_ratio::<T>(),
+    }
+}
+
+/// The results of a run's checks per slot of the all-reduce: the values differing from the
+/// union's reference; the relative L2 differences of φ and ∇φ from the point order's, and
+/// their relative max differences; the errors of φ and ∇φ of the point order's reference
+/// and of the multi-rank run.
+const SLOTS: usize = 9;
+
+/// Whether the queue holds a reference for every rank, or a run for every rank.
+fn due(queue: &[Pending<'_>], size: usize) -> bool {
+    queue.iter().map(Pending::computes).sum::<usize>() >= size || queue.len() >= size
+}
+
+/// The checks of the queued runs (module documentation): each rank computes the references
+/// assigned to it (no collective among them) and checks the runs against them; one
+/// all-reduce brings the results to rank 0 (each slot written by one rank), which prints
+/// and checks every run in queue order. Empties the queue, keeps the references of runs
+/// whose key a later run reuses in `cache`, and drops the kept references a run used.
+fn flush(
+    queue: &mut Vec<Pending<'_>>,
+    union_order: &Union,
+    workload: &Workload,
+    cache: &mut Vec<Kept>,
+    (failures, errors_by_run): (&mut Vec<String>, &mut Errors),
+    comm: &SimpleCommunicator,
+) {
+    if queue.is_empty() {
+        return;
+    }
+    let (rank, size) = (comm.rank() as usize, comm.size() as usize);
+    let mut slots = vec![0.0f64; SLOTS * queue.len()];
+    let start = Instant::now();
+    for (pending, slot) in queue.iter().zip(slots.chunks_mut(SLOTS)) {
+        let [union_rank, points_rank] = pending.ranks;
+        let mut kept = match pending.source {
+            Source::Kept => cache
                 .iter()
-                .map(|q| order.iter().map(|&i| q[i]).collect())
-                .collect()
+                .position(|k| k.key == pending.key)
+                .map(|at| cache.remove(at)),
+            _ => None,
         };
-        let union_points: Vec<[f64; 3]> = order.iter().map(|&i| workload.points[i]).collect();
-        // On one rank a run of one vector is its own reference; a run of several is
-        // checked against the one-vector runs (Phase 6 T5).
-        let (union_reference, point_order) = if size == 1 && vectors == 1 {
-            (gathered.clone(), gathered.clone())
-        } else {
-            (
-                one_rank(&builder, &union_points, &in_union(&all_charges)),
-                one_rank(&builder, &workload.points, &all_charges),
-            )
-        };
+        let union_reference = (rank == union_rank).then(|| match &pending.source {
+            Source::Compute(compute) => compute(true),
+            Source::Own => pending.gathered.clone(),
+            Source::Kept => kept
+                .as_mut()
+                .and_then(|k| k.union.take())
+                .expect("the kept union reference"),
+        });
+        // On one rank the union is the point order: one reference serves both.
+        let points_reference = (rank == points_rank).then(|| match &pending.source {
+            _ if size == 1 => union_reference.clone().expect("one rank holds both"),
+            Source::Compute(compute) => compute(false),
+            Source::Own => pending.gathered.clone(),
+            Source::Kept => kept
+                .as_mut()
+                .and_then(|k| k.points.take())
+                .expect("the kept point-order reference"),
+        });
         // Bit for bit the union in rank order.
-        let differing: usize = gathered
-            .iter()
-            .zip(&union_reference)
-            .map(|((phi, grad), (rphi, rgrad))| {
-                phi.iter()
-                    .chain(grad)
-                    .zip(rphi.iter().chain(rgrad))
-                    .filter(|(a, b)| a.to_bits() != b.to_bits())
-                    .count()
-            })
-            .sum();
-        // Against the one-rank run in point order: the multi-rank output in point order.
-        let (mut worst_l2, mut worst_max) = ([0.0f64; 2], [0.0f64; 2]);
-        let in_points: Vec<(Vec<f64>, Vec<f64>)> = gathered
-            .iter()
-            .map(|(phi, grad)| {
-                let phi: Vec<f64> = (0..N).map(|i| phi[position[i]]).collect();
-                let grad: Vec<f64> = (0..N)
-                    .flat_map(|i| grad[3 * position[i]..3 * position[i] + 3].to_vec())
-                    .collect();
-                (phi, grad)
-            })
-            .collect();
-        for ((phi, grad), (ophi, ograd)) in in_points.iter().zip(&point_order) {
-            for (k, (a, b)) in [(phi, ophi), (grad, ograd)].into_iter().enumerate() {
-                let (l2, max) = differences(a, b);
-                worst_l2[k] = worst_l2[k].max(l2);
-                worst_max[k] = worst_max[k].max(max);
-            }
+        if let Some(reference) = &union_reference {
+            let differing: usize = pending
+                .gathered
+                .iter()
+                .zip(reference)
+                .map(|((phi, grad), (rphi, rgrad))| {
+                    phi.iter()
+                        .chain(grad)
+                        .zip(rphi.iter().chain(rgrad))
+                        .filter(|(a, b)| a.to_bits() != b.to_bits())
+                        .count()
+                })
+                .sum();
+            slot[0] = differing as f64;
         }
-        let errors_multi = errors(&in_points, &workload.sample, oracle);
-        let errors_one = errors(&point_order, &workload.sample, oracle);
+        // Against the one-rank run in point order: the multi-rank output in point order.
+        if let Some(reference) = &points_reference {
+            let position = &union_order.position;
+            let in_points: Outputs = pending
+                .gathered
+                .iter()
+                .map(|(phi, grad)| {
+                    let phi: Vec<f64> = (0..N).map(|i| phi[position[i]]).collect();
+                    let grad: Vec<f64> = (0..N)
+                        .flat_map(|i| grad[3 * position[i]..3 * position[i] + 3].to_vec())
+                        .collect();
+                    (phi, grad)
+                })
+                .collect();
+            let (mut worst_l2, mut worst_max) = ([0.0f64; 2], [0.0f64; 2]);
+            for ((phi, grad), (ophi, ograd)) in in_points.iter().zip(reference) {
+                for (k, (a, b)) in [(phi, ophi), (grad, ograd)].into_iter().enumerate() {
+                    let (l2, max) = differences(a, b);
+                    worst_l2[k] = worst_l2[k].max(l2);
+                    worst_max[k] = worst_max[k].max(max);
+                }
+            }
+            let errors_one = errors(reference, &workload.sample, pending.oracle);
+            let errors_multi = errors(&in_points, &workload.sample, pending.oracle);
+            slot[1..].copy_from_slice(&[
+                worst_l2[0],
+                worst_l2[1],
+                worst_max[0],
+                worst_max[1],
+                errors_one.0,
+                errors_one.1,
+                errors_multi.0,
+                errors_multi.1,
+            ]);
+        }
+        if pending.keep {
+            cache.push(Kept {
+                key: pending.key,
+                ranks: pending.ranks,
+                union: union_reference,
+                // On one rank the union's reference serves both.
+                points: points_reference.filter(|_| size > 1),
+            });
+        }
+    }
+    let references = slowest(start.elapsed(), comm);
+    let mut results = vec![0.0f64; slots.len()];
+    comm.all_reduce_into(&slots[..], &mut results[..], SystemOperation::sum());
+
+    if rank == 0 {
+        let computed: usize = queue.iter().map(Pending::computes).sum();
+        eprintln!(
+            "references: {computed} computed for {} runs on {size} ranks, slowest rank {:.1} s",
+            queue.len(),
+            references.as_secs_f64()
+        );
+    }
+    for (pending, slot) in queue.drain(..).zip(results.chunks(SLOTS)) {
+        if rank != 0 {
+            continue;
+        }
+        let (name, precision, p, variant) = pending.row;
+        let what = &pending.what;
+        let differing = slot[0] as usize;
+        let worst_l2 = [slot[1], slot[2]];
+        let errors_one = (slot[5], slot[6]);
+        let errors_multi = (slot[7], slot[8]);
         let ratios = (errors_multi.0 / errors_one.0, errors_multi.1 / errors_one.1);
         let ms = |d: Duration| d.as_secs_f64() * 1e3;
+        let times = pending.times;
         eprintln!(
-            "| {} | {precision} | {p} | {variant} ({:?}) | {size} | {} of {} | {:.1e} / {:.1e} \
-             | {:.1e} / {:.1e} | {:.3e} / {:.3e} | {:.3e} / {:.3e} | {:.4} / {:.4} | {:.1} \
-             ({:.1}) | {:.2} ({:.3}) |",
-            workload.name,
-            builder_strategy,
-            differing,
-            gathered.len() * 4 * N,
+            "| {name} | {precision} | {p} | {variant} ({:?}) | {size} | {differing} of {} | \
+             {:.1e} / {:.1e} | {:.1e} / {:.1e} | {:.3e} / {:.3e} | {:.3e} / {:.3e} | {:.4} / \
+             {:.4} | {:.1} ({:.1}) | {:.2} ({:.3}) |",
+            pending.strategy,
+            pending.gathered.len() * 4 * N,
             worst_l2[0],
             worst_l2[1],
-            worst_max[0],
-            worst_max[1],
+            slot[3],
+            slot[4],
             errors_multi.0,
             errors_one.0,
             errors_multi.1,
@@ -630,20 +897,20 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
                  order"
             ));
         }
-        let tolerance = distribution_tolerance::<T>();
+        let tolerance = pending.tolerance;
         if worst_l2.iter().any(|&d| d > tolerance) {
             failures.push(format!(
                 "{what}: {worst_l2:?} from the one-rank run in point order, tolerance \
                  {tolerance:e}"
             ));
         }
-        let allowed = error_ratio::<T>();
+        let allowed = pending.allowed;
         if (ratios.0 - 1.0).abs() > allowed || (ratios.1 - 1.0).abs() > allowed {
             failures.push(format!(
                 "{what}: errors {errors_multi:?} against the one-rank run's {errors_one:?}"
             ));
         }
-        if let Some(prediction) = prediction.filter(|_| workload.name == "cube")
+        if let Some(prediction) = pending.prediction.filter(|_| name == "cube")
             && errors_multi.0 > 2.0 * prediction
         {
             failures.push(format!(
@@ -651,8 +918,34 @@ fn run<T: Stored + SimdScalar + Equivalence + Default>(
                 errors_multi.0
             ));
         }
-        errors_by_run.push((workload.name, precision, p, variant, errors_multi.0));
+        errors_by_run.push((name, precision, p, variant, errors_multi.0));
     }
+}
+
+/// The oracle of `workload` for `charges` on every rank: vector k computed on rank
+/// k mod P, then summed over the ranks (the others contribute zeros, so every value is
+/// numerically the computing rank's).
+fn shared_oracle(workload: &Workload, charges: &[Vec<f64>], comm: &SimpleCommunicator) -> Oracle {
+    let (rank, size) = (comm.rank() as usize, comm.size() as usize);
+    let width = 4 * SAMPLED;
+    let mut local = vec![0.0f64; charges.len() * width];
+    for (k, q) in charges.iter().enumerate() {
+        if k % size == rank {
+            let (phi, grad) = oracle(workload, std::slice::from_ref(q)).remove(0);
+            let values = local[k * width..(k + 1) * width].iter_mut();
+            for (v, x) in values.zip(phi.iter().chain(grad.as_flattened())) {
+                *v = *x;
+            }
+        }
+    }
+    let mut all = vec![0.0f64; local.len()];
+    comm.all_reduce_into(&local[..], &mut all[..], SystemOperation::sum());
+    all.chunks(width)
+        .map(|c| {
+            let (phi, grad) = c.split_at(SAMPLED);
+            (phi.to_vec(), grad.as_chunks::<3>().0.to_vec())
+        })
+        .collect()
 }
 
 #[test]
@@ -661,6 +954,7 @@ fn equal_to_one_rank_at_the_workload_points() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
         .expect("this test owns MPI initialization");
     assert!(provided >= Threading::Funneled, "MPI provides {provided:?}");
+    let start = Instant::now();
     let comm = universe.world();
     let (rank, size) = (comm.rank(), comm.size() as usize);
     if rank == 0 {
@@ -691,6 +985,7 @@ fn equal_to_one_rank_at_the_workload_points() {
     let mut errors_by_run = Errors::new();
     for name in ["cube", "plummer"] {
         let workload = Workload::new(name);
+        let union_order = Union::new(&workload, size);
         let mine: Vec<usize> = (0..N)
             .filter(|&i| share_rank(SHARE_SEED, i, size) == rank as usize)
             .collect();
@@ -699,38 +994,84 @@ fn equal_to_one_rank_at_the_workload_points() {
             .iter()
             .map(|q| q.iter().map(|&v| f64::from(v as f32)).collect())
             .collect();
-        let (oracle64, oracle32) = if rank == 0 {
-            (
-                Some(oracle(&workload, &workload.charges)),
-                Some(oracle(&workload, &charges32)),
-            )
-        } else {
-            (None, None)
-        };
+        let oracle64 = shared_oracle(&workload, &workload.charges, &comm);
+        let oracle32 = shared_oracle(&workload, &charges32, &comm);
+        // The runs waiting for their references, the references kept for a later run, and
+        // the next reference rank.
+        let (mut queue, mut cache, mut next) = (Vec::new(), Vec::new(), 0usize);
         for (v, variant) in VARIANTS.into_iter().enumerate() {
-            for (k, (p, prediction)) in F64_PS.into_iter().enumerate() {
-                run::<f64>(
+            // An eight-vector variant reuses the kept references of its one-vector variant:
+            // every earlier run flushed, so that each is in the cache.
+            if variant.2 > 1 {
+                let results = (&mut failures, &mut errors_by_run);
+                flush(
+                    &mut queue,
+                    &union_order,
                     &workload,
+                    &mut cache,
+                    results,
+                    &comm,
+                );
+            }
+            for (k, (p, prediction)) in F64_PS.into_iter().enumerate() {
+                queue.push(run::<f64>(
+                    &workload,
+                    &union_order,
                     (p, Some(prediction), variant),
-                    (&workload.charges, oracle64.as_ref()),
+                    (&workload.charges, &oracle64),
                     &mine,
                     v == 0 && k == 0,
-                    (&mut failures, &mut errors_by_run),
+                    &mut failures,
+                    (&cache, &mut next),
                     &comm,
-                );
+                ));
+                if due(&queue, size) {
+                    let results = (&mut failures, &mut errors_by_run);
+                    flush(
+                        &mut queue,
+                        &union_order,
+                        &workload,
+                        &mut cache,
+                        results,
+                        &comm,
+                    );
+                }
             }
             for p in F32_PS {
-                run::<f32>(
+                queue.push(run::<f32>(
                     &workload,
+                    &union_order,
                     (p, None, variant),
-                    (&charges32, oracle32.as_ref()),
+                    (&charges32, &oracle32),
                     &mine,
                     false,
-                    (&mut failures, &mut errors_by_run),
+                    &mut failures,
+                    (&cache, &mut next),
                     &comm,
-                );
+                ));
+                if due(&queue, size) {
+                    let results = (&mut failures, &mut errors_by_run);
+                    flush(
+                        &mut queue,
+                        &union_order,
+                        &workload,
+                        &mut cache,
+                        results,
+                        &comm,
+                    );
+                }
             }
         }
+        let results = (&mut failures, &mut errors_by_run);
+        flush(
+            &mut queue,
+            &union_order,
+            &workload,
+            &mut cache,
+            results,
+            &comm,
+        );
+        assert!(cache.is_empty(), "every kept reference is used");
     }
     // The C3.3 gate in f64: the Plummer sphere's φ error within twice the cube's.
     if rank == 0 {
@@ -820,6 +1161,9 @@ fn equal_to_one_rank_at_the_workload_points() {
         failures.join("; ")
     );
     if rank == 0 {
-        eprintln!("C5.1 host gate on {size} ranks: every check passes");
+        eprintln!(
+            "C5.1 host gate on {size} ranks: every check passes ({:.0} s)",
+            start.elapsed().as_secs_f64()
+        );
     }
 }

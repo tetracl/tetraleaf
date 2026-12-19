@@ -400,7 +400,7 @@ and runs unchanged. Requirements 3–9 of docs/phase4/README.md; design docs/des
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec`. Tasks that add ignored tests also
   `RUST_MIN_STACK=8388608 cargo test -p tetraleaf-exec --release -- --ignored`.
 - A change to `Fmm`, the moves or the evaluator: `tests/mpi_exec/` at 2, 4 and 8 ranks and the
-  ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under an external timeout.
+  ignored `tests/multi_rank.rs` at 2, 4 and 8 in release, by hand under `timeout 2700`.
 - A change to the Helmholtz FMM: its four MPI executables at 2 and 4 ranks (`run-mpi-tests.sh`), and
   with `--features rustfft,fftw` where the φ step is touched (CI's `run-tests-fft`), and Clippy with
   `fftw` alone.

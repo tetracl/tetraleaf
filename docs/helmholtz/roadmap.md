@@ -1706,11 +1706,10 @@ item is removed only where the task names it.
   adopted against the plan's reading. D9 on Kathleen and locust overlapping or faster, errors equal. Report
   `results/helmholtz-cha-22a.md`, record `docs/helmholtz/tasks/CHA.22a.md`; decisions taken as recommended (standing
   rule, 2026-12-17).
-- [ ] **CHA.23 `multi_rank`'s run time.** Added at group G (its record's checks): the ignored `tests/multi_rank.rs` documents
-  `timeout 1800` but runs 55–64 min in release on one Kathleen node (2 ranks 3,832 s on `main` 9390844a, 3,757 s with group G;
-  4 and 8 ranks 3,410 and 3,291 s), and past 30 min oversubscribed on the M6. *Done when:* its cases trimmed or split so that a
-  by-hand run at 2, 4 and 8 ranks fits a stated bound, or the bound and tetraleaf-exec `CLAUDE.md`'s instruction updated to what it
-  takes. *Needs:* none. *Machines:* Kathleen (correctness). Off the lanes.
+- [x] **CHA.23 `multi_rank`'s run time.** Its two one-rank references per run spread over the ranks and reused for the
+  eight-vector variants, every case and check kept: Kathleen 1, 2, 4, 8, 16 ranks 1,540, 1,739, 1,272, 1,007, 777 s (before
+  3,291–3,832); the bound `timeout 2700` (module docs; tetraleaf-exec `CLAUDE.md`, "Before finishing"). Record `docs/helmholtz/tasks/CHA.23.md`
+  (Kathleen 694025, 694044); decisions taken as recommended (standing rule, 2026-12-17).
 - [x] **CHA.24 Intrinsics out of line on x86.** Measured per call (`p2p_blocks`): the out-of-line set-ups cost 0.08–1.34× of a call
   at 8 sources, but the loop form moved the source loops' registers (Helmholtz gradients up to 16 % slower at 64–1,728 sources,
   AVX2's `p2p_many` 2–4.5 % at 1,728, NEON's `p2p_many` 14–18 %); so only AVX-512's `p2p_many` (0.09–0.27× faster at 64) and

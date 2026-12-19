@@ -10683,3 +10683,28 @@ request, using this template:
   table's row "CH2.3j"; proposal §3.5 and §6 amended (Appendix A).
 - **Laplace:** not touched.
 - **Follow-ups:** CH6.1j (a quadrature below 10⁻⁸, complex k's floor), off the list.
+
+## 2026-12-19: CHA.23 `multi_rank`'s run time
+- **Done** (`/next-task CHA.23`, a solo session, the M6 and Kathleen): the ignored C5.1 host gate `tetraleaf-exec/tests/multi_rank.rs`
+  spreads its one-rank references over the ranks (a queue flushed when its references reach one per rank, one all-reduce of
+  the results to rank 0) and reuses the one-vector variants' references for the eight-vector variants; the oracle per
+  charge vector on rank k mod P. The test file alone. Record `docs/helmholtz/tasks/CHA.23.md` (Kathleen jobs 694025, 694044).
+- **Findings:**
+  - The hour was rank 0's: two one-rank references (N = 10⁵, eight one-thread evaluations) per run, 70 runs, while the other
+    ranks waited; the record fits 70 (R/P + 2R) with R ≈ 22 s at 2 and 8 ranks. The eight-vector variants recomputed the
+    references of their one-vector variants (20 of 70 runs).
+  - Now (Kathleen, one node, every check passing): 1 rank 1,540 s, 2 ranks 1,739 s (0.45× of 3,832), 4 ranks 1,272 s (0.37×),
+    8 ranks 1,062 s and 1,007 s (0.31–0.32×), 16 ranks 777 s. At 8 ranks the references take 780 s, the Plummer sphere at
+    p = 18 most (170–190 s each); a flush waits for its slowest.
+  - The bound: `timeout 2700` (2 ranks × 1.3, rounded up to the quarter hour), in the module docs and tetraleaf-exec `CLAUDE.md`'s "Before finishing" (its 40,000-byte cap left no room on the "Tests and MPI" line).
+  - The self-review found the reuse broken from 16 ranks (a one-vector run still queued when its eight-vector variant looked for
+    it): a flush before each eight-vector variant; 16 ranks passed after it.
+- **Tests:** the test itself at 1, 2, 4, 8 (694025) and 8, 16 (694044) ranks, 70 of 70 rows each; on the M6 a reduced set at 1,
+  2, 3 ranks and a fault check (a perturbed reference on rank 1 and on rank 2 fails the test on every rank).
+- **Checks:** see the PR (the M6: fmt, Clippy (default, examples, workspace all targets), docs, `repo-checks.py`; the workspace
+  tests not run here, as only the ignored test changed: CI runs them).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): spread and reuse the references, every case kept (not fewer
+  cases or a split); the bound 2,700 s; at one rank the eight-vector runs checked against the one-vector runs of the same
+  settings.
+- **Laplace:** no library code changed; the test is Laplace's C5.1 gate and passes.
+- **Follow-ups:** none.
