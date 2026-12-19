@@ -53,18 +53,22 @@
 //! Every rank builds and evaluates the multi-rank `Fmm` and receives its output (all-gathers
 //! in rank order). The two one-rank runs of a run (its references, each N points and eight
 //! single-vector evaluations, most of the test's time) are spread over the ranks (Helmholtz
-//! CHA.23): the runs queue until their references reach one per rank, then each rank
+//! CHA.23): the runs queue until their references reach one per rank or the queue holds a
+//! run per rank (and before each eight-vector variant, whose kept references must exist by
+//! then), then each rank
 //! computes the references assigned to it and checks the runs against them, and one
 //! all-reduce brings the results to rank 0, which prints and checks every run. An
 //! eight-vector variant takes the references of its one-vector variant (the same one-rank
 //! settings), kept on the ranks that computed them; on one rank a one-vector run is its own
-//! reference. The oracle's charge vectors are spread over the ranks the same way. Rank 0's
+//! reference, so there the eight-vector runs are checked against the one-vector runs of
+//! the same settings rather than a separate one-rank build. The oracle's charge vectors are
+//! spread over the ranks too, vector k on rank k mod P. Rank 0's
 //! verdict is all-reduced before the test asserts, so the test fails on every rank or on
 //! none. It prints the ranks and threads, every rank's leaves, owned points,
 //! near pairs (U pairs and each leaf with itself) and V pairs, and per run the build and
 //! the evaluation time (the slowest rank; the evaluation the median of the eight) with the
 //! share of the moves (`BuildTimings::redistribute`, `StageTimings::forward_charges` and
-//! `backward_output`), the slowest rank's time on the references per queue, and the test's
+//! `backward_output`), the slowest rank's time on the references and their checks per queue, and the test's
 //! wall time, reported and never asserted. A barrier precedes every timed build,
 //! so that no rank's time includes the references or checks.
 //!
@@ -415,8 +419,11 @@ type Outputs = Vec<(Vec<f64>, Vec<f64>)>;
 /// The union of every rank's points in rank order, the same on every rank: the point
 /// indices in that order, each point's position in it, and the points.
 struct Union {
+    /// The point indices in rank order.
     order: Vec<usize>,
+    /// Each point's position in `order`.
     position: Vec<usize>,
+    /// The points in rank order.
     points: Vec<[f64; 3]>,
 }
 
@@ -445,10 +452,15 @@ impl Union {
 /// `vectors` unset, so two runs of one key have the same references.
 #[derive(Clone, Copy, PartialEq)]
 struct Key {
+    /// "f64" or "f32".
     precision: &'static str,
+    /// The degree.
     p: usize,
+    /// The variant's strategy and multiply–add mode (the default without).
     settings: Option<(M2lStrategy, MulAdd)>,
+    /// The variant's near rule.
     near: NearRuleChoice,
+    /// The strategy the multi-rank run resolved.
     strategy: M2lStrategy,
 }
 
@@ -456,9 +468,13 @@ struct Key {
 /// its one-vector variant): on every rank the key and the two ranks that hold them, the
 /// outputs on those ranks alone.
 struct Kept {
+    /// The key of the runs the references serve.
     key: Key,
+    /// The ranks holding the union's reference and the point order's.
     ranks: [usize; 2],
+    /// The union's reference, on its rank.
     union: Option<Outputs>,
+    /// The point order's reference, on its rank (on one rank the union's serves).
     points: Option<Outputs>,
 }
 
@@ -488,16 +504,19 @@ struct Pending<'a> {
     gathered: Outputs,
     /// The slowest rank's build, redistribution, evaluation and moves.
     times: [Duration; 4],
+    /// What the run's references depend on.
     key: Key,
     /// Whether the references are kept for a later run of the key.
     keep: bool,
     /// The ranks of the union's reference and of the point order's.
     ranks: [usize; 2],
+    /// Where the references come from.
     source: Source<'a>,
     /// The exact values at the sampled targets, for the run's charges.
     oracle: &'a Oracle,
-    /// The tolerances of the precision: between input distributions, and of the error ratio.
+    /// The tolerance between input distributions (100 u_T of the precision).
     tolerance: f64,
+    /// The relative tolerance of the errors against the one-rank run's.
     allowed: f64,
 }
 
@@ -820,7 +839,8 @@ fn flush(
                 key: pending.key,
                 ranks: pending.ranks,
                 union: union_reference,
-                points: points_reference,
+                // On one rank the union's reference serves both.
+                points: points_reference.filter(|_| size > 1),
             });
         }
     }
@@ -979,6 +999,19 @@ fn equal_to_one_rank_at_the_workload_points() {
         // the next reference rank.
         let (mut queue, mut cache, mut next) = (Vec::new(), Vec::new(), 0usize);
         for (v, variant) in VARIANTS.into_iter().enumerate() {
+            // An eight-vector variant reuses the kept references of its one-vector variant:
+            // every earlier run flushed, so that each is in the cache.
+            if variant.2 > 1 {
+                let results = (&mut failures, &mut errors_by_run);
+                flush(
+                    &mut queue,
+                    &union_order,
+                    &workload,
+                    &mut cache,
+                    results,
+                    &comm,
+                );
+            }
             for (k, (p, prediction)) in F64_PS.into_iter().enumerate() {
                 queue.push(run::<f64>(
                     &workload,
