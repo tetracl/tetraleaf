@@ -119,15 +119,11 @@ degree is lower, and these levels' are higher).
 3. The census measure `Row::term_tolerances` kept in the harness (a column after the existing ones).
 
 ## Members of the work (checkpoint)
-- Done: the censuses and the misses on the M6; the rule (F = 1500), its setting and plumbing, the harness's setting and column;
-  the unit test; `check_wave_floor` (1, 2, 4 ranks); `/verify` on the M6; Kathleen 694095 (F = 100, refuted); the draft PR #437;
-  the report draft, the roadmap's CH6.1j and decision row, the proposal's amendment.
-- Next: Kathleen 694100's tables into the report (§4), the roadmap tick, progress, the PR ready and merged.
+- Done: everything: the rule (F = 1500), its tests, `/verify` on the M6, Kathleen 694095 (F = 100, refuted) and 694100 (F = 1500:
+  the miss within ε, the dense trees bit for bit), the report, the roadmap, progress, the proposal's amendment.
 
 ## Pending runs
-- Kathleen 694100 (singlenode, node-c11a-057, `run.sbatch`: the build, then `REFS=…/runs/ch2-3k/refs
-  tools/helmholtz/tasks/ch2-3j-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch2-3j/k2 verify edge dense avx2`, submitted 2026-12-19
-  19:25): F = 1500's verification. Done: 694095 (F = 100, `~/projects/fmm-archive/kathleen/ch2-3j/k1/`).
+None. Done: Kathleen 694095 (node-c11a-001, `~/projects/fmm-archive/kathleen/ch2-3j/k1/`) and 694100 (node-c11a-057, `k2/`).
 
 ## Open questions
 None (the standing rule).

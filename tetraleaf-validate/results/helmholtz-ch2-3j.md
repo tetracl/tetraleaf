@@ -21,9 +21,13 @@ and once under `--wave-floor kept` (the rule before CH2.3j), one setting per lau
 - **The rule (the default since CH2.3j).** On Yukawa at ε < 2·10⁻⁸, Auto takes no waves on a level whose ε_l < ε / F, with
   F = 1500 (`WaveFloor::Below`, `AUTO_WAVE_FLOOR_FACTOR`, `AUTO_WAVE_FLOOR_MAX_TOLERANCE`). Batched or Rotation runs there at the
   level's own degree. Real k (ε_l = ε) and complex k never change; `WaveFloor::Kept` is the rule before.
-- **The tree within ε** at 10⁻⁸ and 1.5·10⁻⁸ on AVX-512, AVX2 and NEON (§4): 0.31 ε and 0.20 ε at the samples, from 1.26 ε and
-  0.84 ε. The worst box stays within the bound (24.4 and 37.3 ε, from 20.5 and 13.7 ε; κD = 1000 lies outside the gated range).
-- **Everything else unchanged.** CH2.3i's set, the trees between F's fit points (κD 500, 700) and the default leaves: K2-SAME.
+- **The tree within ε** at 10⁻⁸ and 1.5·10⁻⁸ on AVX-512, AVX2 and NEON (§4): 0.31 ε and 0.20 ε at the samples (from 1.26 ε and
+  0.84 ε), 0.30 and 0.26 ε over every point. The worst box stays within the bound (24.4 and 37.3 ε, from 20.5 and 13.7 ε; κD =
+  1000 lies outside the gated range).
+- **Everything else unchanged** but the trees nearest the miss: of CH2.3i's 96 runs only the miss's tree (both densities) changes,
+  of the 48 default-leaf runs none (bit for bit), and between the fit points W1@2 at κD 500 and 700 change (all closer to the
+  direct sum; κD = 700 at 10⁻⁸ from 0.84 to 0.33 ε) while W1@4 does not. The changed runs' evaluation is 1.09–1.34× Kept's (one
+  launch each, reported).
 - **F = 100 refuted** (§3, Kathleen 694095). Read from the first census, it changed every sparse W1 tree (28 of 32 cases, both
   densities). The samples improved, but every point and the worst box got worse (W1@4 at κD = 1000: box 4.4 → 91.8 ε) at 1.2–2.7×
   the evaluation. The second census (§2) puts the only level that needs it 2× below every other wave level, so F = 1500.
@@ -98,7 +102,44 @@ Either way F = 100 is refuted on the measures, and the second census (§2) sets 
 
 ## 4. The rule, F = 1500 (Kathleen 694100)
 
-K2-TABLES
+Job 694100 (node-c11a-057), the F = 1500 build. `ch2-3j-tables.py compare <k2> <stage>`: per stage the runs under both settings
+and those that differ (the others print the same degrees and every error).
+
+| stage | runs | the same | differ | the default's worst at the samples, worst box | above ε, above 100 ε |
+| --- | ---: | ---: | ---: | --- | --- |
+| `verify` (CH2.3i's set) | 96 | 92 | 4 | 0.630 ε (W1@2, κD 1000, 2·10⁻⁸, Kept's by construction), 37.3 ε | 0, 0 |
+| `edge` (W1@2, @4 at κD 500, 700) | 24 | 16 | 8 | 0.420 ε (W1@2, κD 700, 2·10⁻⁸), 12.9 ε | 0, 0 |
+| `dense` (the default leaves) | 48 | 48 | 0 | 0.002 ε, 0.2 ε | 0, 0 |
+| `avx2` (the miss, AVX2's class) | 3 | 1 | 2 | 0.630 ε, 37.3 ε | 0, 0 |
+
+The runs that differ (W1@4 at κD 500 and 700 and every other tree print Kept's bits):
+
+| case | ε | samples, default / kept | every point | worst box | evaluate, default / kept |
+| --- | --- | ---: | ---: | ---: | ---: |
+| W1@2, κD 1000, constant | 1.5·10⁻⁸ | 0.205 / 0.840 | 0.257 / 0.713 | 37.3 / 13.7 | 1.20 |
+| W1@2, κD 1000, constant | 10⁻⁸ | **0.307 / 1.260** | 0.300 / 1.070 | 24.4 / 20.5 | 1.27 |
+| W1@2, κD 1000, random | 1.5·10⁻⁸ | 0.004 / 0.021 | 0.006 / 0.018 | 1.2 / 0.6 | 1.18 |
+| W1@2, κD 1000, random | 10⁻⁸ | 0.006 / 0.032 | 0.007 / 0.027 | 0.8 / 0.9 | 1.22 |
+| W1@2, κD 700, constant | 1.5·10⁻⁸ | 0.222 / 0.560 | 0.236 / 0.561 | 12.9 / 10.9 | 1.28 |
+| W1@2, κD 700, constant | 10⁻⁸ | 0.333 / 0.840 | 0.347 / 0.841 | 12.7 / 16.4 | 1.11 |
+| W1@2, κD 700, random | 1.5·10⁻⁸ | 0.003 / 0.010 | 0.004 / 0.011 | 0.3 / 0.2 | 1.34 |
+| W1@2, κD 700, random | 10⁻⁸ | 0.005 / 0.016 | 0.006 / 0.016 | 0.3 / 0.3 | 1.13 |
+| W1@2, κD 500, constant | 1.5·10⁻⁸ | 0.060 / 0.343 | 0.075 / 0.348 | 9.3 / 6.3 | 1.09 |
+| W1@2, κD 500, constant | 10⁻⁸ | 0.091 / 0.515 | 0.101 / 0.522 | 9.2 / 9.5 | 1.13 |
+| W1@2, κD 500, random | 1.5·10⁻⁸ | 0.001 / 0.007 | 0.001 / 0.007 | 0.2 / 0.1 | 1.30 |
+| W1@2, κD 500, random | 10⁻⁸ | 0.002 / 0.010 | 0.002 / 0.010 | 0.2 / 0.2 | 1.12 |
+
+- **The miss within ε** on AVX-512 and AVX2 alike (and on the M6's NEON class: 0.31 ε at 10⁻⁸, 0.20 ε at 1.5·10⁻⁸, the same
+  boxes): over every point too (0.30 ε, from 1.07 ε). Its worst box rises (13.7 → 37.3 ε at 1.5·10⁻⁸), within the bound and
+  outside the gated range. At 2·10⁻⁸, the band's edge, it is Kept's 0.63 ε.
+- **Between the fit points** the rule takes W1@2 at κD 500 and 700, whose level 7 lies below 1 / F too; both met ε under Kept
+  (0.52 and 0.84 ε at 10⁻⁸), and both move closer to the direct sum on every measure but one box (12.9 against 10.9 ε). So the
+  verified range is W1@2 from κD 500 to 1000, both densities, the band's three ε; W1@4 and the denser trees are untouched.
+- **The dense trees: none.** No default-leaf run (W1, W3, W4's Plummer and clusters, κD 30–1000, constant density, three ε) and no
+  run of CH2.3i's set but the miss's tree changes a bit. The calibrations made on those trees (the degree term, Yukawa's cost model,
+  the near rules) keep their inputs.
+- The machine class: the rule reads no `Isa`; Batched's crossover (which picks Batched or Rotation on the level left out) does, and
+  AVX2's and AVX-512's runs print the same errors here (Rotation on level 7 at p 43–45 on both, above every class's crossover).
 
 ## 5. Complex k: the waves kept (the M6)
 

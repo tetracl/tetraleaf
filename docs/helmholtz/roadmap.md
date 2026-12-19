@@ -562,13 +562,11 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   κ a 6.8: all of the error; not the near rules). Yukawa's term × max(1, 3.3/n̄)^{2.5} (n̄ all-reduced; trees at n̄ ≥ 3.3 bit for bit):
   W1, W3 at 2, 4 points per leaf, κD 30–1000, within the bound (≤ 59.7 ε, before 597 ε) and ε but W1@2 at κD = 1000, 10⁻⁸ (1.26 ε,
   the waves' range: a limit, CH2.3j). Report `helmholtz-ch2-3i.md`, record `tasks/CH2.3i.md` (taken as recommended, 2026-12-19).
-- [ ] **CH2.3j Yukawa's waves below their quadrature range.** CH2.3i §5: W1 at 10⁵ with 2 points per leaf, κD = 1000, the constant
-  density, ε = 10⁻⁸: level 7's waves keep their tolerance at `RESOLVING_MIN_TOLERANCE` (10⁻⁸), so ∇φ floors at 1.26 ε whatever the
-  degree; RCR there 0.31 ε. *Done when:* Auto takes RCR (or a tighter quadrature) on a level whose ε_l lies below the waves' range
-  by more than a measured factor, that tree within ε, the dense trees' changes measured (errors and time, Kathleen) or none.
-  Also (CH2.3k §4): complex k, W1@2 at kD = 30 + 1000i, 10⁻⁸, ∇φ 3.14 ε at the samples (levels 6–7 on the waves, ∇φ 3.2·10⁻⁸ at
-  every ε from 10⁻⁵; Rotation at the same degrees 0.088 ε): the same floor under the complex term's ε_l.
-  *Needs:* CH2.3i. *Machines:* Kathleen. Off the list.
+- [x] **CH2.3j Yukawa's waves below their quadrature range.** On Yukawa at ε < 2·10⁻⁸ Auto takes no waves on a level with ε_l < ε / 1500
+  (`WaveFloor`; F = 100 refuted, Kathleen 694095): W1@2 at κD = 1000 within ε at 10⁻⁸ (0.31 ε, from 1.26 ε) on AVX-512, AVX2, NEON;
+  W1@2 at κD 500–700 closer; every dense tree bit for bit (694100). Not RCR but Batched or Rotation at the level's degree. Complex k
+  (the Also) not mended: a limit, RCR worse over every point (CH6.1j). Report `helmholtz-ch2-3j.md`, record `tasks/CH2.3j.md`
+  (taken as recommended, 2026-12-19).
 - [x] **CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees.** The factor only where the occupied boxes grow
   by less than 6 per level (`TreeShape`, `CH2_3K_SPARSE`; surfaces 3.7–4.7, volumes 8): W3's sparse trees CH2.3i's `before` and W1's
   CH2.3i's `verify` bit for bit (192 runs). Complex k on W1@2, @4 within target but kD = 30 + 1000i at 10⁻⁸ (3.14 ε, the waves'
