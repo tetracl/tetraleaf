@@ -129,6 +129,10 @@ follow it.
   single-process AVX-512 correctness jobs that fit its CPU and memory.
   Keep all writes on `/data`. Use Kathleen for MPI, large jobs, NUMA and
   checks tied to its hardware.
+- Run jobs on dps31 and the private VPS inside the remote Rex server
+  (`rex -S dps31 new` or `rex -S condenser-agent new`). Use the machine's
+  work directory and environment. Keep the session and block IDs so
+  you can reconnect after SSH drops and collect the result.
 - All timings, including D9, run only on the GH200 and the Slurm cluster.
   The Mac, secondary CUDA workstation and private AVX-512 VPS are for
   correctness only. Use the machine guides under `tools/` and coordinate a single
