@@ -111,7 +111,7 @@ between collectives on every rank; each rank's verdict all-reduced as before).
   table cache (53 s). The model's 21 R at 8 ranks assumed equal references; the flush waits for its slowest. A further cut
   would need fewer cases (option 2), which changes the gate's measures; not taken.
 - **The bound**: `timeout 2700` (the slowest, 2 ranks' 1,739 s, × 1.3 rounded up to the quarter hour), in the module docs'
-  command and tetraleaf-exec `CLAUDE.md` ("Tests and MPI", "Before finishing").
+  command and tetraleaf-exec `CLAUDE.md` ("Before finishing"; the file's 40,000-byte cap, `repo-checks.py`, left no room on the "Tests and MPI" line).
 - **Kathleen job 694044** (node-c11a-008, `singlenode`, the final commit 36fcb0ad, as 694025): 16 ranks 777 s, 8 ranks
   1,007 s, every check passes, 70 of 70 rows each, 0 values differing from the union. 16 ranks is the self-review's case.
 
