@@ -17,7 +17,7 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzTuning, NodeTables, Output, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise,
     PlaneWaveSplit, PlaneWaveTimes, RcrSplit,
 };
-use tetraleaf_exec::operator::{Isa, MulAdd, P2pChoice};
+use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice};
 use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::{ClassM2l, CubeTransforms};
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
@@ -421,11 +421,13 @@ pub fn check_batched_term(scenario: &Scenario, comm: &SimpleCommunicator) -> boo
     }
     let mut on = Vec::new();
     for (level, (shape, &p)) in shapes.iter().zip(&degrees).enumerate().skip(2) {
-        let want = if shape.batched_columns() >= agreed[p] {
-            HelmholtzM2l::Batched
-        } else {
-            HelmholtzM2l::Rotation
-        };
+        // Helmholtz CH4.0m: a level of one block (at most 64 boxes) runs Rotation.
+        let want =
+            if shape.targets > M2L_BLOCK_TARGETS as u64 && shape.batched_columns() >= agreed[p] {
+                HelmholtzM2l::Batched
+            } else {
+                HelmholtzM2l::Rotation
+            };
         assert_eq!(
             fmm.report().operator().m2l_on(level),
             want,

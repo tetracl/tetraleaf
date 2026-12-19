@@ -13,8 +13,8 @@
 //! one-rank FMM (`check_one_rank`) for the per-node f64 runs. The cases: Dense, Classes and Batched on
 //! the cube at kD = 1 (complex charges, gradients; two levels of tables, so a window holds levels at
 //! offsets), Dense at f32 there, Dense at two threads, the library's Auto (`default_builder`) on that
-//! cube (a Batched level) and on the sphere at kD = 30 (the waves; on NEON no matrix level, so no window,
-//! on AVX-512 also a Batched level), and
+//! cube at 8 points per leaf (a Batched level, level 3) and on the sphere at kD = 30 (the waves; on NEON no
+//! matrix level, so no window, on AVX-512 a Batched level where Auto's term gives one), and
 //! Yukawa's one-plane tables (Dense and Batched on the κD = 1 cube, rank 0 empty).
 //!
 //! The diagonal form's tables (Helmholtz CH8.0c1), with the signature budget off too (so the same
@@ -1241,16 +1241,19 @@ fn helmholtz_node() {
         &node,
         &comm,
     );
+    // At 8 points per leaf, so that Auto's Batched level is level 3 (512 boxes): since Helmholtz
+    // CH4.0m a level of one block (level 2's 64 boxes) runs Rotation under Auto's term.
     check_case::<f64>(
         "cube kD = 1, the library's Auto",
         &cube,
-        default_builder(&cube),
+        default_builder(&cube).max_points_per_leaf(8),
         &[Batched],
         1,
         &node,
         &comm,
     );
-    // The waves (and on AVX-512 a Batched level, by its crossover; on NEON none, so no window).
+    // The waves (and on AVX-512 a Batched level where Auto's term gives one; on NEON none, so no
+    // window).
     check_case::<f64>(
         "sphere kD = 30, the library's Auto (the waves)",
         &sphere,
