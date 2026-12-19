@@ -333,6 +333,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | Group E | CHA.8 (C22), CH2.3e, CH8.6c's choices | the plan's decisions E-1 to E-7 (`docs/helmholtz/tasks/group-e.md`) | group E | – | taken as recommended 2026-12-18 (the standing rule; no question to the user): E-1 CH8.6c closed, not built; E-2 the zero levels an exchange option (`ExchangeOptions::zero_levels`); E-3 no box of a zero level a need of R (R chosen among the rest); E-4 the reduction's and the assigned locals' zero levels left out too; E-5 a zero level's exchange makes no call; E-6 `exchange_zeros` kept as the measurement and oracle; E-7 the split's layout `src/exchange/*.rs` |
 | CH4.0m | Auto's Batched term on one-block levels | option 1 of the plan (`docs/helmholtz/tasks/CH4.0m.md`): a level of at most 64 boxes runs Rotation, every class and kind | CH4.0m | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): the rule over an m* refit (option 2) or m̂ at narrowed blocks (option 3), on every machine class and kind of k; the measured cost at 1 × 1 (W3 kD = 10, 1.30×) accepted, since the choice reads no thread count; no follow-up |
 | CH2.3i | Yukawa's degrees on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3i.md`): the term's scale × max(1, 3.3/n̄)^{2.5} | CH2.3i | CH2.3j, CH2.3k | taken as recommended 2026-12-19 (the standing rule; no question to the user): the factor over a limit stated alone (option 2) or a larger c on every tree (option 3); n_c and β read from the M6 grid (need 4–8 at n̄ = 1.31; β = 2.5 gives 10.1); the 10⁻⁸ miss stated as the waves' limit (CH2.3j); W3's cost recorded (CH2.3k) |
+| CHA.24 | Where the set-ups of `p2p_many` and the Helmholtz P2P take loops | the plan's reading (`docs/helmholtz/tasks/CHA.24.md`, decisions 0–3): the loop form only where it costs nothing at 1,728 sources | CHA.24 | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): AVX-512's `p2p_many` in loops (`block_many_avx512`) and `load3` by three loads; AVX2's `p2p_many` and the Helmholtz family's set-ups on AVX2 and AVX-512 keep `main`'s closures (14 functions out of line, named with their costs, the list not empty against the plan's expectation); NEON `main`'s; Laplace's one-plane `block` `main`'s; the inlined closures elsewhere left |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -1693,10 +1694,9 @@ item is removed only where the task names it.
   4 and 8 ranks 3,410 and 3,291 s), and past 30 min oversubscribed on the M6. *Done when:* its cases trimmed or split so that a
   by-hand run at 2, 4 and 8 ranks fits a stated bound, or the bound and tetraleaf-exec `CLAUDE.md`'s instruction updated to what it
   takes. *Needs:* none. *Machines:* Kathleen (correctness). Off the lanes.
-- [ ] **CHA.24 Intrinsics out of line on x86.** Added at CH4.9d (its record, "The cause"): a closure over the vector layer in
-  an `#[inline(always)]` body (through `core::array::from_fn` or `map`) inherits no target feature, and where LLVM does not
-  inline it every intrinsic is a call; that was L2P's cause on AVX2 and AVX-512. `tetraleaf-simd/tools/entry_points.py calls`
-  still lists, after CH4.9d, the block set-ups of `p2p_many` and of the Helmholtz family's P2P (charges, dipoles) on AVX2 and
-  AVX-512 and AVX-512's `load3` (L2P with gradients). *Done when:* each measured (per call against the kernel's work) and
-  removed where it costs, the list empty or each remaining entry named with its cost; Laplace's `p2p_many` under constraint 1
-  (its bits unchanged, D9). *Needs:* none. *Machines:* Kathleen. Off the list.
+- [x] **CHA.24 Intrinsics out of line on x86.** Measured per call (`p2p_blocks`): the out-of-line set-ups cost 0.08–1.34× of a call
+  at 8 sources, but the loop form moved the source loops' registers (Helmholtz gradients up to 16 % slower at 64–1,728 sources,
+  AVX2's `p2p_many` 2–4.5 % at 1,728, NEON's `p2p_many` 14–18 %); so only AVX-512's `p2p_many` (0.09–0.27× faster at 64) and
+  `load3` changed, 14 functions remain named with their costs; NEON and AVX2 `main`'s code, D9 passes (Kathleen 0.93–0.98×,
+  locust). Report `tetraleaf-validate/results/helmholtz-cha-24.md`, record `docs/helmholtz/tasks/CHA.24.md`; decisions taken as
+  recommended (standing rule, 2026-12-17).

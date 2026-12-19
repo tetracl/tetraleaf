@@ -10533,3 +10533,29 @@ request, using this template:
 - **Laplace:** not touched.
 - **Follow-ups:** CH2.3j (the waves below their range), CH2.3k (the factor on volume trees; complex k on sparse trees), both off
   the list.
+
+## 2026-12-19: CHA.24 Intrinsics out of line on x86
+- **Done** (`/next-task CHA.24`, a solo session, Kathleen and locust): every out-of-line set-up measured per call by the new
+  MPI-free example `p2p_blocks` (every P2P kind whose entry points changed, one thread, per ISA, 8/64/1,728 sources, a hash of
+  every output bit); the loop set-up kept for AVX-512's `p2p_many` (`block_many_avx512`) and AVX-512's `load3` by three loads;
+  the rest `main`'s. Report `tetraleaf-validate/results/helmholtz-cha-24.md`, record `docs/helmholtz/tasks/CHA.24.md`
+  (Kathleen jobs 694019, 694020; locust two runs).
+- **Findings:**
+  - The out-of-line set-ups cost a fixed 0.1–1.8 µs per call (`p2p_many` 0.28–1.34× of a call at 8 sources, Helmholtz
+    gradients up to 0.38×), but writing them as loops moved LLVM's register allocation in the source loops: the Helmholtz
+    family's gradients up to 16 % slower at 64 and 1,728 sources on AVX2 and AVX-512, AVX2's `p2p_many` 2–4.5 % at 1,728, and NEON's
+    `p2p_many` with gradients 14–18 % (nothing was out of line there; D9 failed at `--rhs 4` until NEON kept `main`'s form).
+  - AVX-512's `p2p_many` gained at every size (0.55–1.34× at 8 sources, 0.09–0.27× at 64, 0.006–0.042× at 1,728); `load3`
+    sped L2P with gradients 0.91–1.00×.
+  - Two forms that might have kept the source loops (the gradients alone in loops; `black_box` after the set-up) did not.
+  - `entry_points.py calls` lists 14 functions (AVX2's `p2p_many`, the Helmholtz P2P with gradients on AVX2 and AVX-512), each
+    named with its cost (report §2); tetraleaf-simd `CLAUDE.md`'s rule says so.
+- **Checks:** see the PR (the M6: `/verify`, the entry-point diffs at default settings and one codegen unit; Kathleen: 256
+  tetraleaf-simd tests with the ignored ones on AVX2 and AVX-512, twice).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the roadmap's table: the loop form only where the plan's
+  reading kept it (not slower than `main`'s spread at 1,728 sources); the list not empty, against the plan's expectation.
+- **Laplace:** bits unchanged (`p2p_blocks`' hashes on every row and ISA, `laplace_leaf`'s L2P check, tetraleaf-simd's tests); NEON's
+  and AVX2's entry points `main`'s instruction for instruction; AVX-512's `p2p_many_*`, `p2p_f64*`, `p2p_dipoles_f64*` and
+  `leaf_l2p_*_gradient` changed: D9 passes on Kathleen (0.929–0.984×) and on locust (the final NEON code, 0.997–0.999×).
+- **Follow-ups:** none (the remaining entries are named with their costs; a form that removes them without moving the source
+  loops was not found).

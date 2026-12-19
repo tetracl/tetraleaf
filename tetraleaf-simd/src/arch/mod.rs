@@ -101,11 +101,7 @@ pub(crate) trait Simd<T: SimdScalar>: Copy {
     type Mask: Copy;
     /// The number of lanes, [`Isa::lanes`] of [`Self::ISA`].
     const W: usize;
-    /// The ISA.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "names the ISA in the tests' messages")
-    )]
+    /// The ISA: it names the ISA in the tests' messages, and `p2p::block_many` reads it.
     const ISA: Isa;
 
     /// Every lane equal to `x`.

@@ -221,9 +221,13 @@ Map (kernel: task, contract, tests):
   closure called several times), it is a function without the ISA's features whose every intrinsic is a call. The loop check misses it (the calls sit in that
   function, not in the entry point); `tools/entry_points.py calls <binary>...` lists every function that calls an
   intrinsic out of line and the entry points reaching it. On x86_64 L2P's gradient contractions ran so until Helmholtz
-  CH4.9d (1.01–1.07× the scalar reference on AVX-512); NEON's intrinsics are the baseline and inline anywhere. After CH4.9d
-  it still lists, on AVX2 and AVX-512, the block set-ups of `p2p_many` and of the Helmholtz family's P2P (charges and
-  dipoles), and AVX-512's `load3` in L2P with gradients (CHA.24). The commands, from the repository root:
+  CH4.9d (1.01–1.07× the scalar reference on AVX-512); NEON's intrinsics are the baseline and inline anywhere. Since
+  Helmholtz CHA.24 it lists 14 functions, the set-ups of AVX2's `p2p_many` and of the Helmholtz family's P2P with gradients
+  (AVX2, AVX-512), each called once per block: the set-up in loops removed the call but moved the source loops' registers,
+  up to 16 % slower at 64–1,728 sources (on NEON, where nothing is out of line, 14–18 %), so they keep it, its cost named in
+  tetraleaf-validate/results/helmholtz-cha-24.md §2. AVX-512's `p2p_many` loads in loops (`block_many_avx512`, 0.09–0.27× of a
+  call faster at 64 sources), AVX-512's `load3` by three loads. A change adds nothing to the list without measuring both forms
+  (`tetraleaf-validate`'s `p2p_blocks`). The commands, from the repository root:
 
   ```sh
   # Build the release test binaries; cargo prints their paths ("Executable ...").

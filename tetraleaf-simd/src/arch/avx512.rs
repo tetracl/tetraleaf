@@ -179,7 +179,13 @@ impl Simd<f32> for Avx512 {
                 lane[i] = value;
             }
         }
-        lanes.map(|lane| <Self as Simd<f32>>::load(self, &lane))
+        // Three loads, not `lanes.map`: a closure inherits no target feature (Helmholtz CHA.24).
+        let [x, y, z] = lanes;
+        [
+            <Self as Simd<f32>>::load(self, &x),
+            <Self as Simd<f32>>::load(self, &y),
+            <Self as Simd<f32>>::load(self, &z),
+        ]
     }
 
     #[inline(always)]
@@ -324,7 +330,13 @@ impl Simd<f64> for Avx512 {
                 lane[i] = value;
             }
         }
-        lanes.map(|lane| <Self as Simd<f64>>::load(self, &lane))
+        // Three loads, not `lanes.map`: a closure inherits no target feature (Helmholtz CHA.24).
+        let [x, y, z] = lanes;
+        [
+            <Self as Simd<f64>>::load(self, &x),
+            <Self as Simd<f64>>::load(self, &y),
+            <Self as Simd<f64>>::load(self, &z),
+        ]
     }
 
     #[inline(always)]

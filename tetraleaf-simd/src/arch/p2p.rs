@@ -43,7 +43,7 @@
 use super::exp::exp;
 use super::sincos::sincos;
 use super::{MAX_LANES, Simd};
-use crate::SimdScalar;
+use crate::{Isa, SimdScalar};
 
 /// P2P on the vector layer `s`: adds into `potential` and, if `G`, into `gradient`
 /// the potential and gradient of `sources` with `charges` at `targets` (module
@@ -981,6 +981,11 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
     stride: usize,
     start: usize,
 ) {
+    if matches!(S::ISA, Isa::Avx512) {
+        return block_many_avx512::<T, S, KB, VG, G>(
+            s, sources, group, targets, potential, gradient, stride, start,
+        );
+    }
     let w = S::W;
     let at = |u: usize, k: usize| u * stride + start + k * w;
     let x: [[S::V; 3]; KB] = core::array::from_fn(|k| s.load3(&targets[k * w..]));
@@ -992,6 +997,85 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
     } else {
         [[[zero; 3]; KB]; VG]
     };
+    let Group { charges, m, v0 } = group;
+    for (y, q) in sources.iter().zip(charges.chunks_exact(m)) {
+        let q = &q[v0..v0 + VG];
+        let (y, q0) = s.broadcast(y, q[0]);
+        for k in 0..KB {
+            let dx = s.sub(x[k][0], y[0]);
+            let dy = s.sub(x[k][1], y[1]);
+            let dz = s.sub(x[k][2], y[2]);
+            let r2 = s.fma(dz, dz, s.fma(dy, dy, s.mul(dx, dx)));
+            let rho = s.rsqrt_masked(r2);
+            if G {
+                let rho2 = s.mul(rho, rho);
+                for u in 0..VG {
+                    let qu = if u == 0 { q0 } else { s.splat(q[u]) };
+                    let t = s.mul(qu, rho);
+                    phi[u][k] = s.add(phi[u][k], t);
+                    let t3 = s.mul(t, rho2);
+                    g[u][k][0] = s.fnma(t3, dx, g[u][k][0]);
+                    g[u][k][1] = s.fnma(t3, dy, g[u][k][1]);
+                    g[u][k][2] = s.fnma(t3, dz, g[u][k][2]);
+                }
+            } else {
+                for u in 0..VG {
+                    let qu = if u == 0 { q0 } else { s.splat(q[u]) };
+                    phi[u][k] = s.fma(qu, rho, phi[u][k]);
+                }
+            }
+        }
+    }
+    for u in 0..VG {
+        for k in 0..KB {
+            s.store(phi[u][k], &mut potential[at(u, k)..]);
+            if G {
+                s.store3(g[u][k], &mut gradient[at(u, k)..]);
+            }
+        }
+    }
+}
+
+/// [`block_many`] on AVX-512, its set-up in loops, not closures through
+/// `core::array::from_fn`, which LLVM kept out of line there, every load an intrinsic called
+/// (Helmholtz CHA.24; crate CLAUDE.md, "Inlining check"): the loops 0.09–0.27× of a call faster
+/// at 64 sources, 0.55–1.34× at 8. The source loop and the stores are [`block_many`]'s, operation for
+/// operation (the same bits; `src/arch/tests.rs` checks every K and group). Elsewhere
+/// `block_many` keeps its closures: NEON calls nothing out of line and the loops cost its
+/// source loops 14–18 % with gradients, AVX2's 2–4.5 % at 1,728 sources (CHA.24's runs,
+/// tetraleaf-validate/results/helmholtz-cha-24.md); a copy keeps their code `main`'s.
+#[inline(always)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the shape of `P2pKernel::evaluate_many` and the vector layer"
+)]
+fn block_many_avx512<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const G: bool>(
+    s: S,
+    sources: &[[T; 3]],
+    group: Group<'_, T>,
+    targets: &[[T; 3]],
+    potential: &mut [T],
+    gradient: &mut [[T; 3]],
+    stride: usize,
+    start: usize,
+) {
+    let w = S::W;
+    let at = |u: usize, k: usize| u * stride + start + k * w;
+    let zero = s.splat(T::zero());
+    let mut x = [[zero; 3]; KB];
+    for (k, xk) in x.iter_mut().enumerate() {
+        *xk = s.load3(&targets[k * w..]);
+    }
+    let mut phi = [[zero; KB]; VG];
+    let mut g = [[[zero; 3]; KB]; VG];
+    for u in 0..VG {
+        for k in 0..KB {
+            phi[u][k] = s.load(&potential[at(u, k)..]);
+            if G {
+                g[u][k] = s.load3(&gradient[at(u, k)..]);
+            }
+        }
+    }
     let Group { charges, m, v0 } = group;
     for (y, q) in sources.iter().zip(charges.chunks_exact(m)) {
         let q = &q[v0..v0 + VG];
