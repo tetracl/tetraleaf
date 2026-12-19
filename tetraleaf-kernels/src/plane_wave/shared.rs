@@ -9,7 +9,7 @@
 //! checks (its tables, its layout) and their order; the shared code takes the public type's
 //! name for its messages, so every panic reads as before the sharing. A block holds 2w
 //! values, the w real parts and then the w imaginary parts (Laplace's H, the Helmholtz
-//! family's W).
+//! family's W): the launches take w, the scratch and the lists the block length 2w.
 
 use cubecl::prelude::*;
 
@@ -169,10 +169,10 @@ impl WaveLists {
                 "{plan}: {values} values of {what} exceed the 32-bit index range"
             );
         }
-        let mut columns = lists.locals.to_vec();
-        columns.sort_unstable();
+        let mut sorted = lists.locals.to_vec();
+        sorted.sort_unstable();
         assert!(
-            columns.windows(2).all(|w| w[0] < w[1]),
+            sorted.windows(2).all(|w| w[0] < w[1]),
             "{plan}: a local column repeats"
         );
         Ok(Self {
@@ -314,10 +314,30 @@ pub(crate) fn gather_owners<T: DeviceFloat>(
     ]
 }
 
+/// Panics unless `lists` were validated with blocks of 2`w` values, the scratch holds at
+/// least their buffers and `shifts` holds `count` whole blocks: the bounds the launches'
+/// `// SAFETY:` comments rely on, asserted here as well as by each caller's checks.
+fn check_launch<T: DeviceFloat>(
+    lists: &WaveLists,
+    shifts: &DeviceBuffer<T>,
+    count: usize,
+    scratch: &WaveScratch<T>,
+    w: usize,
+) {
+    assert!(
+        lists.block_len == 2 * w && scratch.fits(lists, 2 * w) && shifts.len() == count * 2 * w,
+        "plane_wave::shared: a launch's lists, scratch or shifts do not match its block length"
+    );
+}
+
 /// The merge step's launch, after the caller's checks (the owners, `lists` validated
 /// against tables with these `source_shifts` and blocks of 2`w` values, the scratch at least
 /// `lists`' with them, `units` a layout the device runs): every accumulator from the waves.
 /// Nothing without accumulators.
+///
+/// # Panics
+///
+/// If the block length, the scratch or the source shifts do not match `lists`.
 pub(crate) fn launch_merge<T: DeviceFloat>(
     device: &mut Device,
     units: u32,
@@ -326,6 +346,7 @@ pub(crate) fn launch_merge<T: DeviceFloat>(
     scratch: &mut WaveScratch<T>,
     w: usize,
 ) {
+    check_launch(lists, source_shifts, lists.source_shifts, scratch, w);
     let items = lists.naccumulators;
     if items == 0 {
         return;
@@ -365,6 +386,10 @@ pub(crate) fn launch_merge<T: DeviceFloat>(
 /// The gather step's launch, after the caller's checks (as [`launch_merge`]'s, with the
 /// child shifts): every incoming block from the accumulators. Nothing without incoming
 /// blocks.
+///
+/// # Panics
+///
+/// If the block length, the scratch or the child shifts (48 blocks) do not match `lists`.
 pub(crate) fn launch_gather<T: DeviceFloat>(
     device: &mut Device,
     units: u32,
@@ -373,6 +398,7 @@ pub(crate) fn launch_gather<T: DeviceFloat>(
     scratch: &mut WaveScratch<T>,
     w: usize,
 ) {
+    check_launch(lists, child_shifts, DIRECTIONS * CHILDREN, scratch, w);
     let items = lists.nincoming;
     if items == 0 {
         return;
