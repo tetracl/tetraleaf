@@ -976,7 +976,7 @@ pub const AUTO_WAVE_FLOOR_MAX_TOLERANCE: f64 = 2.0 * RESOLVING_MIN_TOLERANCE;
 /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose tolerance ε_l (the degree rule's
 /// term's) lies far below the FMM's ε near the exponential M2L's range (Helmholtz CH2.3j). The
 /// waves take their precision at min(ε, `RESOLVING_MIN_TOLERANCE`) = 10⁻⁸ or above
-/// ([`wave_tolerance`]), so a level's waves deliver their floor, about 10⁻⁸ of the field, whatever
+/// (`HelmholtzOperator::plane_wave_tolerance`), so a level's waves deliver their floor, about 10⁻⁸ of the field, whatever
 /// its degree; on a level that carries much of the field (ε_l ≪ ε) that floor reaches the output
 /// where ε lies near it (W1 at 10⁵ with 2 points per leaf, κD = 1000, ε = 10⁻⁸: ∇φ 1.26 ε). A function
 /// of k, the level and ε alone (proposal §2, constraint 9). Real k (ε_l = ε) and complex k never
