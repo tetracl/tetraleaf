@@ -107,9 +107,10 @@ Explicit choices remain available as comparison paths.
   degree as [CH4.3b2a](../tetraleaf-validate/results/helmholtz-ch4-3b2a.md).
   Include W3 at N = 10⁶, kD = 500, ε ∈ {10⁻⁷, 10⁻⁸}, at 1 × C and
   C × 1 for C = 40 (AVX-512) and 72 (NEON). Recheck the choice after
-  sharing wave tables. Group C §3 defines the outgoing-wave comparison
-  at 1 × 40, 2 × 20, 4 × 10 and 40 × 1. Compare one copy per node
-  with private copies using identical settings.
+  sharing wave tables. Repeat the [group C ranks stage](../tools/helmholtz/tasks/group-c-runs.sh)
+  at 1 × C, 2 × (C/2), 4 × (C/4) and C × 1 on each system. At
+  kD = 500 compare W3 (10⁶ points, ε = 10⁻⁸) and W1 (ε ∈ {10⁻⁶, 10⁻⁸})
+  with one copy per node and private copies using identical settings.
 - For RCR compare W1 level 2 at kD = 500, p = 131 with one core and
   the S6 prototype. Target at least 70% parallel efficiency. Explain a
   shortfall. Bound each new FMM error by 1.1 times its reference run
@@ -146,8 +147,15 @@ as an explicit override on the Helmholtz builder.
   Use `w2:62387`, `w2:623875` and `w2:6238748` for 99,999, 1,000,000
   and 10,000,000 points respectively. The smaller of the two nearest
   counts keeps the first case inside the full-error check.
-- Use the forward and reverse sweep of group B §5 to select candidates.
-  Confirm separately with three fresh launches per side in A B B A A B
+- Use the group B §5 forward and reverse sweep at ε = 10⁻⁶ with
+  64, 128, 256, 512 and 1024 points per leaf. Use W1 and W2 at kD = 500
+  and W3 at kD = 200 for each size above.
+- For confirmation use the nine group B §5 cases from the
+  [comparison matrix](../tools/helmholtz/ch9-1-matrix.txt) with the three
+  fixed counts per workload above. Use complex charges at kD ∈ {100, 500}
+  for W1 and W2, {100, 200} for W3 and 10 for both W4 distributions.
+  Include W1 complex dipoles at kD = 100. Test each at ε ∈ {10⁻³, 10⁻⁶}
+  for 54 comparisons. Use three fresh launches per side in A B B A A B
   order, A the default and B the candidate. For each case divide B's
   median evaluation time by A's median. Use A's range divided by its
   median for relative noise. Require the median fractional gain across
@@ -172,9 +180,10 @@ Changing explicit overrides or tuning on the development machine.
 ## 8. Documentation
 
 Module docs describe the algorithm, its assumptions and invariants. Keep
-history in the design records and reports. Check the affected execution
-and SIMD modules for dates, benchmark timings and superseded rules.
-Retain mathematical constants and explanations of constraints.
+history in the design records and reports. Check every workspace crate's
+`src/` module docs and private comments for dates, benchmark timings and
+superseded rules. Retain mathematical constants, algorithmic time limits,
+safety arguments and explanations of constraints.
 
 ## 9. Open questions
 
