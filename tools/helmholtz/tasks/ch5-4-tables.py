@@ -351,26 +351,37 @@ def form(dirs):
                 l_off = max(off[e][0], off[e][1])
                 l_on = max(at[e][0], at[e][1])
                 added, ratio = l_on - l_off, (l_on / l_off if l_off > 0 else math.inf)
-                g = groups.setdefault((stage, cls, tree, rule, on), [0, 0, -math.inf, 0.0])
+                # The worst box beside the ℓ2 (review 2026-12-08, A22; Helmholtz CH9.1d): the larger of φ's and ∇φ's
+                # worst box / ε with the form on over off.
+                b_off, b_on = max(off[e][2], off[e][3]), max(at[e][2], at[e][3])
+                box_ratio = b_on / b_off if b_off > 0 else math.inf
+                g = groups.setdefault((stage, cls, tree, rule, on), [0, 0, -math.inf, 0.0, 0.0])
                 g[0] += 1
                 over = ratio > 1.1 and added > 0.1
                 g[1] += over
                 g[2] = max(g[2], added)
                 g[3] = max(g[3], ratio)
-                if over:
-                    rows.append((stage, cls, tree, re_, im, rule, on, e, l_off, l_on, ratio))
-    print("| stage | class | tree | rule | form on | runs | above 1.1× and 0.1 ε | worst added / ε | worst ratio |")
-    print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |")
+                g[4] = max(g[4], box_ratio)
+                if over or box_ratio > 2:
+                    rows.append((stage, cls, tree, re_, im, rule, on, e, l_off, l_on, ratio, b_off, b_on, box_ratio))
+    print("| stage | class | tree | rule | form on | runs | above 1.1× and 0.1 ε | worst added / ε | worst ratio "
+          "| worst box ratio |")
+    print("| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
     for (stage, cls, tree, rule, on), g in sorted(groups.items()):
         print(f"| {stage} | {cls} | {tree} | {rule} | {'at ε_l' if on == 'level' else 'at ε'} | {g[0]} | {g[1]} | "
-              f"{common.bold(f'{g[2]:.3g}', g[2] > 0.1)} | {g[3]:.3g} |")
+              f"{common.bold(f'{g[2]:.3g}', g[2] > 0.1)} | {g[3]:.3g} | {g[4]:.3g} |")
     if rows:
         print()
-        print("| stage | class | tree | Re kD | Im kD | rule | form on | ε | ℓ2 / ε form off | form on | ratio |")
-        print("| --- | --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: |")
-        for stage, cls, tree, re_, im, rule, on, e, l_off, l_on, ratio in sorted(rows):
+        print("Each run above both readings of the 1.1 ratio, or whose worst box with the form on is above twice the "
+              "form off's:")
+        print()
+        print("| stage | class | tree | Re kD | Im kD | rule | form on | ε | ℓ2 / ε form off | form on | ratio "
+              "| box / ε form off | form on | box ratio |")
+        print("| --- | --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for stage, cls, tree, re_, im, rule, on, e, l_off, l_on, ratio, b_off, b_on, box_ratio in sorted(rows):
             print(f"| {stage} | {cls} | {tree} | {re_:g} | {im:g} | {rule} | {'at ε_l' if on == 'level' else 'at ε'} | "
-                  f"{e} | {l_off:.3g} | {common.bold(f'{l_on:.3g}', l_on > 1)} | {ratio:.3g} |")
+                  f"{e} | {l_off:.3g} | {common.bold(f'{l_on:.3g}', l_on > 1)} | {ratio:.3g} | {b_off:.3g} | "
+                  f"{b_on:.3g} | {box_ratio:.3g} |")
 
 
 def classes(dirs):

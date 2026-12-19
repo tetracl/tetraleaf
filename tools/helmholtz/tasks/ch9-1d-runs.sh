@@ -21,6 +21,9 @@
 #   e      the plane wave at kD = 1000
 #   m6     the M6's NEON accuracy (ours only, untimed) on the real-k accuracy rows closed on locust
 #   m6-t1  the same on tier 1's rows new in CH9.1d
+#   d2-grid (Kathleen, 4 nodes `small`), d2-ck, d2-yk, d2-cross, d2-laplace, m6-d2   CH9.1d2: FMM3D's grid of the Yukawa and
+#          complex-k rows in four streams, their rows, the accuracy rows (M26 Yukawa, M33), B14/B15's sphere rows after
+#          group G, and the M6's NEON accuracy on the accuracy rows
 #   nodes2, nodes4   CH9.1b's multi-node rows at the closing defaults, ours only (Kathleen, a 4-node `small` job)
 # Ours at two splits, the node's (CH9.1c2: 4 × 10 on Kathleen, 4 × 18 on locust) and one rank of every core; the
 # crosscheck at the node's split. FMM3D's timed launches at REPEAT 1 (A and B). Other settings pass through (GATE=1 on
@@ -51,6 +54,15 @@ NODE_ROWS="$T1A|$T1B|re-w1-100|re-w1-500|re-w3-100|dp-w1-100|dp-w3-100|cd-w1-100
 NODE_ROWS=$NODE_ROWS'|b11-w1-10|b11-w1-30|b11-w1-100|b11-w2-10|b11-w2-30|b11-w2-100|b11-w3-10|b11-w3-30|b11-pw-500'
 NODE_ROWS=$NODE_ROWS'|v8-w1-100|v8-w3-100|w1-1000|pw-1000'
 MULTI='w1-500|w2-500|w3-100|w3u-200'
+# CH9.1d2 (Yukawa and complex k, group D's defaults): the grid's four streams, the rows' steps.
+D2_S1='ck-w1-500|ckc-w1-1|ckc-w1-10'
+D2_S2='ckc-w1-500|ck-w1-1|ck-w1-10'
+D2_S3='ck-w3-10|yk-w3-1|yk-w3-10|yk-w3-100'
+D2_S4='yk-w1-1|yk-w1-10|yk-w1-100'
+D2_NODE="$D2_S1|$D2_S2|$D2_S3|$D2_S4"
+D2_CK='ck-w1-1|ck-w1-10|ck-w1-500|ck-w3-10|ckc-w1-1|ckc-w1-10|ckc-w1-500'
+D2_YK='yk-w1-1|yk-w1-10|yk-w1-100|yk-w3-1|yk-w3-10|yk-w3-100'
+D2_CROSS='m26-yk-10|m26-yk-100|m33-5|m33-10'
 
 # `step <name> <eps> <rows> <stages…>`. SKIP (a regular expression on the ids) leaves rows out of a step whose rows are
 # plain ids (a, b, c, d, e): locust's cut of 2026-12-18 (the user, through fmm-8a), SKIP='^(t1|m16|m18|m21|m22|m26)-' with
@@ -127,10 +139,43 @@ for s in "$@"; do
             'w1-30|w1-250|w2-30|w2-250|w3-30|w3u-500|cube-1|cube-100|sphere-1|sphere-100|plum-1|plum-100|clus-1|clus-100' \
             problems boxes
         ;;
+    d2-grid)
+        # CH9.1d2's FMM3D grid on a 4-node `small` job (the user, 2026-12-19: four streams by row): the problems on the
+        # batch node, then one `srun` stream per node of the stage `grid` (FMM3D's driver, OpenMP: no MPI in a step),
+        # then the stage `grid` once more on the batch node, every eps then held, for the tables grid-<id>.md.
+        mapfile -t hosts < <(scontrol show hostnames "${SLURM_JOB_NODELIST:?a Slurm allocation}")
+        EPS=T3 TIER=$ALL ROWS="^($D2_NODE)\$" "$runs" "$root/grid" problems
+        i=0
+        for rows in "$D2_S1" "$D2_S2" "$D2_S3" "$D2_S4"; do
+            srun -N1 -n1 -c "${SLURM_CPUS_ON_NODE:-40}" --exclusive -w "${hosts[$((i % ${#hosts[@]}))]}" \
+                env EPS=T3 TIER="$ALL" ROWS="^($rows)\$" "$runs" "$root/grid-d2-$i" grid > "$root/grid-d2-$i.log" 2>&1 &
+            i=$((i + 1))
+        done
+        wait
+        EPS=T3 TIER=$ALL ROWS="^($D2_NODE)\$" "$runs" "$root/grid" grid
+        ;;
+    d2-ck) step d2-ck T3 "$D2_CK" problems ours eps time ;;
+    d2-yk) step d2-yk T3 "$D2_YK" problems ours eps time ;;
+    d2-cross) step d2-cross T3 "$D2_CROSS" problems cross ;;
+    d2-laplace)
+        # Group G's Also (#426): B14's and B15's sphere rows rerun after its empty-box rule, and B15 under Batched again.
+        step d2-laplace T3 'b14-sphere|b15-const' laplace
+        T9_DISTS=sphere T9_NS=1000000 T9_PS="8 12" T9_DENSITY=constant T9_STRATEGY=batched \
+            OUT="$root/d2-laplace/laplace-b15-const-batched" bash "$here/../../scaling/run.sh" t9-fmm3d \
+            > "$root/d2-laplace/laplace-b15-const-batched.log" 2>&1
+        ;;
+    m6-d2)
+        # The M6's NEON accuracy (ours only, untimed) on d2's grid rows, as the step m6.
+        m6_matrix=$root/m6-d2-matrix.txt
+        mkdir -p "$root"
+        awk '$2 ~ /^(m26-yk|m33)-/ { $7 = "boxes" } { print }' "$here/../ch9-1-matrix.txt" > "$m6_matrix"
+        MATRIX=$m6_matrix BOXES_STUDY=single step m6 T3 "$D2_CROSS" problems boxes
+        ;;
     nodes2) NODES=2 SPLITS='80x1 8x10' step nodes2 T3 "$MULTI" problems ours ;;
     nodes4) NODES=4 SPLITS='160x1 16x10' step nodes4 T3 "$MULTI" problems ours ;;
     *)
-        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b t1-cross a b c d e m6 m6-t1 nodes2 nodes4)" >&2
+        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b t1-cross a b c d e m6 m6-t1 d2-grid d2-ck d2-yk d2-cross d2-laplace m6-d2 nodes2
+            nodes4)" >&2
         exit 2
         ;;
     esac
