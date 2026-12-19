@@ -110,10 +110,12 @@ degree is lower, and these levels' are higher).
 ## Members of the work (checkpoint)
 - Done: the census and the misses on the M6; the rule, its setting and plumbing, the harness's setting and column; the unit test
   (passed); `check_wave_floor` written.
-- Next: `/verify` on the M6, the Kathleen campaign, the report, the roadmap and progress.
+- Next: `/verify` on the M6 (running), the Kathleen campaign (694095), the report, the roadmap and progress.
 
 ## Pending runs
-None yet.
+- Kathleen job 694095 (singlenode, 1 node, `run.sbatch`: the release build, then `REFS=…/runs/ch2-3k/refs
+  tools/helmholtz/tasks/ch2-3j-runs.sh /scratch/scratch/ucahtbe/fmm/runs/ch2-3j/k1 verify dense avx2`, submitted 2026-12-19
+  18:44): the campaign; the report, the roadmap tick and the merge wait on it. Tables: `ch2-3j-tables.py compare <k1> <stage>`.
 
 ## Open questions
 None (the standing rule).
