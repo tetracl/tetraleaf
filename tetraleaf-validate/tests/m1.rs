@@ -12,7 +12,7 @@ fn summary_controls() {
         rows.finish();
     };
     check("case 1 2");
-    let corrupt = "|case 1 2\ncase 1 2|case -1 2|case NaN 2|case 1 inf|other 1 2|case 1\
+    let corrupt = "|case 1 2\ncase 1 2|case -1 2|case abc 2|case NaN 2|case 1 inf|other 1 2|case 1\
                    |case 1 2 3|case 1 2\nextra 1 2";
     for bad in corrupt.split('|') {
         assert!(std::panic::catch_unwind(|| check(bad)).is_err(), "{bad}");
@@ -49,12 +49,22 @@ fn comparison_controls() {
     assert!(!historical("/// tuning_budget: 10 s") && !historical("//! phase-4s-t9"));
     assert!(historical("/// took 12ms") && historical("//! 8 μs"));
     assert!(historical("// took 1.2 ms (at least twice as fast)"));
+    assert!(historical("/*! (took 1.2 s) */") && historical("//! took 14 s + setup"));
+    assert!(historical("/// tuning_budget: 10 s, took 1e3 ms"));
+    assert!(!historical(
+        r#"let url = "https://example.com/2026-01-12";"#
+    ));
     assert!(within_rcr(1., 1.1) && !within_rcr(1., 1.11));
     assert!(wins(128., 1., 2., 2., 1.));
     assert!(wins(256., 4., 1., 1., 2.));
     assert!(!wins(128., 4., 1., 1., 2.));
     assert!(!wins(64., 1., 1., 1., 1.));
+    assert!(!floor(1., [2., 0., 1., 1., 0., 0.]));
+    assert!(!ownership(4, [1., 2., 1., 1., 1., 2.]));
+    assert!(!ownership(4, [1., 2., 1., 2., 1., 2.]));
     let slow = "1 2 2 1 1 2 2 1 1 2";
+    let first = || d9(&mut Rows::parse(&format!("case {slow}")), "case");
+    assert!(std::panic::catch_unwind(first).is_err());
     let mut rows = Rows::parse(&format!("case {slow}\ncase-repeat {slow}"));
     assert!(!d9(&mut rows, "case"));
     assert!(throughput([9., 10.]) && !throughput([8., 10.]));
@@ -80,19 +90,17 @@ fn cuda_controls() {
         pass
     };
     assert!(check(&table));
-    let unchanged = table
-        .lines()
-        .filter(|l| !l.contains("-full"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(!check(&unchanged.replace("128 256", "128 128")));
+    let unchanged: Vec<_> = table.lines().filter(|l| !l.contains("-full")).collect();
+    let unchanged = unchanged.join("\n");
+    let noop = unchanged.replace("128 256", "128 128");
+    assert!(std::panic::catch_unwind(|| decision(check(&noop), [0., 0.])).is_err());
     assert!(!check(&table.replace("99 101", "99 120")));
     assert!(!check(&table.replacen("90 90", "104 104", 1)));
     assert!(!check(&table.replacen("256 0", "256 1", 1)));
-    assert!(!check(&table.replace(
-        "w2-500-99999-1e-6-full 0",
-        "w2-500-99999-1e-6-full 2e-6"
-    )));
+    let key = "w2-500-99999-1e-6-full";
+    assert!(!check(
+        &table.replace(&format!("{key} 0"), &format!("{key} 2e-6"))
+    ));
 }
 
 struct Rows(BTreeMap<String, Vec<f64>>);
@@ -120,10 +128,11 @@ impl Rows {
     }
 
     fn take<const N: usize>(&mut self, key: &str) -> [f64; N] {
-        self.0
+        let row = self
+            .0
             .remove(key)
-            .unwrap_or_else(|| panic!("missing {key}"))
-            .try_into()
+            .unwrap_or_else(|| panic!("missing {key}"));
+        row.try_into()
             .unwrap_or_else(|v| panic!("{key} needs {N} fields, got {v:?}"))
     }
 
@@ -139,8 +148,7 @@ fn identical(case: &str, reference: &str, candidate: &str) {
         fs::read(results(&format!("{case}.{side}")))
             .unwrap_or_else(|e| panic!("{case}.{side}: {e}"))
     };
-    let equal = same(&read(reference), &read(candidate));
-    assert!(equal, "{case} {candidate}");
+    assert!(same(&read(reference), &read(candidate)), "{case}");
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -198,15 +206,14 @@ fn m1_cost_model() {
 #[test]
 #[ignore = "pending M1.T2"]
 fn m1_distributed_build() {
-    for (scenario, path) in [
-        ("check_routing-cube", "tree"),
-        ("check_routing-sphere", "tree"),
-        ("check_work_cut-blob", "routed-cut"),
-    ] {
+    let route = |scenario: &str, path: &str| {
         for ranks in [1, 2, 4] {
             identical(scenario, "direct-1", &format!("{path}-{ranks}"));
         }
-    }
+    };
+    route("check_routing-cube", "tree");
+    route("check_routing-sphere", "tree");
+    route("check_work_cut-blob", "routed-cut");
 }
 
 fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [f64; 6]) -> bool {
@@ -264,13 +271,8 @@ fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 11]) -> bool {
     let valid = [wave, form, rcr, wt, ft, s, t]
         .iter()
         .all(|&x| x > 0. && x.is_finite());
-    counts
-        && valid
-        && ip == 3.
-        && pw >= 41.
-        && p == pw
-        && (classes > 0. || d == 0.)
-        && choice == expected
+    let degrees = ip == 3. && pw >= 41. && p == pw;
+    counts && valid && degrees && (classes > 0. || d == 0.) && choice == expected
 }
 
 #[test]
@@ -359,11 +361,9 @@ fn m1_host_leaves() {
         let [winner, a, b, c, d] = rows.take(&key);
         assert!(wins(winner, a, b, c, d), "{key}");
     };
-    for w in ["w1", "w2"] {
-        for kd in [250, 500, 1000] {
-            for layout in ["1x72", "4x18"] {
-                check(format!("{w}-{kd}-1e-6-{layout}"));
-            }
+    for case in "w1-250 w1-500 w1-1000 w2-250 w2-500 w2-1000".split_whitespace() {
+        for layout in ["1x72", "4x18"] {
+            check(format!("{case}-1e-6-{layout}"));
         }
     }
     let matrix = "w1-10 w1-30 w1-100 w3-10 w3-30 cube-1 cube-10 cube-100
@@ -386,12 +386,12 @@ fn median(values: &mut [f64]) -> f64 {
 // maxima over potential and gradient. Full-target errors only for small N.
 fn cuda_cases(mut visit: impl FnMut(String, bool, f64)) {
     for case in GROUP_B.split_whitespace() {
-        for n in [100_000, 1_000_000, 10_000_000] {
-            let n = if case.starts_with("w2") && n == 100_000 {
-                99_999
-            } else {
-                n
-            };
+        let small = if case.starts_with("w2") {
+            99_999
+        } else {
+            100_000
+        };
+        for n in [small, 1_000_000, 10_000_000] {
             for eps in [1e-3, 1e-6] {
                 let key = format!("{case}-{n}-{eps:e}");
                 visit(key, n <= 100_000, eps);
@@ -407,12 +407,8 @@ fn cuda(rows: &mut Rows) -> bool {
     let mut changed = false;
     cuda_cases(|key, small, eps| {
         let [a, b, c, d, e, f, build_a, build_b, old, new, sample] = rows.take(&key);
-        assert!(
-            [a, b, c, d, e, f, build_a, build_b, old, new]
-                .iter()
-                .all(|&x| x > 0.),
-            "{key}"
-        );
+        let positive = [a, b, c, d, e, f, build_a, build_b, old, new];
+        assert!(positive.iter().all(|&x| x > 0.), "{key}");
         let mut base = [a, d, e];
         let t = median(&mut base);
         let ratio = median(&mut [b, c, f]) / t;
@@ -432,7 +428,8 @@ fn cuda(rows: &mut Rows) -> bool {
         }
     });
     assert_eq!(gains.len(), 54);
-    changed && allowed && median(&mut gains) > median(&mut noise)
+    assert!(changed, "confirmation must exercise a distinct candidate");
+    allowed && median(&mut gains) > median(&mut noise)
 }
 
 fn decision(pass: bool, [qualified, adopt]: [f64; 2]) -> bool {
@@ -482,36 +479,40 @@ fn m1_vector_translations() {
 }
 
 fn historical(line: &str) -> bool {
-    let Some((_, comment)) = line.split_once("//") else {
+    let line = line.trim_start();
+    let Some(comment) = line.strip_prefix("//").or_else(|| line.strip_prefix("/*")) else {
         return false;
     };
-    let date = comment
-        .replace(|c: char| c.is_ascii_digit(), "0")
-        .contains("0000-00-00");
+    let digits = comment.replace(|c: char| c.is_ascii_digit(), "0");
+    let date = digits.contains("0000-00-00");
     // Keep punctuation significant ("3.15's", "1/s") and skip algebraic s.
-    let limits = "at least |BUDGET`] (|MIN_BATCH`] (|budget |default |phase-";
-    let timing = |(i, ch): (usize, char)| {
-        if !ch.is_ascii_digit() {
-            return false;
-        }
+    let limits = "at least ~BUDGET`] (~MIN_BATCH`] (~budget ~default ~phase-";
+    let timing = |(i, _): (usize, &str)| {
         let after = comment[i + 1..].trim_start();
         let unit = after.split(|c: char| !c.is_alphanumeric()).next().unwrap();
         let prior = comment[..=i].trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-        if prior.ends_with(char::is_alphabetic) || limits.split('|').any(|s| prior.ends_with(s)) {
+        let suffix = |list: &str| list.split('~').any(|s| prior.ends_with(s));
+        let label = prior.ends_with(char::is_alphabetic) && !prior.ends_with(['e', 'E']);
+        if label || suffix(limits) || suffix("tuning_budget: ~tuning_budget`]: ~tuning_budget) | ")
+        {
             return false;
         }
-        if prior.contains("tuning_budget")
-            || prior.starts_with(" Calibration:")
+        if prior.starts_with(" Calibration:")
             || after.starts_with("ms per ") && comment.ends_with("after the calibration.")
         {
             return false;
         }
-        let algebra = "s ρ|s rows|s columns|s)|s +"
-            .split('|')
-            .any(|s| after.starts_with(s));
+        let scalar = after.starts_with("s)")
+            && (prior.ends_with("/(") || after.starts_with("s) ρ") || after.starts_with("s) /"));
+        let algebra = scalar
+            || ["s ρ", "s rows", "s columns", "s + s²"]
+                .iter()
+                .any(|s| after.starts_with(s));
         !algebra && matches!(unit, "ns" | "µs" | "μs" | "us" | "ms" | "s" | "seconds")
     };
-    date || comment.char_indices().any(timing)
+    date || comment
+        .match_indices(|c: char| c.is_ascii_digit())
+        .any(timing)
 }
 
 #[test]
@@ -519,13 +520,10 @@ fn historical(line: &str) -> bool {
 fn m1_module_docs() {
     let mut bad = Vec::new();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut dirs: Vec<_> = fs::read_dir(root)
-        .unwrap()
-        .map(Result::unwrap)
-        .filter(|e| e.file_name().to_string_lossy().starts_with("tetraleaf-"))
-        .map(|e| e.path().join("src"))
-        .filter(|p| p.is_dir())
-        .collect();
+    let entries = fs::read_dir(root).unwrap().map(Result::unwrap);
+    let sources = entries.filter(|e| e.file_name().to_string_lossy().starts_with("tetraleaf-"));
+    let src = sources.map(|e| e.path().join("src"));
+    let mut dirs: Vec<_> = src.filter(|p| p.is_dir()).collect();
     assert!(!dirs.is_empty());
     while let Some(dir) = dirs.pop() {
         for entry in fs::read_dir(dir).unwrap() {
@@ -533,10 +531,9 @@ fn m1_module_docs() {
             if path.is_dir() {
                 dirs.push(path);
             } else if path.extension().is_some_and(|x| x == "rs") {
-                for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
-                    if historical(line) {
-                        bad.push((path.clone(), i + 1));
-                    }
+                let text = fs::read_to_string(&path).unwrap();
+                for (i, line) in text.lines().enumerate().filter(|(_, l)| historical(l)) {
+                    bad.push((path.clone(), i + 1, line.to_owned()));
                 }
             }
         }
@@ -564,7 +561,13 @@ fn laplace(mut check: impl FnMut(&str)) {
 #[test]
 #[ignore = "pending M1.T2"]
 fn m1_laplace_bits() {
-    laplace(|key| identical(key, "main", "branch"));
+    let compare = |key: &str| identical(key, "main", "branch");
+    laplace(compare);
+    for suite in ["mpi_exec", "mpi_threading", "invariance"] {
+        for ranks in [1, 2, 4, 8] {
+            compare(&format!("{suite}-{ranks}"));
+        }
+    }
 }
 
 fn spread([a, b, c, d, e, f, g, h, i, j]: [f64; 10]) -> bool {
