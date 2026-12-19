@@ -988,38 +988,36 @@ fn validate_range(
     range: Range<usize>,
 ) -> Result<(), PlanError> {
     let malformed = |key, reason| Err(PlanError::MalformedTree { key, reason });
+    for (&key, &kind) in index.keys(level)[range.clone()]
+        .iter()
+        .zip(&index.kinds(level)[range])
     {
-        for (&key, &kind) in index.keys(level)[range.clone()]
-            .iter()
-            .zip(&index.kinds(level)[range])
-        {
-            if is_interior(kind) && level >= DEEPEST_LEVEL as usize {
-                return malformed(key, "an interior key lies on the deepest level");
-            }
-            if kind.is_ghost() || is_pruned(key, kind, needed_globals) {
-                continue;
-            }
-            if is_leaf(kind) {
-                for neighbour in valid_neighbours(key) {
-                    if all_keys.contains_key(&neighbour) {
-                        continue;
-                    }
-                    let covered = morton::parent(neighbour)
-                        .and_then(|parent| all_keys.get(&parent))
-                        .is_some_and(|&parent_kind| is_leaf(parent_kind));
-                    if !covered {
-                        return malformed(
-                            key,
-                            "a missing neighbour cell of a leaf is not covered by a held leaf parent",
-                        );
-                    }
+        if is_interior(kind) && level >= DEEPEST_LEVEL as usize {
+            return malformed(key, "an interior key lies on the deepest level");
+        }
+        if kind.is_ghost() || is_pruned(key, kind, needed_globals) {
+            continue;
+        }
+        if is_leaf(kind) {
+            for neighbour in valid_neighbours(key) {
+                if all_keys.contains_key(&neighbour) {
+                    continue;
+                }
+                let covered = morton::parent(neighbour)
+                    .and_then(|parent| all_keys.get(&parent))
+                    .is_some_and(|&parent_kind| is_leaf(parent_kind));
+                if !covered {
+                    return malformed(
+                        key,
+                        "a missing neighbour cell of a leaf is not covered by a held leaf parent",
+                    );
                 }
             }
-            if let Some(parent) = morton::parent(key)
-                && valid_neighbours(parent).any(|neighbour| !all_keys.contains_key(&neighbour))
-            {
-                return malformed(key, "a same-level neighbour of the parent is not held");
-            }
+        }
+        if let Some(parent) = morton::parent(key)
+            && valid_neighbours(parent).any(|neighbour| !all_keys.contains_key(&neighbour))
+        {
+            return malformed(key, "a same-level neighbour of the parent is not held");
         }
     }
     Ok(())

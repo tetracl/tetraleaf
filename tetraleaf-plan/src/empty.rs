@@ -84,14 +84,25 @@ pub struct EmptyBoxes {
 impl EmptyBoxes {
     /// Add the counts of `other` (a range of a level's boxes, Helmholtz CH4.0k).
     pub(crate) fn add(&mut self, other: Self) {
-        self.target_boxes += other.target_boxes;
-        self.v_without_targets += other.v_without_targets;
-        self.x_without_targets += other.x_without_targets;
-        self.w_without_targets += other.w_without_targets;
-        self.l2l_without_targets += other.l2l_without_targets;
-        self.v_without_sources += other.v_without_sources;
-        self.w_without_sources += other.w_without_sources;
-        self.m2m_without_sources += other.m2m_without_sources;
+        // Destructured, so that a new field cannot be left out of the sum.
+        let Self {
+            target_boxes,
+            v_without_targets,
+            x_without_targets,
+            w_without_targets,
+            l2l_without_targets,
+            v_without_sources,
+            w_without_sources,
+            m2m_without_sources,
+        } = other;
+        self.target_boxes += target_boxes;
+        self.v_without_targets += v_without_targets;
+        self.x_without_targets += x_without_targets;
+        self.w_without_targets += w_without_targets;
+        self.l2l_without_targets += l2l_without_targets;
+        self.v_without_sources += v_without_sources;
+        self.w_without_sources += w_without_sources;
+        self.m2m_without_sources += m2m_without_sources;
     }
 }
 

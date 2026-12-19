@@ -1338,8 +1338,10 @@ impl<T> FmmBuilder<T> {
     /// the rule of the Helmholtz FMM since CH4.0d1): a box whose subtree holds no target
     /// loses its V, X, W and L2L rows, and a box whose subtree holds no source leaves the V, W
     /// and M2M rows that name it. Only exact zeros are left out (a zero multipole, a local
-    /// that no target reads), so the output is the rule off's as values, −0 and +0 equal; on
-    /// P ranks it is the one-rank output of the same rule bit for bit. The plan is then built
+    /// that no target reads), so on the host the output is the rule off's as values, −0 and +0
+    /// equal; on P ranks it is the one-rank output of the same rule bit for bit. On a device the
+    /// same where its choices per level call (the GEMM by a level's shape, or a tuned pair-count
+    /// bucket) resolve as with the rule off, otherwise within the device path's bounds. The plan is then built
     /// once, on the octree's box index, from the points per leaf and box counted where the
     /// points are (one all-to-all-v and the counts' exchange up the tree), with the near rule
     /// in the same build. On by default since Helmholtz CH4.0g (group G): on a sphere's surface

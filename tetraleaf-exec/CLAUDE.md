@@ -83,10 +83,8 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   `evaluate(c)` bit for bit.
 - The near rule: a converted pair is exact, so the output is not the rule off's; the tests bound the
   error at `NEAR_ERROR_BOUND` (1.1) times the rule off's.
-- The empty-box rule (`FmmBuilder::empty_boxes`, CH4.0g) leaves out exact zeros: the rule off's output
-  as values (−0 = +0), held by `mpi_exec`'s `check_empty_boxes`.
-- The plans take the FMM's pool (`PlanRules::pool`, CH4.0k); never run a step that communicates in
-  `pool.install`.
+- Empty boxes (CH4.0g): the rule off's values (device: per resolved GEMM). Plans use the pool (CH4.0k),
+  collectives not.
 - The work-weighted cut: its constants are fixed inputs, never timed in a build; only the partition
   depends on them, never a bit of the output. `tetraleaf-octree` receives weights only.
 - The host-data hook: when the evaluator, the exchanges or `Fmm`'s stages change, keep the shadow
@@ -99,7 +97,7 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
 - The defaults (Phase 6 T11, decision 7 of docs/phase6/README.md): `Auto` by p and the precision alone
   on the host (`Batched` below `M2lStrategy::auto_plane_wave_min_p`, `PlaneWave` from it),
   `default_m2l_mul_add(p)`, `NearRuleChoice::CostModel`, `Isa::detect`,
-  `default_max_points_per_leaf(p, backend)`, `CostModel::calibrated`, the empty-box rule (CH4.0g). With the near rule on each
+  `default_max_points_per_leaf(p, backend)`, `CostModel::calibrated`, empty boxes. With the near rule on each
   strategy's cost model gives its own crossovers, so a test comparing two strategies, or the device with
   the host, names the near pairs (`near_as`, `device_common::same_near_pairs`) or turns the rule off,
   and a host reference names the device's resolved strategy. The guarantee is per resolved strategy: a

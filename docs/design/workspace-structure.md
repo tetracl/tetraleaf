@@ -81,7 +81,7 @@ graph TD
 
 Dev-dependencies, not drawn: tetraleaf-test-support of math, ref, tables, plan, simd, kernels and
 exec; ref of simd and kernels; tables of kernels. Outside the workspace: `mpi` in octree, plan,
-node, exec, validate and bench; `rlst` in octree, plan and exec; `rayon` in exec alone; CubeCL in
+node, exec, validate and bench; `rlst` in octree, plan and exec; `rayon` in exec and plan (the plan's loops on the FMM's pool, Helmholtz CH4.0k); CubeCL in
 kernels alone; `rustfft` in exec alone (optional).
 
 The Helmholtz modules:

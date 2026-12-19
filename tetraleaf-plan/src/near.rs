@@ -471,11 +471,20 @@ pub struct NearPairs {
 impl NearPairs {
     /// Add the counts of `other` (a range of a level's boxes, Helmholtz CH4.0k).
     pub(crate) fn add(&mut self, other: Self) {
-        self.w_leaf_pairs += other.w_leaf_pairs;
-        self.w_converted += other.w_converted;
-        self.x_leaf_pairs += other.x_leaf_pairs;
-        self.x_converted += other.x_converted;
-        self.v_leaf_pairs += other.v_leaf_pairs;
-        self.v_converted += other.v_converted;
+        // Destructured, so that a new field cannot be left out of the sum.
+        let Self {
+            w_leaf_pairs,
+            w_converted,
+            x_leaf_pairs,
+            x_converted,
+            v_leaf_pairs,
+            v_converted,
+        } = other;
+        self.w_leaf_pairs += w_leaf_pairs;
+        self.w_converted += w_converted;
+        self.x_leaf_pairs += x_leaf_pairs;
+        self.x_converted += x_converted;
+        self.v_leaf_pairs += v_leaf_pairs;
+        self.v_converted += v_converted;
     }
 }
