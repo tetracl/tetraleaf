@@ -1348,7 +1348,23 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   was 2.75× p = 12's on Kathleen, the leaf size 64 against 128 and the empty boxes' entries; `helmholtz-group-g.md` §2, §3).
   Also (CH9.1a2b2): `ch9-1c-tables.py`'s `expected_outputs` taught the `laplace` run (`laplace-<id>/`,
   `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
-  On the priority list from 2026-12-17, item 7 (the H9 gate, question 4).
+  On the priority list from 2026-12-17, item 7 (the H9 gate, question 4). Split on 2026-12-18 at its plan
+  (`tasks/CH9.1d.md`, decision 1, taken as recommended; standing rule, 2026-12-17) into CH9.1d1 and CH9.1d2.
+- [x] **CH9.1d1 Real k and Laplace.** `helmholtz-ch9-1d.md`. Ours ÷ FMM3D 0.35 on Kathleen (216 runs), 0.29 on locust (224;
+  the user's cut of 2026-12-18, the NEON accuracy on the M6); every flag the build on small trees but 8 vectors (CH9.2); within
+  ε at every target, worst box within D1 25.8 ε (M22 just past it 37.9 ε); G9, B11, B14–B16, M16, M18, M21, M22, M26
+  (real k), B19, A20 answered. No sign-off.
+- [ ] **CH9.1d2 Yukawa, complex k and CH6.1i.** *Done when:* the `ck-*`, `ckc-*`, `yk-*`, `m26-yk-*` and `m33-*` rows
+  run under group D's defaults, and CH6.1i's runs (its *Done when* and A22's Also), in the same report. *Needs:* CH9.1d1,
+  group D, CH6.1e. *Machines:* Kathleen, locust.
+- [ ] **CH9.2 Several charge vectors per call.** Added at CH9.1d1 (its trace of `v8-w3-100` at 10⁻³, taken as recommended;
+  standing rule, 2026-12-17), off the list. With 8 vectors in one call ours' evaluation costs 7.7× one vector's on W3 at
+  kD = 100 (Kathleen 4 × 10: P2P 11.3 s against FMM3D's 5.5 s, the RCR levels 4–5 9.3 s against FMM3D's 0.9 s at level 5),
+  FMM3D's vectorised call 2.5× (`helmholtz-ch9-1d.md` §2). *Done when:* the P2P and the RCR levels take the vectors of a
+  call together (one pass over the sources and the pairs per call, the vectors innermost), or the report says why not; the
+  `v8-*` rows of `ch9-1-matrix.txt` rerun on Kathleen and locust; outputs bit for bit per vector against one vector's call
+  (constraint 2). *Needs:* CH9.1d1. *Machines:* Kathleen, locust. Proposal: none (a §10 row for several vectors, CH9.1's
+  interface rows, a question for the next gate).
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
   the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,

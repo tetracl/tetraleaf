@@ -4,7 +4,7 @@ the matches the `time`, `t1` and `levels` stages of tools/helmholtz/ch9-1-runs.s
 seconds, and the matrix with each row's time per machine and the 12-hour cut.
 
     python3 tools/helmholtz/ch9-1-tables.py eps <out-dir> [--matrix M] [--tier "1 2"] [--rows R] [--machine K]
-        [--grid-dir D]
+        [--grid-dir D] [--eps D1|T3|e,…]
     python3 tools/helmholtz/ch9-1-tables.py dry <dry-dir>
     python3 tools/helmholtz/ch9-1-tables.py seconds K=<dir[,dir]> L=<dir>
     python3 tools/helmholtz/ch9-1-tables.py matrix K=<kathleen dry-dir> L=<locust dry-dir> [--budget h] [--margin m]
@@ -250,10 +250,14 @@ def cmd_eps(args):
                 grid = grid_cells(path)
                 break
         ours = our_errors(out_dir, set(group))
+        # `--eps` (D1, T3 or a list; ch9-1-runs.sh's EPS, Helmholtz CH9.1d) in place of every row's ε, as the other
+        # stages take it; without it the matrix's.
+        eps = opts.get("--eps")
+        row_eps = (D1 if eps == "D1" else T3 if eps == "T3" else eps.split(",")) if eps else row.eps
         for build in row.machines[machine]:
             cells = grid.get(build, {})
             chosen = set()
-            for e in row.eps:
+            for e in row_eps:
                 if e not in ours:
                     continue
                 for m in (closest(cells, *ours[e]), fastest_within(cells, *ours[e])):
@@ -866,6 +870,15 @@ def selftest():
             "| W1 | 7162 | 30 | 1e-3 | ours (neon) | 2 × 2 | 12, 8 | 0.004 | 0.017 | 2.65e-5 | – | – | – | – | – "
             "| b3e0280bc968c587 | – |\n")
         assert our_errors(tmp, {"p"}) == {"1e-3": (2.65e-5, None)}, our_errors(tmp, {"p"})
+        # `eps --eps` (Helmholtz CH9.1d): the given ε in place of the row's; the row's own (1e-6) finds no ours.
+        import contextlib as _contextlib
+        import io as _io
+        Path(tmp, "m.txt").write_text("1 p w1@30 complex charges 1e-6 node K - o\n")
+        for extra, want in (([], ""), (["--eps", "1e-3"], "p default 1e-3\n")):
+            buf = _io.StringIO()
+            with _contextlib.redirect_stdout(buf), _contextlib.redirect_stderr(_io.StringIO()):
+                cmd_eps([tmp, "--matrix", str(Path(tmp, "m.txt")), "--machine", "K"] + extra)
+            assert buf.getvalue() == want, (extra, buf.getvalue())
     # The cut: a row that does not fit is skipped and the next fitting one taken.
     r = parse_matrix("1 x w1@10 complex charges T3 node K - o\n1 y w1@30 complex charges T3 node K - o\n"
                      "2 z w1@100 complex charges T3 node K - o")
