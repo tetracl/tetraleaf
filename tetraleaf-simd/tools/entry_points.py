@@ -6,6 +6,10 @@
                                                    in the binaries: its normalised instructions, one block each
     entry_points.py diff <a.txt> <b.txt>           per function: same, differing (with the instruction counts),
                                                    or present on one side only; exit 1 on any difference
+    entry_points.py calls <binary>...              every function that calls a `core::core_arch` intrinsic out of
+                                                   line and is an entry point or called by one (directly or through
+                                                   one function), with its intrinsics and those entry points; exit 1
+                                                   if there is any (Helmholtz CH4.9d)
 
 Normalising drops addresses and raw bytes and replaces every hexadecimal address or offset operand and every
 `<symbol+offset>` reference with a placeholder, so code placement alone does not show as a difference; the
@@ -96,10 +100,67 @@ def diff(a_path, b_path):
     return 1 if differ else 0
 
 
+CALL = re.compile(r"\t(?:callq?|bl)\s+(?:0x)?[0-9a-f]+ <(.+)>$")
+
+
+def plain(name):
+    name = re.sub(r"\+0x[0-9a-f]+$", "", name)
+    name = re.sub(r" \(\.llvm\.\d+\)$", "", name)
+    return re.sub(r"::h[0-9a-f]{16}$", "", name)
+
+
+def call_graph(binaries):
+    graph = {}
+    for binary in binaries:
+        out = subprocess.run(["objdump", "-d", "-C", "--no-show-raw-insn", binary],
+                             capture_output=True, text=True, check=True).stdout
+        name = None
+        for line in out.splitlines():
+            m = FUNC.match(line)
+            if m:
+                name = plain(m.group(1))
+                graph.setdefault(name, set())
+                continue
+            c = CALL.search(line) if name is not None else None
+            if c:
+                graph[name].add(plain(c.group(1)))
+    return graph
+
+
+def calls(binaries):
+    """An intrinsic is `#[target_feature]` and inlines only into a function with the features, so a
+    call to one means the code around it was compiled without them (a closure through `core`'s generics)."""
+    graph = call_graph(binaries)
+    intrinsic = re.compile(r"^core::core_arch::")
+    callers = {}
+    for name, targets in graph.items():
+        for t in targets:
+            callers.setdefault(t, set()).add(name)
+    found = 0
+    for name in sorted(graph):
+        if intrinsic.match(name):
+            continue
+        used = sorted({t.split("::")[-1] for t in graph[name] if intrinsic.match(t)})
+        if not used:
+            continue
+        near = {name} | callers.get(name, set())
+        for c in list(near):
+            near |= callers.get(c, set())
+        entries = sorted(e for e in near if WANTED.match(e))
+        if not entries:
+            continue
+        found += 1
+        print(f"{name[:200]}\n    intrinsics: {', '.join(used)}\n    entry points: {', '.join(entries)}")
+    print(f"{found} functions call intrinsics out of line")
+    return 1 if found else 0
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 4 and sys.argv[1] == "dump":
         dump(sys.argv[2], sys.argv[3:])
     elif len(sys.argv) == 4 and sys.argv[1] == "diff":
         sys.exit(diff(sys.argv[2], sys.argv[3]))
+    elif len(sys.argv) >= 3 and sys.argv[1] == "calls":
+        sys.exit(calls(sys.argv[2:]))
     else:
         sys.exit(__doc__)
