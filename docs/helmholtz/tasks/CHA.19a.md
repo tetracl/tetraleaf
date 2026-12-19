@@ -102,10 +102,17 @@ merged groups' rules apply). Roadmap: "CHA.19a The plane-wave device modules' sh
   the call site; `pub(crate)` suffices.
 
 ## Members and progress
-- Plan (this file).
+- Plan cc95f92e; the sharing 595448d5 (with the module docs and `tetraleaf-kernels/CLAUDE.md`).
+- The M6: Metal kernels (65 + 1 passed), Laplace's Metal A/B (9 files, 0 differences, every file PlaneWave).
+- Added from `/verify`'s device check: tetraleaf-exec's CUDA tests (plain and ignored) and `helmholtz_device`, `mpi_exec`
+  at 2 and 4 ranks on dps31; exec's Metal ignored tests on the M6.
 
 ## Pending runs
-None yet.
+- dps31 (correctness): kernels CUDA suite, `helmholtz_device`, `BACKEND=cuda cha-6a-bits.sh` (`main` 734edb15 in
+  `/local/betcke/fmm/detached-734edb15` against the branch); log `/local/betcke/fmm/runs/cha-19a/dps31.log`.
+- locust (D9): `GATE=1 group-a-anchor.sh` PID 1210018, started 2026-12-19 16:05, out `/data/ucahtbe/fmm/runs/cha-19a-d9/`;
+  ledger hold to 17:30.
+- The M6: exec Metal `--ignored`.
 
 ## Open questions
 None (every question takes the recommended option; decisions above).
