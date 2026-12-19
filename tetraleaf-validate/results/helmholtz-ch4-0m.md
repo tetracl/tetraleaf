@@ -14,9 +14,9 @@ matrix defaults kinds yukawa one ranks`, tables `tools/helmholtz/tasks/ch4-0m-ta
   more than one block of 64 boxes whose m̂ reaches m*(p); a level of one block (level 2 of a full tree) runs Rotation on every
   machine class and kind of k. A function of the level's box count (global tree) and the class's m* alone (constraint 9).
 - **Why not m*:** group F's misses are the level call's parallelism, not the pair's price. A 64-box level is one block; at
-  40 threads the call narrows it to 8 blocks of 8, which re-read each offset's table per narrow block, so Batched's level runs
-  no faster than at one thread (W3 kD = 10, level 2, p = 7: 3.0 ms at 1 thread, 1.2 ms at 40) while Rotation scales (8.6 ms
-  → 0.5 ms). No refit of m*(p) separates a 64-box level (m̂ ≈ 8–10) from the 512-box levels of the same p where Batched wins.
+  40 threads the call narrows it to 8 blocks of 8, which re-read each offset's table per narrow block, so Batched's level
+  scales far less than Rotation's (W3 kD = 10, level 2, p = 7: Batched 3.0 ms at 1 thread and 1.2 ms at 40, 2.5×; Rotation
+  8.6 ms and 0.5 ms, 17×). No refit of m*(p) separates a 64-box level (m̂ ≈ 8–10) from the 512-box levels of the same p where Batched wins.
 - **Acceptance (1 × 40):** W1 kD = 30 and W3 kD = 10 at 10⁻³ run at **0.984** and **0.943** of the per-level best (`main`
   2.141 and 1.286; group F 2.121 and 1.270): 0.460× and 0.733× `main`'s evaluation.
 - **Unchanged elsewhere:** on CH6.2h's matrix under the harness's settings, every case whose levels kept their M2L has

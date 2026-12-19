@@ -10438,8 +10438,8 @@ request, using this template:
   `tetraleaf-validate/results/helmholtz-ch4-0m.md` (Kathleen jobs 693990, 694000).
 - **Findings:**
   - Group F's two misses were the level call's parallelism, not m*: at 40 threads a one-block level runs as 8 narrowed blocks
-    that each re-read the tables, so Batched ran no faster than at one thread (W3 kD = 10, p = 7: 3.0 → 1.2 ms) while Rotation
-    scaled (8.6 → 0.5 ms). No m*(p) refit separates a 64-box level from the 512-box ones Batched wins at the same p.
+    that each re-read the tables, so Batched scaled 2.5× over 40 threads (W3 kD = 10, p = 7: 3.0 → 1.2 ms) and Rotation 17×
+    (8.6 → 0.5 ms). No m*(p) refit separates a 64-box level from the 512-box ones Batched wins at the same p.
   - 1 × 40: W1 kD = 30 and W3 kD = 10 at 10⁻³ at 0.984 and 0.943 of the per-level best (`main` 2.141, 1.286); 40 × 1 0.53× and
     0.84× `main`. CH6.2h's matrix: unchanged cases bit for bit, the six moved ones' errors to three digits; under the library's
     defaults no level moves and every checksum is `main`'s. Complex k unchanged; Yukawa's level 2 moves, at its best.

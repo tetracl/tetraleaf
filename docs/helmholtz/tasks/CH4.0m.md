@@ -121,3 +121,15 @@ split of record), to see which side of the thread trade-off the default split li
 
 ## Open questions
 None (the standing rule).
+
+## Test times (the five Helmholtz FMM executables, one rank, opt-level 1, the M6, `cargo test --workspace`)
+`helmholtz_fmm` 37.4 s, `helmholtz_m2l` 88.4 s, `helmholtz_near` 11.2 s, `helmholtz_node` 7.9 s (its Auto case now a deeper
+tree, 8 points per leaf), `helmholtz_yukawa` 101.3 s, the workspace's tests in 391 s with the M6 otherwise lightly loaded
+(another solo session's work on Kathleen and locust).
+
+## Self-review
+One subagent pass (the skill's step 7): nothing blocking. Applied: `HelmholtzTuning::batched_term`'s doc names the one-block
+rule; "no faster than at one thread" corrected to the measured scaling (Batched 2.5×, Rotation 17× over 40 threads); these
+test times. Noted, not acted on: NEON and CUDA (NEON's table) change by the same rule on group F's locust data alone, with no
+device run under Auto here (the device's outputs are checked against the host of the same settings, so the choice moves both
+alike).

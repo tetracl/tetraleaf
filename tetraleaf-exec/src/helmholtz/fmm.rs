@@ -1878,8 +1878,9 @@ impl HelmholtzTuning {
 
     /// Whether [`HelmholtzM2l::Auto`] reads the levels' V lists over the whole tree
     /// (Helmholtz CH4.0; default on): Batched only on the levels whose tables its level call
-    /// would read for enough columns (`LevelShape::batched_columns` at least
-    /// `auto_batched_min_columns`, the operator module documentation, "M2L"). `false` gives
+    /// would read for enough columns (`LevelShape::batched_term`: `LevelShape::batched_columns`
+    /// at least `auto_batched_min_columns` on a level of more than one block, Helmholtz CH4.0m;
+    /// the operator module documentation, "M2L"). `false` gives
     /// CH3.2d's rule, for the measurements. The counts are summed over the ranks at
     /// [`build`](HelmholtzFmmBuilder::build) (one all-reduce), so every rank chooses alike;
     /// `HelmholtzReport::level_shapes` reports them.
