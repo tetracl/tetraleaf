@@ -7,7 +7,9 @@
 //! Error measure: exact equality of the bits of every output (as their f64 widening): vector v
 //! of the several-vector call must be the one-vector call on vector v's charges. The sizes cover
 //! every block and tail of the targets (whole vectors and the padded tail) and of the vector
-//! groups (4, 2 and 1 with and without gradients, with a remainder), with sources that coincide
+//! groups (the shipped 8, and the remainders 4, 2 and 1, with and without gradients; every group
+//! size and K is `src/arch/tests.rs`' `p2p_shared_many_is_the_single_skeleton_vector_by_vector`),
+//! with sources that coincide
 //! with targets (r² = 0) and repeated sources.
 
 use tetraleaf_math::Complex;
@@ -239,4 +241,109 @@ fn yukawa_columns<T: SimdScalar>() {
             }
         }
     }
+}
+
+/// The several-vector kernels' panics on bad input (the messages of the one-vector ones).
+fn kernel() -> P2pKernel<f64> {
+    P2pKernel::<f64>::detect()
+}
+
+const K2: Complex<f64> = Complex::new(2.0, 0.0);
+
+#[test]
+#[should_panic(expected = "`vectors` must be at least 1")]
+fn evaluate_helmholtz_many_rejects_no_vector() {
+    kernel().evaluate_helmholtz_many(K2, &[], HelmholtzCharges::Real(&[]), 0, &[], &mut [], None);
+}
+
+#[test]
+#[should_panic(
+    expected = "`sources × vectors × 2` and `charges` must have the same length, got 8 and 6"
+)]
+fn evaluate_helmholtz_many_rejects_short_charges() {
+    let q = [1.0; 6];
+    kernel().evaluate_helmholtz_many(
+        K2,
+        &[[0.0; 3]; 2],
+        HelmholtzCharges::Complex(&q),
+        2,
+        &[],
+        &mut [],
+        None,
+    );
+}
+
+#[test]
+#[should_panic(
+    expected = "`targets × vectors × 2` and `potential` must have the same length, got 12 and 6"
+)]
+fn evaluate_helmholtz_many_rejects_short_potential() {
+    kernel().evaluate_helmholtz_many(
+        K2,
+        &[],
+        HelmholtzCharges::Real(&[]),
+        2,
+        &[[0.0; 3]; 3],
+        &mut [0.0; 6],
+        None,
+    );
+}
+
+#[test]
+#[should_panic(
+    expected = "`targets × vectors × 2` and `gradient` must have the same length, got 12 and 6"
+)]
+fn evaluate_helmholtz_many_rejects_short_gradient() {
+    kernel().evaluate_helmholtz_many(
+        K2,
+        &[],
+        HelmholtzCharges::Real(&[]),
+        2,
+        &[[0.0; 3]; 3],
+        &mut [0.0; 12],
+        Some(&mut [[0.0; 3]; 6]),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Helmholtz P2P needs a finite wavenumber k with Re k ≥ 0 and Im k ≥ 0")]
+fn evaluate_helmholtz_many_rejects_negative_k() {
+    let k = Complex::new(2.0, -1.0);
+    kernel().evaluate_helmholtz_many(k, &[], HelmholtzCharges::Real(&[]), 2, &[], &mut [], None);
+}
+
+#[test]
+#[should_panic(expected = "`columns` must be at least 1")]
+fn evaluate_yukawa_many_rejects_no_column() {
+    kernel().evaluate_yukawa_many(1.0, &[], &[], 0, &[], &mut [], None);
+}
+
+#[test]
+#[should_panic(
+    expected = "`sources × columns` and `charges` must have the same length, got 4 and 3"
+)]
+fn evaluate_yukawa_many_rejects_short_charges() {
+    kernel().evaluate_yukawa_many(1.0, &[[0.0; 3]; 2], &[1.0; 3], 2, &[], &mut [], None);
+}
+
+#[test]
+#[should_panic(
+    expected = "`targets × columns` and `gradient` must have the same length, got 6 and 3"
+)]
+fn evaluate_yukawa_many_rejects_short_gradient() {
+    kernel().evaluate_yukawa_many(
+        1.0,
+        &[],
+        &[],
+        2,
+        &[[0.0; 3]; 3],
+        &mut [0.0; 6],
+        Some(&mut [[0.0; 3]; 3]),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Yukawa P2P needs a finite wavenumber κ ≥ 0")]
+fn evaluate_yukawa_many_rejects_negative_kappa() {
+    kernel().evaluate_yukawa_many(-1.0, &[], &[], 2, &[], &mut [], None);
 }

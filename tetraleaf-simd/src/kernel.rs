@@ -476,7 +476,7 @@ impl<T: SimdScalar> P2pKernel<T> {
     ) {
         assert!(
             kappa.is_finite() && kappa >= T::zero(),
-            "Yukawa P2P needs a finite κ ≥ 0, got {}",
+            "Yukawa P2P needs a finite wavenumber κ ≥ 0, got {}",
             kappa.to_f64()
         );
         assert!(columns > 0, "`columns` must be at least 1");

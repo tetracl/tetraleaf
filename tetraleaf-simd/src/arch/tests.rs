@@ -1405,6 +1405,8 @@ fn shared_many_matches_single<T: SimdScalar, S: Simd<T>>(s: S) {
             shared_kernel::<T, S, _, 1, 2, true>(s, real, &q, "real q, real k");
             shared_kernel::<T, S, _, 2, 2, false>(s, real, &q, "complex q, real k");
             shared_kernel::<T, S, _, 2, 2, true>(s, real, &q, "complex q, real k");
+            shared_kernel::<T, S, _, 1, 2, false>(s, damped, &q, "real q, damped k");
+            shared_kernel::<T, S, _, 1, 2, true>(s, damped, &q, "real q, damped k");
             shared_kernel::<T, S, _, 2, 2, false>(s, damped, &q, "complex q, damped k");
             shared_kernel::<T, S, _, 2, 2, true>(s, damped, &q, "complex q, damped k");
             shared_kernel::<T, S, _, 1, 1, false>(s, yukawa, &q, "Yukawa");

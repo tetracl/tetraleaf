@@ -123,7 +123,8 @@ struct Inputs<T> {
     sources: Vec<[T; 3]>,
     targets: Vec<[T; 3]>,
     /// Sixteen values per source: the real charges, `evaluate_many`'s vectors (point-major), the
-    /// complex charges (Re, Im) and the several-vector kinds' take what they need from the front.
+    /// complex charges (Re, Im) and the several-vector kinds' take what they need from the front
+    /// (the last eight from a stream of their own).
     charges: Vec<T>,
     dipoles: Vec<[T; 3]>,
     complex_dipoles: Vec<[T; 6]>,
@@ -249,7 +250,7 @@ fn run<T: SimdScalar>(precision: &str, options: &Options, isas: &[Isa], rng: &mu
         let x = Inputs {
             sources: (0..n_s).map(|_| point(rng)).collect(),
             targets: targets.clone(),
-            charges: (0..16 * n_s)
+            charges: (0..8 * n_s)
                 .map(|_| T::from_f64(rng.range(-1.0, 1.0)))
                 .collect(),
             dipoles: (0..n_s)
@@ -259,6 +260,13 @@ fn run<T: SimdScalar>(precision: &str, options: &Options, isas: &[Isa], rng: &mu
                 .map(|_| core::array::from_fn(|_| T::from_f64(rng.range(-1.0, 1.0))))
                 .collect(),
         };
+        // Helmholtz CH9.2b's kinds take 16 values per source: the other 8 from a stream of their
+        // own, so that every earlier kind's inputs, at every source count, and so their `bits`,
+        // stay those of the builds before.
+        let mut x = x;
+        let mut extra = SplitMix64::new(0x0092_b000 + n_s as u64);
+        x.charges
+            .extend((0..8 * n_s).map(|_| T::from_f64(extra.range(-1.0, 1.0))));
         for &isa in isas {
             let kernel = P2pKernel::<T>::new(isa).expect("an available ISA");
             for (kind, vectors, planes) in KINDS {

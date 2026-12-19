@@ -26,7 +26,7 @@
 //! | M2L under [`HelmholtzM2l::PlaneWave`] | `tetraleaf_tables::helmholtz::plane_wave::merge::PlaneWaveM2l`, merge and shift on the levels with a quadrature, RCR on the others |
 //! | P2L | `tetraleaf_ref::helmholtz::leaf::p2l` in the source leaf's units, at (ĉ(t\|s), r̂(t\|s)) |
 //! | M2P | `tetraleaf_ref::helmholtz::leaf::m2p` in the target leaf's units, at (ĉ(s\|t), r̂(s\|t)) |
-//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz` on the ISA of the [`P2pChoice`], or `tetraleaf_ref::helmholtz::p2p::p2p` for [`P2pChoice::Reference`], in the target leaf's units, the sources mapped as ĉ(s\|t) + r̂(s\|t) u |
+//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_many` (every vector in one call, Helmholtz CH9.2b; Yukawa's `evaluate_yukawa_many` over its columns) on the ISA of the [`P2pChoice`], or `tetraleaf_ref::helmholtz::p2p::p2p` for [`P2pChoice::Reference`], in the target leaf's units, the sources mapped as ĉ(s\|t) + r̂(s\|t) u |
 //!
 //! A box of level l holds r_l φ̃ in its own units, as a leaf's chunk does (CONVENTIONS
 //! §3.13 and §3.15, "Level units"; `tetraleaf_tables::helmholtz`, "Levels and units"). P2L
@@ -1739,7 +1739,8 @@ struct Scratch<T: SimdScalar> {
     mapped: Vec<[T; 3]>,
     /// One vector's charges.
     charges: Vec<Complex<T>>,
-    /// One vector's charges for the P2P kernel, Re q and Im q per source.
+    /// One real column's charges of a Yukawa chunk (Yukawa's P2L and its reference P2P; the P2P
+    /// kernels read the chunk itself since Helmholtz CH9.2b).
     strengths: Vec<T>,
     /// One leaf's dipole moments as complex triples (Helmholtz CH9.0b1); empty without dipoles.
     moments: Vec<[Complex<T>; 3]>,

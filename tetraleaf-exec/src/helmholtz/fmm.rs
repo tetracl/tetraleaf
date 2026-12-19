@@ -187,8 +187,9 @@
 //! # P2P kernel
 //!
 //! [`HelmholtzFmmBuilder::p2p_kernel`] chooses the kernel of P2P ([`P2pChoice`], Helmholtz
-//! CH3.4c): by default `tetraleaf_simd::P2pKernel::evaluate_helmholtz` on the default ISA of
-//! this machine, [`P2pChoice::Reference`] the trusted slower path
+//! CH3.4c): by default `tetraleaf_simd::P2pKernel::evaluate_helmholtz_many` (every charge vector
+//! in one call, each the one-vector `evaluate_helmholtz`'s bits; Helmholtz CH9.2b) on the default
+//! ISA of this machine, [`P2pChoice::Reference`] the trusted slower path
 //! (`tetraleaf_ref::helmholtz::p2p::p2p`). The choice changes the output only in the last bits
 //! (the kernel's accuracy contract, the [`operator`](super::operator) module documentation,
 //! "P2P kernel"); on an operator built on its own, [`HelmholtzOperator::p2p_kernel`] gives the

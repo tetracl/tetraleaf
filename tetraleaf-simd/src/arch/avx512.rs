@@ -483,12 +483,13 @@ pub(crate) const HELMHOLTZ_K: usize = 1;
 /// the pair's shared values (ρ, θ, sin θ, cos θ, E) once per source and target vector for the
 /// group, two accumulators per vector. Measured by `p2p_blocks` on Kathleen (AVX2, AVX-512) and
 /// locust (NEON) at 64 and 1,728 sources, groups (4, 2), (8, 4) and (8, 8) without and with
-/// gradients: 8 the fastest or within 1 % on every ISA, precision and kind
+/// gradients, one launch each: 8 the fastest on every ISA, precision and kind but where only the
+/// gradients' setting differed (8,4 against 8,8 without gradients, the same code)
 /// (tetraleaf-validate/results/helmholtz-ch9-2.md §2).
 pub(crate) const HELMHOLTZ_VG: usize = 8;
 /// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
 /// accumulators per vector, so a group spills, and still 1.4–2.3× faster per pair than groups
-/// of 2 (as [`HELMHOLTZ_VG`]).
+/// of 2 (as [`HELMHOLTZ_VG`]; differences far above code placement's ±5–13 %).
 pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 8;
 /// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`
 /// with `arch::p2p::Yukawa`; Helmholtz CH9.2b), potential only: ρ and e once per source and

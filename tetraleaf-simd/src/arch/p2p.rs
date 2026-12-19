@@ -117,7 +117,6 @@ pub(crate) trait SharedPair<T: SimdScalar, S: Simd<T>, const QP: usize, const OP
 
     /// Adds the term of the broadcast charge planes `q` from the pair's `shared` values and
     /// d = x − y (`d`), as [`PairKernel::pair`] after its shared values.
-    #[allow(clippy::too_many_arguments)]
     fn add<const G: bool>(
         self,
         s: S,
