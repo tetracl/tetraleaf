@@ -1874,6 +1874,9 @@ pub struct Row {
     pub yukawa_predicted_differs: Vec<usize>,
     /// The FMM's scalar ([`Case::precision`]; Helmholtz CH7.7).
     pub precision: crate::calibration::Precision,
+    /// The occupied boxes' growth per level the degree rule read (`HelmholtzReport::tree_shape`,
+    /// `TreeShape::growth`; Helmholtz CH2.3k), the same on every rank; `None` where no level is well filled.
+    pub tree_growth: Option<f64>,
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
@@ -3291,6 +3294,7 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
             .unwrap_or_default()
             .to_vec(),
         precision: case.precision,
+        tree_growth: fmm.report().tree_shape().growth,
     };
     Ok(Run {
         row,

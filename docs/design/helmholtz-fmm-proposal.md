@@ -338,7 +338,11 @@ least of the calibration trees') the term's scale is multiplied by (n_c / n̄)^{
 Section 5.5 reads it (constraint 9): at 2 points per leaf W1's deepest M2L level lies at κ a 2–7, where the constant density's
 ∇φ missed the bound by up to 6× at κD = 1000; trees at n̄ ≥ 3.3, the defaults' leaves among them, keep every bit (amended at
 CH2.3i, `tetraleaf-validate/results/helmholtz-ch2-3i.md`; there W1@2 at κD = 1000 and 10⁻⁸ stays at 1.26 ε, the exponential
-M2L's range at 10⁻⁸, a limit of the defaults). Spike S7 produces the
+M2L's range at 10⁻⁸, a limit of the defaults). The factor applies only to a tree read as a surface: one whose occupied boxes,
+counted exactly over the ranks, grow by less than 6 per level at its deepest level from 3 down that holds at least 4 points per
+box (a surface grows by about 4, a volume by 8); W3's sparse trees met ε and the bound without it (amended at CH2.3k,
+`tetraleaf-validate/results/helmholtz-ch2-3k.md`; there complex k on W1 at 2 points per leaf, kD = 30 + 1000i and 10⁻⁸, misses at
+3.14 ε by the same floor of the exponential M2L). Spike S7 produces the
 first tables under realistic geometry; CH2.3, CH3.3 and CH4.3 confirm them in the full FMM.
 Calibration matters twice: it lowers the cost of the low-frequency levels, and on
 high-frequency levels a smaller P shortens the transfer functions and widens the range in
@@ -2639,6 +2643,10 @@ scaling (Section 6.6) (amended at the HR, H0 and H8 gate). They stay the upgrade
   taken as recommended under the standing rule of 2026-12-17, no question to the user): Section 3.5, "Truncation": Yukawa's
   term multiplied by (3.3 / n̄)^{2.5} on trees whose mean points per occupied leaf n̄ lies below 3.3, and the 10⁻⁸ limit of
   the exponential M2L on W1 at 2 points per leaf, κD = 1000.
+- **Amended at CH2.3k, 2026-12-19** (`tetraleaf-validate/results/helmholtz-ch2-3k.md`, record `docs/helmholtz/tasks/CH2.3k.md`;
+  taken as recommended under the standing rule of 2026-12-17, no question to the user): Section 3.5, "Truncation": CH2.3i's
+  factor only on trees whose occupied boxes grow by less than 6 per level (from level 3, at 4 points per box), and complex k's
+  10⁻⁸ limit on W1 at 2 points per leaf, kD = 30 + 1000i.
 
 ## Appendix B. The stability check behind Section 3.6
 

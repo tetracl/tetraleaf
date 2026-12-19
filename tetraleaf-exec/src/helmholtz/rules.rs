@@ -35,8 +35,8 @@ use super::Wavenumber;
 use crate::geometry::Domain;
 
 pub use super::degree::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH2_3I_SPARSE, CH5_1B_COMPLEX, CH5_4B_COMPLEX,
-    degree, s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH2_3I_SPARSE, CH2_3K_SPARSE, CH5_1B_COMPLEX,
+    CH5_4B_COMPLEX, degree, s7_degree,
 };
 pub use super::fmm::{
     BUILD_LOAD_NEON, BUILD_LOAD_X86, DEFAULT_C_LEAF, DEFAULT_DENSE_NODE_BUDGET,

@@ -40,7 +40,7 @@
 //! | `--settings` | `harness` (the base [`Case::new`]), `defaults` ([`Case::defaults`]) | every field not named |
 //! | `--rule` | [`RuleFlag`] | `degree_rule` |
 //! | `--yukawa` | `c,c₂`: the rule's Yukawa term ([`YukawaTerm`]) | `degree_rule` |
-//! | `--sparse-leaves` | `n,β` or `off`: the rule's factor on sparse trees ([`SparseLeaves`]) | `degree_rule` |
+//! | `--sparse-leaves` | `n,β[,g]` or `off`: the rule's factor on sparse trees ([`SparseLeaves`]; g its volume growth, Helmholtz CH2.3k) | `degree_rule` |
 //! | `--complex` | `real`, `larger`, `tightened`, `scaled:c,c₂,F`, `norm:c,c₂,F,s,n` ([`ComplexDegrees`]) | `degree_rule` |
 //! | `--p2p` | `auto`, `reference`, an ISA this machine runs (list) | `p2p` |
 //! | `--leaves` | `kernel`, `reference` | `reference_leaves` |
@@ -191,7 +191,8 @@ pub enum RuleFlag {
     /// `s7`: spike S7's per-level degree (`helmholtz_accuracy` alone).
     S7,
     /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`,
-    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i), a candidate of Helmholtz CH2.3h
+    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i, `ch2-3i`: the default before Helmholtz
+    /// CH2.3k), a candidate of Helmholtz CH2.3h
     /// (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
     /// `potentials:<name>` (the named rule as a build without gradients reads it,
     /// `DegreeRule::for_outputs(false)`, for the box measure, which always builds with gradients;
@@ -217,6 +218,7 @@ impl FromStr for RuleFlag {
             "ch5-1b" => named(DegreeRule::CH5_1B),
             "ch5-4b" => named(DegreeRule::CH5_4B),
             "ch2-3h" => named(DegreeRule::CH2_3H),
+            "ch2-3i" => named(DegreeRule::CH2_3I),
             "ch2-3h-plateau" => named(DegreeRule::CH2_3H_PLATEAU),
             "ch2-3h-fieldnorm" => named(DegreeRule::CH2_3H_FIELD_NORM),
             "ch2-3h-norm" => named(DegreeRule::CH2_3H_NORM),
@@ -760,6 +762,16 @@ impl HarnessFlags {
                         Some(Some(SparseLeaves {
                             reference,
                             exponent,
+                            volume_growth: None,
+                        }))
+                    }
+                    Some(&[reference, exponent, growth])
+                        if reference > 0.0 && exponent >= 0.0 && growth > 0.0 =>
+                    {
+                        Some(Some(SparseLeaves {
+                            reference,
+                            exponent,
+                            volume_growth: Some(growth),
                         }))
                     }
                     _ => None,
@@ -1606,6 +1618,7 @@ mod tests {
             ("ch5-1b", DegreeRule::CH5_1B),
             ("ch5-4b", DegreeRule::CH5_4B),
             ("ch2-3h", DegreeRule::CH2_3H),
+            ("ch2-3i", DegreeRule::CH2_3I),
             ("ch2-3h-plateau", DegreeRule::CH2_3H_PLATEAU),
             ("ch2-3h-fieldnorm", DegreeRule::CH2_3H_FIELD_NORM),
             ("ch2-3h-norm", DegreeRule::CH2_3H_NORM),
@@ -1686,7 +1699,18 @@ mod tests {
         let sparse = SparseLeaves {
             reference: 3.0,
             exponent: 2.5,
+            volume_growth: None,
         };
+        assert_eq!(
+            rule("--sparse-leaves 3,2.5,7"),
+            Some(DegreeRule {
+                sparse: Some(SparseLeaves {
+                    volume_growth: Some(7.0),
+                    ..sparse
+                }),
+                ..DegreeRule::CALIBRATED
+            })
+        );
         assert_eq!(
             rule("--sparse-leaves 3,2.5"),
             Some(DegreeRule {
@@ -1733,6 +1757,7 @@ mod tests {
             "--yukawa 0,1",
             "--sparse-leaves 0,1",
             "--sparse-leaves 3",
+            "--sparse-leaves 3,2.5,0",
             "--complex scaled:2,0.5",
             "--complex norm:2,0.5,0.5,1,1",
         ] {
