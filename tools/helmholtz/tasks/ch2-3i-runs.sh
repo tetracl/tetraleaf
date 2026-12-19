@@ -22,7 +22,8 @@
 #            constant)
 #   before   the same launches as `verify` with `--sparse-leaves off` (the rule before CH2.3i): the degrees
 #            and seconds it replaces
-# ONLY (a regular expression on the launch names), DRY_RUN (print the launches only), TIMEOUT per launch
+# `verify` and `before` share each case's direct sum through `--reference-cache` in REFS (default
+# <out-dir>/../refs/<case>). ONLY (a regular expression on the launch names), DRY_RUN (print the launches only), TIMEOUT per launch
 # (default 3600 s). Each launch writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log;
 # `tools/helmholtz/tasks/ch2-3i-tables.py` makes the report's tables.
 set -u
@@ -52,6 +53,7 @@ KAPPAS=${KAPPAS:-30 100 300 1000}
 DENSITIES=${DENSITIES:-random constant}
 GRID_KAPPAS=${GRID_KAPPAS:-300 1000}
 FACTORS=${FACTORS:-1 4 8 16 32}
+REFS=${REFS:-$out/../refs}
 
 # `record <name> <arguments…>`: one launch of helmholtz_boxes under the timeout, its output in <name>.md
 # and .err.
@@ -105,9 +107,11 @@ for stage in "$@"; do
         for d in $DENSITIES; do
             for t in $TREES; do
                 for kappa in $KAPPAS; do
+                    case_refs=$REFS/$(tag "$t")-$kappa-$d
+                    [ -n "${DRY_RUN:-}" ] || mkdir -p "$case_refs"
                     # shellcheck disable=SC2046
                     record "$stage-$(tag "$t")-$kappa-$d" $(tree_args "$t") --kim "$kappa" \
-                        --density "$d" ${extra[@]+"${extra[@]}"}
+                        --density "$d" --reference-cache "$case_refs" ${extra[@]+"${extra[@]}"}
                 done
             done
         done
