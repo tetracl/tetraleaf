@@ -182,23 +182,44 @@ Rules for the closing comment:
 
 ## Orchestration
 
-Use the `rex` skill for orchestration: starting helper agents and
-reviewers, sending them tasks, waiting for them and collecting their
-results. Read and follow the `rex` skill before starting the first helper
-agent or reviewer of a session. Where the `rex` skill is not available,
-use your own read-only subagents.
+Read and follow the `rex` skill before starting the first helper or
+reviewer. Use it to start sessions, send work, wait and collect results.
+If Rex is unavailable, only non-review helpers may use native subagents.
 
 ## Reviewers
 
-Task reviews and both gate passes use Claude Opus at extra-high effort, each
-reviewer in a fresh read-only context, one per reviewer and round, given
-the brief, the commit, the base branch and the pull request description
-as a file. Start each reviewer using the `rex` skill (see Orchestration
-above), or as a fresh read-only subagent with the same model and effort
-where the `rex` skill is not available.
+These project rules take precedence over the reviewer fallback and
+round limits in the `review` and `implement-task` skills. Keep the kit's
+briefs, independent passes and finding checks.
 
-If Claude Opus cannot be started, use the strongest read-only reviewer
-available and say so in the review comment.
+- Use **agy with Gemini Neon at high effort** for both task reviewers
+  and both milestone gate passes. Start a fresh read-only context for
+  each reviewer in each round. If Rex or this model is unavailable, stop
+  and ask the maintainer before substituting anything.
+- Create a **separate Rex session per reviewer** with `rex new`. Keep
+  its full session ID and terminal block ID. Never reuse another session
+  or put a reviewer in a tab or pane of the working session.
+- Run `agy --model gemini-4-neon-high --effort high --mode plan --sandbox`
+  in that session. Give it only the applicable read-only brief and the
+  inputs specified by the review skill, pinned to the commit under review.
+  For task reviews supply the base branch and PR description as a file,
+  and for fidelity include the plan section. Keep reviewers independent.
+  They must never edit, commit, post, or run state-changing commands.
+- Collect the report, including coverage, before closing the session.
+  Close only that reviewer's session with `rex kill <full-session-id>`
+  if it is still open. Verify closure with `rex ls --json`. Clean up
+  on failure or cancellation too. Report the model and commit reviewed.
+
+### Additional review rounds
+
+Use the kit's first round and run a second after fixing a blocking
+finding. If blockers remain after round 2 or any later round, keep the
+PR in draft. List each unresolved blocker and ask the maintainer in
+this session whether to run the next numbered round. Wait for an
+explicit yes before starting it. Each yes covers exactly one additional
+round on that PR. If declined or unanswered, stop. A new session or
+commit does not reset the round count. With no remaining blockers,
+finish the review without starting another round.
 
 ## Merging
 
