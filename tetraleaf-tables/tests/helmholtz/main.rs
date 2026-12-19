@@ -25,6 +25,7 @@ use tetraleaf_tables::parts::Serial;
 
 mod batched;
 mod classes;
+mod columns;
 mod contribution;
 mod dense;
 mod device_arrays;

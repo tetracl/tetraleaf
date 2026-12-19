@@ -10587,6 +10587,48 @@ request, using this template:
 - **Laplace:** not touched.
 - **Follow-ups:** CH2.3j's line gains complex k's 10⁻⁸ miss (an Also); no new task.
 
+## 2026-12-19: CHA.19a The plane-wave device modules' shared half
+- **Done** (`/next-task CHA.19a`, a solo session, dps31, the M6 and locust): `tetraleaf-kernels/src/plane_wave/shared.rs` holds the
+  kernel-agnostic half of both plane-wave modules: `WaveLists` (the lists validated in the validators' order with their messages,
+  the type's name passed in, and uploaded), `WaveScratch`, `check_csr`, the merge and gather launches and kernels (the Helmholtz
+  module's form, `cube_item` and an `if`); `PlaneWavePlan`, `HelmholtzPlaneWavePlan` and both scratches wrap them with their own
+  checks; public API unchanged. Report `tetraleaf-validate/results/helmholtz-cha-19a.md`, record `docs/helmholtz/tasks/CHA.19a.md`.
+- **Findings:**
+  - The two modules lose 645 lines (3,379 → 2,734), the shared module 561 with its docs, asserts and tests.
+  - Laplace's merge and gather lose `item_range`'s 0-or-1 loop (the CPU layouts' residue); same arithmetic, same bits; D9 on locust
+    within noise (CUDA `PlaneWave` rows −1.4 % to 0.0 %, every row's ranges overlapping, errors equal).
+  - The self-review found the shared launches safe only through their callers' checks; they now assert the block length, the
+    scratch and the shift tables themselves (O(1) on the host).
+- **Checks:** see the PR (the M6: fmt, Clippy of the workspace and of tetraleaf-kernels with `metal` and `cuda`, docs, the kernels'
+  host tests, Metal's kernel and exec device tests, Laplace's Metal A/B; dps31: the kernels' CUDA suite twice, exec's CUDA tests
+  plain and ignored, `helmholtz_device` and `mpi_exec` at 2 and 4 ranks, Laplace's CUDA A/B; locust: D9).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the shared half a private child of `plane_wave`; the public API
+  kept; the Helmholtz kernels' form; Laplace's `outgoing` and `local` untouched; each module's messages and check order kept.
+- **Laplace:** its plane-wave merge and gather kernels and its plan and scratch moved; device outputs bit for bit (CUDA, Metal),
+  D9 within noise on locust; host code untouched (Kathleen's D9 not needed: no host change).
+- **Follow-ups:** none.
+
+## 2026-12-19: CH9.2a The RCR translations by columns
+- **Done** (`/next-task CH9.2`, a solo session, the M6 and Kathleen): CH9.2 split into CH9.2a (this) and CH9.2b (the P2P of
+  several vectors and the `v8-*` reruns). For a call of m > 1 vectors `HelmholtzTables`' `translate` (M2L, the pair
+  contributions, M2M, L2L) runs each step once per pair over the m · planes columns, the columns innermost, in groups of up to
+  `COLUMN_VECTORS` = 8 vectors (`HelmholtzTables::scratch_for`; the operator's per-thread scratch takes it): each rotation,
+  y-block entry and coaxial entry read once, every value the one-vector form's operations in its order. Record
+  `docs/helmholtz/tasks/CH9.2.md`, report `tetraleaf-validate/results/helmholtz-ch9-2.md` §1 (Kathleen 694093).
+- **Findings:** on `v8-w3-100` at 10⁻³ (4 × 10, AVX-512, medians of three) the RCR levels 4 and 5 take 2.31× and 2.17× less
+  (1.776 → 0.770 s, 7.309 → 3.374 s), M2M and L2L 2.8× less, the evaluation 21.94 → 16.98 s; 8 vectors now cost 6.5× one
+  (7.8× before), P2P (11.3 s) the rest: CH9.2b. Checksums equal to `main`'s with 8 vectors and with one.
+- **Tests:** `tetraleaf-tables/tests/helmholtz/columns.rs` (M2L, contributions, M2M, L2L by columns against each vector's
+  one-vector call, bit for bit: real, complex and imaginary k, one and two planes, stored and per-call blocks, raised degrees,
+  m 2–11, f64 and f32; any scratch the same bits; a mutation of one product's order caught); the FMM's `check_vectors` and
+  `check_rcr_split` (m = 2, by pairs and boxes).
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1, the Helmholtz
+  MPI executables at 2 and 4 ranks, `repo-checks.py`).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the roadmap's row "CH9.2": the split; the column form for
+  every m > 1 in groups of at most 8; no §10 row now.
+- **Laplace:** not touched (the Helmholtz `translate` alone; Laplace's tables, `rotation` and drivers unchanged).
+- **Follow-ups:** CH9.2b (on the roadmap).
+
 ## 2026-12-19: CH2.3j Yukawa's waves below their quadrature range
 - **Done** (`/next-task CH2.3j`, a solo session, the M6 and Kathleen): on Yukawa at ε < 2·10⁻⁸ `HelmholtzM2l::Auto` takes no waves on a
   level whose term's ε_l lies below ε / 1500 (`WaveFloor::Below`, `AUTO_WAVE_FLOOR_FACTOR`, `AUTO_WAVE_FLOOR_MAX_TOLERANCE`;
