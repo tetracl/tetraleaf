@@ -10378,3 +10378,34 @@ request, using this template:
   one); D9 passes; the empty-box rule a new Laplace default.
 - **Follow-ups:** an Also on CH9.1d (its B14/B15 sphere rows rerun after G); CHA.23 (`multi_rank`'s run time: about an hour at 2
   ranks on Kathleen on `main` and here alike, against its documented 30 min), off the lanes.
+
+## 2026-12-19: CH9.1d1 The matrix beyond the two-hour budget, real k and Laplace
+- **Done** (`/next-task CH9.1d`, a solo session; CH9.1d split at its plan into d1 and d2): every remaining row of
+  `ch9-1-matrix.txt` at real k and Laplace's on Kathleen and locust at `main` d0cf1ae0 (groups B and C), or closed with a reason;
+  `tools/helmholtz/tasks/ch9-1d-runs.sh` (the steps, SKIP, the M6's steps), `ch9-1-runs.sh`'s BOXES_STUDY and the stage `eps`
+  taking EPS, `ch9-1c-tables.py`'s `levels` (G9), `memory`, `laplace`, `fft`, `boxes` and potentials-only rows in `compare`,
+  `ch5-4-tables.py form`'s box ratio (A22). Report `tetraleaf-validate/results/helmholtz-ch9-1d.md`, record
+  `docs/helmholtz/tasks/CH9.1d.md`.
+- **Findings:**
+  - Ours ÷ FMM3D at matched accuracy 0.35 on Kathleen (216 node runs, 0.05–1.82) and 0.29 on locust (224, 0.07–1.58); one
+    thread 0.41 (Kathleen); W1 and the plane wave at kD = 1000 0.05–0.08.
+  - Every flag traced: 7 of Kathleen's 8 and all 5 of locust's the build on small trees (CH4.7's cause, fewer than CH9.1c's 9);
+    one new, 8 vectors on W3 at kD = 100: ours 7.7× one vector's evaluation, FMM3D's vectorised call 2.5× (CH9.2).
+  - Accuracy: 141 crosschecks within ε at every target (≤ 0.39 ε φ, 0.69 ε ∇φ); the worst box within D1 37.9 ε (M22),
+    beyond D1 up to 212 ε (M21 at kD = 1000, reported); M22's φ 2.4–2.8× near kD = 2πn; B19's samples understate every target
+    by at most 2.1× at real k; NEON on the M6 (68 cases) the same picture, the worst box 40.2 ε.
+  - G9: the far field per level 0.03–0.09 of FMM3D's on W1 at kD = 500, 0.31–0.71 on W3 at kD = 100.
+  - Laplace: p = 12 0.30–0.64× `lfmm3d` (`default`); p = 8 slower, its sphere's build the leaf-64 tree's empty boxes (group G's
+    rule since); B15 holds (PlaneWave 0.95–1.20× Batched's errors).
+  - Multi-node at the closing defaults: 4-node efficiency 0.54–1.09 (build + evaluation); rustfft 0.93–1.01× the product.
+- **Checks:** see the PR (the M6: `ch9-1-tables.py`, `ch9-1c-tables.py`, `ch5-4-tables.py`, `common.py` selftests,
+  `repo-checks.py`, `bash -n`; no Rust changed).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–10; the user's: locust's cut (kept after CH7.7
+  needed no locust) and the M6's NEON accuracy (2026-12-18), d1 and d2 overlapped in separate PRs (2026-12-19).
+- **Deviations:** the `lv-*` rows matched at T3 first (the stage `eps`; rerun); `t1a`, `t1b` without `cross` (`t1-cross`);
+  Kathleen's `e` cut by a job limit and rerun; locust's run relaunched for the cut; `m21-750` did not finish on the M6 (2 h
+  per launch) and `m21-1000` did not fit it.
+- **Laplace:** no code touched; its rows read its defaults.
+- **Coordination:** Kathleen beside the Kathleen lane's group D jobs (its OK); locust after group F's hold (agreed), handed to
+  group G at 22:48; paused 23:55–07:35 for the usage limit (the trace and the M6 ran unattended).
+- **Follow-ups:** CH9.2 (several charge vectors per call), off the list; CH9.1d2 (Yukawa, complex k, CH6.1i, group G's Also).

@@ -1350,10 +1350,9 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
   On the priority list from 2026-12-17, item 7 (the H9 gate, question 4). Split on 2026-12-18 at its plan
   (`tasks/CH9.1d.md`, decision 1, taken as recommended; standing rule, 2026-12-17) into CH9.1d1 and CH9.1d2.
-- [ ] **CH9.1d1 Real k and Laplace.** *Done when:* CH9.1d's rows and Alsos at real k and Laplace's run or closed with a
-  reason (tier 1's `node` rows at D1 whole, `lv-*` at 10⁻⁷ too, the `t1`, `memory`, real-k tier 2, tiers 3–5 at real k,
-  tier 6 but three one-thread rows closed; the multi-node rows rerun; SCTL stated scalar), in
-  `helmholtz-ch9-1d.md`. *Needs:* CH9.1a2, CH9.1b, CH7.6, groups B and C. *Machines:* Kathleen, locust.
+- [x] **CH9.1d1 Real k and Laplace.** `helmholtz-ch9-1d.md`. Ours ÷ FMM3D 0.35 on Kathleen (216 runs), 0.29 on locust (224;
+  the user's cut of 2026-12-18, the NEON accuracy on the M6); every flag the build on small trees but 8 vectors (CH9.2); within
+  ε at every target, worst box within D1 37.9 ε; G9, B11–B16, M16, M18, M21, M22, M26 (real k), B19, A20 answered. No sign-off.
 - [ ] **CH9.1d2 Yukawa, complex k and CH6.1i.** *Done when:* the `ck-*`, `ckc-*`, `yk-*`, `m26-yk-*` and `m33-*` rows
   run under group D's defaults, and CH6.1i's runs (its *Done when* and A22's Also), in the same report. *Needs:* CH9.1d1,
   group D, CH6.1e. *Machines:* Kathleen, locust.
