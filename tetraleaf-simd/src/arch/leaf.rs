@@ -25,6 +25,16 @@
 //! additions (the kernel's contract, `LeafKernel`'s docs). A group of points short of
 //! [`PARTIALS`] is padded with the frame's centre and zero charges or moments, whose terms are
 //! zeros.
+//!
+//! **No closure over the layer.** The three components (a point's coordinates, the gradient's
+//! contractions) are three-element arrays of direct calls, never a closure that calls the layer,
+//! whether through `core::array::from_fn` and `map` or called directly: the bodies are
+//! `#[inline(always)]` functions without target features, so a closure defined in one inherits
+//! none, and where LLVM does not inline it (`core`'s generic, or a closure called three times)
+//! it is a function compiled without the entry point's features, where every intrinsic is an
+//! out-of-line call. On x86_64 the gradient's contractions, 3/4 of L2P's sums, ran so on AVX2
+//! and AVX-512 (Helmholtz CH4.9d); NEON, aarch64's baseline, inlines anywhere.
+//! `tools/entry_points.py calls` lists such calls.
 
 use super::Simd;
 use crate::SimdScalar;
@@ -226,7 +236,11 @@ fn scaled<T: SimdScalar, S: Simd<T>>(
 ) -> [S::V; 3] {
     let xyz = s.load3(points);
     let r = s.splat(radius);
-    core::array::from_fn(|k| s.div(s.sub(xyz[k], s.splat(centre[k])), r))
+    [
+        s.div(s.sub(xyz[0], s.splat(centre[0])), r),
+        s.div(s.sub(xyz[1], s.splat(centre[1])), r),
+        s.div(s.sub(xyz[2], s.splat(centre[2])), r),
+    ]
 }
 
 /// Σₙ Σₘ Cₙᵐ Xₙᵐ per lane by the doubling rule: `tetraleaf_ref::leaf`'s `contract`.
@@ -319,17 +333,28 @@ pub(crate) fn l2p_body<T: SimdScalar, S: Simd<T>, const GRADIENT: bool>(
                 potential[at..at + n - i].copy_from_slice(&lanes[..n - i]);
             }
             if GRADIENT {
-                let g: [S::V; 3] =
-                    core::array::from_fn(|k| s.div(contract(s, p, expansion, grad[k]), r2));
+                let g = [
+                    s.div(contract(s, p, expansion, grad[0]), r2),
+                    s.div(contract(s, p, expansion, grad[1]), r2),
+                    s.div(contract(s, p, expansion, grad[2]), r2),
+                ];
                 if whole {
                     let old = s.load3(&gradient[at..at + w]);
-                    let new = core::array::from_fn(|k| s.add(old[k], g[k]));
+                    let new = [
+                        s.add(old[0], g[0]),
+                        s.add(old[1], g[1]),
+                        s.add(old[2], g[2]),
+                    ];
                     s.store3(new, &mut gradient[at..at + w]);
                 } else {
                     let mut lanes = [[T::zero(); 3]; PARTIALS];
                     lanes[..n - i].copy_from_slice(&gradient[at..at + n - i]);
                     let old = s.load3(&lanes[..w]);
-                    let new = core::array::from_fn(|k| s.add(old[k], g[k]));
+                    let new = [
+                        s.add(old[0], g[0]),
+                        s.add(old[1], g[1]),
+                        s.add(old[2], g[2]),
+                    ];
                     s.store3(new, &mut lanes[..w]);
                     gradient[at..at + n - i].copy_from_slice(&lanes[..n - i]);
                 }
@@ -457,7 +482,7 @@ pub(crate) fn p2m_dipoles_body<T: SimdScalar, S: Simd<T>>(
             let point = scaled(s, &points[o..o + w], centre, radius);
             regular_grad(s, p, point, values, &mut grad);
             let d = s.load3(&moments[o..o + w]);
-            let d: [S::V; 3] = core::array::from_fn(|k| s.div(d[k], r));
+            let d = [s.div(d[0], r), s.div(d[1], r), s.div(d[2], r)];
             for n in 0..=p {
                 for k in -(n as isize)..=n as isize {
                     let i = idx(n, k);
