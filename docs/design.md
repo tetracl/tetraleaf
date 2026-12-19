@@ -141,12 +141,20 @@ as an explicit override on the Helmholtz builder.
   over [CH4.0d3](../tetraleaf-validate/results/helmholtz-ch4-0d3.md) and
   group C §10 (W1 and W2 at kD ∈ {250, 500, 1000}). Identify calibrations
   that assume 128 before recommending a rule by kD.
-- On CUDA compare W1–W4 at 10⁵, 10⁶ and 10⁷ points with the existing
-  default. Follow the [group B comparison](helmholtz/tasks/group-b.md#decision-rules-stated-before-the-runs).
-  The median evaluation gain must exceed the spread of three launches,
-  no evaluation may slow by more than 3% and each changed case must stay
-  within ε at the samples and, for N ≤ 10⁵, over every point. Record
-  build cost separately.
+- On CUDA compare W1, W3 and W4 (cube and clusters) at 10⁵, 10⁶ and
+  10⁷ points. For W2 the generator replaces the cap with a denser one.
+  Use `w2:62387`, `w2:623875` and `w2:6238748` for 99,999, 1,000,000
+  and 10,000,000 points respectively. The smaller of the two nearest
+  counts keeps the first case inside the full-error check.
+- Use the forward and reverse sweep of group B §5 to select candidates.
+  Confirm separately with three fresh launches per side in A B B A A B
+  order, A the default and B the candidate. For each case divide B's
+  median evaluation time by A's median. Use A's range divided by its
+  median for relative noise. Require the median fractional gain across
+  cases to exceed the median relative noise and every ratio to be ≤ 1.03.
+  Check ε on changed cases at the samples and, for N ≤ 10⁵, over every
+  point. Record build cost separately. See the
+  [group B decision rule](helmholtz/tasks/group-b.md#decision-rules-stated-before-the-runs).
 
 ### Out of scope
 

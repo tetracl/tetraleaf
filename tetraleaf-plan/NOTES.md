@@ -59,10 +59,9 @@ Read `src/plan.rs`, `src/lists.rs`, `src/evaluator.rs`, `src/redistribute.rs` an
 
 ### Navigating the code
 
-Follow the root navigation rules (LSP first; `rlst` sources in the registry cache, not
-`../rlst`). `tetraleaf-octree` is the workspace sibling at `../tetraleaf-octree/src/…`. Within this
-crate's small source modules (plus their `*_tests.rs` files), reading a whole
-file beats either LSP or `grep`.
+The workspace uses the published `rlst` sources in the Cargo registry cache.
+The sibling octree crate is at `../tetraleaf-octree/src/`. The small source
+modules here have matching `*_tests.rs` files.
 
 ## The interaction lists
 
@@ -266,7 +265,7 @@ mpiexec --mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 -n 4 <exe> --t
 `tests/mpi_regressions/` is the crate's multi-rank run. No example of this crate is
 registered for the weekly `run-examples` job; to have one run there at 3 ranks,
 register it with `[[example]]` and `[package.metadata.example.<name>.templated-examples]`
-as the root `AGENTS.md` describes.
+as described in [the example runner](../.github/scripts/run-examples.sh).
 
 ## Octree input and MPI discipline
 

@@ -115,7 +115,9 @@ follow it.
   Mac also export `HWLOC_COMPONENTS=-darwin` and
   `MPIRUN_FLAGS="--mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0"`.
   For direct launches pass both flags and
-  `--host localhost:6 --map-by slot --bind-to none`.
+  `--host localhost:6 --map-by slot --bind-to none` for up to 6 ranks.
+  For 8 ranks set `PRTE_MCA_rmaps_default_mapping_policy=slot:OVERSUBSCRIBE`
+  instead of specifying six slots.
 
 ### Measurement
 
@@ -229,7 +231,7 @@ environment above. Use the opt-level 1 test profile to exercise every case.
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
-export CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=target/opt1
+export CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only CARGO_TARGET_DIR=target/opt1 RUN_TIMEOUT=900
 cargo test --workspace
 ```
 
@@ -251,10 +253,23 @@ cargo test --workspace
 cargo clippy -p tetraleaf-kernels --all-targets --features "$backend" -- -D warnings
 cargo test -p tetraleaf-kernels --release --features "$backend" -- --include-ignored --show-output
 cargo test -p tetraleaf-exec --release --features "$backend" -- --include-ignored
-# CUDA, also in the dev profile at opt-level 1
+cargo test -p tetraleaf-exec --release --features "$backend" --test device_ranks --no-run
+```
+
+Launch the release executable Cargo prints as described in
+[device_ranks](tetraleaf-exec/tests/device_ranks.rs), under `timeout 1800`
+with `--ignored --nocapture` at 2 ranks on Metal and 2 and 4 ranks on
+CUDA. On CUDA also run the dev profile checks at opt-level 1.
+
+```sh
 MPI_TESTS_ONLY="helmholtz_device mpi_exec" MPI_TESTS_FEATURES=cuda .github/scripts/run-mpi-tests.sh build target/opt1/mpi-cuda.txt
 .github/scripts/run-mpi-tests.sh run target/opt1/mpi-cuda.txt 2 4
 ```
+
+When the sandbox cannot access Metal or a remote machine, leave those
+checks pending. Hand off the commit, commands and required hardware in
+the task issue to an authorised session with access. Report its results
+before marking the PR ready.
 
 ## Protected paths
 
