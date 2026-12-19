@@ -173,6 +173,10 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
    for all 27 tier-1 rows (step `t1-cross`, T3); on locust not run (the user's cut freed locust), NEON's evidence for the 14
    rows new in CH9.1d from the M6's box run (step `m6-t1`), as for the cut accuracy rows; the core rows' locust crosscheck
    is CH7.6's.
+10. d1 and d2 in one PR (#425), on resuming after the usage pause (2026-12-19): group D is merged, so decision 1's reason
+   (d1 not waiting on another lane) is gone, and one PR saves a CI run, a `/verify` and a review pass (fmm-8a: stay lean).
+   d1's report finished first; d2's campaign then runs once per machine, group G's Also (B14/B15's sphere rows rerun after
+   its empty-box rule) in it.
 9. The trace's new cause (8 vectors on W3 at kD = 100) becomes CH9.2 (several charge vectors per call), off the list, with
    no proposal §10 row now: CH9.1's interface rows (`vec8`) are CH9.1a2a's, inside CH9.1's row; whether several vectors
    get a row of their own is the next gate's question.

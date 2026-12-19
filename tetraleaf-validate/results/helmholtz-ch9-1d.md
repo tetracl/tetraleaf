@@ -64,7 +64,9 @@ steps in one directory for the tables).
    tree and lists against our build, no level of our evaluation above FMM3D's: CH4.7's cause, smaller than in CH9.1c (9 →
    7 such runs on Kathleen with `FormChoice::Matrices`). One is new: `v8-w3-100` at 10⁻³ (8 vectors), our P2P 11.3 s against
    FMM3D's 5.5 s and RCR's levels 4–5 9.3 s against 0.9 s at level 5: our evaluation with 8 vectors costs 7.7× one vector's
-   where FMM3D's vectorised call costs 2.5×. **Follow-up CH9.2** (several vectors per call), off the list. locust: PENDING-L-TRACE.
+   where FMM3D's vectorised call costs 2.5×. **Follow-up CH9.2** (several vectors per call), off the list. locust: all five are the build on small
+   trees (W2 at kD = 10 at 10⁻⁵ to 10⁻⁷, B11's W2 and W3 at kD = 10 at 10⁻⁶; our build +17–28 ms over FMM3D's tree and lists, no
+   level of ours above FMM3D's by more than 4 ms).
 3. **Accuracy** (§3). Kathleen's 141 crosscheck cases (tier 1 at T3, B11, M16, M18, M21, M22, M26 at real k): ours within ε
    at every target against FMM3D at 10⁻¹² (at most 0.39 ε on φ, 0.69 ε on ∇φ) and at the samples (0.93 ε, `m21-750` at 10⁻⁶
    ∇φ); the worst box within D1 at most 37.9 ε (M22 at kD = 502.65, 10⁻⁶, φ), under §9.1's 100 ε; beyond D1 (kD = 700,
@@ -72,7 +74,9 @@ steps in one directory for the tables).
    all-target error is 2.4–2.8× the neighbouring W1@100's (the finding's estimate: up to 5×), ∇φ unchanged, within ε.
    **B19** on the real-k constant densities: the all-target ℓ2 is 0.47–2.11× the samples' (B19's 4–9× was Yukawa's W1@16;
    CH9.1d2 has `m26-yk-*`). **M16, M18, M26**: within ε, worst boxes at most 21.6, 10.9 and 16.0 ε. NEON's (the M6, ours
-   only): PENDING-M6.
+   only, 68 cases of 23 rows): within ε at the samples (at most 0.44 ε), the worst box at most 40.2 ε (M22 at kD = 502.65,
+   10⁻⁶; Kathleen 37.9 ε), each row's worst box within 0.34–3.4× Kathleen's; `m21-750` did not finish there (its reference
+   direct sum beyond the launch's 2 h on 6 cores, both ε) and `m21-1000` did not fit.
 4. **G9** (§4): the far field per level at 10⁻⁷ and 10⁻⁸, ours (M2L + P2L + M2P) over FMM3D's (M2L, lists 3 and 4, setup):
    W1 at kD = 500 0.03–0.05 on Kathleen and 0.05–0.09 on locust, W1 at kD = 100 0.09–0.33 and 0.10–0.44, W3 at kD = 100
    0.63–0.71 and 0.31–0.37. FMM3D's setup per call (its plane-wave tables) is most of its far field on W1's coarse levels.
@@ -84,7 +88,7 @@ steps in one directory for the tables).
    Kathleen 1.13–2.06×, locust 0.47–1.50×, our build the larger part (on the sphere at p = 8 the plan takes 1.45 s of 1.82 s
    on Kathleen, more than the whole build at p = 12, 0.66 s; locust the same, 0.54 against 0.21 s): Laplace's leaf of 64
    points below p = 12 (128 from p = 12) leaves the sphere's tree 55 % empty boxes, which group G's empty-box rule (CH4.0g,
-   CH4.0k, in flight) leaves out (the locust lane's counts). On Kathleen with 8 vectors ours is 0.19–1.10× and on one thread 0.24–1.52× (locust 0.18–0.74× and 0.15–0.74×).
+   CH4.0k; #426, merged after these runs) leaves out; the sphere rows rerun after it in CH9.1d2's campaign (group G's Also). On Kathleen with 8 vectors ours is 0.19–1.10× and on one thread 0.24–1.52× (locust 0.18–0.74× and 0.15–0.74×).
    **B15 holds**: on the constant-density sphere PlaneWave's errors are 0.95–1.20× Batched's (the plan's bound 1.5×);
    B15's p = 8 is off matched (FMM3D's plateau, 8.6× ours' error, CH9.1a2b2), named.
 7. **Multi-node rows** (§7), CH9.1b's at the closing defaults (the top's cap 1 GiB, `MultipoleBuffers::Shared`): strong
@@ -1090,7 +1094,9 @@ FMM3D's by more than 0.5 ms): CH4.7's cause, which group C's `FormChoice::Matric
 Kathleen). The eighth, `v8-w3-100` at 10⁻³, is the evaluation with 8 vectors: our P2P 11.3 s against FMM3D's 5.5 s and
 the RCR levels 4 and 5 (p 11, 8) 1.9 and 9.3 s against FMM3D's plane waves there, 0.2 and 0.9 s; one vector of the same
 case evaluates in 2.95 s (FMM3D's call 7.05 s), so ours with 8 costs 7.7× one, FMM3D's vectorised call 2.5×. Follow-up **CH9.2** (several charge
-vectors per call: P2P and the RCR levels per vector), off the list. locust: PENDING-L-TRACE-DETAIL
+vectors per call: P2P and the RCR levels per vector), off the list. locust (the trace after the campaign, 23:44–23:54, the gate on): all five flagged cases are the build on small trees,
+W2 at kD = 10 (one leaf at its coarse levels) at 10⁻⁵ to 10⁻⁷ and B11's W2 and W3 at kD = 10 at 10⁻⁶: our build exceeds
+FMM3D's tree and lists by 17–28 ms, no level of ours FMM3D's by more than 4 ms. CH4.7's cause, as on Kathleen.
 
 #### Kathleen
 
@@ -1305,7 +1311,238 @@ Largest excess: stage FMM3D's tree and lists (the call less its steps); our buil
 
 <details><summary>The traces</summary>
 
-*(not yet: trace.md)*
+### w2-10, node, ε = 1e-5: FMM3D default (timed: timed) at eps = 3e-4
+
+FMM3D's call 0.017418 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0005 | 0.0001 | -0.0004 |
+| M2M | 0.0010 | 0.0000 | -0.0010 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0060 | 0.0027 | -0.0033 |
+| L2L | 0.0010 | 0.0000 | -0.0010 |
+| L2P | 0.0010 | 0.0001 | -0.0009 |
+| P2P | 0.0064 | 0.0014 | -0.0050 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0002 | 0.0002 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.001416 | 0.021701 | 0.020285 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 19 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0008 | 1 | 5.00 | 16 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0008 |
+| 2 | 2.50 | 12 | waves | 0.0010 | 0.0004 | 0.0000 | 2 | 2.50 | 15 | pw | 0.0014 | 0.0011 | 0.0023 | 0.0012 | -0.0045 |
+| 3 | 1.25 | 12 | waves | 0.0005 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0005 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.020285 s); level 1 (+0.0008 s).
+
+### w2-10, node, ε = 1e-5: FMM3D default (timed: timed) at eps = 1e-7
+
+FMM3D's call 0.015141 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0000 | 0.0001 | 0.0001 |
+| M2M | 0.0000 | 0.0000 | -0.0000 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0027 | 0.0026 |
+| L2L | 0.0000 | 0.0000 | -0.0000 |
+| L2P | 0.0017 | 0.0001 | -0.0016 |
+| P2P | 0.0124 | 0.0014 | -0.0110 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0002 | 0.0002 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.000928 | 0.021701 | 0.020773 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 30 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0008 | 1 | 5.00 | 29 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0008 |
+| 2 | 2.50 | 12 | waves | 0.0010 | 0.0004 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0014 |
+| 3 | 1.25 | 12 | waves | 0.0005 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0005 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.020773 s); level 2 (+0.0014 s).
+
+### w2-10, node, ε = 1e-6: FMM3D default (timed: timed) at eps = 3e-4
+
+FMM3D's call 0.017418 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0005 | 0.0001 | -0.0004 |
+| M2M | 0.0010 | 0.0001 | -0.0009 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0060 | 0.0035 | -0.0025 |
+| L2L | 0.0010 | 0.0000 | -0.0010 |
+| L2P | 0.0010 | 0.0001 | -0.0009 |
+| P2P | 0.0064 | 0.0014 | -0.0050 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0002 | 0.0002 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.001416 | 0.021904 | 0.020488 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 19 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0012 | 1 | 5.00 | 16 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0012 |
+| 2 | 2.50 | 15 | waves | 0.0011 | 0.0005 | 0.0000 | 2 | 2.50 | 15 | pw | 0.0014 | 0.0011 | 0.0023 | 0.0012 | -0.0043 |
+| 3 | 1.25 | 15 | waves | 0.0007 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0007 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.020488 s); level 1 (+0.0012 s).
+
+### w2-10, node, ε = 1e-6: FMM3D default (timed: timed) at eps = 1e-7
+
+FMM3D's call 0.015141 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0000 | 0.0001 | 0.0001 |
+| M2M | 0.0000 | 0.0001 | 0.0001 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0035 | 0.0034 |
+| L2L | 0.0000 | 0.0000 | -0.0000 |
+| L2P | 0.0017 | 0.0001 | -0.0016 |
+| P2P | 0.0124 | 0.0014 | -0.0110 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0002 | 0.0002 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.000928 | 0.021904 | 0.020976 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 30 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0012 | 1 | 5.00 | 29 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0012 |
+| 2 | 2.50 | 15 | waves | 0.0011 | 0.0005 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0016 |
+| 3 | 1.25 | 15 | waves | 0.0007 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0007 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.020976 s); level 2 (+0.0016 s).
+
+### w2-10, node, ε = 1e-7: FMM3D default (timed: timed) at eps = 1e-6
+
+FMM3D's call 0.025927 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0006 | 0.0002 | -0.0004 |
+| M2M | 0.0034 | 0.0002 | -0.0032 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0092 | 0.0060 | -0.0032 |
+| L2L | 0.0033 | 0.0001 | -0.0032 |
+| L2P | 0.0015 | 0.0002 | -0.0013 |
+| P2P | 0.0065 | 0.0016 | -0.0049 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0001 | 0.0001 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.001526 | 0.028913 | 0.027387 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 27 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0019 | 1 | 5.00 | 25 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0019 |
+| 2 | 2.50 | 28 | waves | 0.0032 | 0.0009 | 0.0000 | 2 | 2.50 | 24 | pw | 0.0020 | 0.0017 | 0.0033 | 0.0021 | -0.0050 |
+| 3 | 1.25 | 28 | – | 0.0000 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.027387 s); level 1 (+0.0019 s).
+
+### w2-10, node, ε = 1e-7: FMM3D default (timed: timed) at eps = 1e-7
+
+FMM3D's call 0.015141 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0000 | 0.0002 | 0.0002 |
+| M2M | 0.0000 | 0.0002 | 0.0002 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0060 | 0.0059 |
+| L2L | 0.0000 | 0.0001 | 0.0001 |
+| L2P | 0.0017 | 0.0002 | -0.0015 |
+| P2P | 0.0124 | 0.0016 | -0.0108 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0001 | 0.0001 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.000928 | 0.028913 | 0.027985 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 30 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0019 | 1 | 5.00 | 29 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0019 |
+| 2 | 2.50 | 28 | waves | 0.0032 | 0.0009 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0041 |
+| 3 | 1.25 | 28 | – | 0.0000 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.027985 s); level 2 (+0.0041 s).
+
+### b11-w2-10, node, ε = 1e-6: FMM3D default (timed: timed) at eps = 3e-4
+
+FMM3D's call 0.017864 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0006 | 0.0001 | -0.0005 |
+| M2M | 0.0010 | 0.0001 | -0.0009 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0061 | 0.0035 | -0.0026 |
+| L2L | 0.0011 | 0.0000 | -0.0011 |
+| L2P | 0.0013 | 0.0001 | -0.0012 |
+| P2P | 0.0064 | 0.0014 | -0.0050 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0002 | 0.0002 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.001456 | 0.021812 | 0.020356 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 19 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0012 | 1 | 5.00 | 16 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0012 |
+| 2 | 2.50 | 15 | waves | 0.0012 | 0.0005 | 0.0000 | 2 | 2.50 | 15 | pw | 0.0014 | 0.0011 | 0.0023 | 0.0013 | -0.0043 |
+| 3 | 1.25 | 15 | waves | 0.0006 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0006 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.020356 s); level 1 (+0.0012 s).
+
+### b11-w2-10, node, ε = 1e-6: FMM3D default (timed: timed) at eps = 1e-7
+
+FMM3D's call 0.015240 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0000 | 0.0001 | 0.0001 |
+| M2M | 0.0000 | 0.0001 | 0.0001 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0001 | 0.0035 | 0.0034 |
+| L2L | 0.0000 | 0.0000 | -0.0000 |
+| L2P | 0.0017 | 0.0001 | -0.0016 |
+| P2P | 0.0125 | 0.0014 | -0.0111 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0002 | 0.0002 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.000926 | 0.021812 | 0.020886 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 9.99 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 9.99 | 30 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0012 | 1 | 5.00 | 29 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0012 |
+| 2 | 2.50 | 15 | waves | 0.0012 | 0.0005 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0017 |
+| 3 | 1.25 | 15 | waves | 0.0006 | 0.0000 | 0.0000 | – | – | – | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0006 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.020886 s); level 2 (+0.0017 s).
+
+### b11-w3-10, node, ε = 1e-6: FMM3D default (timed: timed) at eps = 3e-4
+
+FMM3D's call 0.015073 s (the timed build's, REPEAT 1). Seconds by stage; ours by kind summed over the levels, each kind the slowest rank's, so their sum can pass the evaluation by the ranks' imbalance (the rest then 0):
+
+| stage | FMM3D s | ours s | ours − FMM3D s |
+| --- | ---: | ---: | ---: |
+| P2M | 0.0011 | 0.0001 | -0.0010 |
+| M2M | 0.0012 | 0.0000 | -0.0012 |
+| M2L, lists 3 and 4 (ours M2L, P2L, M2P) | 0.0043 | 0.0015 | -0.0028 |
+| L2L | 0.0010 | 0.0000 | -0.0010 |
+| L2P | 0.0004 | 0.0001 | -0.0003 |
+| P2P | 0.0051 | 0.0021 | -0.0030 |
+| the rest of the evaluation (ours: exchanges, waits) | 0.0000 | 0.0003 | 0.0003 |
+| FMM3D's tree and lists (the call less its steps); our build | 0.001951 | 0.018950 | 0.016999 |
+
+By level (FMM3D's matched by k w; its M2L CH6.2d's reading, setup built in every call):
+
+| our level | k w | p | M2L | M2L s | P2L s | M2P s | FMM3D level | zkre | nterms | mode | M2L s | list 3 s | list 4 s | setup s | ours − FMM3D s |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 10.00 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 0 | 10.00 | 19 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | 5.00 | 0 | – | 0.0000 | 0.0000 | 0.0000 | 1 | 5.00 | 16 | – | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 2 | 2.50 | 15 | waves | 0.0015 | 0.0000 | 0.0000 | 2 | 2.50 | 15 | pw | 0.0025 | 0.0000 | 0.0000 | 0.0016 | -0.0027 |
+
+Largest excess: stage FMM3D's tree and lists (the call less its steps); our build (+0.016999 s); no level (ours at or below FMM3D on each).
 
 </details>
 
@@ -1611,9 +1848,86 @@ was 76.3 ε). The findings:
 direct sum at the samples, two targets per box of the deepest level and every point of the worst and face boxes (its
 "all" is over those targets, not every point, and its worst box is over the same reference: a different measure from
 the crosscheck's, named). `m21-1000` not run (12.8 million points, 17–32 GB on Kathleen, beyond the M6's 24 GB), `m16-700`
-and `m21-750` at 10⁻³ and 10⁻⁶ only (their 10⁻⁸ 17.8 and 19.2 GB on Kathleen); `m26-yk-*` are CH9.1d2's. Beside Kathleen's
-crosscheck (ours):
-*(not yet: m6.md)*
+and `m21-750` at 10⁻³ and 10⁻⁶ only (their 10⁻⁸ 17.8 and 19.2 GB on Kathleen); `m26-yk-*` are CH9.1d2's; `m6-t1` adds tier
+1's 14 rows new in this task (decision 8). Beside Kathleen's
+crosscheck (ours). The M6 within ε at the samples on every case (at most 0.44 ε, `m26-re-100` at 10⁻⁶); over its reference's
+targets, weighted to the worst boxes by `--refine`, up to 1.2 ε (`m16-350` at 10⁻⁶ ∇φ, `m22-500` at 10⁻⁸ φ 1.01 ε), where
+Kathleen's every-target ℓ2 of the same cases is 0.26 and 0.22 ε: the targets' weighting, not an error above ε over the
+points; the worst box at most 40.2 ε (`m22-500` at 10⁻⁶; Kathleen 37.9 ε), each case's within 0.34–3.4× Kathleen's.
+`m21-750` did not finish on the M6: both ε stopped at the launch's 2 h (`TIMEOUT`) in the reference direct sum (7.2
+million sources); Kathleen's crosscheck stands for it:
+| row | ε | here: §9.1 φ, ∇φ | here: the reference's targets φ, ∇φ | here: worst box / ε φ, ∇φ | there: samples φ, ∇φ | there: every target φ, ∇φ | there: worst box / ε φ, ∇φ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| clus-1 | 1e-3 | 4.66e-05, 6.80e-05 | 4.67e-05, 3.78e-05 | 0.75, 0.55 | 4.48e-05, 6.11e-05 | 4.50e-5, 3.39e-5 | 0.75, 0.51 |
+| clus-1 | 1e-6 | 7.80e-08, 2.35e-07 | 7.49e-08, 1.09e-07 | 1.71, 3.94 | 7.20e-08, 2.09e-07 | 7.21e-8, 9.75e-8 | 1.76, 3.02 |
+| clus-1 | 1e-8 | 2.45e-12, 1.74e-11 | 1.28e-12, 5.37e-12 | 0.01, 0.08 | 8.46e-13, 2.24e-12 | 1.02e-12, 5.48e-12 | 0.01, 0.10 |
+| clus-100 | 1e-3 | 4.93e-05, 7.06e-05 | 4.95e-05, 3.94e-05 | 0.73, 0.55 | 4.78e-05, 6.39e-05 | 4.81e-5, 3.57e-5 | 0.73, 0.52 |
+| clus-100 | 1e-6 | 7.63e-08, 2.37e-07 | 7.51e-08, 1.11e-07 | 1.77, 3.90 | 7.11e-08, 2.11e-07 | 7.24e-8, 1.00e-7 | 1.84, 3.04 |
+| clus-100 | 1e-8 | 4.09e-12, 6.53e-12 | 4.17e-12, 5.11e-12 | 0.00, 0.08 | 3.83e-12, 3.02e-12 | 3.84e-12, 5.43e-12 | 0.00, 0.10 |
+| cube-1 | 1e-3 | 4.07e-05, 8.96e-05 | 4.06e-05, 3.28e-05 | 0.51, 0.35 | 3.57e-05, 5.06e-05 | 3.62e-5, 1.99e-5 | 0.47, 0.24 |
+| cube-1 | 1e-6 | 6.29e-08, 2.46e-07 | 6.94e-08, 9.54e-08 | 1.86, 3.64 | 5.47e-08, 1.34e-07 | 6.18e-8, 5.91e-8 | 1.69, 1.58 |
+| cube-1 | 1e-8 | 1.49e-12, 3.74e-12 | 1.47e-12, 1.58e-12 | 0.00, 0.01 | 1.49e-12, 3.74e-12 | 1.47e-12, 1.59e-12 | 0.00, 0.01 |
+| cube-100 | 1e-3 | 7.87e-05, 1.17e-04 | 9.14e-05, 1.03e-04 | 3.01, 2.89 | 7.70e-05, 1.10e-04 | 9.01e-5, 1.00e-4 | 2.97, 2.96 |
+| cube-100 | 1e-6 | 9.64e-08, 3.01e-07 | 1.03e-07, 2.25e-07 | 4.42, 8.39 | 3.29e-08, 5.62e-08 | 3.67e-8, 5.23e-8 | 1.33, 2.47 |
+| cube-100 | 1e-8 | 1.91e-10, 2.95e-10 | 2.34e-10, 3.47e-10 | 1.30, 1.57 | 1.91e-10, 2.95e-10 | 2.34e-10, 3.47e-10 | 1.30, 1.57 |
+| m16-350 | 1e-3 | 1.02e-04, 2.09e-04 | 2.60e-04, 5.43e-04 | 4.37, 6.38 | 1.02e-04, 2.04e-04 | 8.03e-5, 1.89e-4 | 4.37, 6.38 |
+| m16-350 | 1e-6 | 8.05e-08, 3.96e-07 | 3.11e-07, 1.20e-06 | 8.52, 18.72 | 7.49e-08, 3.02e-07 | 7.39e-8, 2.64e-7 | 8.52, 17.02 |
+| m16-350 | 1e-8 | 6.54e-10, 2.36e-09 | 2.06e-09, 8.36e-09 | 7.09, 21.28 | 6.54e-10, 2.36e-09 | 4.99e-10, 1.81e-9 | 7.09, 21.28 |
+| m16-700 | 1e-3 | 7.59e-05, 2.03e-04 | 2.86e-04, 6.37e-04 | 5.55, 11.37 | 7.54e-05, 1.95e-04 | 9.15e-5, 2.19e-4 | 5.55, 11.36 |
+| m16-700 | 1e-6 | 6.60e-08, 3.53e-07 | 1.93e-07, 1.07e-06 | 2.85, 19.83 | 6.35e-08, 2.99e-07 | 6.03e-8, 2.64e-7 | 3.59, 21.63 |
+| m18-250 | 1e-3 | 7.80e-05, 9.50e-05 | 2.17e-04, 2.01e-04 | 5.69, 4.38 | 7.72e-05, 8.98e-05 | 8.86e-5, 9.25e-5 | 5.69, 4.38 |
+| m18-250 | 1e-6 | 8.56e-08, 1.84e-07 | 1.65e-07, 4.09e-07 | 4.76, 8.31 | 8.53e-08, 1.69e-07 | 6.45e-8, 1.61e-7 | 4.82, 8.10 |
+| m18-250 | 1e-8 | 3.59e-10, 2.81e-10 | 1.68e-09, 1.65e-09 | 6.76, 5.39 | 3.57e-10, 2.80e-10 | 4.53e-10, 3.62e-10 | 6.70, 5.42 |
+| m18-30 | 1e-3 | 5.50e-05, 7.37e-05 | 1.23e-04, 1.45e-04 | 2.66, 2.27 | 5.29e-05, 4.91e-05 | 5.24e-5, 5.03e-5 | 2.60, 2.20 |
+| m18-30 | 1e-6 | 8.39e-08, 1.97e-07 | 1.70e-07, 4.66e-07 | 4.97, 12.76 | 8.18e-08, 1.63e-07 | 9.11e-8, 1.76e-7 | 4.73, 8.59 |
+| m18-30 | 1e-8 | 1.49e-10, 1.20e-10 | 5.18e-10, 6.77e-10 | 1.08, 1.47 | 1.49e-10, 1.20e-10 | 1.85e-10, 1.80e-10 | 1.08, 1.47 |
+| m18-40 | 1e-3 | 5.15e-05, 7.30e-05 | 7.46e-05, 8.49e-05 | 1.90, 1.62 | 5.01e-05, 6.19e-05 | 5.20e-5, 5.76e-5 | 1.90, 1.62 |
+| m18-40 | 1e-6 | 1.17e-07, 2.56e-07 | 1.33e-07, 2.95e-07 | 5.57, 10.93 | 1.15e-07, 2.12e-07 | 9.44e-8, 1.75e-7 | 5.57, 10.93 |
+| m18-40 | 1e-8 | 1.68e-10, 1.30e-10 | 7.05e-10, 6.43e-10 | 1.54, 1.10 | 1.67e-10, 1.30e-10 | 1.83e-10, 1.32e-10 | 1.52, 1.10 |
+| m22-100 | 1e-3 | 2.39e-04, 2.06e-04 | 2.47e-04, 1.90e-04 | 10.31, 4.31 | 2.38e-04, 2.05e-04 | 2.46e-4, 1.88e-4 | 10.27, 4.29 |
+| m22-100 | 1e-6 | 2.11e-07, 3.61e-07 | 2.41e-07, 3.86e-07 | 7.26, 8.77 | 1.83e-07, 3.16e-07 | 2.15e-7, 3.39e-7 | 7.26, 8.74 |
+| m22-100 | 1e-8 | 1.93e-09, 1.98e-09 | 1.64e-09, 2.30e-09 | 9.39, 14.15 | 1.93e-09, 1.98e-09 | 1.64e-9, 2.30e-9 | 9.38, 14.15 |
+| m22-500 | 1e-3 | 3.37e-04, 2.16e-04 | 8.40e-04, 4.90e-04 | 24.53, 7.89 | 3.30e-04, 1.89e-04 | 3.93e-4, 2.29e-4 | 24.52, 7.46 |
+| m22-500 | 1e-6 | 3.23e-07, 4.03e-07 | 9.43e-07, 7.52e-07 | 40.18, 29.13 | 2.06e-07, 1.48e-07 | 3.19e-7, 2.22e-7 | 37.88, 26.44 |
+| m22-500 | 1e-8 | 1.61e-09, 8.19e-10 | 1.01e-08, 6.72e-09 | 32.96, 17.10 | 1.61e-09, 8.20e-10 | 2.15e-9, 1.25e-9 | 31.78, 16.44 |
+| m26-re-100 | 1e-3 | 8.82e-05, 1.90e-04 | 8.71e-05, 1.72e-04 | 0.86, 1.57 | 8.54e-05, 1.58e-04 | 8.46e-5, 1.49e-4 | 1.30, 2.81 |
+| m26-re-100 | 1e-6 | 1.35e-07, 4.39e-07 | 1.38e-07, 5.16e-07 | 2.88, 14.76 | 1.29e-07, 4.13e-07 | 1.32e-7, 4.79e-7 | 3.07, 15.98 |
+| m26-re-100 | 1e-8 | 2.29e-10, 3.95e-10 | 2.43e-10, 3.85e-10 | 0.36, 0.72 | 2.29e-10, 3.95e-10 | 2.34e-10, 3.70e-10 | 0.40, 1.24 |
+| m26-re-30 | 1e-3 | 1.23e-05, 7.00e-05 | 1.39e-05, 7.76e-05 | 0.25, 1.02 | 1.23e-05, 6.92e-05 | 1.33e-5, 7.04e-5 | 0.29, 1.00 |
+| m26-re-30 | 1e-6 | 6.51e-08, 1.38e-07 | 6.56e-08, 1.46e-07 | 0.45, 3.81 | 2.60e-08, 1.29e-07 | 2.56e-8, 1.32e-7 | 0.46, 4.12 |
+| m26-re-30 | 1e-8 | 3.89e-11, 4.26e-11 | 3.86e-11, 4.32e-11 | 0.01, 0.01 | 3.89e-11, 4.26e-11 | 3.81e-11, 4.21e-11 | 0.01, 0.01 |
+| plum-1 | 1e-3 | 6.32e-05, 8.32e-05 | 6.29e-05, 5.21e-05 | 0.82, 0.98 | 6.18e-05, 7.52e-05 | 6.13e-5, 4.60e-5 | 0.79, 0.98 |
+| plum-1 | 1e-6 | 1.16e-07, 2.73e-07 | 1.07e-07, 1.41e-07 | 3.10, 5.72 | 1.13e-07, 2.19e-07 | 1.05e-7, 1.24e-7 | 3.10, 5.74 |
+| plum-1 | 1e-8 | 2.11e-12, 9.60e-12 | 1.96e-12, 3.95e-12 | 0.01, 0.03 | 1.78e-12, 6.24e-12 | 1.85e-12, 3.16e-12 | 0.01, 0.02 |
+| plum-100 | 1e-3 | 8.62e-05, 1.10e-04 | 8.60e-05, 7.01e-05 | 1.37, 1.00 | 8.57e-05, 1.04e-04 | 8.52e-5, 6.53e-5 | 1.37, 1.00 |
+| plum-100 | 1e-6 | 1.53e-07, 3.06e-07 | 1.51e-07, 1.67e-07 | 3.89, 5.97 | 1.51e-07, 2.60e-07 | 1.50e-7, 1.52e-7 | 3.96, 5.99 |
+| plum-100 | 1e-8 | 9.37e-11, 4.85e-11 | 8.32e-11, 2.60e-11 | 0.13, 0.06 | 9.33e-11, 4.81e-11 | 8.29e-11, 2.57e-11 | 0.13, 0.06 |
+| sphere-1 | 1e-3 | 2.13e-05, 5.62e-07 | 2.18e-05, 3.14e-07 | 0.31, 0.00 | 2.05e-05, 4.23e-07 | 2.05e-5, 2.26e-7 | 0.31, 0.00 |
+| sphere-1 | 1e-6 | 4.00e-08, 1.75e-09 | 4.21e-08, 7.94e-10 | 1.47, 0.03 | 3.71e-08, 1.11e-09 | 4.07e-8, 6.18e-10 | 1.47, 0.02 |
+| sphere-1 | 1e-8 | 9.44e-13, 2.25e-12 | 1.12e-12, 4.60e-12 | 0.02, 0.10 | 8.71e-13, 2.25e-12 | 1.27e-12, 6.75e-12 | 0.02, 0.14 |
+| sphere-100 | 1e-3 | 3.31e-05, 1.16e-06 | 3.71e-05, 6.24e-07 | 1.13, 0.02 | 3.30e-05, 1.12e-06 | 3.68e-5, 5.93e-7 | 1.13, 0.02 |
+| sphere-100 | 1e-6 | 6.03e-08, 3.61e-09 | 6.44e-08, 2.14e-09 | 2.49, 0.09 | 5.41e-08, 3.02e-09 | 5.82e-8, 1.89e-9 | 2.49, 0.09 |
+| sphere-100 | 1e-8 | 1.30e-10, 4.22e-12 | 1.36e-10, 5.27e-12 | 0.60, 0.10 | 1.30e-10, 4.22e-12 | 1.36e-10, 7.23e-12 | 0.60, 0.14 |
+| w1-250 | 1e-3 | 9.69e-05, 1.32e-04 | 2.01e-04, 2.74e-04 | 5.33, 6.58 | 9.36e-05, 1.16e-04 | 9.18e-5, 1.15e-4 | 5.30, 6.46 |
+| w1-250 | 1e-6 | 5.49e-08, 1.45e-07 | 1.23e-07, 3.40e-07 | 4.15, 12.95 | 4.68e-08, 8.78e-08 | 4.97e-8, 9.65e-8 | 4.30, 6.76 |
+| w1-250 | 1e-8 | 3.81e-10, 4.45e-10 | 2.17e-09, 3.39e-09 | 5.58, 8.45 | 3.81e-10, 4.46e-10 | 5.01e-10, 6.49e-10 | 5.60, 8.45 |
+| w1-30 | 1e-3 | 2.59e-05, 6.91e-05 | 2.86e-05, 7.39e-05 | 0.50, 0.99 | 1.30e-05, 2.26e-05 | 1.51e-5, 2.78e-5 | 0.28, 0.46 |
+| w1-30 | 1e-6 | 5.80e-08, 1.80e-07 | 7.55e-08, 3.01e-07 | 1.63, 12.93 | 4.99e-08, 1.07e-07 | 5.76e-8, 1.58e-7 | 1.18, 5.48 |
+| w1-30 | 1e-8 | 5.59e-12, 6.48e-12 | 5.68e-12, 9.38e-12 | 0.01, 0.04 | 8.83e-13, 2.13e-12 | 8.30e-13, 1.65e-12 | 0.00, 0.00 |
+| w2-250 | 1e-3 | 6.88e-05, 8.66e-05 | 1.36e-04, 1.68e-04 | 6.78, 4.97 | 6.61e-05, 7.45e-05 | 7.24e-5, 8.45e-5 | 4.33, 2.42 |
+| w2-250 | 1e-6 | 6.06e-08, 1.60e-07 | 1.25e-07, 3.78e-07 | 8.77, 18.60 | 5.85e-08, 1.18e-07 | 6.91e-8, 1.79e-7 | 5.57, 14.58 |
+| w2-250 | 1e-8 | 2.54e-10, 1.49e-10 | 9.06e-10, 1.11e-09 | 4.67, 6.02 | 2.53e-10, 1.48e-10 | 3.22e-10, 2.58e-10 | 2.95, 3.03 |
+| w2-30 | 1e-3 | 3.80e-05, 7.29e-05 | 3.54e-05, 7.57e-05 | 0.51, 1.56 | 3.52e-05, 6.74e-05 | 3.23e-5, 6.85e-5 | 0.50, 1.56 |
+| w2-30 | 1e-6 | 5.99e-08, 1.45e-07 | 7.11e-08, 2.16e-07 | 1.69, 9.18 | 5.73e-08, 1.37e-07 | 6.71e-8, 2.06e-7 | 1.70, 9.18 |
+| w2-30 | 1e-8 | 2.50e-12, 1.95e-12 | 2.62e-12, 3.03e-12 | 0.00, 0.02 | 2.39e-12, 1.90e-12 | 2.51e-12, 2.95e-12 | 0.00, 0.02 |
+| w3-30 | 1e-3 | 4.60e-05, 1.31e-04 | 4.25e-05, 4.40e-05 | 0.51, 0.51 | 4.07e-05, 8.96e-05 | 3.73e-5, 2.91e-5 | 0.48, 0.48 |
+| w3-30 | 1e-6 | 9.60e-08, 3.33e-07 | 7.50e-08, 1.14e-07 | 2.69, 3.46 | 9.34e-08, 2.77e-07 | 7.03e-8, 8.34e-8 | 2.60, 2.55 |
+| w3-30 | 1e-8 | 5.04e-12, 6.99e-12 | 4.85e-12, 2.01e-12 | 0.01, 0.01 | 5.04e-12, 6.99e-12 | 4.85e-12, 2.01e-12 | 0.01, 0.01 |
+| w3u-500 | 1e-3 | 1.46e-04, 2.07e-04 | 1.58e-04, 2.18e-04 | 6.90, 8.00 | 1.44e-04, 2.00e-04 | 1.50e-4, 1.70e-4 | 6.96, 8.43 |
+| w3u-500 | 1e-6 | 7.34e-08, 1.00e-07 | 6.12e-08, 8.64e-08 | 3.67, 5.29 | 7.24e-08, 9.94e-08 | 5.96e-8, 7.17e-8 | 8.16, 6.33 |
+| w3u-500 | 1e-8 | 5.80e-10, 1.00e-09 | 6.40e-10, 1.01e-09 | 3.45, 5.24 | 5.80e-10, 1.00e-09 | 6.67e-10, 8.68e-10 | 15.27, 12.94 |
+
+Here's reference (`helmholtz_boxes`' "all"): every point; samples + 2 per box of level 5, refined; samples + 2 per box of level 6, refined; samples + 2 per box of level 7, refined.
 
 ## 4. The far field per level (G9; proposal §9.2's H6 row)
 
@@ -1904,8 +2218,9 @@ samples; every point and box is not measured for Laplace (`scaling` has no box m
 not a matched comparison. Our build at p = 8 on the sphere (the plan 1.45 s of 1.82 s on Kathleen, 0.54 s whole on locust) exceeds
 p = 12's (0.66 and 0.21 s): Laplace's default leaf is 64 points below p = 12 and 128 from it, and on the sphere's surface
 the leaf-64 tree has 155,593 boxes, 54.6 % empty, and 14.9 million V entries, 83.4 % naming an empty box (one rank; the
-locust lane's counts at group G), its plan built twice. Group G (CH4.0g, CH4.0k, in flight) builds Laplace's plan once
-with the empty-box rule; these rows rerun after it would show it (not part of this task).
+locust lane's counts at group G), its plan built twice. Group G (CH4.0g, CH4.0k; #426, merged after these runs) builds
+Laplace's plan once with the empty-box rule by default; the sphere rows (`b14-sphere`, `b15-const`) rerun after it in
+CH9.1d2's campaign (group G's Also on CH9.1d).
 
 #### Kathleen
 
