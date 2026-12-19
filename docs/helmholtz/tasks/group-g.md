@@ -10,10 +10,10 @@ Laplace's paths), §10 CH4 (CH4.0g and CH4.0k are H4 follow-ups, issue #145); CH
 
 | Item | Member | State | Commits |
 | --- | --- | --- | --- |
-| G1 | CHA.14: the octree's neighbour map built on first use | done: Kathleen 693833, the map 0.57–0.94 of `Octree::new`'s time and 11–19 MB at N = 10⁶ on one rank, 0.13–0.42 and 10–32 MB per rank (0.8–1.9 GB in all) at 10⁸ on 80 ranks; decision 1 met, the lazy map kept; the FMM's octree step 0.339 → 0.289 s (W1 kD = 500) | 211d9bb0 |
-| G2 | CH4.0g: empty boxes in Laplace's trees, counted; the rule for Laplace if it pays | counts done (the M6, N = 10⁶: the sphere's surface 79–83 % of V and 52–55 % of M2M left out, the clusters 4–8 % of V, 15–18 % of W, the cube 0, Plummer ≤ 0.4 %); `FmmBuilder::empty_boxes` (off until timed) with `check_empty_boxes` in `mpi_exec` (one rank: 21 checks, 9 with entries left out, the rule off's values); `scaling --empty-boxes`; the timing pending | e97cebc3, 643b890d |
-| G3 | CH4.0k: the shared build steps (octree, plan, routes) on the node's threads | the plan on the FMM's pool (`PlanRules::pool`), bit for bit (unit tests on 2 and 5 threads, `mpi_regressions` on 3); the routes and the octree after the measurement | efaed336, 2b82b802 |
-| G4 | The campaign: the members' timings and one D9 on locust and Kathleen; `/verify` | next | |
+| G1 | CHA.14: the octree's neighbour map built on first use | done: measured (Kathleen 693833), then a `OnceLock` (decision 1) | 211d9bb0 |
+| G2 | CH4.0g: empty boxes in Laplace's trees, counted; the rule for Laplace if it pays | done: counted; `FmmBuilder::empty_boxes`, Laplace's default (decision 2); the tests that exist for W and X name it off | e97cebc3, 643b890d, 07c08cb5, fe36686a, b5bef315 |
+| G3 | CH4.0k: the shared build steps (octree, plan, routes) on the node's threads | done: the plan, the routes' lookups and the counts on the pool; the plan's arrays on the calling thread (D9) | efaed336, 2b82b802, a697c7df, ed7d70fb, 0debc290 |
+| G4 | The campaign: the members' timings and one D9 on locust and Kathleen; `/verify` | done: report `tetraleaf-validate/results/helmholtz-group-g.md`; D9 passes (placement read at `-align-loops=64`) | this commit |
 
 ## Goal
 Laplace's and Helmholtz's build steps that every rank runs serially (the octree, its neighbour map, the plan with its
@@ -177,11 +177,7 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   `-align-loops=64` on both sides.
 
 ## Pending runs
-- locust (held; detached from 00:41, log `/data/ucahtbe/logs/group-g-l3.log`): D9 aligned, `RUSTFLAGS="$CARGO_TARGET_…_RUSTFLAGS
-  -C llvm-args=-align-loops=64" TARGET_A=…/main-g/target-aligned TARGET_B=$PWD/target-aligned GATE=1 PARTS=rotation
-  cha-7c-d9.sh /data/ucahtbe/fmm/main-g . /data/ucahtbe/runs/group-g/l-d9-aligned`.
-- Kathleen (`small`, 2 nodes; submitted 00:40): D9 aligned, `PARTS="classes dense rotation"`, the same flags, out
-  `/scratch/scratch/ucahtbe/fmm/runs/group-g/k-d9-aligned`.
+None (dps31's CUDA rerun with the rule on by default is a correctness check; its result goes into the report's §5a and the PR).
 
 ## Follow-ups (for the roadmap at the record step)
 - CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d, 2026-12-18: the build at p = 8 2.75× p = 12's on Kathleen 4 × 10, the

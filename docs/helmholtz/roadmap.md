@@ -330,6 +330,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | Group F | CHA.12, CH4.0f, CH4.2d, CH4.9c's choices | the plan's readings (`docs/helmholtz/tasks/group-f.md`, decisions 1–12) | group F | CH4.0m, CH4.9d | taken as recommended 2026-12-18 (the standing rule; no question to the user): the entry points in `arch/entries.rs`; tetraleaf-tables on tetraleaf-simd; the diagonal module's `SimdScalar`; P2M's 16 fixed partials (new Laplace bits, constraint 1's checks run); the row split's allocation (moot under `Off`); then by the measurements: `BatchedRows::Off` the default, the pairs by the scalar loop, CH4.0f's two AVX-512 misses to CH4.0m, the one CUDA D9 row beyond `main`'s spread left without its repeat (equal kinds-timed evaluation; no changed code on that path) |
 | Group I | CHA.9, CHA.10's choices | the plan's readings (`docs/helmholtz/tasks/group-i.md`, decisions 1–19) | group I | CHA.9b, CH7.7 | taken as recommended 2026-12-18 (the standing rule; no question to the user): rustdoc of public items only; CLAUDE.md 40 kB and 400 characters a line; the precision module, not a sealed trait (CH7.7's Also); `workspace-structure.md` as built at its head; one-offs in `tools/helmholtz/tasks/`, finished sweeps in `records.sh`; octree on the workspace with itertools 0.16; `strict` kept; `from_key_types` removed; `run-mpi-tests.sh` refuses lists inside the tree unless under `target/` or ignored (not "outside `target/`", which refuses CI's); the device graph's licences stated, not checked; `ComplexDegrees::default()` the builder's; `D11_C_LEAF`; D9 on locust and Kathleen for the Laplace code touched; the repository checks a job of their own |
 | Group D | CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4's choices | the plan's decision rules D-1 to D-6 (`docs/helmholtz/tasks/group-d.md`) | group D | CH2.3i | taken as recommended 2026-12-18 (the standing rule; no question to the user): D-1 the plateau without gradients (Yukawa and complex k); D-2 complex k's term without the ramp; D-3 the spacing clause on (decision 9: the one miss is the defaults', not the clause's); D-4 the halving on the host, priced at the full count (decision 8); D-5 `Before` stays, `Predicted` an opt-in; D-6 Yukawa's cost model per class and Rotation's pair 800 + 4.29 q³ (x86); the user's split of the time stages over Kathleen jobs (relayed by fmm-8a) superseded by the rerun, the NEON ε cut not needed (decisions 6, 7) |
+| Group G | CHA.14, CH4.0g, CH4.0k's choices | the plan's readings (`docs/helmholtz/tasks/group-g.md`, decisions 1–5) | group G | – (an Also on CH9.1d) | taken as recommended 2026-12-18 (the standing rule; no question to the user): the map lazy (`OnceLock`); the empty-box rule Laplace's default by its timing (the cube's 1 × 40 p = 6 row on Kathleen, the same plan, read as placement over two sockets, 2 × 20 within the spread); the FMM's pool passed explicitly (`PlanRules::pool`, `Redistribution::with_index_and_pool`; not `pool.install`, which would run the plan's collectives on a pool thread), rayon in tetraleaf-plan and `NearRule`'s predicates `Sync` (tetraleaf-plan's interface); the octree left serial (below 5 %); the plan's arrays allocated on the calling thread after D9's first set; D9's remaining rows read as code placement (`-align-loops=64`) |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -754,22 +755,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   columns estimate on a level of one block) refit so these cases run within 1.10 of the per-level best, CH6.2h's matrix and the
   defaults' errors unchanged elsewhere, a function of the machine class and the level alone (constraint 9). *Needs:* none.
   *Machines:* Kathleen. Off the list.
-- [ ] **CH4.0g Empty boxes in Laplace's trees.** Added on 2026-11-13 at CH4.0c (the user, on
-  #214: "Yes. Please."). Laplace's leaves come from the points alone, so an empty leaf is the
-  empty sibling of a split box or a split of the 2:1 balance: probably rare on the uniform
-  cube, probably common on the Plummer sphere, the Gaussian clusters and points on a surface
-  (not counted). First count, without timing (the M6 needs no quiet gate): per tree and level
-  the leaves and boxes without source or target points and the V, W and M2M pairs CH4.0d1's
-  rule leaves out, on the cube, the Plummer sphere, the clusters and a sphere's surface at
-  Phase 6 T11's default leaf sizes. Then, where the pairs drop noticeably, the rule under
-  Laplace's `FmmBuilder` timed against the rule off. The V conversion is not for Laplace: its
-  leaf size is tuned against P2P and the near rule already converts W and X. *Done when:*
-  the counts reported; and either the rule proposed as Laplace's default with its gain per case
-  (the output bit for bit, −0 and +0 equal, on host, device and P ranks; D9's benchmarks within
-  noise or better on the M6, locust and Kathleen; the work cut's counts, the device tuner's
-  pair buckets and Batched's columns per read checked), or the report shows it does not pay.
-  *Needs:* CH4.0d1 (the rule). *Machines:* Kathleen, locust (the M6 with the user's go-ahead
-  for timings). *Sign-off:* Laplace's default.
+- [x] **CH4.0g Empty boxes in Laplace's trees.** Group G: counted (the sphere's surface 79–83 % of V and 52–55 % of M2M left
+  out, the cube nothing); `FmmBuilder::empty_boxes` Laplace's default (the sphere 0.62–0.83× evaluation, 0.51–0.60× build; the
+  rule off's values); D9 passes. Report `tetraleaf-validate/results/helmholtz-group-g.md`. Sign-off taken as recommended (standing rule, 2026-12-17).
 - [x] **CH4.0h The Helmholtz build by part, and parallel.** Report `tetraleaf-validate/results/helmholtz-ch4-0h.md`. Signed off on
   #221 (2026-11-16): CH4.0j on the list, CH4.0k off.
 - [x] **CH4.0i The coarse RCR levels.** The Rotation M2L by pairs (`RcrSplit::Auto` by degree,
@@ -789,17 +777,9 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
   passing classes.
 - [x] **CH4.0j The exponential M2L's tables within a level in parts.** Bit for bit; build part
   0.05–0.29 of CH4.0h's. Report `tetraleaf-validate/results/helmholtz-ch4-0j.md`. Signed off on #223 (2026-11-16): CH4.0k stays off.
-- [ ] **CH4.0k The shared build steps on the node.** Added on 2026-11-16 at CH4.0h (report §3,
-  §6): the plan with its rules (`Plan::with_rules_on`), the routes (`Points::route`) and the
-  octree run serially in each rank: 2.0–2.4 s of W1 at kD = 500's build at one rank per node,
-  2.8–3.8 s of W3 at kD = 100's (4·10⁶ points); several ranks split them by points. Time them
-  by part, then thread what pays. Laplace's paths (`tetraleaf-plan`, `pipeline.rs`, `tetraleaf-octree`):
-  constraint 1, its outputs bit for bit, D9's benchmarks on the M6, locust and Kathleen.
-  Since CH4.0j also most of the build of CH3.6's cases under 1 s at one rank per node (the plan
-  5–66 ms, the routes 13–24 ms, the octree 5–19 ms; CH4.0j's report §4).
-  *Done when:* W1 at kD = 500's build at 1 × 40 and 1 × 72 at most half its one-core time, the
-  output bit for bit; Laplace's builds no slower (D9). *Needs:* CH4.0h. *Machines:* Kathleen,
-  locust (the M6 with the user's go-ahead). *Sign-off:* the Laplace change.
+- [x] **CH4.0k The shared build steps on the node.** Group G: the plan's loops, the routes' lookups and the counts on the FMM's
+  pool (`PlanRules::pool`), bit for bit; W1 at kD = 500 0.18–0.19 (1 × 40) and 0.17–0.20 (1 × 72) of one core; Laplace's build
+  0.28–0.33× (D9). Report `tetraleaf-validate/results/helmholtz-group-g.md`. Sign-off taken as recommended (standing rule, 2026-12-17).
 - CH4.1 Split on 2026-11-19 into CH4.1a (measure first, the H1 gate's question 5) and CH4.1b.
 - [x] **CH4.1a The product conversions, measured.** An FFT about 1–2 % of a run. Report
   `tetraleaf-validate/results/helmholtz-ch4-1a.md`. Signed off on #234 (2026-11-19): H4 goes on with the product, the FFT stays item 11.
@@ -1369,6 +1349,8 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   Also (CH9.1a2a §3): `v8-w1-500` and `v8-w3-100` on `fastker` alone (FMM3D's `default` cannot allocate its plane-wave
   workspace with 8 vectors at N ≥ 2·10⁶), Kathleen's `v8-w1-500` grid without its 3·10⁻³ (killed at 188 GB): its matches
   from the remaining eps, named in the report; the `memory` rows beside FMM3D's launch peak, two measures (CH9.1c).
+  Also (group G): the B14/B15 Laplace sphere rows rerun after group G (its empty-box rule and the threaded plan: the build at p = 8
+  was 2.75× p = 12's on Kathleen, the leaf size 64 against 128 and the empty boxes' entries; `helmholtz-group-g.md` §2, §3).
   Also (CH9.1a2b2): `ch9-1c-tables.py`'s `expected_outputs` taught the `laplace` run (`laplace-<id>/`,
   `laplace-<id>-fmm3d/matched.txt`); B15 at p = 8 compared off matched accuracy (FMM3D's plateau, 8.6× ours' error), named.
   On the priority list from 2026-12-17, item 7 (the H9 gate, question 4).
@@ -1667,16 +1649,9 @@ item is removed only where the task names it.
 - [x] **CHA.13a The two cost models' diagonal pair.** Measured apart, the diagonal pair has no step at q ≥ 90 and RCR grows
   past q³ from p ≈ 50 (x86 and NEON); the cut's model carries that growth in its diagonal step: two measures, kept (no
   time-rule choice moves); the test's band stays, its docs naming the record (decision 8). Report `tetraleaf-validate/results/helmholtz-group-c.md`, record `docs/helmholtz/tasks/group-c.md` (group C, #411) §4, §9.
-- [ ] **CHA.14 The octree's neighbour map built on first use.** Added at the H4 gate's second run
-  (the user on #262, 2026-11-25: "Accept all (Recommended)"; review 2026-11-25, C10).
-  `Octree::new` and `repartition` (`tetraleaf-octree/src/octree.rs:629`, `:797`) build
-  `compute_neighbours`' `HashMap<MortonKey, Vec<MortonKey>>` (up to 26 keys per key), which no
-  product crate reads (tetraleaf-plan builds its lists from `all_keys()`). First measure its time and
-  memory at N = 10⁶ and 10⁸ (Kathleen, the octree's build by part); if it pays, build it on the first
-  `neighbour_map()` call (`OnceLock`) or behind an option the FMM leaves off. *Done when:* the
-  measurement reported; if changed, Laplace's and Helmholtz's outputs bit for bit on host and P ranks
-  (constraint 1) and the octree's examples and tests unchanged in what they check. *Needs:* none.
-  *Machines:* Kathleen.
+- [x] **CHA.14 The octree's neighbour map built on first use.** Group G: measured (0.57–0.94 of `Octree::new` at 10⁶ on one
+  rank, 0.13–0.42 and up to 32 MB per rank at 10⁸ on 80), then a `OnceLock`; outputs unchanged. Report
+  `tetraleaf-validate/results/helmholtz-group-g.md`.
 - [x] **CHA.15 One toolchain, the device harnesses type-checked, the harness defaults held under damping.** Review
   2026-12-08, U9, U10, T9. Record: `docs/helmholtz/tasks/CHA.15.md`. A root `rust-toolchain.toml` at 1.99.0 that every CI job,
   both `env.sh` and the M6 read (bump procedure in root `CLAUDE.md`); `run-tests-kernels` type-checks validate and bench with

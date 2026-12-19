@@ -10319,3 +10319,27 @@ request, using this template:
 - **Laplace:** not touched (tetraleaf-tables' change is in `helmholtz::plane_wave`; exec's in `helmholtz`, `cost/helmholtz.rs`).
 - **Coordination:** Kathleen in `small` jobs beside CH9.1d's `singlenode` chain; locust 06:45–13:12, then queued for the NEON fit.
 - **Follow-ups:** CH2.3i (Yukawa's degrees on sparse trees), off the list.
+
+## 2026-12-19: Group G (CHA.14, CH4.0g, CH4.0k) Laplace's octree and plan build
+- **Done** (`/next-task group-g`, the locust lane, moved from the Kathleen lane on 2026-12-18): CHA.14 (the octree's neighbour
+  map built on first use, `OnceLock`, after its measurement), CH4.0g (Laplace's trees counted; `FmmBuilder::empty_boxes`, the
+  plan built once on the octree's box index, Laplace's default), CH4.0k (the plan's local loops, the routes' leaf lookups and the
+  points per leaf on the FMM's pool: `PlanRules::pool`, `Redistribution::with_index_and_pool`; every collective on the calling
+  thread). Record `docs/helmholtz/tasks/group-g.md`, report `tetraleaf-validate/results/helmholtz-group-g.md`.
+- **Findings:**
+  - The map cost 0.57–0.94 of `Octree::new` at 10⁶ on one rank and up to 32 MB per rank at 10⁸ on 80 ranks.
+  - A sphere's surface leaves 79–83 % of Laplace's V entries naming an empty box; the rule makes its evaluation 0.62–0.83× and
+    its build 0.51–0.60×, the clusters' evaluation unchanged, the cube's plan the rule off's.
+  - W1 at kD = 500's build at 1 × 40 / 1 × 72 is 0.18–0.20 of one core (`main` 0.28–0.55); Laplace's bench build 0.28–0.33×.
+  - D9's first set read 2–8 % slower evaluations on identical plans: each level's arrays came from a pool thread's buffers
+    (another allocator arena, on Kathleen possibly the other socket); joined on the calling thread, the rest of the moving rows
+    were code placement (`-align-loops=64` within the spread on both machines).
+  - A test's W lists under the rule: the W entries the near rule leaves on surfaces and graded trees name empty boxes only, so six
+    scenarios and `fmm_accuracy`'s smoke name the rule off to keep checking W and X.
+- **Checks:** see the PR (the M6: fmt, Clippy all targets with and without `cuda`/`metal`, docs, `repo-checks.py`, `cargo deny`,
+  the workspace tests at opt-level 1, the MPI list at 1, 2, 4 ranks, Metal's device test; dps31: CUDA `mpi_exec` at 1 and 2
+  ranks, `device_cuda`, `device_tune`; Kathleen and locust: the timings and D9).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–5; the decision table's row "Group G".
+- **Laplace:** outputs bit for bit (the rule leaves out exact zeros: the rule off's values, −0 = +0; the threaded build the serial
+  one); D9 passes; the empty-box rule a new Laplace default.
+- **Follow-ups:** an Also on CH9.1d (its B14/B15 sphere rows rerun after G).
