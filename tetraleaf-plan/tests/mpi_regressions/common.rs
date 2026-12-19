@@ -12,6 +12,7 @@ pub fn narrow_tree<C: Communicator>(comm: &C) -> ExchangeOptions {
         node: comm.rank() as usize / 2,
         top_cap: TopCap::default(),
         multipole_buffers: MultipoleBuffers::PerLevel,
+        zero_levels: 0,
     }
 }
 
@@ -34,6 +35,14 @@ pub fn shared(options: ExchangeOptions) -> ExchangeOptions {
     }
 }
 
+/// `options` with the levels 0..`zero_levels` zero levels (Helmholtz CH2.3e).
+pub fn zeroed(options: ExchangeOptions, zero_levels: usize) -> ExchangeOptions {
+    ExchangeOptions {
+        zero_levels,
+        ..options
+    }
+}
+
 /// The direct multipole exchange (the tree's oracle), every rank a node of its own.
 pub fn direct_routing() -> ExchangeOptions {
     ExchangeOptions {
@@ -41,6 +50,7 @@ pub fn direct_routing() -> ExchangeOptions {
         node: 0,
         top_cap: TopCap::default(),
         multipole_buffers: MultipoleBuffers::PerLevel,
+        zero_levels: 0,
     }
 }
 

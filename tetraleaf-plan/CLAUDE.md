@@ -41,7 +41,8 @@ the distributed passes are checked by the FMMs in `tetraleaf-exec`.
 | `src/global.rs` | The assigned `Global` locals (CH8.6a, CH8.7): `GlobalBox`, `GlobalLocals`, `FIRST_ASSIGNED_LEVEL`, the private `assign`. |
 | `src/plan.rs` | `Plan::new`, `with_rules`, `with_rules_on` (collective), `from_key_types_with_rules` (local), `with_global_locals_on`, `PlanError`; held keys H and owners (Phase 5S T4, T5). |
 | `src/store.rs` | `LevelBuffers` (locals windowed per level, CH8.1d), `LeafStore` and their slice types. |
-| `src/exchange.rs` | `SourceExchange`, `ReductionExchange`, `TopExchange` (`TopCap`, CH8.1b), `MultipoleExchange` (`MultipoleBuffers`, CH8.8), `LocalExchange` (CH8.6a), `Traffic`; non-blocking forms (Phase 5 T9). |
+| `src/exchange.rs` | The exchanges' module docs, `ExchangeError`, `Traffic`, `ExchangeTimes`, the shared helpers; one private submodule per exchange in `src/exchange/`, re-exported (Helmholtz group E). |
+| `src/exchange/*.rs` | `source.rs`, `reduction.rs`, `top.rs` (`TopCap`, CH8.1b), `multipole.rs` (routing, `MultipoleBuffers`, CH8.8), `local.rs` (CH8.6a), `level.rs` (`LevelExchange`, the three's per-level exchange), `flight.rs` (non-blocking, Phase 5 T9). |
 | `src/exchange_tree.rs` | The multipole exchange's forwarding tree (Phase 5S T8s; `tetraleaf-validate/results/phase5s-t8s.md`), `MultipoleRouting::Tree`. |
 | `src/operator.rs` | `FmmSizes`, the level-batched `FmmOperator` and its batches, `PairOperator`, `PerPair`, `HostData` (Phase 5 T7). |
 | `src/evaluator.rs` | `Evaluator`: the pass order, the host-data events, `ExchangeOptions`, the owned top tree (Phase 5S T5), the overlapped path (Phase 5 T9). |
@@ -135,6 +136,9 @@ the contract; the points that matter most when changing them:
 - `MultipoleBuffers::Shared` (one scratch and one receive buffer, each the largest level's;
   `PerLevel` the default, Laplace's): a level's `receive_buffer` is valid until the next level's
   forward; the overlapped exchange and stages refuse it on every rank before any communication.
+- Zero levels (`ExchangeOptions::zero_levels`, Helmholtz CH2.3e; the `exchange` module docs): the
+  operator promises the multipoles and locals of levels 0..n stay zero; no exchange moves them (no
+  ghost, no call, no need of R), agreed at build. 0 (Laplace's) changes no list, call or bit.
 - `TopCap`: the replicated top is capped in boxes and, as an option Laplace does not take, in bytes
   per rank (`TopExchange::with_cap`).
 - `LocalExchange` runs only under the assigned `Global` locals (after each level of

@@ -290,8 +290,10 @@
 //!   the levels pruned, the multipoles read from other ranks and those on pruned levels
 //!   (`Row::remote_multipoles_by_level`: the zeros the exchanges still move) with their share,
 //!   the pruned levels' RCR tables (their translations: no M2L table there) in MB and
-//!   thread-seconds against every level's, the build, the evaluation, the errors and the
-//!   checksum.
+//!   thread-seconds against every level's, the build, the evaluation, the errors, the
+//!   checksum and the values the exchanges send per evaluation, summed over the ranks
+//!   (`Row::exchange_sent`; Helmholtz CH2.3e: without the pruned levels' zeros unless
+//!   `--exchange-zeros on`).
 //!
 //! The last column, "÷ Rotation", is the row's error of φ and of ∇φ over the case's
 //! Rotation row at the same P2P kernel and threads, where one ran before it.
@@ -2278,7 +2280,7 @@ fn main() {
                 format!(
                     "| {} | {} | {kd_string} | {degrees_name} | {}{} | {} × {} | {} | {leaf} | {n} \
                      | {remote} | {remote_pruned} | {:.3} | {:.3} | {:.4} | {:.4} | {:.3} | {:.3} \
-                     | {:.2e} | {:.2e} | {:016x} |",
+                     | {:.2e} | {:.2e} | {:016x} | {} |",
                     workload.name(),
                     problem.len(),
                     setting_name(row),
@@ -2298,6 +2300,7 @@ fn main() {
                     all[0],
                     all[1],
                     row.checksum,
+                    row.exchange_sent,
                 )
             };
             // The rows of the table "RCR tables by level" (Helmholtz CH2.2a): a row per level.
@@ -3185,11 +3188,11 @@ fn main() {
                 "| Workload | N | kD | degrees | M2L | ranks × threads | θ_D | leaf level | pruned \
                  | remote multipoles | on pruned levels | share | pruned tables MB \
                  | pruned tables thread-s | tables thread-s | build s | evaluate s | φ | ∇φ \
-                 | checksum |"
+                 | checksum | values sent |"
             );
             println!(
                 "| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: \
-                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+                 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |"
             );
             for line in &prune_rows {
                 println!("{line}");

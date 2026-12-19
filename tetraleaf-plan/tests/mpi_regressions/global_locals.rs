@@ -274,6 +274,20 @@ pub fn check_global_locals<C: CommunicatorCollectives>(
         }
         received[level] = boxes;
     }
+    // The zero levels (Helmholtz CH2.3e): levels below 3 copy nothing, the others as without.
+    let zeroed = LocalExchange::<u32>::with_zero_levels(&assigned, comm, &sizes, 3)
+        .unwrap_or_else(|error| panic!("{name}: local exchange, zero levels: {error}"));
+    for level in exchange.levels() {
+        let (sent, got) = (zeroed.send_boxes(level), zeroed.receive_boxes(level));
+        let as_without = if level < 3 {
+            sent.is_empty() && got.is_empty()
+        } else {
+            sent == exchange.send_boxes(level) && got == exchange.receive_boxes(level)
+        };
+        if !as_without {
+            defects.push(format!("level {level}: the copies under zero levels"));
+        }
+    }
     let copied: usize = received.iter().map(Vec::len).sum();
     let deep: usize = received.iter().skip(3).map(Vec::len).sum();
     // The boxes this rank is the assignee of whose parent it received: a chain of copies.

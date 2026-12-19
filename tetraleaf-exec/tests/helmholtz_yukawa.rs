@@ -24,8 +24,9 @@
 //! complex path's, `check_complex_near_costs`), the V rule priced by the M2L run (Helmholtz
 //! CH2.1d3c2, `check_yukawa_v_chosen`, ignored on real and complex k,
 //! `check_yukawa_v_price_ignored`) and the pruning of the coarse levels (Helmholtz CH2.3a,
-//! `check_pruning` of `helmholtz_common/checks.rs`, none on real k, `check_no_pruning`): each
-//! function's docs say what it checks.
+//! `check_pruning` of `helmholtz_common/checks.rs`, none on real k, `check_no_pruning`) and its
+//! levels left out of the exchanges (Helmholtz CH2.3e, `check_pruned_exchanges`): each function's
+//! docs say what it checks.
 //!
 //! Every comparison is agreed by an all-reduce, so a failure fails every rank. Run by hand as
 //! `helmholtz_fmm.rs`'s module docs say.
@@ -1660,6 +1661,60 @@ fn check_no_pruning(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
 }
 
+/// The pruned levels left out of the exchanges (Helmholtz CH2.3e) on `scenario` at θ_D = 1 (more than
+/// levels 0 and 1 pruned): the output `exchange_zeros(true)`'s (the exchanges before CH2.3e) bit for bit
+/// on every rank, and the values the exchanges send per evaluation (`HelmholtzReport::exchange_values`,
+/// the reduction's, the top's, the multipole exchange's and the assigned locals', summed over the ranks)
+/// no more than theirs, the same on one rank (nothing exchanged). Returns the values left out, summed
+/// over the ranks.
+fn check_pruned_exchanges(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let pruning = builder(scenario).tune(|t| t.pruning(Pruning::Threshold(1.0)));
+    let zeros = pruning.clone().tune(|t| t.exchange_zeros(true));
+    let sent = |fmm: &HelmholtzFmm<'_, f64>| {
+        let x = fmm.report().exchange_values();
+        global_sum(
+            (x.sent_reduction + x.sent_multipoles + x.sent_locals) as f64,
+            comm,
+        ) as usize
+    };
+    let (fmm, output) = run(&pruning, &inputs, kind, comm);
+    let n = fmm.report().pruned_levels();
+    assert!(
+        n > 2,
+        "{}: no level with V pairs pruned ({n})",
+        scenario.name
+    );
+    let left_out = sent(&fmm);
+    drop(fmm);
+    let (fmm, with_zeros) = run(&zeros, &inputs, kind, comm);
+    let moved = sent(&fmm);
+    drop(fmm);
+    assert_same(
+        &format!("{}: the pruned levels' zeros exchanged", scenario.name),
+        &output,
+        &with_zeros,
+        comm,
+    );
+    assert!(
+        left_out <= moved,
+        "{}: {left_out} values sent without the zeros, {moved} with them",
+        scenario.name
+    );
+    if comm.size() == 1 {
+        assert_eq!(moved, 0, "{}: an exchange on one rank", scenario.name);
+    }
+    if comm.rank() == 0 {
+        println!(
+            "{}: {n} levels pruned, values sent per evaluation {moved} with their zeros, {left_out} \
+             without",
+            scenario.name
+        );
+    }
+    moved - left_out
+}
+
 #[test]
 fn helmholtz_yukawa() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Funneled)
@@ -1819,6 +1874,18 @@ fn helmholtz_yukawa() {
         "every rank's own coarsest occupied leaf level is the agreed one"
     );
     check_no_pruning(&scenarios()[1], &comm);
+    // The pruned levels left out of the exchanges (CH2.3e): on several ranks some zeros left out.
+    let mut zeros_left_out = 0usize;
+    for scenario in [
+        pruning_scenarios()[0].clone(),
+        pruning_scenarios()[2].clone(),
+    ] {
+        zeros_left_out += check_pruned_exchanges(&scenario, &comm);
+    }
+    assert!(
+        comm.size() == 1 || zeros_left_out > 0,
+        "the pruned levels' zeros were exchanged"
+    );
     // The second clause (CH2.3g): the dense cube at κD = 300 (its leaf level pruned) and the cube and
     // blob (leaves on several levels).
     let mut leaf_pruned = false;

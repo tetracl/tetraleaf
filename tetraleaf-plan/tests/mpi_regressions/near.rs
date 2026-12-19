@@ -202,7 +202,7 @@ pub fn check_near_rule<C: CommunicatorCollectives>(
     check_source_exchange(rule_name, comm, &rule_plan, points_of);
 
     let sizes: Vec<usize> = (0..rule_plan.nlevels()).map(|level| level + 1).collect();
-    let (reduction, _) = check_reduction(rule_name, octree, held, &rule_plan, &sizes, None);
+    let (reduction, _) = check_reduction(rule_name, octree, held, &rule_plan, (&sizes, 0), None);
     let (top, _) = check_top(
         rule_name,
         octree,
@@ -367,7 +367,7 @@ pub fn check_near_v_rule<C: CommunicatorCollectives>(
     check_source_exchange(rule_name, comm, &rule_plan, points_of);
 
     let sizes: Vec<usize> = (0..rule_plan.nlevels()).map(|level| level + 1).collect();
-    let (reduction, _) = check_reduction(rule_name, octree, held, &rule_plan, &sizes, None);
+    let (reduction, _) = check_reduction(rule_name, octree, held, &rule_plan, (&sizes, 0), None);
     let (top, _) = check_top(
         rule_name,
         octree,
