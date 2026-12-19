@@ -332,6 +332,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | Group G | CHA.14, CH4.0g, CH4.0k's choices | the plan's readings (`docs/helmholtz/tasks/group-g.md`, decisions 1–5) | group G | – (an Also on CH9.1d) | taken as recommended 2026-12-18 (the standing rule; no question to the user): the map lazy (`OnceLock`); the empty-box rule Laplace's default by its timing (the cube's 1 × 40 p = 6 row on Kathleen, the same plan, read as placement over two sockets, 2 × 20 within the spread); the FMM's pool passed explicitly (`PlanRules::pool`, `Redistribution::with_index_and_pool`; not `pool.install`, which would run the plan's collectives on a pool thread), rayon in tetraleaf-plan and `NearRule`'s predicates `Sync` (tetraleaf-plan's interface); the octree left serial (below 5 %); the plan's arrays allocated on the calling thread after D9's first set; D9's remaining rows read as code placement (`-align-loops=64`) |
 | Group E | CHA.8 (C22), CH2.3e, CH8.6c's choices | the plan's decisions E-1 to E-7 (`docs/helmholtz/tasks/group-e.md`) | group E | – | taken as recommended 2026-12-18 (the standing rule; no question to the user): E-1 CH8.6c closed, not built; E-2 the zero levels an exchange option (`ExchangeOptions::zero_levels`); E-3 no box of a zero level a need of R (R chosen among the rest); E-4 the reduction's and the assigned locals' zero levels left out too; E-5 a zero level's exchange makes no call; E-6 `exchange_zeros` kept as the measurement and oracle; E-7 the split's layout `src/exchange/*.rs` |
 | CH4.0m | Auto's Batched term on one-block levels | option 1 of the plan (`docs/helmholtz/tasks/CH4.0m.md`): a level of at most 64 boxes runs Rotation, every class and kind | CH4.0m | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): the rule over an m* refit (option 2) or m̂ at narrowed blocks (option 3), on every machine class and kind of k; the measured cost at 1 × 1 (W3 kD = 10, 1.30×) accepted, since the choice reads no thread count; no follow-up |
+| CH2.3i | Yukawa's degrees on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3i.md`): the term's scale × max(1, 3.3/n̄)^{2.5} | CH2.3i | CH2.3j, CH2.3k | taken as recommended 2026-12-19 (the standing rule; no question to the user): the factor over a limit stated alone (option 2) or a larger c on every tree (option 3); n_c and β read from the M6 grid (need 4–8 at n̄ = 1.31; β = 2.5 gives 10.1); the 10⁻⁸ miss stated as the waves' limit (CH2.3j); W3's cost recorded (CH2.3k) |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -554,12 +555,20 @@ lines were condensed at H2.G; each task's full line is in its record or report a
 - [x] **CH2.3g Pruning by the points' spacing.** Group D (#420): the second clause at s = w_leaf / n̄^{1/3}, on by default: within ε on
   CH2.3c's 1,128 cases; one sparse tree's miss (W1, 2 points per leaf, κD = 1000) is the first clause's and the unpruned FMM's too
   (CH2.3i); the evaluation 0.80×, W3 at κD = 1000 0.34×. Report `helmholtz-group-d.md` §5 (D-3, decision 9).
-- [ ] **CH2.3i Yukawa's degrees on trees sparser than the calibration's.** Group D's CH2.3g runs: W1 at 10⁵ with 2 points per leaf, κD
-  = 1000, the constant density misses (∇φ 1.26 ε at 10⁻⁸; worst box 597 ε at 10⁻⁶, level 3) with pruning on, off or by the first
-  clause alone, and named Rotation without pruning worse (2,203 ε). *Done when:* the cause found (the term's c κ a₀ calibrated at 16
-  points per leaf, CH2.3d2, or the near rules on two-point leaves) and mended or stated as a limit of the defaults, within ε and the
-  bound on W1 and W3 at 2 and 4 points per leaf over κD 30–1000. *Needs:* group D. *Machines:* Kathleen. Off the list (group D,
-  taken as recommended).
+- [x] **CH2.3i Yukawa's degrees on trees sparser than the calibration's.** The miss was the deepest M2L level (level 7 of W1@2,
+  κ a 6.8: all of the error; not the near rules). Yukawa's term × max(1, 3.3/n̄)^{2.5} (n̄ all-reduced; trees at n̄ ≥ 3.3 bit for bit):
+  W1, W3 at 2, 4 points per leaf, κD 30–1000, within the bound (≤ 59.7 ε, before 597 ε) and ε but W1@2 at κD = 1000, 10⁻⁸ (1.26 ε,
+  the waves' range: a limit, CH2.3j). Report `helmholtz-ch2-3i.md`, record `tasks/CH2.3i.md` (taken as recommended, 2026-12-19).
+- [ ] **CH2.3j Yukawa's waves below their quadrature range.** CH2.3i §5: W1 at 10⁵ with 2 points per leaf, κD = 1000, the constant
+  density, ε = 10⁻⁸: level 7's waves keep their tolerance at `RESOLVING_MIN_TOLERANCE` (10⁻⁸), so ∇φ floors at 1.26 ε whatever the
+  degree; RCR there 0.31 ε. *Done when:* Auto takes RCR (or a tighter quadrature) on a level whose ε_l lies below the waves' range
+  by more than a measured factor, that tree within ε, the dense trees' changes measured (errors and time, Kathleen) or none.
+  *Needs:* CH2.3i. *Machines:* Kathleen. Off the list.
+- [ ] **CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees.** CH2.3i §6–§7: n̄ does not tell a surface from a
+  volume, so W3 at 2 and 4 points per leaf (within before) pays 1.33–1.64× (at most 6.1×) for nothing; complex k's term has no
+  factor and no sparse tree was run. *Done when:* a global count that separates them (the occupied boxes' growth by level) read by
+  the factor, or the cost stated as kept; complex k's sparse W1 trees run, within target or mended. *Needs:* CH2.3i. *Machines:*
+  Kathleen. Off the list.
 - [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#420): without gradients no term (`PotentialDegrees::Plateau`,
   Yukawa on the plateau, complex k at Re(k) a): φ ≤ 0.19 ε, worst box ≤ 16.4 ε on every class, the evaluation 0.87×; A23: complex k's
   term without the ramp (`CH2_3H_COMPLEX`), ∇φ ≤ 0.75 ε, box ≤ 62 ε. Report `tetraleaf-validate/results/helmholtz-group-d.md` §3–§4,
