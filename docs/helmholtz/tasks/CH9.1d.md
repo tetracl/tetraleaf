@@ -240,17 +240,17 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
 - The Laplace sphere's build at p = 8: the leaf of 64 points and the empty boxes (the locust lane's counts), group G's
   (CH4.0g, CH4.0k, in flight): a pointer in the report, no Also (the locust lane, 2026-12-18).
 
-## Pending runs (paused 2026-12-18 23:55 for the usage limit; fmm-8a resumes the session)
-- Kathleen: done (every step). No hold.
-- locust: the campaign done (16:09–22:48). **Not run yet: the trace of its 5 flagged cases** (the list at
-  `/data/ucahtbe/runs/ch9-1d/l/trace/trace.txt`; from the locust tree `/data/ucahtbe/fmm/tbetcke/h-ch9-1d`, built,
-  `GATE=1 tools/helmholtz/ch9-1-runs.sh /data/ucahtbe/runs/ch9-1d/l/trace trace`, ~10 min). Its ledger queue line was
-  dropped at the pause: re-add it on resume, run when locust is free, fetch into `fmm-archive/locust/runs/ch9-1d/l/trace`.
-- The M6 (accuracy only, untimed): `ch9-1d-runs.sh m6` running (PID 80978, in `m21-750`'s reference at the pause), then
-  `m6-t1` started by `fmm-archive/m6/runs/ch9-1d/m6-t1-chain.sh` (detached, PID 71087, the same watchdog; log `m6-t1.log`).
-  Both write into `fmm-archive/m6/runs/ch9-1d/m6`.
+## Pending runs (CH9.1d2, branch `tbetcke/h-ch9-1d2`; CH9.1d1 merged as #425, 49aff5d3)
+- Done: Kathleen 693931 (4 nodes `small`, 09:15–10:10): the rebuild at aedbc585 (groups D, G merged) and the d2 grid in four
+  `srun` streams, 13 tables, every launch exit 0; 693931's CH6.1i job 693933 (09:08–09:15, `fmm scan a22`, 20 launches exit
+  0) and the A22 rerun on the constant density 693934 (09:16–09:21); archived `fmm-archive/kathleen/runs/{ch6-1i,ch6-1i-a22}`.
+- Kathleen 693951 (`d2-ck`) and 693952 (`d2-yk`, `d2-cross`, `d2-laplace`), `singlenode`, from 10:10, in the tree
+  `src/tbetcke_h-ch9-1d` (`TETRALEAF_KATHLEEN_DIR`: the d2 branch has no tree there).
+- locust: detached from 10:10, `GATE=1 SPLITS=4x18 GRID_DIR=/data/ucahtbe/runs/ch9-1d/k/grid
+  tools/helmholtz/tasks/ch9-1d-runs.sh /data/ucahtbe/runs/ch9-1d/l2 d2-ck d2-yk d2-cross d2-laplace` (log `l2.log`).
+- The M6: `m6-d2` (from 09:05) then CH6.1i's `fmm scan` (`ch6-1i-chain.sh`, into `fmm-archive/m6/runs/ch6-1i`).
 
-## What is left (on resume)
+## What is left
 1. CH9.1d1: the locust trace (above); the M6's tables (`ch9-1c-tables.py boxes <m6> --cross-dir <Kathleen merged>`); the
    report `tetraleaf-validate/results/helmholtz-ch9-1d.md` (the draft's PENDING marks: locust's traces, the M6 rows); its
    builder, prose and tables copied to `fmm-archive/m6/runs/ch9-1d/report-builder/` (`build_report.py` reads its
