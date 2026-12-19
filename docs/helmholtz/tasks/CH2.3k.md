@@ -95,8 +95,18 @@ A23 reading (the same measures). The volume test passes if every W3 launch of `v
 3. Complex k's runs on the constant density alone (the density its field-norm term serves; random charges never needed a term,
    group D §4), at 2 and 4 points per leaf.
 
+## Members of the work (checkpoint)
+- Done: the volume test (`TreeShape`, `CH2_3K_SPARSE`, `tree_shape` in the build, `HelmholtzReport::tree_shape`), its unit tests
+  and `check_sparse_leaves` on the sphere and the cube (the M6, `helmholtz_yukawa` at 1, 2 and 4 ranks, opt-level 1: passed, 191,
+  137, 157 s); the harness (`--rule ch2-3i`, `--sparse-leaves n,β,g`, `Row::tree_growth`); the census (the M6,
+  `~/projects/fmm-archive/m6/ch2-3k/census/`): sparse surfaces 3.70–4.73 (W1@2 at 3·10³ the largest; W4 clusters@2 4.77), sparse
+  volumes 7.98–8.00 (W3, the grid), so g_c = 6 stands as planned.
+
 ## Pending runs
-None yet.
+- Kathleen 694024 (`ch2-3k-complex`, `ch2-3k-runs.sh <runs>/ch2-3k/k1 complex`, `main`'s code): complex k on W1@2, W1@4; decides
+  whether complex k needs a mend.
+- Kathleen `ch2-3k-verify` (queued behind the `singlenode` cap; `CARGO_TARGET_DIR=target/ch2-3k`, `<runs>/ch2-3k/k2 verify`): the
+  branch's default on CH2.3i's 64 launches; decides the volume test's pass (W3 = CH2.3i's `before`, W1 = CH2.3i's `verify`).
 
 ## Open questions
 None (the standing rule).
