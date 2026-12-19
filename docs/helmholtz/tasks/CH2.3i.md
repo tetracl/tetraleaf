@@ -92,8 +92,9 @@ N = 10⁵ ≤ `--full-max`), on every case of the verification set; the box boun
    as a limit of the defaults, follow-up CH2.3j (Auto's choice there moves dense trees too).
 4. The cost on volume trees (W3 at 2 and 4 points per leaf, within before): recorded, follow-up CH2.3k, with complex k on
    sparse trees (not run).
-5. The waves' floor found during the grid: the release harness was rebuilt mid-grid; the launches after the rebuild were rerun
-   with `--sparse-leaves off` (`h-*`), the earlier `g-w1n2-*` outputs discarded.
+5. A deviation in the grid's runs: the release harness was rebuilt with the factor on in the middle of the first grid, so
+   `--yukawa c,0.10` alone would have carried it; every W1@2 point was rerun under `--rule ch2-3h --yukawa c,0.10` (`h-*`) and
+   the first grid's W1@2 outputs discarded. Its W1@4 launches (`g-w1n4-*`, the term as fitted) had ended before the rebuild.
 
 ## Runs (done)
 - The M6 (accuracy, by hand; `~/projects/fmm-archive/m6/ch2-3i/`): the level studies (`a-*`, `c-*`, `d-*`), level 7's raises

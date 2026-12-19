@@ -191,7 +191,8 @@ pub enum RuleFlag {
     /// `s7`: spike S7's per-level degree (`helmholtz_accuracy` alone).
     S7,
     /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`,
-    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i), a candidate of Helmholtz CH2.3h (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
+    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i), a candidate of Helmholtz CH2.3h
+    /// (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
     /// `potentials:<name>` (the named rule as a build without gradients reads it,
     /// `DegreeRule::for_outputs(false)`, for the box measure, which always builds with gradients;
     /// Helmholtz CH2.3h), or the constants `γ,α,β,C,a,b,d[,cap[,margin]]` (without a Yukawa or complex

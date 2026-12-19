@@ -681,8 +681,8 @@ impl YukawaTerm {
 /// CH2.3g's spacing clause) and n_c the least n̄ of the trees the term was fitted on. The term was
 /// fitted (CH2.3d1, CH2.3d2) on trees of 16 points per leaf and more, whose deepest level with an
 /// M2L lies where the damping relieves it (κ a ≳ 8); with fewer points per leaf that level lies
-/// deeper, at κ a of 2 to 7, and there the constant density's ∇φ needed up to about 25 times the
-/// term's tolerance (W1 at 10⁵ with 2 points per leaf, κD = 1000: level 7 all of the error). A tree
+/// deeper, at κ a of 2 to 7, and there the constant density's ∇φ needed the term's scale raised by a
+/// factor between 4 and 8 (W1 at 10⁵ with 2 points per leaf, κD = 1000: level 7 all of the error). A tree
 /// with n̄ ≥ n_c, the defaults' leaves among them, keeps the term as fitted, bit for bit. The factor
 /// reads the tree's counts alone, never the charges (constraint 9), and is applied once, by
 /// [`DegreeRule::for_leaves`].
@@ -881,7 +881,8 @@ impl DegreeRule {
     /// over the ranks; Helmholtz CH2.3i, [`SparseLeaves`]): with a Yukawa term and a factor, the
     /// term's scale c multiplied by [`SparseLeaves::factor`]; the result has no factor, so it is its
     /// own `for_leaves`. A rule without either is returned without its factor and otherwise as it
-    /// is. A function of the rule and the agreed count alone, so every rank of a build resolves the
+    /// is. The term is Yukawa's, so the factor reaches complex k only under the measurement settings
+    /// [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`], which read it there. A function of the rule and the agreed count alone, so every rank of a build resolves the
     /// same degrees (constraint 9).
     pub fn for_leaves(&self, mean_points: f64) -> Self {
         let yukawa = match (self.yukawa, self.sparse) {

@@ -19,7 +19,7 @@ reference's RMS) over ε. φ is the smaller of the two in every run that misses.
 - Yukawa's term ε_l = ε min(1, e^{0.10 κ a} / max(1, 0.5 κ a₀)) was fitted (CH2.3d1, CH2.3d2) on trees whose mean points per
   occupied leaf n̄ was at least 3.33 (W3 at 10⁵ with 16 points per leaf; W1@16 6.36). On those trees the deepest M2L level
   lies where the damping relieves it. W1 at 2 points per leaf has n̄ = 1.31, and its deepest M2L level lies two levels deeper,
-  where the scale c κ a₀ is short by 6–8× at κD = 1000 (§3).
+  where the scale c κ a₀ is short by 4–8× at κD = 1000 (a factor of 4 left 132.9 ε; §3).
 - **The mend (the default since CH2.3i):** the term's scale × max(1, n_c / n̄)^β, with n_c = 3.3 and β = 2.5
   (`SparseLeaves`, `CH2_3I_SPARSE`, `DegreeRule::for_leaves`). n̄ is all-reduced in the build, as for CH2.3g's spacing clause
   (constraint 9). Every tree at n̄ ≥ 3.3 keeps its degrees and every bit; that includes the calibration trees and the defaults'
@@ -119,7 +119,14 @@ over ε. W3's 32 launches are all at most 0.006 / 0.3 under both rules (the tabl
 The degrees of every tree with n̄ ≥ 3.3 are the rule before CH2.3i's (`for_leaves` returns `CH2_3H`;
 `the_term_on_sparse_trees`). The FMM check `check_sparse_leaves` (in `helmholtz_yukawa`) shows the dense sphere's output
 bit for bit at 1, 2 and 4 ranks. So the classes' worst trees of earlier gates, all at n̄ ≥ 3.33, are unchanged and were not
-rerun. That covers AVX2 and NEON too: the factor reads no machine input.
+rerun, on AVX2 and NEON too: the factor reads no machine input. The sparse trees themselves ran on AVX-512 only (and W1@2 and
+W1@4 on the M6's NEON class in §2–§3, complex charges); AVX2 and NEON with real charges were not run. Earlier runs on sparse
+trees (group D's §5, CH2.3c's sparse leaves) repeat only under `--rule ch2-3h` (or `--sparse-leaves off`): the harness's
+`Case::new` takes the library's rule. `helmholtz_boxes --study levels` resolves its raise targets without the factor; the
+floor of the run's degree plus one keeps a raise above the run.
+
+W1@4 at κD = 1000 reads 0.000 / 0.0 at 10⁻⁵ and 10⁻⁶ because its level 7 runs the waves at p = 32 there, which deliver about
+3·10⁻⁹ (as in §5), far below those ε; at 10⁻⁴ level 7 runs p = 19, below the waves (21.4 ε).
 
 ## 5. The limit: the waves' range at 10⁻⁸
 
