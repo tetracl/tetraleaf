@@ -300,6 +300,23 @@ where
     reduced
 }
 
+/// The mean source points per leaf holding a source, over the whole tree (one all-reduce on
+/// every rank): the source points of this rank's leaves `sources` and the leaves holding one,
+/// summed over the ranks (each leaf counted by the rank that holds it); 0 without a source. The
+/// input of the spacing clause (Helmholtz CH2.3g) and of Yukawa's term on sparse trees (CH2.3i).
+fn mean_source_points<C: CommunicatorCollectives>(sources: &[usize], comm: &C) -> f64 {
+    let local = [
+        sources.iter().map(|&n| n as u64).sum::<u64>(),
+        sources.iter().filter(|&&n| n > 0).count() as u64,
+    ];
+    let occupied = reduced(comm, &local, SystemOperation::sum());
+    if occupied[1] > 0 {
+        occupied[0] as f64 / occupied[1] as f64
+    } else {
+        0.0
+    }
+}
+
 /// The leaves and V entries of `local`, summed over the ranks (one all-reduce).
 fn summed_v_shapes<C: CommunicatorCollectives>(comm: &C, local: &[LeafVShape]) -> Vec<LeafVShape> {
     let local: Vec<u64> = local.iter().flat_map(|s| [s.leaves, s.pairs]).collect();
@@ -965,6 +982,10 @@ impl HelmholtzFmmBuilder {
         let local = sources.iter().copied().max().unwrap_or(0);
         let mut max_leaf_points = 0usize;
         comm.all_reduce_into(&local, &mut max_leaf_points, SystemOperation::max());
+        // The tree's mean source points per occupied leaf, which Yukawa's term reads on trees
+        // sparser than its calibration's (Helmholtz CH2.3i): counted on every rank, whatever the
+        // setting.
+        let mean_points = mean_source_points(sources, comm);
         // The degrees and the levels' tolerances ε_l they meet, derived once (Helmholtz CHA.7f).
         let ResolvedDegrees {
             mut degrees,
@@ -975,7 +996,13 @@ impl HelmholtzFmmBuilder {
                 .resolve_levels(
                     // The rule for the outputs asked (Helmholtz CH2.3h): without gradients it may
                     // drop the terms that serve ∇φ.
-                    &self.tuning.degree_rule.for_outputs(self.gradients),
+                    // And on a tree sparser than the term's calibration, its scale raised
+                    // (Helmholtz CH2.3i).
+                    &self
+                        .tuning
+                        .degree_rule
+                        .for_outputs(self.gradients)
+                        .for_leaves(mean_points),
                     &self.k,
                     domain,
                     nlevels,
@@ -1403,19 +1430,9 @@ impl HelmholtzFmmBuilder {
             .unwrap_or(u64::MAX);
         let mut occupied_level = 0u64;
         comm.all_reduce_into(&local, &mut occupied_level, SystemOperation::min());
-        // The source points and the leaves holding one, summed over the ranks (each leaf counted by
-        // the rank that holds it): the mean of the spacing clause (Helmholtz CH2.3g). Counted on
-        // every rank, whatever the setting.
-        let local = [
-            sources.iter().map(|&n| n as u64).sum::<u64>(),
-            sources.iter().filter(|&&n| n > 0).count() as u64,
-        ];
-        let occupied = reduced(comm, &local, SystemOperation::sum());
-        let mean_points = if occupied[1] > 0 {
-            occupied[0] as f64 / occupied[1] as f64
-        } else {
-            0.0
-        };
+        // The mean of the spacing clause (Helmholtz CH2.3g). Counted on every rank, whatever the
+        // setting.
+        let mean_points = mean_source_points(sources, comm);
         match (self.tuning.pruning, agreed.tolerance) {
             (Pruning::Threshold(theta), Some(epsilon)) if occupied_level != u64::MAX => {
                 let leaf_level = occupied_level as usize;

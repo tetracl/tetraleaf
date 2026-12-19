@@ -224,7 +224,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`, reports `results/helmholtz-<i
 - Yukawa on the host (group D: CH2.3h, CH2.3g, CH2.1d3d, CH2.1d3c3, CHA.7d4; `results/helmholtz-group-d.md`): the rule names
   `ch5-4b`, `ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm` and `potentials:<rule>` (the box measure at a potentials-only
   build's degrees); `Case::pruning_spacing`, `Case::wave_halving` (`Some(false)` in `Case::new`, the library's in
-  `Case::defaults`), `--pruning-spacing`, `--wave-halving`; `--yukawa-v predicted`, `Row::yukawa_predicted_differs` (`/vpred`);
+  `Case::defaults`), `--pruning-spacing`, `--wave-halving`; `--yukawa-v predicted`, `Row::yukawa_predicted_differs` (`/vpred`); `--rule ch2-3h` and `--sparse-leaves n,β|off` (Helmholtz CH2.3i: Yukawa's term on sparse trees;
+  `tools/helmholtz/tasks/ch2-3i-runs.sh`, `ch2-3i-tables.py`);
   `helmholtz_accuracy` starts each run's case from `HarnessFlags::case` (a shared flag its loop does not copy reached no run
   before group D); `tools/helmholtz/tasks/group-d-runs.sh`, `group-d-campaign.sh`, `group-d-tables.py`, `group-d-fit.py`.
 - The build's fixed steps (CH4.7a; `docs/helmholtz/tasks/CH4.7a.md`): `Case::points_per_thread` (`Off` in `Case::new`,

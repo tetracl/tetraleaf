@@ -44,7 +44,8 @@
 //! 5. and 6. every point to the rank that owns its leaf, routed on the plan's local leaves
 //!    (every plan of the octree has the index's local leaves, so the routes hold for the plans
 //!    built after), the leaf ranges, radii and the output order;
-//! 7. the degree of every level ([`Degrees::resolve`]), the [`HelmholtzOperator`] with its
+//! 7. the degree of every level ([`Degrees::resolve_levels`] under the rule's
+//!    `for_outputs(gradients).for_leaves(n̄)`, Helmholtz CH2.3h, CH2.3i), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    `HelmholtzTuning::multipole_routing` with the node of step 1's `split_shared`, as
 //!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 1 GiB of all-gather
@@ -1687,8 +1688,10 @@ impl HelmholtzTuning {
     /// Yukawa's term and complex k's (Helmholtz CH5.1b), whose ε_l the waves and, under the
     /// default [`DiagonalTolerance::Level`] (Helmholtz CH5.4b2), the diagonal form read too;
     /// Helmholtz CH4.3c2, for measuring one rule against another, such as
-    /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The rule reads x and ε only, so the
-    /// degrees still depend on k, the domain and ε alone (constraint 9).
+    /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The build reads it through
+    /// `for_outputs(gradients).for_leaves(n̄)`, n̄ the tree's mean source points per occupied leaf,
+    /// all-reduced (Helmholtz CH2.3i), so the degrees depend on k, the domain, ε, the outputs and
+    /// that global count alone (constraint 9).
     pub fn degree_rule(mut self, rule: DegreeRule) -> Self {
         self.degree_rule = rule;
         self
@@ -3392,7 +3395,8 @@ where
         self.gradients
     }
 
-    /// The degree p_l at which every level runs: [`Degrees::resolve`]'s, or under
+    /// The degree p_l at which every level runs: [`Degrees::resolve_levels`]' under the rule the
+    /// build reads (`for_outputs(gradients).for_leaves(n̄)`, Helmholtz CH2.3i), or under
     /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`]
     /// at 10⁻⁸ ≤ ε < 10⁻⁷ the raised degree of a level with waves
     /// (`HelmholtzOperator::degree`; Helmholtz CH6.1g).

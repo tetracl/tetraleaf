@@ -1640,6 +1640,103 @@ fn check_pruning_spacing(scenario: &Scenario, comm: &SimpleCommunicator) -> bool
     n > leaf_level
 }
 
+/// Yukawa's term on trees sparser than its calibration's (Helmholtz CH2.3i) on `scenario` (sources and
+/// targets the same points, a Yukawa tolerance) under Rotation: at 2 points per leaf the default rule's
+/// degrees `DegreeRule::for_leaves`' at the tree's mean points per occupied leaf (summed over the
+/// ranks), at least the rule before CH2.3i's (`DegreeRule::CH2_3H`) on every level and above it on
+/// some; within the bound against the direct sum; 2 threads and on P ranks the one-rank FMM bit for
+/// bit. At the scenario's own 32-point leaves (mean above the factor's reference) the default's output
+/// is CH2.3h's bit for bit. Returns whether a level's degree rose.
+fn check_sparse_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    assert!(
+        scenario.n.1.is_none(),
+        "{}: targets the sources",
+        scenario.name
+    );
+    let name = format!("{}: the term on sparse trees", scenario.name);
+    let kind = scenario.charges;
+    let inputs = Inputs::new(scenario, 1, comm);
+    let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
+    assert_eq!(k.kind(), WavenumberKind::Yukawa, "{name}: Yukawa");
+    let Degrees::Tolerance(epsilon) = scenario.degrees else {
+        panic!("{name}: a tolerance")
+    };
+    // The scenario's own leaves: the factor is 1, so the default is CH2.3h's rule bit for bit.
+    let dense = builder(scenario).tune(|t| t.degree_rule(DegreeRule::CALIBRATED));
+    let (fmm, dense_output) = run(&dense, &inputs, kind, comm);
+    let dense_degrees = fmm.degrees().to_vec();
+    drop(fmm);
+    let (fmm, before) = run(
+        &builder(scenario).tune(|t| t.degree_rule(DegreeRule::CH2_3H)),
+        &inputs,
+        kind,
+        comm,
+    );
+    assert_eq!(
+        fmm.degrees(),
+        &dense_degrees[..],
+        "{name}: dense, the degrees"
+    );
+    drop(fmm);
+    assert_same(&format!("{name}, dense"), &dense_output, &before, comm);
+    // Two points per leaf.
+    let sparse = dense.clone().max_points_per_leaf(2);
+    let (fmm, _) = run(
+        &sparse.clone().tune(|t| t.degree_rule(DegreeRule::CH2_3H)),
+        &inputs,
+        kind,
+        comm,
+    );
+    let old = fmm.degrees().to_vec();
+    drop(fmm);
+    let (fmm, output) = run(&sparse, &inputs, kind, comm);
+    let local: u64 = fmm
+        .report()
+        .leaves_by_level()
+        .iter()
+        .map(|counts| counts[1] as u64)
+        .sum();
+    let mut occupied = 0u64;
+    comm.all_reduce_into(&local, &mut occupied, SystemOperation::sum());
+    let mean = global_sum(inputs.sources.len() as f64, comm) / occupied as f64;
+    let want = Degrees::Tolerance(epsilon)
+        .resolve_levels(
+            &DegreeRule::CALIBRATED.for_leaves(mean),
+            &k,
+            fmm.domain(),
+            fmm.nlevels(),
+        )
+        .unwrap();
+    assert_eq!(fmm.degrees(), &want.degrees[..], "{name}: the degrees");
+    assert_eq!(
+        fmm.report().operator().level_tolerances(),
+        want.tolerances.as_ref(),
+        "{name}: the tolerances"
+    );
+    let mut rose = false;
+    for (l, (&p, &q)) in fmm.degrees().iter().zip(&old).enumerate() {
+        assert!(p >= q, "{name}, level {l}: {p} below CH2.3h's {q}");
+        rose |= p > q;
+    }
+    let degrees = fmm.degrees().to_vec();
+    drop(fmm);
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: {mean:.2} points per occupied leaf, degrees {degrees:?} (CH2.3h's {old:?}), \
+             φ {phi:.2e}, ∇φ {grad:.2e}"
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
+    );
+    let (_, threaded) = run(&sparse.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&name, &sparse, &inputs, kind, &output, comm);
+    rose
+}
+
 /// Real k with a pruning threshold (Helmholtz CH2.3a): nothing pruned, the output the setting
 /// off's bit for bit. Complex k prunes since Helmholtz CH5.1a (`check_pruning` in the core,
 /// `helmholtz_fmm.rs`).
@@ -1899,6 +1996,17 @@ fn helmholtz_yukawa() {
         leaf_pruned |= check_pruning_spacing(&scenario, &comm);
     }
     assert!(leaf_pruned, "the spacing pruned no level holding a leaf");
+    // Yukawa's term on sparse trees (CH2.3i): the sphere at κD = 300 and 10⁻⁶, real charges and
+    // gradients, at 2 points per leaf.
+    let sparse = Scenario {
+        name: "Yukawa, sphere, κD = 300, ε = 1e-6, real charges, gradients",
+        k: (0.0, 300.0),
+        ..yukawa_term_scenarios()[2].clone()
+    };
+    assert!(
+        check_sparse_leaves(&sparse, &comm),
+        "no level's degree rose on the sparse tree"
+    );
     // The degrees without gradients (CH2.3h): Yukawa on the sphere at κD = 30 and the clusters at
     // κD = 30 (whose term tightens the levels), complex k on the cube at kD = 20 + 2i.
     let mut fell = false;

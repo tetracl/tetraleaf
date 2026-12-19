@@ -10,12 +10,12 @@
 
 use tetraleaf_exec::geometry::{Domain, radius};
 use tetraleaf_exec::helmholtz::rules::{
-    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH5_1B_COMPLEX, CH5_4B_COMPLEX, degree,
-    s7_degree,
+    CH2_3D1_YUKAWA, CH2_3D2_YUKAWA, CH2_3H_COMPLEX, CH2_3I_SPARSE, CH5_1B_COMPLEX, CH5_4B_COMPLEX,
+    degree, s7_degree,
 };
 use tetraleaf_exec::helmholtz::{
     ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, PotentialDegrees,
-    Wavenumber, WavenumberKind, YukawaTerm,
+    SparseLeaves, Wavenumber, WavenumberKind, YukawaTerm,
 };
 use tetraleaf_octree::PhysicalBox;
 
@@ -966,14 +966,22 @@ fn complex_degrees_by_rule() {
             ..DegreeRule::CH2_3D2
         }
     );
-    // The default since CH2.3h (group D's D-1 and D-2): the field-norm part alone, the plateau
+    // The default from CH2.3h (group D's D-1 and D-2) to CH2.3i: the field-norm part alone, the plateau
     // without gradients.
     assert_eq!(
-        DegreeRule::CALIBRATED,
+        DegreeRule::CH2_3H,
         DegreeRule {
             complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
             potentials: PotentialDegrees::Plateau,
             ..DegreeRule::CH2_3D2
+        }
+    );
+    // The default since CH2.3i: CH2.3h's with the term's factor on sparse trees.
+    assert_eq!(
+        DegreeRule::CALIBRATED,
+        DegreeRule {
+            sparse: Some(CH2_3I_SPARSE),
+            ..DegreeRule::CH2_3H
         }
     );
     assert_eq!(
@@ -1556,6 +1564,7 @@ fn rule_of(
         yukawa,
         complex,
         potentials: PotentialDegrees::Terms,
+        sparse: None,
     }
 }
 
@@ -1588,6 +1597,11 @@ fn the_named_rules_keep_their_fields() {
     };
     assert_eq!(CH2_3D2_YUKAWA, ch2_3d2_yukawa);
     assert_eq!(CH2_3D1_YUKAWA, ch2_3d1_yukawa);
+    let ch2_3i_sparse = SparseLeaves {
+        reference: 3.3,
+        exponent: 2.5,
+    };
+    assert_eq!(CH2_3I_SPARSE, ch2_3i_sparse);
     let cases = [
         (
             "CH3_3",
@@ -1648,10 +1662,25 @@ fn the_named_rules_keep_their_fields() {
             ),
         ),
         (
+            "CH2_3H",
+            DegreeRule::CH2_3H,
+            DegreeRule {
+                potentials: PotentialDegrees::Plateau,
+                ..rule_of(
+                    plateau_branch,
+                    Some(0.82),
+                    1,
+                    Some(ch2_3d2_yukawa),
+                    ComplexDegrees::Scaled(ComplexTerm { cap: 1.0, ..ch5_4b }),
+                )
+            },
+        ),
+        (
             "CALIBRATED",
             DegreeRule::CALIBRATED,
             DegreeRule {
                 potentials: PotentialDegrees::Plateau,
+                sparse: Some(ch2_3i_sparse),
                 ..rule_of(
                     plateau_branch,
                     Some(0.82),
@@ -1708,7 +1737,15 @@ fn the_degrees_without_gradients() {
     assert_eq!(DegreeRule::CALIBRATED.potentials, PotentialDegrees::Plateau);
     assert_eq!(
         DegreeRule::CALIBRATED.for_outputs(false),
-        DegreeRule::CH4_8B
+        DegreeRule {
+            sparse: Some(CH2_3I_SPARSE),
+            ..DegreeRule::CH4_8B
+        }
+    );
+    assert_eq!(
+        DegreeRule::CALIBRATED.for_outputs(false).for_leaves(1.0),
+        DegreeRule::CH4_8B,
+        "without a term the factor changes nothing"
     );
     for l in 2..8 {
         let a = 3f64.sqrt() * radius(l, &domain);
@@ -1769,5 +1806,84 @@ fn the_degrees_without_gradients() {
             CH2_3H_COMPLEX.scale_at(im_a0, abs_a0),
             FieldNorm::MODEL.scale_at(im_a0, abs_a0)
         );
+    }
+}
+
+/// Helmholtz CH2.3i: Yukawa's term on trees sparser than its calibration's. The factor is 1 at and above
+/// n_c (and without a count), max(1, n_c / n̄)^β below, never falling as n̄ falls; `for_leaves` multiplies
+/// the term's scale by it on a rule with both, is its own `for_leaves`, gives the rule before CH2.3i
+/// (`CH2_3H`) at n̄ ≥ n_c, leaves a rule without a term or a factor as it is (but the factor dropped), and
+/// so a Yukawa degree never falls as the tree thins; real and complex k never change.
+#[test]
+fn the_term_on_sparse_trees() {
+    let sparse = CH2_3I_SPARSE;
+    let n_c = sparse.reference;
+    assert_eq!(sparse.factor(n_c), 1.0);
+    assert_eq!(sparse.factor(10.0 * n_c), 1.0);
+    assert_eq!(sparse.factor(0.0), 1.0, "no count");
+    let half = sparse.factor(n_c / 2.0);
+    assert!((half - 2f64.powf(sparse.exponent)).abs() <= 1e-12 * half);
+    let mut last = 1.0;
+    for j in 1..=40 {
+        let factor = sparse.factor(n_c * (1.0 - j as f64 / 41.0));
+        assert!(factor >= last, "the factor fell as the tree thinned");
+        last = factor;
+    }
+    let rule = DegreeRule::CALIBRATED;
+    assert_eq!(rule.for_leaves(n_c), DegreeRule::CH2_3H);
+    assert_eq!(rule.for_leaves(100.0), DegreeRule::CH2_3H);
+    let thin = rule.for_leaves(1.0);
+    let term = thin.yukawa.expect("a term");
+    assert_eq!(term.damping, CH2_3D2_YUKAWA.damping);
+    assert!((term.scale - CH2_3D2_YUKAWA.scale * sparse.factor(1.0)).abs() <= 1e-15 * term.scale);
+    assert_eq!(thin.sparse, None);
+    assert_eq!(thin.for_leaves(0.5), thin, "its own for_leaves");
+    assert_eq!(
+        DegreeRule::CH2_3H.for_leaves(1.0),
+        DegreeRule::CH2_3H,
+        "no factor"
+    );
+    let no_term = DegreeRule {
+        yukawa: None,
+        ..rule
+    };
+    assert_eq!(
+        no_term.for_leaves(1.0),
+        DegreeRule {
+            sparse: None,
+            ..no_term
+        }
+    );
+    // Without gradients no term, so no factor either.
+    assert_eq!(
+        rule.for_outputs(false).for_leaves(1.0),
+        DegreeRule::CH2_3H.for_outputs(false)
+    );
+    let domain = Domain::new(&PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])).unwrap();
+    let a0 = 3f64.sqrt() * radius(0, &domain);
+    let yukawa = Wavenumber::new(0.0, 1000.0).unwrap();
+    for epsilon in [1e-3, 1e-6, 1e-8] {
+        for l in 2..10 {
+            let a = 3f64.sqrt() * radius(l, &domain);
+            let mut last = 0;
+            for mean in [64.0, 3.0, 2.0, 1.31, 1.0] {
+                let p = rule.for_leaves(mean).degree_for(&yukawa, a, a0, epsilon);
+                assert!(p >= last, "level {l} at {epsilon:e}: {p} below {last}");
+                last = p;
+            }
+        }
+        for k in [
+            Wavenumber::new(300.0, 0.0).unwrap(),
+            Wavenumber::new(300.0, 1.0).unwrap(),
+        ] {
+            for l in 2..10 {
+                let a = 3f64.sqrt() * radius(l, &domain);
+                assert_eq!(
+                    rule.for_leaves(1.0).degree_for(&k, a, a0, epsilon),
+                    rule.degree_for(&k, a, a0, epsilon),
+                    "{k:?} level {l} at {epsilon:e}"
+                );
+            }
+        }
     }
 }
