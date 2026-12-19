@@ -102,6 +102,9 @@ keeps its degrees and bits, so no calibration re-opens; the sparse volumes retur
 2. Complex k: run first on `main`'s build; mend only on a miss.
 3. Complex k's runs on the constant density alone (the density its field-norm term serves; random charges never needed a term,
    group D §4), at 2 and 4 points per leaf.
+5. Complex k's one miss (W1@2, 30 + 1000i, 10⁻⁸, 3.14 ε): the waves' range, stated as a limit of the defaults and added to
+   CH2.3j's line (Auto's choice below the waves' range, which moves dense trees too), over a mend here; the box results above
+   100 ε lie outside the gated range (|k|D ≥ 1000), and the factor is not extended to complex k (no gated miss asks for it).
 4. The self-review's finding 1 (a small surface reads as a volume at level 2): the growth read from level 3 down
    (`TreeShape::FIRST_LEVEL`), a smaller tree keeping the factor (CH2.3i's rule), over stating it as a limit. The census adds
    W1 and W3 at 300 and 10³ points with 2 per leaf. The queued `verify` (built before the guard) reads trees whose growth level is
@@ -114,9 +117,13 @@ keeps its degrees and bits, so no calibration re-opens; the sparse volumes retur
   `~/projects/fmm-archive/m6/ch2-3k/census/`): sparse surfaces 3.70–4.73 (W1@2 at 3·10³ the largest; W4 clusters@2 4.77), sparse
   volumes 7.98–8.00 (W3, the grid), so g_c = 6 stands as planned.
 
+- Complex k (Kathleen 694024, node-c11a-008, 70 launches, `~/projects/fmm-archive/kathleen/ch2-3k/k1/`): within target but one run:
+  W1@2 at kD = 30 + 1000i, 10⁻⁸, ∇φ 3.14 ε at the samples. Every worst box ≤ 62 ε inside the gated range (|k|D ≤ 500); above it
+  at most 105.9 ε (W1@2 at 500 + 1000i, 10⁻³; reported). The miss: the waves' floor (∇φ 3.2·10⁻⁸ from 10⁻⁵ to 10⁻⁸, levels 6–7
+  on the waves); Rotation at the same degrees 0.088 ε at the samples (the M6, `~/projects/fmm-archive/m6/ch2-3k/cause/`). So
+  CH2.3j's mechanism: stated as a limit, CH2.3j's line gains complex k (decision 5).
+
 ## Pending runs
-- Kathleen 694024 (`ch2-3k-complex`, `ch2-3k-runs.sh <runs>/ch2-3k/k1 complex`, `main`'s code): complex k on W1@2, W1@4; decides
-  whether complex k needs a mend.
 - Kathleen `ch2-3k-verify` (queued behind the `singlenode` cap; `CARGO_TARGET_DIR=target/ch2-3k`, `<runs>/ch2-3k/k2 verify`): the
   branch's default on CH2.3i's 64 launches; decides the volume test's pass (W3 = CH2.3i's `before`, W1 = CH2.3i's `verify`).
 
