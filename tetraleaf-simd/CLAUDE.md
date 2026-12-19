@@ -224,8 +224,8 @@ Map (kernel: task, contract, tests):
   CH4.9d (1.01–1.07× the scalar reference on AVX-512); NEON's intrinsics are the baseline and inline anywhere. Since
   Helmholtz CHA.24 it lists 14 functions, the set-ups of AVX2's `p2p_many` and of the Helmholtz family's P2P with gradients
   (AVX2, AVX-512), each called once per block: the set-up in loops removed the call but moved the source loops' registers,
-  1–16 % slower at 64–1,728 sources (on NEON, where nothing is out of line, 14–18 %), so they keep it, its cost named in
-  tetraleaf-validate/results/helmholtz-cha-24.md §2. AVX-512's `p2p_many` loads in loops (`block_many_avx512`, 0.14–0.27× of a
+  up to 16 % slower at 64–1,728 sources (on NEON, where nothing is out of line, 14–18 %), so they keep it, its cost named in
+  tetraleaf-validate/results/helmholtz-cha-24.md §2. AVX-512's `p2p_many` loads in loops (`block_many_avx512`, 0.09–0.27× of a
   call faster at 64 sources), AVX-512's `load3` by three loads. A change adds nothing to the list without measuring both forms
   (`tetraleaf-validate`'s `p2p_blocks`). The commands, from the repository root:
 

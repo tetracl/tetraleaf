@@ -1,12 +1,13 @@
-//! The P2P kernels whose block set-ups Helmholtz CHA.24 changed, per call on one thread
+//! The P2P kernels whose block set-ups Helmholtz CHA.24 measured, per call on one thread
 //! (docs/helmholtz/tasks/CHA.24.md). Prints Markdown on stdout.
 //!
-//! Until CHA.24 the block set-up of `P2pKernel::evaluate_many` and of the Helmholtz family's P2P
-//! (charges and dipoles) loaded its targets, potentials and gradients through closures over the
-//! vector layer that LLVM kept out of line on x86_64, every load an intrinsic called once per block
-//! of target vectors. This times those kernels per call, so that two builds (`main` and the
-//! branch) give the set-up's cost per call as the difference of their times, against the kernel's
-//! work at each source count.
+//! On x86_64 the block set-ups of `P2pKernel::evaluate_many` and of the Helmholtz family's P2P
+//! (charges and dipoles, with gradients) load their targets, potentials and gradients through
+//! closures over the vector layer that LLVM keeps out of line, every load an intrinsic called once
+//! per block of target vectors; CHA.24 moved AVX-512's `evaluate_many` set-up into loops and kept
+//! the others (loops moved their source loops' registers). This times those kernels per call, so
+//! that two builds give a change's cost per call as the difference of their times, against the
+//! kernel's work at each source count, and their bits as equal hashes.
 //!
 //! For each precision of `--precision` (default f32,f64), each ISA this machine runs (`--isa` to
 //! choose one), each source count of `--sources` (default 8, 64, 1728) and one leaf of `--targets`

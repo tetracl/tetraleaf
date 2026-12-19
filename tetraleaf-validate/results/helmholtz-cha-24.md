@@ -7,7 +7,8 @@ only), B = the branch. Release builds, rustc 1.99.0, every BLAS thread variable 
   form on every ISA and kernel; its AVX-512 `p2p_many` and Laplace entry points are the final branch's instruction for
   instruction): `build tests blocks leaf d9`. Job 694020 (node-c11a-008, 9 min): B = 07c7ceef (the final code), `ISA=avx512 build tests
   blocks`.
-- **locust** (GH200, Neoverse-V2, NEON), 2026-12-19: B = 97a774c2 (the loop form), then B = 4bf52767 (NEON's set-ups `main`'s),
+- **locust** (GH200, Neoverse-V2, NEON; shared, its load logged per launch, no other user's process in `ps`; the script has no
+  quiet gate), 2026-12-19: B = 97a774c2 (the loop form), then B = 4bf52767 (NEON's set-ups `main`'s),
   `ISA=neon build blocks d9` with D9 at `--rhs 4`.
 
 Raw outputs `~/projects/fmm-archive/kathleen/runs/cha-24-k1/`, `…/cha-24-k2/`, `~/projects/fmm-archive/locust/runs/cha-24-loops/`,
@@ -23,8 +24,9 @@ Raw outputs `~/projects/fmm-archive/kathleen/runs/cha-24-k1/`, `…/cha-24-k2/`,
   real and complex), on AVX2 and AVX-512, and AVX-512's `load3` in L2P with gradients. NEON has none.
 - **Measured per call** (§1): the loop form of the set-ups removes the calls, and B − A is their cost per call where the
   source loop's code is unchanged. At 8 sources the out-of-line set-up costs `p2p_many` 0.28–1.34× of B's call and the
-  Helmholtz gradients 0.08–0.38×; at 64 sources `p2p_many` 0.10–0.27× on AVX-512. But the loop form changes LLVM's register
-  allocation in the source loop: the Helmholtz family with gradients ran 1–16 % slower at 64 and 1,728 sources on both x86 ISAs
+  Helmholtz gradients up to 0.38× (−0.030 to +0.383); at 64 sources `p2p_many` 0.10–0.27× on AVX-512. But the loop form changes LLVM's register
+  allocation in the source loop: the Helmholtz family with gradients ran up to 16 % slower at 64 and 1,728 sources on both x86 ISAs (most rows slower,
+  a few up to 1.5 % faster at 64)
   (AVX-512 f64 complex dipoles −0.159), AVX2's `p2p_many` 2.0–4.5 % at 1,728, and on NEON, where nothing was out of line,
   `p2p_many` with gradients 14–18 % at every size (its source loops 310 → 360 instructions; D9 failed at `--rhs 4`).
 - **Removed where it costs** (the plan's reading: kept `main`'s form where B is slower than A's spread at 1,728 sources):
@@ -44,7 +46,8 @@ Raw outputs `~/projects/fmm-archive/kathleen/runs/cha-24-k1/`, `…/cha-24-k2/`,
 64 targets; positive: the loop form faster, so the out-of-line set-up's cost where the source loop is unchanged; "*": |A − B|
 beyond A's spread. Kinds: `laplace` (`evaluate`, unchanged on AVX2; the control), `many 4`/`many 8` (`evaluate_many`, 4 and 8
 vectors), `helmholtz q`/`cq` (real and complex charges, k = 2), `helmholtz d`/`cd` (real and complex dipoles), `yukawa d`
-(κ = 2). Every row's bits equal between A and B.
+(κ = 2). Every row's bits equal between A and B (`cha-24-tables.py blocks`: "equal" on all 288 rows, 0 "DIFFER"; locust
+96 rows, both runs).
 
 | ISA | precision | kind | outputs | 8 sources | 64 sources | 1728 sources |
 | --- | --- | --- | --- | ---: | ---: | ---: |
@@ -139,7 +142,7 @@ out-of-line set-up's at 8 sources (§1, the loop form's gain there) against what
 
 | entry points | set-up out of line at 8 sources | the loop form at 64 / 1,728 sources | kept |
 | --- | --- | --- | --- |
-| AVX2 `p2p_many_*` (4 entry points) | 0.28–0.44× of a call | −0.010 to +0.062 / −0.045 to +0.003 (gradients −0.020 to −0.045, beyond A's spread) | `main`'s closures |
+| AVX2 `p2p_many_*` (4 entry points) | 0.28–0.44× of a call | −0.010 to +0.062 / −0.045 to +0.003 (gradients −0.020 to −0.045, three of four beyond A's spread) | `main`'s closures |
 | AVX2 `p2p_helmholtz_*`, `p2p_helmholtz_dipoles_*` with gradients (16) | 0.075–0.163× | −0.051 to +0.008 / −0.054 to −0.001 | `main`'s closures |
 | AVX-512 the same (16) | −0.030 to +0.383× | −0.142 to +0.015 / −0.159 to −0.026 | `main`'s closures |
 
@@ -152,9 +155,9 @@ opaque barrier after the set-up; the record's "Members").
 ## 3. The final AVX-512 code (Kathleen job 694020)
 
 (A − B) ÷ B as in §1, AVX-512 only, B = 07c7ceef (the final code); every row's bits equal between A and B; 256 tetraleaf-simd
-tests pass. `p2p_many` (the loop set-up, `block_many_avx512`): +0.55 to +1.34 at 8 sources, +0.09 to +0.27 at 64, +0.006 to
+tests pass; `cha-24-tables.py blocks` prints "equal" on all 96 rows. `p2p_many` (the loop set-up, `block_many_avx512`): +0.55 to +1.34 at 8 sources, +0.09 to +0.27 at 64, +0.006 to
 +0.042 at 1,728. The Helmholtz family's f64 entry points differ from `main`'s through `load3` alone (their set-ups `main`'s):
-−0.041 to −0.016 at 8 sources, −0.034 to +0.006 at 64, −0.018 to +0.002 at 1,728. That is within this run's noise: AVX-512's
+−0.041 to −0.005 at 8 sources, −0.034 to +0.006 at 64, −0.018 to +0.002 at 1,728. That is within this run's noise: AVX-512's
 f32 Helmholtz entry points and every `laplace` row's f32 entry points are `main`'s instruction for instruction and read
 −0.071 to +0.012 at 8 sources and −0.016 to +0.001 at 64 (code placement, the binaries' other functions having moved).
 
@@ -249,4 +252,25 @@ The final NEON code (B = 4bf52767):
 `entry_points.py dump`/`diff`, `main` (397aedc0) against the branch (07c7ceef), the release test binaries of tetraleaf-simd, the M6
 (aarch64) and `--target x86_64-apple-darwin`:
 
-__DISASM__
+Default settings (`main` 397aedc0 against the final 07c7ceef):
+- aarch64 (NEON, scalar): 90 functions identical, none differing.
+- x86_64: 154 identical, 30 differing, all AVX-512: `p2p_many_f32`, `_f64` and their `_gradient` (the loop set-up; 2142 → 1970,
+  2217 → 2444, 1905 → 1781, 2016 → 2002 instructions), and through `load3` alone `leaf_l2p_f32_gradient`, `_f64_gradient`,
+  `p2p_f64`, `p2p_f64_gradient`, `p2p_dipoles_f64`, `_gradient`, `p2p_yukawa_f64`, `_gradient`, `p2p_yukawa_dipoles_f64_*` and the
+  16 f64 `p2p_helmholtz_*` (the same instruction counts but two). Every AVX2 entry point and every AVX-512 f32 entry point but
+  `p2p_many_f32*` and `leaf_l2p_f32_gradient` is `main`'s.
+- `entry_points.py calls`: 26 functions on `main`, 14 on the branch (AVX2 `p2p_many_*`; the Helmholtz family's charges and dipoles
+  with gradients, and their potential-only `p2p_helmholtz_f32`, `_f64`, `p2p_helmholtz_dipoles_f32`, `_f64` dispatch entries, on
+  AVX2 and AVX-512).
+
+The measured binaries against the final code: Kathleen job 694019's B (97a774c2; its tetraleaf-simd that of fa605878) and
+07c7ceef have identical AVX-512 `p2p_many_*`, `p2p_f64*`, `p2p_dipoles_f64*` and `leaf_l2p_*_gradient` (`diff` of the two dumps),
+so its D9 rows and its AVX-512 `p2p_many` and L2P rows measure the final code. locust's final run (4bf52767) differs from
+07c7ceef in NEON's `p2p_many_f32` and `p2p_many_f64` without gradients only (one block-control instruction; the D9 runs take
+gradients), and 07c7ceef's NEON code is `main`'s.
+
+One codegen unit (`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`, both sides): aarch64 86 functions identical; x86_64 174 identical, 10
+differing, all AVX-512 (`p2p_many_*`, and through `load3` `leaf_l2p_*_gradient`, `p2p_f32`, `p2p_f64`, `p2p_dipoles_f32`, `_f64`).
+There `entry_points.py calls` lists 39 functions on `main` (LLVM outlines more, Laplace's own `p2p_*` set-ups on AVX2 and AVX-512
+among them) and 25 on the branch: AVX-512's `p2p_many` and L2P entries gone, every other one `main`'s. The release builds take the
+default settings.

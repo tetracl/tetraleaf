@@ -1038,11 +1038,11 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
 
 /// [`block_many`] on AVX-512, its set-up in loops, not closures through
 /// `core::array::from_fn`, which LLVM kept out of line there, every load an intrinsic called
-/// (Helmholtz CHA.24; crate CLAUDE.md, "Inlining check"): 0.14–0.27× of a call at 64 sources,
-/// 0.77–1.34× at 8. The source loop and the stores are [`block_many`]'s, operation for
+/// (Helmholtz CHA.24; crate CLAUDE.md, "Inlining check"): the loops 0.09–0.27× of a call faster
+/// at 64 sources, 0.55–1.34× at 8. The source loop and the stores are [`block_many`]'s, operation for
 /// operation (the same bits; `src/arch/tests.rs` checks every K and group). Elsewhere
 /// `block_many` keeps its closures: NEON calls nothing out of line and the loops cost its
-/// source loops 14–17 % with gradients, AVX2's 2–4.5 % at 1,728 sources (CHA.24's runs,
+/// source loops 14–18 % with gradients, AVX2's 2–4.5 % at 1,728 sources (CHA.24's runs,
 /// tetraleaf-validate/results/helmholtz-cha-24.md); a copy keeps their code `main`'s.
 #[inline(always)]
 #[expect(

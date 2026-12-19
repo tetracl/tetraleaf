@@ -2,7 +2,7 @@
 """tools/helmholtz/tasks/cha-24-tables.py: the tables of Helmholtz CHA.24's runs (docs/helmholtz/tasks/CHA.24.md), from the
 outputs of tools/helmholtz/tasks/cha-24-runs.sh. The stage `leaf` is CH4.9d's: tools/helmholtz/tasks/ch4-9d-tables.py leaf.
 
-    python3 tools/helmholtz/tasks/cha-24-tables.py <stage> <out-dir>      (stage: blocks, costs, d9; <out-dir> the runs'
+    python3 tools/helmholtz/tasks/cha-24-tables.py <stage> <out-dir>      (stage: blocks, costs, sizes, d9; <out-dir> the runs'
                                                                           root, holding blocks/ and d9/)
     python3 tools/helmholtz/tasks/cha-24-tables.py selftest
 

@@ -35,6 +35,8 @@ a source loop):
 NEON has none (its intrinsics are aarch64's baseline).
 
 ## Changes
+As planned at the start, superseded by the runs (the final change is under "Members and checkpoints", 07c7ceef: only AVX-512's
+`p2p_many` set-up, as `block_many_avx512`, and AVX-512's `load3`):
 - `tetraleaf-simd/src/arch/p2p.rs`: `block_many`'s set-up in loops over zero-initialised arrays (the same loads, so the same
   bits); `block` for several planes (QP > 1 or OP > 1, the Helmholtz family) the same, its source loop and stores moved into
   `sources_and_store` (`#[inline(always)]`), which the one-plane path calls after CH2.4b's set-up, kept as it was. Measured
@@ -97,7 +99,7 @@ a source loop; the timings show it (the loop counts in the record).
 - locust (B = 97a774c2): the loop form cost NEON's `p2p_many` with gradients 14–18 % per call at every size (source loops
   310 → 360 instructions) and failed D9 at `--rhs 4` (+4.7 %, +6.0 %). 4bf52767: the loop form on AVX2 and AVX-512 only; locust
   rerun: D9 passes (0.997×, 0.999×).
-- Kathleen job 694019 (B = 97a774c2): the loop form slowed the Helmholtz family's gradients 1–16 % at 64 and 1,728 sources
+- Kathleen job 694019 (B = 97a774c2): the loop form slowed the Helmholtz family's gradients up to 16 % at 64 and 1,728 sources
   on AVX2 and AVX-512 and AVX2's `p2p_many` 2.0–4.5 % at 1,728 (beyond A's spread), and sped AVX-512's `p2p_many` at every
   size; D9 passes (0.929–0.984×); L2P with gradients on AVX-512 0.91–1.00×; 256 simd tests pass. Two forms tried on the
   disassembly (the gradients alone in loops; `black_box` after the set-up) kept the source loops' changes.

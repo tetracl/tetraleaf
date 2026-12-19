@@ -1686,7 +1686,7 @@ item is removed only where the task names it.
   by-hand run at 2, 4 and 8 ranks fits a stated bound, or the bound and tetraleaf-exec `CLAUDE.md`'s instruction updated to what it
   takes. *Needs:* none. *Machines:* Kathleen (correctness). Off the lanes.
 - [x] **CHA.24 Intrinsics out of line on x86.** Measured per call (`p2p_blocks`): the out-of-line set-ups cost 0.08–1.34× of a call
-  at 8 sources, but the loop form moved the source loops' registers (Helmholtz gradients 1–16 % slower at 64–1,728 sources,
+  at 8 sources, but the loop form moved the source loops' registers (Helmholtz gradients up to 16 % slower at 64–1,728 sources,
   AVX2's `p2p_many` 2–4.5 % at 1,728, NEON's `p2p_many` 14–18 %); so only AVX-512's `p2p_many` (0.09–0.27× faster at 64) and
   `load3` changed, 14 functions remain named with their costs; NEON and AVX2 `main`'s code, D9 passes (Kathleen 0.93–0.98×,
   locust). Report `tetraleaf-validate/results/helmholtz-cha-24.md`, record `docs/helmholtz/tasks/CHA.24.md`; decisions taken as

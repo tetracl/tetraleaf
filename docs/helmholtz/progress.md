@@ -10514,8 +10514,8 @@ request, using this template:
   (Kathleen jobs 694019, 694020; locust two runs).
 - **Findings:**
   - The out-of-line set-ups cost a fixed 0.1–1.8 µs per call (`p2p_many` 0.28–1.34× of a call at 8 sources, Helmholtz
-    gradients 0.08–0.38×), but writing them as loops moved LLVM's register allocation in the source loops: the Helmholtz
-    family's gradients 1–16 % slower at 64 and 1,728 sources on AVX2 and AVX-512, AVX2's `p2p_many` 2–4.5 % at 1,728, and NEON's
+    gradients up to 0.38×), but writing them as loops moved LLVM's register allocation in the source loops: the Helmholtz
+    family's gradients up to 16 % slower at 64 and 1,728 sources on AVX2 and AVX-512, AVX2's `p2p_many` 2–4.5 % at 1,728, and NEON's
     `p2p_many` with gradients 14–18 % (nothing was out of line there; D9 failed at `--rhs 4` until NEON kept `main`'s form).
   - AVX-512's `p2p_many` gained at every size (0.55–1.34× at 8 sources, 0.09–0.27× at 64, 0.006–0.042× at 1,728); `load3`
     sped L2P with gradients 0.91–1.00×.
