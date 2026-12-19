@@ -1034,10 +1034,11 @@ CH4.8a, CH4.8b and H4.G condensed at its second run (2026-11-25), in full in `gi
 - [x] **CH4.9c Laplace's P2M and L2P by SIMD kernels.** `tetraleaf_simd::LeafKernel` under `P2pChoice` (`Reference` unchanged): L2P
   the reference's bits, P2M new bits within its contract (taken as recommended); P2M 0.25–0.38× (Kathleen), 0.73–0.90× (locust),
   the evaluation 0.88–1.01×; D9 passes (one CUDA row repeat not run). Report `tetraleaf-validate/results/helmholtz-group-f.md`, record `docs/helmholtz/tasks/group-f.md` (group F, #421).
-- [ ] **CH4.9d L2P's lanes on AVX-512.** Added at group F (its report §3): `LeafKernel::l2p` runs 1.01–1.07× the scalar reference on
-  Kathleen (0.82–0.87× on locust), while P2M gains 3–4×. *Done when:* the cause measured (the lane-major buffers' traffic, the
-  divisions of the recurrence, the contraction's broadcasts) and L2P below the reference's time on AVX-512, its bits the
-  reference's. *Needs:* none. *Machines:* Kathleen. Off the list.
+- [x] **CH4.9d L2P's lanes on AVX-512.** The cause: the gradient's contractions ran in a closure through `core::array::from_fn`,
+  compiled without AVX2/AVX-512, every intrinsic a call (not the buffers, divisions or broadcasts); fixed by direct calls, bits
+  unchanged. L2P 0.24–0.25× the reference on one thread (AVX2 0.43–0.44×), the FMM's L2P kind 0.31–0.33× the reference's and
+  Laplace's evaluation 0.80–0.94× `main`'s (Kathleen job 694009); follow-up CHA.24. Report
+  `tetraleaf-validate/results/helmholtz-ch4-9d.md`, record `docs/helmholtz/tasks/CH4.9d.md`.
 - [x] **H4.G Gate.** `/milestone-gate H4`. Report `docs/helmholtz/gates/H4.md`, reviews
   `docs/reviews/2026-11-24-H4.md` and `docs/reviews/2026-11-25-H4.md`. The first run (#258, 2026-11-24)
   kept H4 open for CH4.8; the second (#262, 2026-11-25) found the condition met on both machine

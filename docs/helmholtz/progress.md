@@ -10480,3 +10480,27 @@ request, using this template:
 - **Coordination:** Kathleen `singlenode` beside fmm-solo-ch4-0m's job (one slot each, by message); locust unowned, held
   12:01–12:26 in the ledger.
 - **Follow-ups:** none.
+
+## 2026-12-19: CH4.9d L2P's lanes on AVX-512
+- **Done** (`/next-task CH4.9d`, a solo session, Kathleen only): the cause found in the x86_64 disassembly and measured, and
+  fixed in `tetraleaf-simd/src/arch/leaf.rs` (the three components as direct calls, never a closure over the layer);
+  `entry_points.py calls` (intrinsics called out of line); the MPI-free example `laplace_leaf`. Report
+  `tetraleaf-validate/results/helmholtz-ch4-9d.md`, record `docs/helmholtz/tasks/CH4.9d.md` (Kathleen job 694009).
+- **Findings:**
+  - The cause was none of the roadmap's three suspects: the gradient's contractions ran in a closure passed to
+    `core::array::from_fn` inside an `#[inline(always)]` body; the closure inherits no target feature, LLVM inlined it into
+    `core`'s generic, compiled without AVX2/AVX-512, and every intrinsic there was a call. NEON (baseline) was unaffected.
+  - One thread on `main`: L2P with gradients 0.91–0.98× the reference on AVX-512 (AVX2 1.55–1.65×), the potential-only path
+    0.23–0.25×; on the branch 0.24–0.25× (AVX2 0.43–0.44×), bits equal.
+  - The FMM (cube, N = 10⁷, 1 × 40): the L2P kind 0.28–0.31× `main`'s, 0.31–0.33× the reference's; Laplace's evaluation
+    0.80–0.94× `main`'s.
+  - A first fix with a closure called three times was outlined the same way; the rule went to tetraleaf-simd's `CLAUDE.md`.
+- **Checks:** see the PR (the M6: fmt, Clippy (both architectures for tetraleaf-simd), docs, tetraleaf-simd's tests and its
+  ignored ones, the workspace tests at opt-level 1, the MPI list at 2 and 4 ranks; Kathleen: tetraleaf-simd's tests with the
+  ignored ones on AVX2 and AVX-512).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the fix in the leaf module only (the rest CHA.24); the
+  `kinds` stage as D9 for the changed kernels; no locust run (NEON only inlined); the bits by the tests and the example, as
+  `scaling --kinds` checks no errors.
+- **Laplace:** its L2P and P2M kernels changed code, not bits (`tests/leaf.rs`, `laplace_leaf`); every other entry point of
+  tetraleaf-simd identical to `main`'s (both architectures, default and one codegen unit); its evaluation faster.
+- **Follow-ups:** CHA.24 (the remaining out-of-line intrinsics: `p2p_many` and the Helmholtz P2P set-ups, AVX-512's `load3`).

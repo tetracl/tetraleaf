@@ -100,10 +100,17 @@ Risk: a closure written inline might still be outlined by LLVM; the `calls` chec
   inherits no target feature.
 
 ## Pending runs
-- Kathleen job 694009 (`singlenode`, 3 h, slow nodes excluded; submitted 2026-12-19 13:08): `run.sbatch
-  'tools/helmholtz/tasks/ch4-9d-runs.sh ../detached-3efc2bb2 . /scratch/scratch/ucahtbe/fmm/runs/ch4-9d build tests leaf
-  kinds'`, A = `src/detached-3efc2bb2` (`main` 3efc2bb2), B = `src/tbetcke_h-ch4-9d` (4ac3e6f7). Output
-  `/scratch/scratch/ucahtbe/fmm/runs/ch4-9d/`, log `logs/tetraleaf-run-694009.out`. Decides the acceptance (all of it).
+None. Done: Kathleen job 694009 (node-c11a-122, 26 min; build, tests, leaf, kinds; A 3efc2bb2, B 4ac3e6f7). Raw outputs
+`~/projects/fmm-archive/kathleen/runs/ch4-9d/`. Report `tetraleaf-validate/results/helmholtz-ch4-9d.md`.
+
+## Results
+- The cause measured (report §1–§2): on `main` L2P with gradients 0.91–0.98× the reference on AVX-512 (AVX2 1.55–1.65×) while
+  the potential-only path, sharing buffers, divisions and broadcasts, ran 0.23–0.25× (0.39–0.40×); the branch's 0.24–0.25×
+  (0.43–0.44×), bits equal at every ISA and degree.
+- The acceptance (report §3): the FMM's L2P kind 0.305–0.331× the reference's (R) and 0.28–0.31× `main`'s at p = 3–18, 1 × 40;
+  Laplace's evaluation 0.80–0.94× `main`'s; the other kinds within 0.95–1.05×.
+- Bits: `tests/leaf.rs` on Kathleen (scalar, AVX2, AVX-512; 256 tetraleaf-simd tests with the ignored ones) and the M6
+  (scalar, NEON); `laplace_leaf`'s bit check on every ISA and degree.
 
 ## Open questions
 None (standing rule, 2026-12-17).
@@ -114,3 +121,9 @@ None (standing rule, 2026-12-17).
    this PR (recommended; standing rule, 2026-12-17).
 2. D9: the `kinds` stage stands for it (the changed entry points' only callers are P2M and L2P), with the entry-point diff
    showing every other entry point unchanged (recommended; standing rule, 2026-12-17).
+3. NEON: no locust run. NEON's leaf entry points changed only by inlining the gradient's contractions that `main` called
+   through one outlined closure (its intrinsics inline in both; bits equal, the M6's tests), so no slowdown is expected
+   and the task's machine is Kathleen (recommended; standing rule, 2026-12-17).
+4. The bits in the FMM: `scaling --kinds` checks no errors, so the plan's "kinds' errors of A and B equal" is replaced by
+   `tests/leaf.rs` and `laplace_leaf`'s check on every ISA (a departure from the plan's reading, recorded; recommended;
+   standing rule, 2026-12-17).
