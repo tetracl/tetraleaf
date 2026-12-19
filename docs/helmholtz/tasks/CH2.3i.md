@@ -84,8 +84,24 @@ N = 10⁵ ≤ `--full-max`), on every case of the verification set; the box boun
 - Constraint 1: untouched.
 - Risk: n̄ also tightens volume trees that do not need it (W3@2); its cost is the sparse trees' only, reported.
 
+## Decisions taken as recommended (standing rule, 2026-12-17)
+1. The mend: option 1 (the factor on sparse trees) over option 2 (a limit alone) and option 3 (a larger c on every tree).
+2. Its constants: n_c = 3.3 (the calibration trees' least n̄, W3@16's 3.33 rounded down so that it keeps its bits), β = 2.5 (the
+   M6 grid: W1@2 at κD = 1000 needs a factor between 4 and 8; 2.5 gives 10.1). A κ dependence not taken (no rule separated it).
+3. The 10⁻⁸ miss of W1@2 at κD = 1000 (1.26 ε): the exponential M2L's range (`RESOLVING_MIN_TOLERANCE`), not the degrees; stated
+   as a limit of the defaults, follow-up CH2.3j (Auto's choice there moves dense trees too).
+4. The cost on volume trees (W3 at 2 and 4 points per leaf, within before): recorded, follow-up CH2.3k, with complex k on
+   sparse trees (not run).
+5. The waves' floor found during the grid: the release harness was rebuilt mid-grid; the launches after the rebuild were rerun
+   with `--sparse-leaves off` (`h-*`), the earlier `g-w1n2-*` outputs discarded.
+
+## Runs (done)
+- The M6 (accuracy, by hand; `~/projects/fmm-archive/m6/ch2-3i/`): the level studies (`a-*`, `c-*`, `d-*`), level 7's raises
+  (`b-*`), W1@4 under the term as fitted (`g-w1n4-*`), the grid (`h-*`).
+- Kathleen 694016 (node-c11a-019, 1 × 40; `ch2-3i-runs.sh verify before`; `~/projects/fmm-archive/kathleen/ch2-3i/k1/`).
+
 ## Pending runs
-The M6 grid (running).
+None.
 
 ## Open questions
 None (the standing rule).

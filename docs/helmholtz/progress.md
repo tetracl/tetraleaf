@@ -10505,3 +10505,31 @@ request, using this template:
   tetraleaf-simd's ISA modules identical to `main`'s (both architectures, default and one codegen unit; x86_64 on the M6's
   cross-build); its evaluation faster on AVX-512 (NEON's changed leaf entry points not timed).
 - **Follow-ups:** CHA.24 (the remaining out-of-line intrinsics: `p2p_many` and the Helmholtz P2P set-ups, AVX-512's `load3`).
+
+## 2026-12-19: CH2.3i Yukawa's degrees on trees sparser than the calibration's
+- **Done** (`/next-task CH2.3i`, a solo session, the M6 and Kathleen): Yukawa's term multiplied by max(1, n_c / n̄)^β on trees
+  whose mean source points per occupied leaf n̄ lies below n_c = 3.3, β = 2.5 (`SparseLeaves`, `CH2_3I_SPARSE`,
+  `DegreeRule::for_leaves`, n̄ all-reduced once in the build for the degrees and the spacing clause; `DegreeRule::CH2_3H` the rule
+  before; the harness's `--rule ch2-3h`, `--sparse-leaves`). Record `docs/helmholtz/tasks/CH2.3i.md`, report
+  `tetraleaf-validate/results/helmholtz-ch2-3i.md` (Kathleen 694016; the M6 by hand).
+- **Findings:**
+  - The cause: the deepest level with an M2L. On W1@2 at κD = 1000 level 7 (κ a 6.8, p 26) holds all of ∇φ's error (597 → 0.23 ε
+    raised alone); at κD = 300 levels 6 and 7. The near rules and the leaves' operators hold none. The term was fitted on trees of
+    n̄ ≥ 3.33, whose deepest M2L level the damping relieves.
+  - The need: the scale × 4–8 at κD = 1000 (grid on the M6); none at κD ≤ 100.
+  - Verification (64 launches: W1, W3 at 2 and 4 points per leaf, κD 30–1000, both densities, six ε): worst box 59.7 ε (before 7
+    above 100 ε, up to 597; W1@4 at κD = 1000 123.6 ε), every run within ε but W1@2 at κD = 1000, 10⁻⁸ (1.26 ε before and after).
+  - That miss is the waves' range: level 7's waves keep their tolerance at 10⁻⁸ (`RESOLVING_MIN_TOLERANCE`), so ∇φ floors at
+    1.26·10⁻⁸ at any degree; RCR there 0.31 ε. Stated as a limit of the defaults (CH2.3j).
+  - Cost (one launch each, reported): evaluation 1.27–1.64× (geometric means) on the sparse trees, at most 6.1× (W3@2, Batched's
+    ceiling passed); W3 did not need it (CH2.3k).
+- **Tests:** `the_term_on_sparse_trees`, the named rules' fields (`CH2_3H`, `CALIBRATED`'s factor); `check_sparse_leaves` in
+  `helmholtz_yukawa` (the degrees `for_leaves`', above CH2.3h's on a 1.27-point sphere, within the bound; a dense tree bit for bit;
+  2 threads and the one-rank FMM bit for bit); the flags' parse.
+- **Checks:** the M6: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1, the six Helmholtz MPI executables at
+  2 and 4 ranks, `repo-checks.py`. Kathleen 694016 (accuracy). Nothing pending.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): option 1 of the plan; n_c and β from the grid; the 10⁻⁸ miss a
+  stated limit; W3's cost recorded. The decision table's row "CH2.3i"; proposal §3.5 amended.
+- **Laplace:** not touched.
+- **Follow-ups:** CH2.3j (the waves below their range), CH2.3k (the factor on volume trees; complex k on sparse trees), both off
+  the list.
