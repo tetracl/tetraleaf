@@ -117,7 +117,7 @@ was added and what was measured, in the task record that added it (Laplace: `doc
   `TableChoice::new` is `with_m2l_degrees` at q = p; the exponential M2L's `shift` is `shift_add` from
   zero but for the sign of a zero; the gather, Legendre steps and scatter of `s2f_modes` and `f2r_modes`
   are `s2f`'s and `f2r`'s code, bit for bit (the φ step between differs, to rounding); the potentials with
-  gradients are those without.
+  gradients are those without; several vectors by columns (`scratch_for`, CH9.2a) are each vector's call with `scratch()`.
 - The interpolated diagonal tables call libm (`atan2`, `sin`, `exp`): the same on every thread and rank
   of a run, not bit for bit between libms.
 - A change meant to keep the tables' bits shows it: `tests/helmholtz/parts.rs`'s ignored
@@ -169,8 +169,9 @@ Laplace (records `docs/phase2/T*.md`, `docs/phase6/T13-plane-wave-m2l.md`):
 
 Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; tests in `tests/helmholtz/`):
 - RCR tables (CH3.1a; two degrees CH6.1h; contributions CH4.0i; some level pairs' translations alone,
-  `TableChoice::translation_levels`, CH8.3): `helmholtz`; `main.rs` (against `rcr` within 2e-13 × max(1, |k̂| a) in
-  the FMM-weighted measure), `contribution.rs`, `parts.rs`' `the_translations_of_some_level_pairs_alone`.
+  `TableChoice::translation_levels`, CH8.3; several vectors by columns, `scratch_for`, CH9.2a): `helmholtz`; `main.rs`
+  (against `rcr` within 2e-13 × max(1, |k̂| a) in the FMM-weighted measure), `contribution.rs`, `parts.rs`'
+  `the_translations_of_some_level_pairs_alone`, `columns.rs` (every vector the one-vector call's bits).
 - The device's arrays (CH7.1a): `helmholtz::device`; `device_arrays.rs` (the three steps restated from them, the
   applications bit for bit). Keep them in step with `translate`'s order.
 - Yukawa's tables (CH2.1a; Batched and Classes CH2.1d1): `helmholtz`, "Yukawa"; `yukawa.rs`.

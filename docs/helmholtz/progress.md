@@ -10586,3 +10586,24 @@ request, using this template:
   factor on complex k. The decision table's row "CH2.3k"; proposal §3.5 amended.
 - **Laplace:** not touched.
 - **Follow-ups:** CH2.3j's line gains complex k's 10⁻⁸ miss (an Also); no new task.
+
+## 2026-12-19: CH9.2a The RCR translations by columns
+- **Done** (`/next-task CH9.2`, a solo session, the M6 and Kathleen): CH9.2 split into CH9.2a (this) and CH9.2b (the P2P of
+  several vectors and the `v8-*` reruns). For a call of m > 1 vectors `HelmholtzTables`' `translate` (M2L, the pair
+  contributions, M2M, L2L) runs each step once per pair over the m · planes columns, the columns innermost, in groups of up to
+  `COLUMN_VECTORS` = 8 vectors (`HelmholtzTables::scratch_for`; the operator's per-thread scratch takes it): each rotation,
+  y-block entry and coaxial entry read once, every value the one-vector form's operations in its order. Record
+  `docs/helmholtz/tasks/CH9.2.md`, report `tetraleaf-validate/results/helmholtz-ch9-2.md` §1 (Kathleen 694093).
+- **Findings:** on `v8-w3-100` at 10⁻³ (4 × 10, AVX-512, medians of three) the RCR levels 4 and 5 take 2.31× and 2.17× less
+  (1.776 → 0.770 s, 7.309 → 3.374 s), M2M and L2L 2.8× less, the evaluation 21.94 → 16.98 s; 8 vectors now cost 6.5× one
+  (7.8× before), P2P (11.3 s) the rest: CH9.2b. Checksums equal to `main`'s with 8 vectors and with one.
+- **Tests:** `tetraleaf-tables/tests/helmholtz/columns.rs` (M2L, contributions, M2M, L2L by columns against each vector's
+  one-vector call, bit for bit: real, complex and imaginary k, one and two planes, stored and per-call blocks, raised degrees,
+  m 2–11, f64 and f32; any scratch the same bits; a mutation of one product's order caught); the FMM's `check_vectors` and
+  `check_rcr_split` (m = 2, by pairs and boxes).
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1, the Helmholtz
+  MPI executables at 2 and 4 ranks, `repo-checks.py`).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the roadmap's row "CH9.2": the split; the column form for
+  every m > 1 in groups of at most 8; no §10 row now.
+- **Laplace:** not touched (the Helmholtz `translate` alone; Laplace's tables, `rotation` and drivers unchanged).
+- **Follow-ups:** CH9.2b (on the roadmap).
