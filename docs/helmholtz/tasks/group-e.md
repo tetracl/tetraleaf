@@ -148,7 +148,9 @@ Each `<question>: <option> (recommended; standing rule, 2026-12-17)`.
   Δ median within A's spread (largest f64 p = 3 +1.50 ms against 3.11, f32 p = 8 +1.06 against 1.65), errors equal on
   every row; raw outputs `~/projects/fmm-archive/kathleen/group-e/d9/`. Draft PR #424.
 - Kathleen 693843: **done** (2,948 s): `check.sbatch root strict`, every step passed (fmt, Clippy, examples, test, doc,
-  workspace Clippy and tests). Kathleen 693848 `mpi.sbatch 1 2 4 8`: running.
+  workspace Clippy and tests). Kathleen 693848: **done** (3,762 s, node-c11a-097): `mpi.sbatch 1 2 4 8`, the MPI list at
+  1, 2, 4 and 8 ranks, every executable passed.
+- **Nothing pending**: the Kathleen ledger line removed; the PR marked ready.
 - locust D9 host: **done** 2026-12-18 23:44–23:53 (PID 952257, `GATE=1`): every row within A's spread, errors equal, no
   repeat; raw `~/projects/fmm-archive/locust/group-e/d9/`; report §3. Ledger hold removed, the queue messaged.
 - dps31: **done** 2026-12-18 23:20: `helmholtz_device` (CUDA, release, `--include-ignored`) at 1 rank passed (235 s), and

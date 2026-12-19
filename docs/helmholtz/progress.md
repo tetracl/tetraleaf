@@ -10344,7 +10344,7 @@ request, using this template:
 - **Checks:** see the PR.
   - The M6: fmt; Clippy of plan, exec and validate; plan's unit tests and docs; `mpi_regressions` and `helmholtz_yukawa`
     at 1, 2 and 4 ranks (opt-level 1); `repo-checks.py`.
-  - Kathleen: `check.sbatch root strict` (693843, every step passed) and `mpi.sbatch 1 2 4 8`.
+  - Kathleen: `check.sbatch root strict` (693843) and `mpi.sbatch 1 2 4 8` (693848), every step passed.
   - dps31: CUDA `helmholtz_device` at 1, 2 and 4 ranks, and `mpi_exec` with `cuda` at 2 and 4.
   - D9 on Kathleen (693842) and locust.
 - **Decisions:** E-1 to E-7, taken as recommended under the standing rule (2026-12-17); none to the user.
