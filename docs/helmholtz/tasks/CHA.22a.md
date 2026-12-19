@@ -56,9 +56,10 @@ sender's inverse cycles. Kathleen job 693690 at N = 10⁶: 2 ranks of a random s
 - No change to `tetraleaf-exec` (its `run` calls `forward_into`, `forward`, `backward_into` as they are).
 
 ## Tests that prove it
-- Unit (`src/redistribute_tests.rs`, no MPI): `check_simulated` (1–5 simulated ranks, random and hand-made routing)
-  runs both representations, the gathers between slices and the cycles in place, bit for bit, chunk widths 1–7; the
-  local receiver's test against the cycles kept.
+- Unit (`src/redistribute_tests.rs`, no MPI): `gathers_between_slices_move_chunks_as_the_cycles_in_place` (random and
+  identity permutations, chunk widths 0–7: the gathers into a slice and into a new vector against the cycles in place, bit
+  for bit; it replaces CHA.22's local receiver test, the local path being the same gathers); `check_simulated` (1–5
+  simulated ranks, random and hand-made routing, width 3) runs both representations on every pack and unpack.
 - `tests/mpi_regressions/redistribution.rs`' `check_paths` (CI at 2 and 4 ranks, by hand 1, 2, 4, 8): every scenario and
   input distribution, the library's `forward`, `forward_into`, `backward`, `backward_into` and the timed variants bit for
   bit `with_full_paths`', per_item 1, 3, 4 and now 7 (the generic slice width); the dense all-to-all-v oracle and the
@@ -107,14 +108,30 @@ other session runs).
 - Plan: 9500e47b.
 - Code: the gathers and the full path's cycles, unit tests, `check_paths` width 7, docs (1c345cc9). `mpi_regressions` at 1,
   2, 4, 8 ranks on the M6 passed at 1c345cc9.
+- Kathleen job 693981 (node-c11a-038, at 1c345cc9; A = `main` 8b600320): the parts at 2 and 40 (7 repeats) and D9 normal
+  and aligned; locust 12:01–12:24: D9 host and CUDA, the parts at 2 and 40. Every call faster but Kathleen's backward of a
+  random share at 40 ranks (1.62 → 1.84 ms); D9 every row overlapping or faster, errors equal, on both machines.
+- Self-review (one subagent pass): no code defect; `check_paths`' doc, the plan's test wording and `new`'s peak (the keys
+  held twice) noted. fa350d48: the send buffers collected by the gather (no fill with default values), `new` skips its copy
+  where in send order, the docs.
+- Kathleen job 694001 (node-c11a-037) and locust (12:24), the parts at 2 and 40 at fa350d48, 21 repeats: the same picture,
+  Kathleen's 40-rank random-share backward 1.73 → 1.92 ms, locust's 1.23 → 1.02. Report
+  `tetraleaf-validate/results/helmholtz-cha-22a.md`.
+- Mac at 1c345cc9: fmt, Clippy (default and workspace), docs, `cargo test --workspace` at opt-level 1 (93 executables), doc
+  tests, the MPI list at 2 and 4 ranks (36 launches), `repo-checks.py`; at fa350d48 the same, and `mpi_regressions` at 1,
+  2, 4, 8 (see the progress entry).
+
+## Decisions taken as recommended (standing rule, 2026-12-17), added at the runs
+4. The gathers adopted in both directions, against the plan's reading (a call slower anywhere keeps the cycles): Kathleen's
+   backward of a random share at 40 ranks reads +0.19 ms (+11 %, 25k items per rank, both runs), while backward saves
+   11.3–22.6 ms in Kathleen's other cases and is faster in every locust case; a change of reading after the data with that
+   margin, the measured option (standing rule, 2026-12-17). No per-size choice: no data places a crossover.
+5. The send buffers collected by the gather (`Vec<[T; N]>::into_flattened`, no `unsafe`) rather than filled with default
+   values first; the receive scratch stays zero-filled (MPI writes into an initialised slice; a scratch kept across calls
+   needs `unsafe` or a type-erased cache, decision 2): recommended; standing rule, 2026-12-17.
 
 ## Pending runs
-- Kathleen job 693981 (`singlenode`, at 1c345cc9; A = `main` 8b600320 in `src/detached-8b600320`): steps (1) parts 2 40
-  into `/scratch/scratch/ucahtbe/fmm/runs/cha-22a/kathleen-parts`, (2) D9 `STAGES=anchor`, (3) `STAGES=aligned`, both into
-  `runs/cha-22a/kathleen-d9`. Decides the gathers (Kathleen) and Kathleen's D9.
-- locust (started 2026-12-19 12:01, detached; log `/data/ucahtbe/logs/cha-22a-locust.log`): `GATE=1 group-a-anchor.sh` (A
-  `/data/ucahtbe/fmm/detached-8b600320`, B the branch tree) into `/data/ucahtbe/runs/cha-22a/locust-d9`, then parts 2 40
-  into `runs/cha-22a/locust-parts`. Decides locust's D9 and the gathers there.
+None.
 
 ## Open questions
 None.

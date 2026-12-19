@@ -10430,3 +10430,35 @@ request, using this template:
 - **Deviations:** A22 first ran random charges (rerun on the constant density); CH6.1i's pair chain not rerun (the plan).
 - **Laplace:** no code touched.
 - **Follow-ups:** none new.
+
+## 2026-12-19: CHA.22a The redistribution's pack and unpack out of place on ranks that exchange
+- **Done** (`/next-task CHA.22a`, a solo session off the lanes): tetraleaf-plan's `Redistribution` keeps each side's
+  permutation as index arrays (slots and their inverse, `Order::Gathers`); where items move, `forward` and `backward`
+  collect the send buffer by one gather from the caller's slice and gather what arrives out of a receive scratch into the
+  caller's slice; `with_full_paths` converts to the cycles and runs every part as before (the oracle). CHA.22's local path
+  is the same gathers without the exchange. tetraleaf-exec unchanged. Record `docs/helmholtz/tasks/CHA.22a.md`, report
+  `tetraleaf-validate/results/helmholtz-cha-22a.md`.
+- **Findings:**
+  - N = 10⁶, the slowest rank's median of 21: Kathleen 2 ranks forward 7.9–11.6 → 4.1–5.4 ms, backward 29.0–44.0 →
+    13.4–21.5 ms; 40 ranks rank 0 forward 10.2 → 5.5, backward 35.8 → 24.4 ms. locust 2 ranks forward 8.7–11.7 → 2.1–2.7,
+    backward 20.4–24.9 → 5.2–6.5 ms; 40 ranks rank 0 6.6 → 3.8 and 16.4 → 3.9 ms.
+  - One call slower: Kathleen's backward of a random share at 40 ranks (25k items per rank), 1.73 → 1.92 ms (+11 %, both
+    runs); locust's 1.23 → 1.02. Adopted in both directions against the plan's reading (decision 4).
+  - Kathleen rank 0 at 40 ranks backward keeps 24.4 ms: the 32 MB scratch's zero fill 4.8 ms and an exchange 4 ms slower
+    into fresh pages than into the caller's warm slice; the gather 10.9 against the cycles' 26.2 ms.
+  - D9 (the one-rank evaluation, CHA.22's local path): Kathleen normal and aligned, locust host and CUDA, every row
+    overlapping or faster, errors equal.
+  - Memory: 8 bytes per item kept on each side whose order moves (the cycles: at most 6); per call a receive scratch
+    beside the send buffer; `new` holds its routed keys twice where items move (32 bytes per item at its peak).
+- **Checks:** the M6: fmt, Clippy (default and workspace), docs, `cargo test --workspace` at opt-level 1, doc tests, the MPI
+  list at 2 and 4 ranks (36 launches), `repo-checks.py`, `mpi_regressions` at 1, 2, 4, 8; Kathleen jobs 693981, 694001;
+  locust 12:01–12:26.
+- **Decisions:** 1–5 of the record, taken as recommended (standing rule, 2026-12-17); 4 the measured option against the
+  plan's stated reading, with its margin.
+- **Self-review** (one subagent pass): no code defect; its notes (`check_paths`' doc, the plan's test wording, `new`'s
+  peak) fixed in fa350d48, with the send buffers built by the gather.
+- **Laplace:** `redistribute.rs` on its path (constraint 1): outputs bit for bit (`check_paths` against the full path,
+  exec's tests unchanged), D9 overlapping or faster on Kathleen and locust.
+- **Coordination:** Kathleen `singlenode` beside fmm-solo-ch4-0m's job (one slot each, by message); locust unowned, held
+  12:01–12:26 in the ledger.
+- **Follow-ups:** none.
