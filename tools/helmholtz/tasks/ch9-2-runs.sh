@@ -14,6 +14,12 @@
 #           binary of BINS (`name=path …`, default `branch=<the tree's build>`), LAUNCHES (default 3) rounds, the
 #           binaries' order reversed every other round, one setting per launch, SPLIT (default 4x10) ranks × threads,
 #           two evaluations each (the second read): <name>-<vectors>-<round>.md with compare's "Levels" table.
+#   groups  CH9.2b's group sizes: for each `vg,vgg` of GROUPS (default `4,2 8,4 8,8`), sets every vector ISA's
+#           `HELMHOLTZ_VG`, `YUKAWA_VG` to vg and `HELMHOLTZ_VG_GRADIENT`, `YUKAWA_VG_GRADIENT` to vgg in the tree's
+#           `tetraleaf-simd/src/arch/{neon,avx2,avx512}.rs` (IN PLACE: run it only in a synced copy, which the next
+#           sync restores; the files are restored at the end), builds `p2p_blocks` and runs it on one core
+#           (`taskset -c 2` on Linux) per ISA of ISAS (default the machine's: avx512 avx2 on x86_64, neon on
+#           aarch64) at BLOCK_SOURCES (default 64,1728): groups-<vg>-<vgg>-<isa>.md
 # The problem files (`<name>.bin`, `<name>-v8.bin`) and the sampled direct sums are those of CH9.1's store
 # (FMM3D_STORE, default $TETRALEAF_KATHLEEN_ROOT/fmm3d/store); a missing problem is written by the first binary.
 # DRY_RUN prints the launches only. Each launch writes <out-dir>/<name>.md and .err and a line in <out-dir>/runs.log.
@@ -82,9 +88,46 @@ do_levels() {
     done
 }
 
+do_groups() {
+    local files=(tetraleaf-simd/src/arch/neon.rs tetraleaf-simd/src/arch/avx2.rs tetraleaf-simd/src/arch/avx512.rs)
+    local isas=${ISAS:-} saved g vg vgg isa pin=
+    if [ -z "$isas" ]; then
+        case $(uname -m) in
+        x86_64) isas="avx512 avx2" ;;
+        *) isas=neon ;;
+        esac
+    fi
+    [ "$(uname)" = Linux ] && pin="taskset -c 2"
+    saved=$(mktemp -d)
+    cp "${files[@]}" "$saved/"
+    for g in ${GROUPS:-4,2 8,4 8,8}; do
+        vg=${g%,*} vgg=${g#*,}
+        for f in "${files[@]}"; do
+            sed -i.bak -E "s/^(pub\(crate\) const (HELMHOLTZ|YUKAWA)_VG: usize = )[0-9]+;/\1$vg;/;
+                s/^(pub\(crate\) const (HELMHOLTZ|YUKAWA)_VG_GRADIENT: usize = )[0-9]+;/\1$vgg;/" "$f" && rm -f "$f.bak"
+        done
+        grep -h "_VG.*: usize" "${files[@]}" | sort | uniq -c >> "$out/runs.log"
+        cargo build --release -p tetraleaf-validate --example p2p_blocks >> "$out/build.log" 2>&1 || {
+            note "groups $g: build failed"
+            continue
+        }
+        for isa in $isas; do
+            # Word splitting of the pinning prefix is intended.
+            # shellcheck disable=SC2086
+            $pin "$target/p2p_blocks" --isa "$isa" --sources "${BLOCK_SOURCES:-64,1728}" > "$out/groups-$vg-$vgg-$isa.md"
+            note "groups $g $isa exit $?"
+        done
+    done
+    for f in "${files[@]}"; do
+        cp "$saved/$(basename "$f")" "$f"
+    done
+    rm -rf "$saved"
+}
+
 for stage in "$@"; do
     case $stage in
     levels) do_levels ;;
-    *) echo "ch9-2-runs.sh: unknown stage $stage (levels)" >&2 && exit 1 ;;
+    groups) do_groups ;;
+    *) echo "ch9-2-runs.sh: unknown stage $stage (levels groups)" >&2 && exit 1 ;;
     esac
 done
