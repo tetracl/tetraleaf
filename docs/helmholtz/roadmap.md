@@ -333,6 +333,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | Group E | CHA.8 (C22), CH2.3e, CH8.6c's choices | the plan's decisions E-1 to E-7 (`docs/helmholtz/tasks/group-e.md`) | group E | – | taken as recommended 2026-12-18 (the standing rule; no question to the user): E-1 CH8.6c closed, not built; E-2 the zero levels an exchange option (`ExchangeOptions::zero_levels`); E-3 no box of a zero level a need of R (R chosen among the rest); E-4 the reduction's and the assigned locals' zero levels left out too; E-5 a zero level's exchange makes no call; E-6 `exchange_zeros` kept as the measurement and oracle; E-7 the split's layout `src/exchange/*.rs` |
 | CH4.0m | Auto's Batched term on one-block levels | option 1 of the plan (`docs/helmholtz/tasks/CH4.0m.md`): a level of at most 64 boxes runs Rotation, every class and kind | CH4.0m | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): the rule over an m* refit (option 2) or m̂ at narrowed blocks (option 3), on every machine class and kind of k; the measured cost at 1 × 1 (W3 kD = 10, 1.30×) accepted, since the choice reads no thread count; no follow-up |
 | CH2.3i | Yukawa's degrees on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3i.md`): the term's scale × max(1, 3.3/n̄)^{2.5} | CH2.3i | CH2.3j, CH2.3k | taken as recommended 2026-12-19 (the standing rule; no question to the user): the factor over a limit stated alone (option 2) or a larger c on every tree (option 3); n_c and β read from the M6 grid (need 4–8 at n̄ = 1.31; β = 2.5 gives 10.1); the 10⁻⁸ miss stated as the waves' limit (CH2.3j); W3's cost recorded (CH2.3k) |
+| CH2.3k | the factor on volume trees; complex k on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3k.md`): the factor where the occupied boxes' growth per level (from level 3) is below g_c = 6 | CH2.3k | CH2.3j (Also) | taken as recommended 2026-12-19 (the standing rule; no question to the user): the growth test over the cost kept (option 2) or the leaves' occupied volume (option 3); g_c from the census before the runs; the growth read from level 3 (the self-review); complex k's 10⁻⁸ miss at 30 + 1000i stated as the waves' floor and added to CH2.3j, no factor on complex k (no gated miss) |
 | CHA.24 | Where the set-ups of `p2p_many` and the Helmholtz P2P take loops | the plan's reading (`docs/helmholtz/tasks/CHA.24.md`, decisions 0–3): the loop form only where it costs nothing at 1,728 sources | CHA.24 | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): AVX-512's `p2p_many` in loops (`block_many_avx512`) and `load3` by three loads; AVX2's `p2p_many` and the Helmholtz family's set-ups on AVX2 and AVX-512 keep `main`'s closures (14 functions out of line, named with their costs, the list not empty against the plan's expectation); NEON `main`'s; Laplace's one-plane `block` `main`'s; the inlined closures elsewhere left |
 
 ## HR: RLST's FFTW interface and its adoption
@@ -564,12 +565,13 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   density, ε = 10⁻⁸: level 7's waves keep their tolerance at `RESOLVING_MIN_TOLERANCE` (10⁻⁸), so ∇φ floors at 1.26 ε whatever the
   degree; RCR there 0.31 ε. *Done when:* Auto takes RCR (or a tighter quadrature) on a level whose ε_l lies below the waves' range
   by more than a measured factor, that tree within ε, the dense trees' changes measured (errors and time, Kathleen) or none.
+  Also (CH2.3k §4): complex k, W1@2 at kD = 30 + 1000i, 10⁻⁸, ∇φ 3.14 ε at the samples (levels 6–7 on the waves, ∇φ 3.2·10⁻⁸ at
+  every ε from 10⁻⁵; Rotation at the same degrees 0.088 ε): the same floor under the complex term's ε_l.
   *Needs:* CH2.3i. *Machines:* Kathleen. Off the list.
-- [ ] **CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees.** CH2.3i §6–§7: n̄ does not tell a surface from a
-  volume, so W3 at 2 and 4 points per leaf (within before) pays 1.33–1.64× (at most 6.1×) for nothing; complex k's term has no
-  factor and no sparse tree was run. *Done when:* a global count that separates them (the occupied boxes' growth by level) read by
-  the factor, or the cost stated as kept; complex k's sparse W1 trees run, within target or mended. *Needs:* CH2.3i. *Machines:*
-  Kathleen. Off the list.
+- [x] **CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees.** The factor only where the occupied boxes grow
+  by less than 6 per level (`TreeShape`, `CH2_3K_SPARSE`; surfaces 3.7–4.7, volumes 8): W3's sparse trees CH2.3i's `before` and W1's
+  CH2.3i's `verify` bit for bit (192 runs). Complex k on W1@2, @4 within target but kD = 30 + 1000i at 10⁻⁸ (3.14 ε, the waves'
+  floor: CH2.3j). Report `helmholtz-ch2-3k.md`, record `tasks/CH2.3k.md` (taken as recommended, 2026-12-19).
 - [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#420): without gradients no term (`PotentialDegrees::Plateau`,
   Yukawa on the plateau, complex k at Re(k) a): φ ≤ 0.19 ε, worst box ≤ 16.4 ε on every class, the evaluation 0.87×; A23: complex k's
   term without the ramp (`CH2_3H_COMPLEX`), ∇φ ≤ 0.75 ε, box ≤ 62 ε. Report `tetraleaf-validate/results/helmholtz-group-d.md` §3–§4,
