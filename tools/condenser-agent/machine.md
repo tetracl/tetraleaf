@@ -35,28 +35,34 @@ and Cargo directories, temporary and cache paths, the FFTW library paths,
 one BLAS thread, the MPI test stack and the opt-level 1 test profile.
 Each source tree uses Cargo's own local target directory.
 
-From Bash or Zsh at the local workspace root, copy a committed revision into a new
-directory. This refuses to overwrite an existing checkout. Reuse a
-previously completed copy of the same revision by skipping the transfer.
+Run these examples in Bash or Zsh at the local workspace root. Skip
+the transfer only for an already completed copy of the same revision.
+The temporary directory keeps incomplete copies out of the final path.
+The rename refuses to replace another checkout.
 
 ```sh
-set -euo pipefail
-rev=$(git rev-parse --verify HEAD)
-git archive "$rev" | ssh condenser-agent "
-    set -eu
-    cd /data/tetraleaf
-    . ./env.sh
-    mkdir src-$rev
-    cd src-$rev
-    tar -xf -
-"
+(
+    set -euo pipefail
+    rev=$(git rev-parse --verify HEAD)
+    git archive "$rev" | ssh condenser-agent "
+        set -eu
+        cd /data/tetraleaf
+        . ./env.sh </dev/null
+        test ! -e src-$rev
+        stage=\$(mktemp -d .incoming.XXXXXXXX)
+        trap 'rm -rf -- \"\$stage\"' EXIT
+        tar -xf - -C \"\$stage\"
+        mv -nT \"\$stage\" src-$rev
+        test ! -d \"\$stage\"
+    "
+)
 ```
 
-Run the following from the same local shell. Expect `detected: avx512`.
+Run the checks for the current commit. Expect `detected: avx512`.
 The ISA test reports other supported paths as well.
 
 ```sh
-ssh condenser-agent "
+rev=$(git rev-parse --verify HEAD) && ssh condenser-agent "
     set -eu
     cd /data/tetraleaf
     . ./env.sh
@@ -68,7 +74,10 @@ ssh condenser-agent "
 "
 ```
 
-For a toolchain bump, source the same environment in the new copy and
-run `rustup show active-toolchain` and `cargo --version` at its root.
-Confirm the version agrees with the pin before testing. If the data
-mount or environment is missing, stop before building.
+For a toolchain bump, rerun the Rust setup on the VPS. Source
+`. /data/tetraleaf/env.sh` before entering the new copy. At its root,
+unset any `RUSTUP_TOOLCHAIN` override, run
+`rustup toolchain install --profile minimal --component rustfmt,clippy`
+to read the local pin, then check `rustup show active-toolchain` and
+`cargo --version` against the pin. Stop before building if the versions
+differ or the data mount or environment is missing.

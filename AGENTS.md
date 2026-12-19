@@ -130,8 +130,8 @@ follow it.
   Keep all writes on `/data`. Use Kathleen for MPI, large jobs, NUMA and
   checks tied to its hardware.
 - All timings, including D9, run only on the GH200 and the Slurm cluster.
-  The development Mac and secondary CUDA workstation are for correctness
-  only. Use the machine guides under `tools/` and coordinate a single
+  The Mac, secondary CUDA workstation and private AVX-512 VPS are for
+  correctness only. Use the machine guides under `tools/` and coordinate a single
   timing campaign per machine. On the shared GH200 check for competing
   builds and runs and load below 3 on three samples a minute apart, then
   monitor load throughout. Leave other projects' processes alone.
