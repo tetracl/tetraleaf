@@ -104,10 +104,17 @@ other session runs).
    rule, 2026-12-17.
 
 ## Members (checkpoints)
-- Plan: this commit.
+- Plan: 9500e47b.
+- Code: the gathers and the full path's cycles, unit tests, `check_paths` width 7, docs (1c345cc9). `mpi_regressions` at 1,
+  2, 4, 8 ranks on the M6 passed at 1c345cc9.
 
 ## Pending runs
-None yet.
+- Kathleen job 693981 (`singlenode`, at 1c345cc9; A = `main` 8b600320 in `src/detached-8b600320`): steps (1) parts 2 40
+  into `/scratch/scratch/ucahtbe/fmm/runs/cha-22a/kathleen-parts`, (2) D9 `STAGES=anchor`, (3) `STAGES=aligned`, both into
+  `runs/cha-22a/kathleen-d9`. Decides the gathers (Kathleen) and Kathleen's D9.
+- locust (started 2026-12-19 12:01, detached; log `/data/ucahtbe/logs/cha-22a-locust.log`): `GATE=1 group-a-anchor.sh` (A
+  `/data/ucahtbe/fmm/detached-8b600320`, B the branch tree) into `/data/ucahtbe/runs/cha-22a/locust-d9`, then parts 2 40
+  into `runs/cha-22a/locust-parts`. Decides locust's D9 and the gathers there.
 
 ## Open questions
 None.
