@@ -96,46 +96,57 @@ fn max_per_item_keeps_every_count_in_i32() {
 }
 
 #[test]
-fn a_local_receiver_reorders_between_slices_as_the_cycles_in_place() {
-    // Helmholtz CHA.22: one pass from the caller's slice (a gather by origin forward,
-    // by slot backward) gives the bits of a copy reordered in place by the cycles.
+fn gathers_between_slices_move_chunks_as_the_cycles_in_place() {
+    // Helmholtz CHA.22a: one pass between two slices (a gather by source to the target
+    // order, by slot back) gives the bits of a copy reordered in place by the cycles, for
+    // every chunk width, the arrays' 1–4 and the slices' beyond.
     let mut rng = SplitMix64::new(13);
     for n in 0..60 {
-        let nleaves = 1 + rng.below(8);
-        let mut leaves: Vec<u32> = (0..n).map(|_| rng.below(nleaves) as u32).collect();
-        if n % 7 == 3 {
-            leaves.sort_unstable();
+        let slots = if n % 7 == 3 {
+            (0..n as u32).collect()
+        } else {
+            rng.permutation(n)
+        };
+        let identity = slots.iter().enumerate().all(|(a, &s)| s as usize == a);
+        let gathers = Order::new(slots.clone());
+        assert_eq!(gathers.is_identity(), identity, "n = {n}");
+        match &gathers {
+            Order::Identity => assert!(identity, "n = {n}"),
+            Order::Gathers {
+                slots: kept,
+                sources,
+            } => {
+                assert_eq!(*kept, slots, "n = {n}");
+                for (a, &s) in slots.iter().enumerate() {
+                    assert_eq!(sources[s as usize] as usize, a, "the inverse, n = {n}");
+                }
+            }
+            Order::Cycles(_) => panic!("a new order keeps gathers"),
         }
-        let positions: Vec<u32> = (0..n as u32).collect();
-        let local = Receiver::new(vec![n], &positions, &leaves, nleaves, true);
-        let in_place = Receiver::new(vec![n], &positions, &leaves, nleaves, false);
-        assert_eq!(local.origins, in_place.origins, "n = {n}");
-        assert_eq!(local.leaf_counts, in_place.leaf_counts, "n = {n}");
-        assert!(matches!(local.order, Order::Slots(_)));
-        let sorted = leaves.is_sorted();
-        assert_eq!(local.is_identity(), sorted, "n = {n}");
-        assert_eq!(in_place.is_identity(), sorted, "n = {n}");
-        if sorted {
-            assert_eq!(local.order, Order::Slots(Vec::new()), "identity: no slots");
-        }
+        let mut in_place = gathers.clone();
+        in_place.keep_cycles();
+        assert_eq!(in_place, Order::Cycles(Cycles::new(&slots)), "n = {n}");
+        assert_eq!(in_place.is_identity(), identity, "n = {n}");
+
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         for size in [0, 1, 2, 3, 4, 5, 7] {
             let values: Vec<f64> = (0..n * size).map(|i| i as f64 + 0.25).collect();
-            let mut unpacked = values.clone();
-            in_place.unpack(&mut unpacked, size);
-            let mut scattered = vec![f64::NAN; n * size];
-            local.forward_local(&values, &mut scattered, size);
-            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-            assert_eq!(bits(&scattered), bits(&unpacked), "n = {n}, size = {size}");
+            let mut applied = values.clone();
+            in_place.apply(&mut applied, size);
+            let mut to = vec![f64::NAN; n * size];
+            gathers.gather_to(&values, &mut to, size);
+            assert_eq!(bits(&to), bits(&applied), "n = {n}, size = {size}");
+            let gathered = gathers.gathered_to(&values, size);
+            assert_eq!(bits(&gathered), bits(&applied), "n = {n}, size = {size}");
 
-            let mut packed = values.clone();
-            in_place.pack(&mut packed, size);
-            let mut gathered = vec![f64::NAN; n * size];
-            local.backward_local(&values, &mut gathered, size);
-            assert_eq!(bits(&gathered), bits(&packed), "n = {n}, size = {size}");
+            let mut unapplied = values.clone();
+            in_place.apply_inverse(&mut unapplied, size);
+            let mut back = vec![f64::NAN; n * size];
+            gathers.gather_back(&values, &mut back, size);
+            assert_eq!(bits(&back), bits(&unapplied), "n = {n}, size = {size}");
+            let gathered = gathers.gathered_back(&values, size);
+            assert_eq!(bits(&gathered), bits(&unapplied), "n = {n}, size = {size}");
         }
-        let mut converted = local.clone();
-        converted.keep_cycles();
-        assert_eq!(converted, in_place, "the full path's cycles, n = {n}");
     }
 }
 
@@ -162,7 +173,8 @@ fn all_to_all_v<T: Copy>(sends: &[Vec<T>], counts: &[Vec<usize>], size: usize) -
 /// Route every rank's `items` as `Redistribution::new` does, with the exchange of
 /// (position, leaf) simulated, and check the grouping by leaf, the order within a leaf,
 /// the counts, the origins, and that `forward` then `backward` of payloads that name
-/// their origin is the identity.
+/// their origin is the identity, both by the gathers between slices and by the cycles in
+/// place (Helmholtz CHA.22a), with the same values.
 fn check_simulated(items: &[Items], nleaves: &[usize]) {
     let nranks = items.len();
     let senders: Vec<Sender> = items
@@ -179,13 +191,12 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
         .iter()
         .zip(&senders)
         .map(|(items, sender)| {
-            let mut values: Vec<u32> = items
+            let values: Vec<u32> = items
                 .iter()
                 .enumerate()
                 .flat_map(|(position, &(_, leaf))| [position as u32, leaf])
                 .collect();
-            sender.pack(&mut values, 2);
-            values
+            sender.packed(&values, 2)
         })
         .collect();
     let arrived = all_to_all_v(&routed, &send_counts, 2);
@@ -194,9 +205,14 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
             let counts = (0..nranks).map(|r| send_counts[r][d]).collect();
             let positions: Vec<u32> = arrived[d].chunks(2).map(|c| c[0]).collect();
             let leaves: Vec<u32> = arrived[d].chunks(2).map(|c| c[1]).collect();
-            Receiver::new(counts, &positions, &leaves, nleaves[d], false)
+            Receiver::new(counts, &positions, &leaves, nleaves[d])
         })
         .collect();
+    let with_cycles = |order: &Order| {
+        let mut order = order.clone();
+        order.keep_cycles();
+        order
+    };
 
     // The expected received order: by leaf, then by (origin rank, position).
     for (d, receiver) in receivers.iter().enumerate() {
@@ -222,39 +238,65 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
         assert_eq!(receiver.len(), expected.len());
     }
 
-    // forward: three values per item naming its origin.
+    // forward: three values per item naming its origin; the gathers into the send buffer
+    // and out of the arrivals, and the cycles on a copy in place.
     let payload = |r: usize, p: usize| [r as u64, p as u64, (r * 1000 + p) as u64];
-    let sends: Vec<Vec<u64>> = items
+    let payloads: Vec<Vec<u64>> = items
+        .iter()
+        .enumerate()
+        .map(|(r, items)| (0..items.len()).flat_map(|p| payload(r, p)).collect())
+        .collect();
+    let sends: Vec<Vec<u64>> = payloads
         .iter()
         .zip(&senders)
-        .enumerate()
-        .map(|(r, (items, sender))| {
-            let mut values: Vec<u64> = (0..items.len()).flat_map(|p| payload(r, p)).collect();
-            sender.pack(&mut values, 3);
-            values
+        .map(|(values, sender)| {
+            let send = sender.packed(values, 3);
+            let mut in_place = values.clone();
+            with_cycles(&sender.order).apply(&mut in_place, 3);
+            assert_eq!(send, in_place, "forward's pack");
+            send
         })
         .collect();
-    let mut received = all_to_all_v(&sends, &send_counts, 3);
-    for (d, (receiver, received)) in receivers.iter().zip(&mut received).enumerate() {
-        receiver.unpack(received, 3);
+    let arrived = all_to_all_v(&sends, &send_counts, 3);
+    let mut received = Vec::with_capacity(nranks);
+    for (d, (receiver, arrived)) in receivers.iter().zip(arrived).enumerate() {
+        let mut gathered = vec![u64::MAX; arrived.len()];
+        receiver.unpack_from(&arrived, &mut gathered, 3);
+        let mut in_place = arrived;
+        with_cycles(&receiver.order).apply(&mut in_place, 3);
+        assert_eq!(gathered, in_place, "rank {d}: forward's unpack");
         let expected: Vec<u64> = receiver
             .origins
             .iter()
             .flat_map(|&(r, p)| payload(r as usize, p as usize))
             .collect();
-        assert_eq!(*received, expected, "rank {d}: forwarded payload");
+        assert_eq!(gathered, expected, "rank {d}: forwarded payload");
+        received.push(gathered);
     }
 
     // backward: the received payloads back to their origins, in item order.
     let receive_counts: Vec<Vec<usize>> = receivers.iter().map(|r| r.rank_counts.clone()).collect();
-    for (receiver, received) in receivers.iter().zip(&mut received) {
-        receiver.pack(received, 3);
-    }
-    let mut returned = all_to_all_v(&received, &receive_counts, 3);
-    for (r, (sender, returned)) in senders.iter().zip(&mut returned).enumerate() {
-        sender.unpack(returned, 3);
-        let expected: Vec<u64> = (0..items[r].len()).flat_map(|p| payload(r, p)).collect();
-        assert_eq!(*returned, expected, "rank {r}: forward then backward");
+    let sends: Vec<Vec<u64>> = receivers
+        .iter()
+        .zip(&received)
+        .map(|(receiver, values)| {
+            let mut send = vec![u64::MAX; values.len()];
+            receiver.pack_into(values, &mut send, 3);
+            assert_eq!(send, receiver.packed(values, 3), "backward's pack, packed");
+            let mut in_place = values.clone();
+            with_cycles(&receiver.order).apply_inverse(&mut in_place, 3);
+            assert_eq!(send, in_place, "backward's pack");
+            send
+        })
+        .collect();
+    let arrived = all_to_all_v(&sends, &receive_counts, 3);
+    for (r, (sender, arrived)) in senders.iter().zip(arrived).enumerate() {
+        let mut returned = vec![u64::MAX; arrived.len()];
+        sender.unpack_from(&arrived, &mut returned, 3);
+        let mut in_place = arrived;
+        with_cycles(&sender.order).apply_inverse(&mut in_place, 3);
+        assert_eq!(returned, in_place, "rank {r}: backward's unpack");
+        assert_eq!(returned, payloads[r], "rank {r}: forward then backward");
         assert_eq!(sender.len(), items[r].len());
     }
 }

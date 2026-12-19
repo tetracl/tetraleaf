@@ -1,5 +1,5 @@
 //! Measure the time and traffic of `Redistribution::new` and the time of each part of its
-//! `forward` and `backward`, on any number of ranks (Helmholtz CHA.22).
+//! `forward` and `backward`, on any number of ranks (Helmholtz CHA.22, CHA.22a).
 //!
 //! N points uniform in the unit cube (point i from a hash of i, so that every rank can
 //! generate its own share), held all on rank 0, by a seeded random share, or by the ranks
@@ -8,7 +8,8 @@
 //! change rank, the bytes `new` sends (key and position) and its median time; then for
 //! `forward` with `W` (default 1, the charges) and `backward` with `O` (default 4, the
 //! potential and gradient) `f64` per item, on each path (`full`: every part on every rank,
-//! as before CHA.22; `short`: the library's), the median over the repeats of the slowest
+//! as before CHA.22, the reorders in place by cycles; `short`: the library's, the gathers of
+//! CHA.22a where items move), the median over the repeats of the slowest
 //! rank's time of each part (copy, pack, exchange, unpack; `RedistributionTimes`) and of
 //! the whole call, the two paths alternated, and whether their outputs are equal bit for
 //! bit. Nothing is asserted. Run in release mode, under an external timeout, for example:

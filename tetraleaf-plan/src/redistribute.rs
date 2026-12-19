@@ -28,12 +28,15 @@
 //!
 //! Items that stay on their rank are copied, not sent.
 //!
-//! # Paths (Helmholtz CHA.22)
+//! # Paths (Helmholtz CHA.22, CHA.22a)
 //!
-//! A call has four parts: the **copy** of the caller's values into a send buffer, the
-//! **pack** (the buffer reordered by destination rank, in place), the **exchange** along the
-//! routes, and the **unpack** (what arrived reordered into the received order, or for
-//! `backward` into the caller's, in place). A rank leaves out the parts it does not need:
+//! A call has four parts: the **copy** (as before CHA.22a, of the caller's values into a
+//! send buffer; now the allocation of the receive scratch), the **pack** (the caller's
+//! values into the send buffer, grouped by destination rank), the **exchange** along the routes, and the
+//! **unpack** (what arrived into the received order, or for `backward` into the caller's).
+//! The pack and the unpack are each one pass between two slices, a gather by an index array
+//! of the permutation (Helmholtz CHA.22a): into the send buffer from the caller's slice, and
+//! out of a receive scratch into the caller's. A rank leaves out the parts it does not need:
 //!
 //! - A rank that [stays local](Redistribution::stays_local) (every item it sends stays on it,
 //!   every item it receives comes from it: one rank, or the items on their owners) shares no
@@ -44,11 +47,13 @@
 //!   exchange. Where the received order is the caller's, one `copy_from_slice`.
 //! - Elsewhere, values already in send order (a `forward` whose items are grouped by
 //!   destination rank, a `backward` whose received order is the arrival order) are sent
-//!   from the caller's slice, without the copy.
+//!   from the caller's slice, without a send buffer, and values that arrive in the target
+//!   order are received into the caller's slice, without a scratch.
 //!
 //! The values are the full path's bit for bit (a reorder moves values, it computes none).
 //! [`with_full_paths`](Redistribution::with_full_paths) runs every part on every rank, as
-//! before CHA.22: the trusted path and the measurement's baseline;
+//! before CHA.22: a copy into the send buffer and the reorders in place by the
+//! permutations' cycles; the trusted path and the measurement's baseline;
 //! [`forward_into_timed`](Redistribution::forward_into_timed) and
 //! [`backward_into_timed`](Redistribution::backward_into_timed) give each part's time
 //! (`examples/redistribution_cost.rs`).
@@ -88,15 +93,19 @@
 //!
 //! # Memory and traffic
 //!
-//! Per item, `new` keeps at most 6 bytes on its origin (the cycles of the permutation
-//! into the send buffer) and at most 14 bytes on its owner (origin rank and position,
-//! and the cycles of the permutation into the received order; on a local rank its slots,
-//! 4 bytes, none where they are the identity), plus O(P) counts for P ranks; it sends 12
-//! bytes per item (key and position). `forward` and `backward` send `per_item` values per
-//! item, allocate one send buffer of the values they send where the values are not already
-//! in send order (and `forward` and `backward` the returned vector, the `_into` variants
-//! nothing else), and permute in place; a local rank allocates nothing beyond the returned
-//! vector and reads and writes each value once.
+//! Per item, `new` keeps 8 bytes on its origin (the permutation into the send buffer and
+//! its inverse, 4 bytes each; none where it is the identity) and 16 bytes on its owner
+//! (origin rank and position, and the permutation into the received order and its inverse;
+//! 8 where that is the identity), plus O(P) counts for P ranks; it sends 12 bytes per item
+//! (key and position), holding them twice at the peak where its items move (32 bytes per
+//! item). [`with_full_paths`](Redistribution::with_full_paths) keeps the
+//! cycles instead, at most 6 bytes per item on each side. `forward` and `backward` send
+//! `per_item` values per item. Per call they allocate a send buffer of the values they send
+//! where those are not already in send order, and a receive scratch of the values that
+//! arrive where those do not arrive in the target order (and `forward` and `backward` the
+//! returned vector, the `_into` variants nothing else); each pass reads and writes every
+//! value once. A local rank allocates nothing beyond the returned vector and makes one
+//! pass.
 //!
 //! # Example
 //!
@@ -221,17 +230,21 @@ pub struct Redistribution {
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RedistributionTimes {
-    /// The copy of the caller's values into the send buffer.
+    /// The full path's copy of the caller's values into the send buffer; elsewhere the
+    /// allocation of the receive scratch (Helmholtz CHA.22a; the send buffer is allocated
+    /// by its gather, in `pack`).
     pub copy: Duration,
-    /// The send buffer's reorder by destination rank (forward: the sender's; backward: the
-    /// receiver's inverse), in place; on a [local](Redistribution::stays_local) rank,
-    /// backward's one gather from the caller's values into the returned order.
+    /// The full path's reorder of the send buffer by destination rank (forward: the
+    /// sender's; backward: the receiver's inverse), in place; elsewhere the gather of the
+    /// caller's values into the send buffer, and on a [local](Redistribution::stays_local)
+    /// rank backward's one gather from the caller's values into the returned order.
     pub pack: Duration,
     /// The exchange along the routes, own items copied and the others sent point to point.
     pub exchange: Duration,
-    /// The reorder of what arrived (forward: into the received order; backward: into the
-    /// caller's order), in place; on a [local](Redistribution::stays_local) rank,
-    /// forward's one gather from the caller's values into the received order.
+    /// The full path's reorder of what arrived (forward: into the received order; backward:
+    /// into the caller's order), in place; elsewhere the gather out of the receive scratch,
+    /// and on a [local](Redistribution::stays_local) rank forward's one gather from the
+    /// caller's values into the received order.
     pub unpack: Duration,
 }
 
@@ -385,7 +398,7 @@ impl Redistribution {
         }
 
         // Every count and every position now fits `i32`.
-        let mut routed: Vec<Routed> = keys
+        let routed: Vec<Routed> = keys
             .iter()
             .enumerate()
             .map(|(position, &key)| Routed {
@@ -393,9 +406,15 @@ impl Redistribution {
                 position: position as u32,
             })
             .collect();
-        sender.pack(&mut routed, 1);
-        let arrived = routes.exchange(&routed, 1);
-        drop(routed);
+        // Gathered into send order where the items move (both vectors held at once, 32
+        // bytes per item at the peak), else sent as they are.
+        let sent = if sender.is_identity() {
+            routed
+        } else {
+            sender.packed(&routed, 1)
+        };
+        let arrived = routes.exchange(&sent, 1);
+        drop(sent);
 
         let positions: Vec<u32> = arrived.iter().map(|item| item.position).collect();
         let arrival_leaves: Vec<u32> = match pool {
@@ -446,7 +465,7 @@ impl Redistribution {
                 .any(|(r, &count)| r != rank && count != 0)
         };
         let local = !others(&sender.rank_counts) && !others(&receive_counts);
-        let receiver = Receiver::new(receive_counts, &positions, &arrival_leaves, nlocal, local);
+        let receiver = Receiver::new(receive_counts, &positions, &arrival_leaves, nlocal);
 
         Ok(Self {
             routes,
@@ -503,12 +522,14 @@ impl Redistribution {
     /// The same redistribution with every part of [`forward`](Self::forward) and
     /// [`backward`](Self::backward) run on every rank, as before Helmholtz CHA.22: the copy
     /// into a send buffer, the reorders in place and the exchange, also where a rank
-    /// [stays local](Self::stays_local) or its items are already in place. The trusted
+    /// [stays local](Self::stays_local) or its items are already in place, the reorders by
+    /// the cycles of the permutations in place (no gathers, Helmholtz CHA.22a). The trusted
     /// path of the shorter ones and their measurement's baseline: the same bits. Local, no
-    /// communication; a local rank's reorder is converted to the in-place cycles.
+    /// communication; the gathers' index arrays are converted to the cycles.
     #[doc(hidden)]
     pub fn with_full_paths(mut self) -> Self {
-        self.receiver.keep_cycles();
+        self.sender.order.keep_cycles();
+        self.receiver.order.keep_cycles();
         self.full = true;
         self
     }
@@ -542,9 +563,9 @@ impl Redistribution {
     }
 
     /// [`forward`](Self::forward) into `received`, which must hold
-    /// `nreceived() · per_item` values. Allocates at most the send buffer: none on a
-    /// [local](Self::stays_local) rank or where the items are already grouped by
-    /// destination rank.
+    /// `nreceived() · per_item` values. Allocates at most a send buffer (none where the
+    /// items are already grouped by destination rank) and a receive scratch (none where
+    /// they arrive in received order), neither on a [local](Self::stays_local) rank.
     ///
     /// # Collective operation
     /// As [`forward`](Self::forward).
@@ -582,41 +603,85 @@ impl Redistribution {
         let lengths = payload.len() == nsend && received.len() == nreceive;
         let mut times = RedistributionTimes::default();
         let mut clock = Instant::now();
-        if self.local && !self.full {
-            // No route to share: the caller's values straight into the received order.
-            assert!(
-                lengths,
+        if self.full {
+            self.forward_full(payload, per_item, received, lengths, &mut times);
+            return times;
+        }
+        if !lengths {
+            if !self.local {
+                // Take part in the exchange, so that no other rank is stranded.
+                let send = vec![T::default(); nsend];
+                let mut ignored = vec![T::default(); nreceive];
+                self.routes.exchange_into(&send, per_item, &mut ignored);
+            }
+            panic!(
                 "forward: {} payload values for {nsend} and {} received values for {nreceive}",
                 payload.len(),
                 received.len()
             );
-            self.receiver.forward_local(payload, received, per_item);
+        }
+        if self.local {
+            // No route to share: the caller's values (the arrivals, as the sender is the
+            // identity) straight into the received order.
+            self.receiver.unpack_from(payload, received, per_item);
             times.unpack = lap(&mut clock);
             return times;
         }
-        // Items already grouped by destination are sent as the caller holds them.
-        let mut owned: Vec<T>;
-        let send: &[T] = if lengths && !self.full && self.sender.is_identity() {
+        // The send buffer: the caller's values where already grouped by destination, else
+        // gathered into that order in one pass (Helmholtz CHA.22a).
+        let owned: Vec<T>;
+        let send: &[T] = if self.sender.is_identity() {
             payload
         } else {
-            owned = if lengths {
-                payload.to_vec()
-            } else {
-                vec![T::default(); nsend]
-            };
-            times.copy = lap(&mut clock);
-            self.sender.pack(&mut owned, per_item);
+            owned = self.sender.packed(payload, per_item);
             times.pack = lap(&mut clock);
             &owned
         };
-        if lengths {
+        // The arrivals: into `received` where they arrive in received order, else into a
+        // scratch, gathered out of it into the received order in one pass.
+        if self.receiver.is_identity() {
             self.routes.exchange_into(send, per_item, received);
+            times.exchange = lap(&mut clock);
+        } else {
+            let mut arrived = vec![T::default(); nreceive];
+            times.copy = lap(&mut clock);
+            self.routes.exchange_into(send, per_item, &mut arrived);
+            times.exchange = lap(&mut clock);
+            self.receiver.unpack_from(&arrived, received, per_item);
+            times.unpack = lap(&mut clock);
+        }
+        times
+    }
+
+    /// [`forward_into_timed`](Self::forward_into_timed) with every part, as before Helmholtz
+    /// CHA.22: a copy into the send buffer, the reorders in place by the cycles.
+    fn forward_full<T: Equivalence + Copy + Default>(
+        &self,
+        payload: &[T],
+        per_item: usize,
+        received: &mut [T],
+        lengths: bool,
+        times: &mut RedistributionTimes,
+    ) {
+        let nsend = self.sender.len() * per_item;
+        let nreceive = self.receiver.len() * per_item;
+        let mut clock = Instant::now();
+        let mut send = if lengths {
+            payload.to_vec()
+        } else {
+            vec![T::default(); nsend]
+        };
+        times.copy = lap(&mut clock);
+        self.sender.pack(&mut send, per_item);
+        times.pack = lap(&mut clock);
+        if lengths {
+            self.routes.exchange_into(&send, per_item, received);
             times.exchange = lap(&mut clock);
             self.receiver.unpack(received, per_item);
             times.unpack = lap(&mut clock);
         } else {
             let mut ignored = vec![T::default(); nreceive];
-            self.routes.exchange_into(send, per_item, &mut ignored);
+            self.routes.exchange_into(&send, per_item, &mut ignored);
         }
         assert!(
             lengths,
@@ -624,7 +689,6 @@ impl Redistribution {
             payload.len(),
             received.len()
         );
-        times
     }
 
     /// Move `per_item` values of each received item back to its origin, and return them
@@ -654,8 +718,9 @@ impl Redistribution {
     }
 
     /// [`backward`](Self::backward) into `returned`, which must hold `nsent() · per_item`
-    /// values. Allocates at most the send buffer: none on a [local](Self::stays_local) rank
-    /// or where the received order is the arrival order.
+    /// values. Allocates at most a send buffer (none where the received order is the arrival
+    /// order) and a receive scratch (none where the items were already grouped by
+    /// destination rank), neither on a [local](Self::stays_local) rank.
     ///
     /// # Collective operation
     /// As [`backward`](Self::backward).
@@ -693,41 +758,87 @@ impl Redistribution {
         let lengths = results.len() == nsend && returned.len() == nreceive;
         let mut times = RedistributionTimes::default();
         let mut clock = Instant::now();
-        if self.local && !self.full {
-            // No route to share: the results straight back into the caller's order.
-            assert!(
-                lengths,
+        if self.full {
+            self.backward_full(results, per_item, returned, lengths, &mut times);
+            return times;
+        }
+        if !lengths {
+            if !self.local {
+                // Take part in the exchange, so that no other rank is stranded.
+                let send = vec![T::default(); nsend];
+                let mut ignored = vec![T::default(); nreceive];
+                self.routes
+                    .exchange_back_into(&send, per_item, &mut ignored);
+            }
+            panic!(
                 "backward: {} result values for {nsend} and {} returned values for {nreceive}",
                 results.len(),
                 returned.len()
             );
-            self.receiver.backward_local(results, returned, per_item);
+        }
+        if self.local {
+            // No route to share: the results straight back into the arrival order, the
+            // caller's (the sender is the identity).
+            self.receiver.pack_into(results, returned, per_item);
             times.pack = lap(&mut clock);
             return times;
         }
-        // Results already in arrival order are sent as the caller holds them.
-        let mut owned: Vec<T>;
-        let send: &[T] = if lengths && !self.full && self.receiver.is_identity() {
+        // The send buffer: the results where the received order is the arrival order, else
+        // gathered into arrival order in one pass (Helmholtz CHA.22a).
+        let owned: Vec<T>;
+        let send: &[T] = if self.receiver.is_identity() {
             results
         } else {
-            owned = if lengths {
-                results.to_vec()
-            } else {
-                vec![T::default(); nsend]
-            };
-            times.copy = lap(&mut clock);
-            self.receiver.pack(&mut owned, per_item);
+            owned = self.receiver.packed(results, per_item);
             times.pack = lap(&mut clock);
             &owned
         };
-        if lengths {
+        // What comes back: into `returned` where the send order is the caller's, else into
+        // a scratch, gathered out of it into the caller's order in one pass.
+        if self.sender.is_identity() {
             self.routes.exchange_back_into(send, per_item, returned);
+            times.exchange = lap(&mut clock);
+        } else {
+            let mut arrived = vec![T::default(); nreceive];
+            times.copy = lap(&mut clock);
+            self.routes.exchange_back_into(send, per_item, &mut arrived);
+            times.exchange = lap(&mut clock);
+            self.sender.unpack_from(&arrived, returned, per_item);
+            times.unpack = lap(&mut clock);
+        }
+        times
+    }
+
+    /// [`backward_into_timed`](Self::backward_into_timed) with every part, as before
+    /// Helmholtz CHA.22: a copy into the send buffer, the reorders in place by the cycles.
+    fn backward_full<T: Equivalence + Copy + Default>(
+        &self,
+        results: &[T],
+        per_item: usize,
+        returned: &mut [T],
+        lengths: bool,
+        times: &mut RedistributionTimes,
+    ) {
+        let nsend = self.receiver.len() * per_item;
+        let nreceive = self.sender.len() * per_item;
+        let mut clock = Instant::now();
+        let mut send = if lengths {
+            results.to_vec()
+        } else {
+            vec![T::default(); nsend]
+        };
+        times.copy = lap(&mut clock);
+        self.receiver.pack(&mut send, per_item);
+        times.pack = lap(&mut clock);
+        if lengths {
+            self.routes.exchange_back_into(&send, per_item, returned);
             times.exchange = lap(&mut clock);
             self.sender.unpack(returned, per_item);
             times.unpack = lap(&mut clock);
         } else {
             let mut ignored = vec![T::default(); nreceive];
-            self.routes.exchange_back_into(send, per_item, &mut ignored);
+            self.routes
+                .exchange_back_into(&send, per_item, &mut ignored);
         }
         assert!(
             lengths,
@@ -735,7 +846,6 @@ impl Redistribution {
             results.len(),
             returned.len()
         );
-        times
     }
 
     /// Panic, alike on every rank, if `per_item` exceeds the agreed maximum.
@@ -819,6 +929,42 @@ fn gather_arrays<const N: usize, T: Copy>(
     }
 }
 
+/// The chunks `from_chunks` of `from` (chunks of `per_item` values), one after the other,
+/// in a new vector (Helmholtz CHA.22a): [`gather_chunks`] into a vector that is written
+/// once, not first filled with default values.
+fn gathered_chunks<T: Copy>(
+    from: &[T],
+    per_item: usize,
+    from_chunks: impl ExactSizeIterator<Item = usize>,
+) -> Vec<T> {
+    match per_item {
+        0 => Vec::new(),
+        1 => gathered_arrays::<1, T>(from, from_chunks),
+        2 => gathered_arrays::<2, T>(from, from_chunks),
+        3 => gathered_arrays::<3, T>(from, from_chunks),
+        4 => gathered_arrays::<4, T>(from, from_chunks),
+        _ => {
+            let mut to = Vec::with_capacity(from_chunks.len() * per_item);
+            for j in from_chunks {
+                to.extend_from_slice(&from[j * per_item..(j + 1) * per_item]);
+            }
+            to
+        }
+    }
+}
+
+/// [`gathered_chunks`] for chunks of the fixed width `N`.
+fn gathered_arrays<const N: usize, T: Copy>(
+    from: &[T],
+    from_chunks: impl Iterator<Item = usize>,
+) -> Vec<T> {
+    let (from, _) = from.as_chunks::<N>();
+    from_chunks
+        .map(|j| from[j])
+        .collect::<Vec<[T; N]>>()
+        .into_flattened()
+}
+
 /// A permutation σ of chunks, as its cycles, to apply in place: element a moves to σ(a).
 ///
 /// Fixed points are left out, so a permutation that moves nothing costs nothing.
@@ -884,6 +1030,118 @@ fn swap_chunks<T>(values: &mut [T], size: usize, a: usize, b: usize) {
     head[low * size..(low + 1) * size].swap_with_slice(&mut tail[..size]);
 }
 
+/// A permutation σ of chunks from one order to another (chunk a of the first goes to slot
+/// σ(a) of the second), kept for one pass between two slices each way, or as its cycles for
+/// the reorders in place of the full path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Order {
+    /// σ the identity: nothing kept.
+    Identity,
+    /// σ(a) = `slots[a]` and its inverse, `sources[σ(a)] = a` (Helmholtz CHA.22a): a gather
+    /// by `sources` into the second order, by `slots` back into the first.
+    Gathers { slots: Vec<u32>, sources: Vec<u32> },
+    /// The cycles of σ, applied in place ([`Redistribution::with_full_paths`]).
+    Cycles(Cycles),
+}
+
+impl Order {
+    /// The order of σ(a) = `slots[a]`, a permutation of `0..slots.len()`, as gathers.
+    fn new(slots: Vec<u32>) -> Self {
+        if slots.iter().enumerate().all(|(a, &s)| s as usize == a) {
+            return Self::Identity;
+        }
+        let mut sources = vec![0u32; slots.len()];
+        for (a, &s) in slots.iter().enumerate() {
+            sources[s as usize] = a as u32;
+        }
+        Self::Gathers { slots, sources }
+    }
+
+    /// Whether σ is the identity.
+    fn is_identity(&self) -> bool {
+        match self {
+            Self::Identity => true,
+            Self::Gathers { .. } => false,
+            Self::Cycles(cycles) => cycles.elements.is_empty(),
+        }
+    }
+
+    /// Keep the cycles, for the reorders in place.
+    fn keep_cycles(&mut self) {
+        *self = Self::Cycles(match self {
+            Self::Identity => Cycles::new(&[]),
+            Self::Gathers { slots, .. } => Cycles::new(slots),
+            Self::Cycles(cycles) => std::mem::take(cycles),
+        });
+    }
+
+    /// Chunk `sources[s]` of `from` (the first order) to chunk s of `to` (the second), for
+    /// every s, chunks of `size` values: [`apply`](Self::apply) of a copy, in one pass.
+    fn gather_to<T: Copy>(&self, from: &[T], to: &mut [T], size: usize) {
+        match self {
+            Self::Identity => to.copy_from_slice(from),
+            Self::Gathers { sources, .. } => {
+                gather_chunks(from, to, size, sources.iter().map(|&a| a as usize));
+            }
+            Self::Cycles(_) => unreachable!("the full path reorders in place"),
+        }
+    }
+
+    /// Chunk `slots[a]` of `from` (the second order) to chunk a of `to` (the first), for
+    /// every a: [`apply_inverse`](Self::apply_inverse) of a copy, in one pass.
+    fn gather_back<T: Copy>(&self, from: &[T], to: &mut [T], size: usize) {
+        match self {
+            Self::Identity => to.copy_from_slice(from),
+            Self::Gathers { slots, .. } => {
+                gather_chunks(from, to, size, slots.iter().map(|&s| s as usize));
+            }
+            Self::Cycles(_) => unreachable!("the full path reorders in place"),
+        }
+    }
+
+    /// [`gather_to`](Self::gather_to) into a new vector.
+    fn gathered_to<T: Copy>(&self, from: &[T], size: usize) -> Vec<T> {
+        match self {
+            Self::Identity => from.to_vec(),
+            Self::Gathers { sources, .. } => {
+                gathered_chunks(from, size, sources.iter().map(|&a| a as usize))
+            }
+            Self::Cycles(_) => unreachable!("the full path reorders in place"),
+        }
+    }
+
+    /// [`gather_back`](Self::gather_back) into a new vector.
+    fn gathered_back<T: Copy>(&self, from: &[T], size: usize) -> Vec<T> {
+        match self {
+            Self::Identity => from.to_vec(),
+            Self::Gathers { slots, .. } => {
+                gathered_chunks(from, size, slots.iter().map(|&s| s as usize))
+            }
+            Self::Cycles(_) => unreachable!("the full path reorders in place"),
+        }
+    }
+
+    /// Move chunk a of `values` to chunk σ(a), in place (the full path).
+    fn apply<T>(&self, values: &mut [T], size: usize) {
+        match self {
+            Self::Cycles(cycles) => cycles.apply(values, size),
+            Self::Identity | Self::Gathers { .. } => {
+                unreachable!("only the full path reorders in place")
+            }
+        }
+    }
+
+    /// Move chunk σ(a) of `values` to chunk a, in place (the full path).
+    fn apply_inverse<T>(&self, values: &mut [T], size: usize) {
+        match self {
+            Self::Cycles(cycles) => cycles.apply_inverse(values, size),
+            Self::Identity | Self::Gathers { .. } => {
+                unreachable!("only the full path reorders in place")
+            }
+        }
+    }
+}
+
 /// The origin's side of a redistribution: items in caller order to the send buffer,
 /// grouped by destination rank, each group in caller order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -891,7 +1149,7 @@ struct Sender {
     /// Items sent to each rank, this rank included.
     rank_counts: Vec<usize>,
     /// Item i moves to its slot in the send buffer.
-    cycles: Cycles,
+    order: Order,
 }
 
 impl Sender {
@@ -900,7 +1158,7 @@ impl Sender {
         let (rank_counts, slots) = bucket(destinations, nranks);
         Self {
             rank_counts,
-            cycles: Cycles::new(&slots),
+            order: Order::new(slots),
         }
     }
 
@@ -912,17 +1170,28 @@ impl Sender {
     /// Whether the send order is the caller's order: the items already grouped by
     /// destination rank, on one rank always.
     fn is_identity(&self) -> bool {
-        self.cycles.elements.is_empty()
+        self.order.is_identity()
     }
 
-    /// Reorder per-item chunks from caller order to send order, in place.
+    /// Per-item chunks from caller order (`values`) to send order, in one pass into a new
+    /// vector.
+    fn packed<T: Copy>(&self, values: &[T], per_item: usize) -> Vec<T> {
+        self.order.gathered_to(values, per_item)
+    }
+
+    /// Per-item chunks from send order (`arrived`) to caller order (`values`), in one pass.
+    fn unpack_from<T: Copy>(&self, arrived: &[T], values: &mut [T], per_item: usize) {
+        self.order.gather_back(arrived, values, per_item);
+    }
+
+    /// Reorder per-item chunks from caller order to send order, in place (the full path).
     fn pack<T>(&self, values: &mut [T], per_item: usize) {
-        self.cycles.apply(values, per_item);
+        self.order.apply(values, per_item);
     }
 
-    /// Reorder per-item chunks from send order to caller order, in place.
+    /// Reorder per-item chunks from send order to caller order, in place (the full path).
     fn unpack<T>(&self, values: &mut [T], per_item: usize) {
-        self.cycles.apply_inverse(values, per_item);
+        self.order.apply_inverse(values, per_item);
     }
 }
 
@@ -941,27 +1210,10 @@ struct Receiver {
     order: Order,
 }
 
-/// How a [`Receiver`] reorders: in place, or between two slices on a local rank.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Order {
-    /// The cycles of the permutation, applied in place to the exchange's buffer.
-    Cycles(Cycles),
-    /// The slot of every arrival, for one pass between the caller's slices on a rank that
-    /// shares no route (Helmholtz CHA.22); empty where every arrival is in its slot.
-    Slots(Vec<u32>),
-}
-
 impl Receiver {
     /// The receiver of `rank_counts[r]` items from each rank r, arriving in rank order,
-    /// with the origin `positions` and local `leaves` (of `nleaves`) of the arrivals; on a
-    /// `local` rank it keeps the slots, else the cycles.
-    fn new(
-        rank_counts: Vec<usize>,
-        positions: &[u32],
-        leaves: &[u32],
-        nleaves: usize,
-        local: bool,
-    ) -> Self {
+    /// with the origin `positions` and local `leaves` (of `nleaves`) of the arrivals.
+    fn new(rank_counts: Vec<usize>, positions: &[u32], leaves: &[u32], nleaves: usize) -> Self {
         debug_assert_eq!(rank_counts.iter().sum::<usize>(), positions.len());
         debug_assert_eq!(positions.len(), leaves.len());
         let (leaf_counts, slots) = bucket(leaves, nleaves);
@@ -973,18 +1225,11 @@ impl Receiver {
         for ((rank, &position), &slot) in ranks.zip(positions).zip(&slots) {
             origins[slot as usize] = (rank, position);
         }
-        let order = if !local {
-            Order::Cycles(Cycles::new(&slots))
-        } else if slots.iter().enumerate().all(|(a, &s)| s as usize == a) {
-            Order::Slots(Vec::new())
-        } else {
-            Order::Slots(slots)
-        };
         Self {
             rank_counts,
             leaf_counts,
             origins,
-            order,
+            order: Order::new(slots),
         }
     }
 
@@ -995,73 +1240,35 @@ impl Receiver {
 
     /// Whether the received order is the arrival order.
     fn is_identity(&self) -> bool {
-        match &self.order {
-            Order::Cycles(cycles) => cycles.elements.is_empty(),
-            Order::Slots(slots) => slots.is_empty(),
-        }
+        self.order.is_identity()
     }
 
-    /// Keep the cycles, for the reorders in place.
-    fn keep_cycles(&mut self) {
-        if let Order::Slots(slots) = &self.order {
-            self.order = Order::Cycles(Cycles::new(slots));
-        }
+    /// Per-item chunks from arrival order (`arrived`) to received order (`values`), in one
+    /// pass.
+    fn unpack_from<T: Copy>(&self, arrived: &[T], values: &mut [T], per_item: usize) {
+        self.order.gather_to(arrived, values, per_item);
     }
 
-    /// The cycles of the reorders in place.
-    fn cycles(&self) -> &Cycles {
-        match &self.order {
-            Order::Cycles(cycles) => cycles,
-            Order::Slots(_) => unreachable!("a local receiver reorders between slices"),
-        }
+    /// Per-item chunks from received order (`values`) to arrival order, in one pass into a
+    /// new vector.
+    fn packed<T: Copy>(&self, values: &[T], per_item: usize) -> Vec<T> {
+        self.order.gathered_back(values, per_item)
     }
 
-    /// Reorder per-item chunks from arrival order to received order, in place.
+    /// Per-item chunks from received order (`values`) to arrival order (`send`), in one pass.
+    fn pack_into<T: Copy>(&self, values: &[T], send: &mut [T], per_item: usize) {
+        self.order.gather_back(values, send, per_item);
+    }
+
+    /// Reorder per-item chunks from arrival order to received order, in place (the full
+    /// path).
     fn unpack<T>(&self, values: &mut [T], per_item: usize) {
-        self.cycles().apply(values, per_item);
+        self.order.apply(values, per_item);
     }
 
-    /// Reorder per-item chunks from received order to arrival order, in place.
+    /// Reorder per-item chunks from received order to arrival order, in place (the full
+    /// path).
     fn pack<T>(&self, values: &mut [T], per_item: usize) {
-        self.cycles().apply_inverse(values, per_item);
-    }
-
-    /// Chunk `origins[r].1` of `payload` (in the caller's order) to chunk r of `received`,
-    /// for every r: [`unpack`](Self::unpack) of a copy, in one pass, reading at random and
-    /// writing in order (a local receiver, whose arrivals are the caller's items in order,
-    /// so an arrival's index is its origin position).
-    fn forward_local<T: Copy>(&self, payload: &[T], received: &mut [T], per_item: usize) {
-        if per_item == 0 {
-            return;
-        }
-        match &self.order {
-            Order::Slots(slots) if !slots.is_empty() => {
-                let positions = self.origins.iter().map(|&(_, position)| position as usize);
-                gather_chunks(payload, received, per_item, positions);
-            }
-            Order::Slots(_) => received.copy_from_slice(payload),
-            Order::Cycles(_) => unreachable!("a receiver of several ranks reorders in place"),
-        }
-    }
-
-    /// Chunk `slot[a]` of `received` to chunk a of `returned` (in arrival order, the
-    /// caller's), for every a: [`pack`](Self::pack) of a copy, in one pass, reading at random
-    /// and writing in order (a local receiver).
-    fn backward_local<T: Copy>(&self, received: &[T], returned: &mut [T], per_item: usize) {
-        if per_item == 0 {
-            return;
-        }
-        match &self.order {
-            Order::Slots(slots) if !slots.is_empty() => {
-                gather_chunks(
-                    received,
-                    returned,
-                    per_item,
-                    slots.iter().map(|&s| s as usize),
-                );
-            }
-            Order::Slots(_) => returned.copy_from_slice(received),
-            Order::Cycles(_) => unreachable!("a receiver of several ranks reorders in place"),
-        }
+        self.order.apply_inverse(values, per_item);
     }
 }
