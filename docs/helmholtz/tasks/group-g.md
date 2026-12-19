@@ -178,7 +178,10 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   `-align-loops=64` on both sides.
 
 ## Pending runs
-None (dps31's CUDA rerun with the rule on by default is a correctness check; its result goes into the report's §5a and the PR).
+- Kathleen job 693872 (singlenode, 4 h; from 5eb7012b): `bash /scratch/scratch/ucahtbe/fmm/runs/group-g/k8.sh`, the ignored
+  `multi_rank` in release at 2, 4 and 8 ranks (timeout 3600 s each) and `mpi_exec` at 8 ranks (opt-level 1); logs
+  `/scratch/scratch/ucahtbe/fmm/runs/group-g/k8-*.log`. On the M6 the three `multi_rank` launches ran oversubscribed past the
+  documented 1800 s timeout without a failure printed (the last Plummer Batched rows). PR #426 is a draft until it passes.
 
 ## Follow-ups (for the roadmap at the record step)
 - CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d, 2026-12-18: the build at p = 8 2.75× p = 12's on Kathleen 4 × 10, the
