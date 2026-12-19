@@ -92,24 +92,40 @@ Kathleen); L2P's gradient on AVX-512 changes code, not bits. Risk: LLVM's regist
 a source loop; the timings show it (the loop counts in the record).
 
 ## Members and checkpoints
-- 3d4b0198 plan; fa605878 the set-ups and `load3` (x86_64 `entry_points.py calls`: 0 functions; NEON's and AVX2's Laplace
-  entry points `main`'s at default settings); 97a774c2 `p2p_blocks` and the runs script; then the tables script and the
-  crate `CLAUDE.md` rule. M6 checks: tetraleaf-simd fmt, Clippy (aarch64, x86_64), debug tests, release ignored tests pass;
-  `p2p_blocks` hashes of `main` and the branch equal on all 128 rows (scalar, NEON; f32, f64; 8 and 61 sources, 37 targets;
-  times not used).
+- 3d4b0198 plan; fa605878 the set-ups and `load3` in loops for every ISA (x86_64 `calls`: 0); 97a774c2 `p2p_blocks`, the runs
+  script; then the tables script and the crate rule.
+- locust (B = 97a774c2): the loop form cost NEON's `p2p_many` with gradients 14–18 % per call at every size (source loops
+  310 → 360 instructions) and failed D9 at `--rhs 4` (+4.7 %, +6.0 %). 4bf52767: the loop form on AVX2 and AVX-512 only; locust
+  rerun: D9 passes (0.997×, 0.999×).
+- Kathleen job 694019 (B = 97a774c2): the loop form slowed the Helmholtz family's gradients 1–16 % at 64 and 1,728 sources
+  on AVX2 and AVX-512 and AVX2's `p2p_many` 2.0–4.5 % at 1,728 (beyond A's spread), and sped AVX-512's `p2p_many` at every
+  size; D9 passes (0.929–0.984×); L2P with gradients on AVX-512 0.91–1.00×; 256 simd tests pass. Two forms tried on the
+  disassembly (the gradients alone in loops; `black_box` after the set-up) kept the source loops' changes.
+- 07c7ceef: `block` `main`'s again; `block_many` `main`'s with an early return into `block_many_avx512` (the loop set-up);
+  NEON and AVX2 entry points `main`'s instruction for instruction; `calls` lists 14 functions (AVX2 `p2p_many`, the Helmholtz
+  family's P2P with gradients on AVX2 and AVX-512).
 
 ## Pending runs
-- Kathleen job 694019 (`singlenode`, submitted 2026-12-19 14:27): `cha-24-runs.sh src/detached-397aedc0 src/tbetcke_h-cha-24
-  runs/cha-24 build tests blocks leaf d9` (trees under `/scratch/scratch/ucahtbe/fmm/`; A = 397aedc0 with `p2p_blocks`
-  copied, B = 97a774c2). Decides: the costs per call, the AVX-512/AVX2 bits, D9 on Kathleen.
-- locust, detached (started 2026-12-19 14:28, `bash` PID 1159070): `ISA=neon D9_CASES="f64:4 f32:4" cha-24-runs.sh
-  /data/ucahtbe/fmm/detached-397aedc0 . /data/ucahtbe/fmm/runs/cha-24 build blocks d9` in `/data/ucahtbe/fmm/tbetcke/h-cha-24`;
-  log `/data/ucahtbe/fmm/runs/cha-24.log`. Decides: D9 on NEON (`p2p_many`), NEON's bits.
+None. Done: Kathleen jobs 694019 (node-c11a-008, 26 min: build, tests, blocks, leaf, d9; B = 97a774c2) and 694020
+(node-c11a-008, 9 min: `ISA=avx512` build, tests, blocks; B = 07c7ceef); locust two runs (B = 97a774c2, then 4bf52767: blocks
+`--isa neon`, d9 `--rhs 4`). Raw outputs `~/projects/fmm-archive/kathleen/runs/cha-24-k1/`, `…/cha-24-k2/`,
+`~/projects/fmm-archive/locust/runs/cha-24-loops/`, `…/cha-24-final/`. Report `tetraleaf-validate/results/helmholtz-cha-24.md`.
+
+## Results
+- Kathleen 694020 (the final code): AVX-512's `p2p_many` 0.55–1.34× faster per call at 8 sources, 0.09–0.27× at 64,
+  0.006–0.042× at 1,728; the Helmholtz f64 entry points changed through `load3` alone within the noise that `main`'s identical
+  f32 entry points show (−0.071 to +0.012 at 8 sources); 256 tests; every row's bits equal.
+- D9: Kathleen passes (f32 `--rhs 4` 0.929×, f64 `--rhs 4` 0.972×, f64 `--rhs 1` 0.984×); locust passes on the final NEON code.
 
 ## Open questions
 None (standing rule, 2026-12-17).
 
 ## Decisions taken as recommended (standing rule, 2026-12-17)
+0. By the plan's reading (fixed before the runs) the loop form stays only where it costs nothing at 1,728 sources: `p2p_many`
+   on AVX-512 and AVX-512's `load3`; `p2p_many` on AVX2 and the Helmholtz family's set-ups on AVX2 and AVX-512 keep `main`'s
+   closures, each named with its cost in the report §2; NEON keeps `main`'s code (nothing out of line there; the loop form cost
+   it 14–18 %). The list is not empty: 14 functions remain, named (recommended; standing rule, 2026-12-17; the measured option,
+   replacing the plan's expectation of an empty list).
 1. Laplace's one-plane `block` keeps its set-up (`main`'s code on NEON and AVX2) rather than the loop form for every plane
    count: the list did not name it (LLVM inlines it) and the loop form changed Laplace's `evaluate` entry points
    (recommended; standing rule, 2026-12-17).

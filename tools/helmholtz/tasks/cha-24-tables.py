@@ -10,6 +10,8 @@ blocks  `p2p_blocks`' rows: per precision, ISA, kind, outputs and sources the me
         call, A (`main`) and B (the branch), A − B (the out-of-line set-up's cost per call), (A − B) ÷ B (its share of the
         kernel's work), each side's spread (max − min over its launches) and the bits (A's and B's hashes equal: "equal")
 costs   the same per ISA, precision and kind at the largest source count only, φ and φ with ∇φ side by side
+sizes   (A − B) ÷ B per ISA, precision, kind and outputs at every source count, a column each; "*" marks a row whose
+        |A − B| exceeds A's spread (max − min over A's launches)
 d9      `scaling --kinds` per case (precision, rhs): A's and B's evaluation wall time (median of the launches), A's spread
         (max − min), B ÷ A and D9's reading (one-sided: B − A within A's spread passes), and the P2P kind's medians
 """
@@ -90,6 +92,24 @@ def costs(out):
     return [f"At {largest} sources."] + [""] + lines
 
 
+def sizes(out):
+    summary = blocks_summary(out)
+    counts = sorted({k[4] for k in summary})
+    lines = ["| ISA | precision | kind | outputs | " + " | ".join(f"{n} sources" for n in counts) + " |",
+             "| --- | --- | --- | --- | " + " | ".join("---:" for _ in counts) + " |"]
+    for isa, precision, kind, outputs in sorted({(k[1], k[0], k[2], k[3]) for k in summary}):
+        cells = []
+        for n in counts:
+            a, b, sa, *_ = summary.get((precision, isa, kind, outputs, n), (None, None, None))
+            if a is None or b is None or not b:
+                cells.append("–")
+                continue
+            mark = "*" if sa is not None and abs(a - b) > sa else ""
+            cells.append(f"{(a - b) / b:+.3f}{mark}")
+        lines.append(f"| {isa} | {precision} | {kind} | {outputs} | " + " | ".join(cells) + " |")
+    return lines
+
+
 def d9_of(path):
     """(evaluation ms, P2P kind max ms) of one `scaling --kinds` output."""
     text = Path(path).read_text(errors="replace")
@@ -124,6 +144,7 @@ def selftest():
     text = ("| precision | ISA | kind | outputs | sources | ns per call | ns per pair | bits |\n"
             "| --- | --- | --- | --- | ---: | ---: | ---: | --- |\n"
             "| f64 | avx512 | many 4 | φ, ∇φ | 1728 | 1000.0 | 0.002 | 00000000deadbeef |\n")
+    blocks_text = text
     t = common.find_table(common.tables_text(text), first=BLOCKS_TABLE)
     assert t and t.rows[0]["kind"] == "many 4" and common.number(t.rows[0]["ns per call"]) == 1000.0, t
     text = ("Evaluation wall time (median over evaluations of the max over ranks of the total): 17.761 ms\n\n"
@@ -132,6 +153,13 @@ def selftest():
     t = common.find_table(common.tables_text(text), first=KIND_TABLE)
     assert t and common.number(t.rows[0]["max"]) == 9.5, t
     assert fmt(None) == "–" and fmt(1.25, 2) == "1.25"
+    out = Path(__import__("tempfile").mkdtemp())
+    (out / "blocks").mkdir()
+    for name, ns in (("A-0", 1000.0), ("A-3", 1010.0), ("B-1", 800.0)):
+        (out / "blocks" / f"{name}.md").write_text(
+            blocks_text.replace("| 1000.0 |", f"| {ns} |", 1))
+    rows = sizes(out)
+    assert rows[2].endswith("| +0.256* |"), rows  # A median 1005, spread 10, B 800
     print("selftest ok")
 
 
@@ -139,7 +167,7 @@ def main():
     if len(sys.argv) == 2 and sys.argv[1] == "selftest":
         selftest()
         return
-    stages = {"blocks": blocks, "costs": costs, "d9": d9}
+    stages = {"blocks": blocks, "costs": costs, "sizes": sizes, "d9": d9}
     if len(sys.argv) != 3 or sys.argv[1] not in stages:
         sys.exit(__doc__)
     print("\n".join(stages[sys.argv[1]](Path(sys.argv[2]))))
