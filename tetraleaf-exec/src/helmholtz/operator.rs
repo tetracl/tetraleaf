@@ -79,11 +79,14 @@
 //! Laplace's operator does: `tetraleaf_simd::P2pKernel::evaluate_helmholtz` (Helmholtz CH3.4b)
 //! on the default ISA of the machine (`Isa::detect`) or on a named one, and
 //! [`P2pChoice::Reference`] keeps `tetraleaf_ref::helmholtz::p2p::p2p`, the trusted slower
-//! path. The kernel takes one vector of all the leaf's targets per call: the charges of
-//! vector v, Re q and Im q of a source together (the chunk's own strengths for one vector,
-//! gathered into scratch for several), and the output chunk's planes as they lie, since the
-//! potentials of output columns 2v and 2v + 1 are 2 n_t adjacent values and their gradients
-//! 2 n_t adjacent triples, the kernel's layout. Each ISA is within the kernel's accuracy
+//! path. The kernel takes every vector of all the leaf's targets in one call
+//! (`P2pKernel::evaluate_helmholtz_many`, Helmholtz CH9.2b; for one vector `evaluate_helmholtz`
+//! itself): the chunk's charges as they lie (each source's m vectors, Re q and Im q together),
+//! and the output chunk's planes as they lie, since the potentials of output columns 2v and
+//! 2v + 1 are 2 n_t adjacent values after vector v − 1's and their gradients 2 n_t adjacent
+//! triples, the kernel's layout; each vector's output is the one-vector call's bits (the pair's
+//! values that do not depend on the charge are formed once per pair and shared by the
+//! vectors). Each ISA is within the kernel's accuracy
 //! contract of the reference (docs/design/simd-p2p.md §4.12), and `Isa::Scalar` is the
 //! reference bit for bit. For one machine, ISA and build the output is deterministic, the
 //! same at every thread count and on P ranks (constraint 2);
@@ -493,7 +496,8 @@
 //! real vector of one plane, so the tables take one plane and c m vectors (m with real charges;
 //! 2m with complex ones, Re q⁰, Im q⁰, …, the storage of [`Densities`]' two planes per vector),
 //! and so do P2L (`leaf::p2l_yukawa`), M2P (`leaf::m2p_yukawa`, output column j for charge
-//! column j) and P2P (`P2pKernel::evaluate_yukawa`, or `p2p::p2p_yukawa` under
+//! column j) and P2P (`P2pKernel::evaluate_yukawa_many` over every column in one call, Helmholtz
+//! CH9.2b, each column `evaluate_yukawa`'s bits; or `p2p::p2p_yukawa` per column under
 //! [`P2pChoice::Reference`]); P2M is the batched kernel as for real and complex k (Helmholtz
 //! CH2.1c: `LeafP2m` restates `p2m_yukawa` per real column), and so is L2P (Helmholtz CH2.1e:
 //! `LeafL2p` restates `l2p_yukawa` per real local).
