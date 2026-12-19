@@ -21,7 +21,8 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
   gather, the reduction by chunk, the shared GEMM); files split at CHA.8; `tests/kernels/translate.rs`.
 - `rotation` (T10, device-path.md §6.6): `tests/kernels/translate/rotation.rs`.
 - `plane_wave` (CH7.5a, CONVENTIONS §3.14; `PlaneWaveScratch::covering` CH7.5b):
-  `tests/kernels/translate/plane_wave.rs`.
+  `tests/kernels/translate/plane_wave.rs`. `plane_wave::shared` (CHA.19a): the merge and gather
+  kernels, the plan's validation and the scratch of both plane-wave modules.
 - `helmholtz_p2p` (CH7.2b1, dipoles CH7.2b2): `tests/kernels/p2p/helmholtz.rs`, `helmholtz/dipoles.rs`.
 - `helmholtz_leaf` (CH7.3a P2M, L2P; CH7.3b P2L, M2P; CH7.3c dipoles): `tests/kernels/leaf/helmholtz*`.
 - `helmholtz_rcr` (CH7.1a): `tests/kernels/translate/helmholtz_rcr.rs`.
@@ -71,7 +72,8 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
 - The diagonal form's GEMM: `fma` with k ascending; its scatter adds into distinct boxes; every GEMM
   launch checks its descriptors against the operands, and a pairs view panics on transfers that lack
   one of its classes. The Helmholtz exponential M2L: every term an explicit `fma` in the host's order;
-  CH7.5a's Laplace kernels untouched by it.
+  its merge, gather, validation and scratch Laplace's (`plane_wave::shared`, CHA.19a), each module's
+  checks and messages its own; a change there is a change to both families (bits and D9).
 - Grouped translations: structure (B) of device-path.md §6.4; (A) (`PerGroupPlan`) is the bit-for-bit
   test reference. The hand-written GEMM: one accumulator per output from zero, `fma` with k ascending,
   stored once (bit for bit a host `mul_add` loop); chunks, layouts and orientations never change its
