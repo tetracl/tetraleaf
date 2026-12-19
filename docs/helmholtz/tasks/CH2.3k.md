@@ -124,8 +124,8 @@ keeps its degrees and bits, so no calibration re-opens; the sparse volumes retur
   CH2.3j's mechanism: stated as a limit, CH2.3j's line gains complex k (decision 5).
 
 ## Pending runs
-- Kathleen `ch2-3k-verify` (queued behind the `singlenode` cap; `CARGO_TARGET_DIR=target/ch2-3k`, `<runs>/ch2-3k/k2 verify`): the
-  branch's default on CH2.3i's 64 launches; decides the volume test's pass (W3 = CH2.3i's `before`, W1 = CH2.3i's `verify`).
+None. Done: Kathleen 694024 (`complex`, node-c11a-008) and 694028 (`verify`, node-c11a-001, `CARGO_TARGET_DIR=target/ch2-3k`):
+W3 = CH2.3i's `before` and W1 = CH2.3i's `verify`, 96 of 96 runs each, degrees and every printed error (report §3).
 
 ## Open questions
 None (the standing rule).
