@@ -85,8 +85,15 @@ Constraint 1: no library code changes; Laplace's outputs untouched (the test che
 the test checks; its oracle is unchanged. MPI rules: no collective inside a branch only some ranks take (the references run
 between collectives on every rank; each rank's verdict all-reduced as before).
 
+## Progress
+- Implemented in 4b3e9935 (the test file alone). On the M6 (correctness, a reduced variant set by a temporary edit, reverted):
+  1, 2 and 3 ranks pass; a fault in the point-order reference on rank 1 (2 ranks) and in the union reference on rank 2
+  (3 ranks) fails the test on every rank with rank 0 listing the failures.
+
 ## Pending runs
-None yet.
+- Kathleen job 694025 (`singlenode`, one node, `run.sbatch`): the release build, then `multi_rank` at 8, 4, 2 and 1 ranks in
+  turn, each under `timeout 3600`, `mpirun --bind-to core`, BLAS at 1 thread; output `logs/tetraleaf-run-694025.out` under the
+  Kathleen root. Decides the stated bound.
 
 ## Decisions taken as recommended
 - The cut: option 1 (spread and reuse the references, every case kept) (recommended; standing rule, 2026-12-17).
