@@ -111,11 +111,13 @@ m = 8 evaluation ÷ m = 1's.
 4. No §10 row now: the question goes to the next gate, as the roadmap line says.
 
 ## Members
-- CH9.2a: in progress.
+- CH9.2a: code and tests done (04ca1b09); `/verify` running on the M6; Kathleen's levels run pending.
 - CH9.2b: next.
 
 ## Pending runs
-None yet.
+- Kathleen job 694093 (`run.sbatch`, one node, slow nodes excluded; submitted 2026-12-19 18:35): builds `main`
+  (010c5151, tree `src/detached-010c5151`) and the branch, then `tools/helmholtz/tasks/ch9-2-runs.sh
+  /scratch/scratch/ucahtbe/fmm/runs/ch9-2/levels levels` (BINS main and branch). Decides nothing; CH9.2a's report.
 
 ## Open questions
 None.
