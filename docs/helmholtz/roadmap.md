@@ -335,6 +335,7 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | CH2.3i | Yukawa's degrees on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3i.md`): the term's scale × max(1, 3.3/n̄)^{2.5} | CH2.3i | CH2.3j, CH2.3k | taken as recommended 2026-12-19 (the standing rule; no question to the user): the factor over a limit stated alone (option 2) or a larger c on every tree (option 3); n_c and β read from the M6 grid (need 4–8 at n̄ = 1.31; β = 2.5 gives 10.1); the 10⁻⁸ miss stated as the waves' limit (CH2.3j); W3's cost recorded (CH2.3k) |
 | CH2.3k | the factor on volume trees; complex k on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3k.md`): the factor where the occupied boxes' growth per level (from level 3) is below g_c = 6 | CH2.3k | CH2.3j (Also) | taken as recommended 2026-12-19 (the standing rule; no question to the user): the growth test over the cost kept (option 2) or the leaves' occupied volume (option 3); g_c from the census before the runs; the growth read from level 3 (the self-review); complex k's 10⁻⁸ miss at 30 + 1000i stated as the waves' floor and added to CH2.3j, no factor on complex k (no gated miss) |
 | CHA.24 | Where the set-ups of `p2p_many` and the Helmholtz P2P take loops | the plan's reading (`docs/helmholtz/tasks/CHA.24.md`, decisions 0–3): the loop form only where it costs nothing at 1,728 sources | CHA.24 | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): AVX-512's `p2p_many` in loops (`block_many_avx512`) and `load3` by three loads; AVX2's `p2p_many` and the Helmholtz family's set-ups on AVX2 and AVX-512 keep `main`'s closures (14 functions out of line, named with their costs, the list not empty against the plan's expectation); NEON `main`'s; Laplace's one-plane `block` `main`'s; the inlined closures elsewhere left |
+| CH9.2 | How the RCR levels and the P2P take several vectors | the plan's (`docs/helmholtz/tasks/CH9.2.md`): split into CH9.2a (RCR by columns) and CH9.2b (the P2P's shared pair values, the reruns) | CH9.2a, CH9.2b | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): the split; the column form for every m > 1, groups of at most 8 vectors; no §10 row now (a question for the next gate, as CH9.2's line says) |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -1351,6 +1352,12 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
   `v8-*` rows of `ch9-1-matrix.txt` rerun on Kathleen and locust; outputs bit for bit per vector against one vector's call
   (constraint 2). *Needs:* CH9.1d1. *Machines:* Kathleen, locust. Proposal: none (a §10 row for several vectors, CH9.1's
   interface rows, a question for the next gate).
+- [x] **CH9.2a The RCR translations by columns.** `helmholtz-ch9-2.md` §1. For m > 1 vectors `translate` runs each step
+  once per pair over the m · planes columns (`HelmholtzTables::scratch_for`), every vector the one-vector call's bits;
+  `v8-w3-100` at 10⁻³ on Kathleen (694093): RCR levels 2.2–2.3× faster, evaluation 21.94 → 16.98 s. No sign-off.
+- [ ] **CH9.2b The P2P of several vectors, and the reruns.** `P2pKernel::evaluate_helmholtz_many`, `evaluate_yukawa_many`
+  (the pair's charge-free values once per pair, shared by a group of vectors), the operator on them; the `v8-*` rows rerun on
+  Kathleen and locust, the report. *Done when:* CH9.2's *Done when*. *Needs:* CH9.2a. *Machines:* Kathleen, locust.
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
   the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,
