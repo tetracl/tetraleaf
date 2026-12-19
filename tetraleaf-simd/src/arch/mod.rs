@@ -81,6 +81,16 @@ use crate::{Isa, IsaUnavailable, MulAdd, SimdScalar, WaveTables};
 /// that tails use.
 pub(crate) const MAX_LANES: usize = 16;
 
+/// Whether the intrinsics of the layer `S` need target features beyond the target's baseline
+/// (AVX2 and AVX-512 on x86_64; NEON is aarch64's baseline): a closure over such a layer,
+/// which inherits no target feature, calls every intrinsic out of line wherever LLVM does not
+/// inline it (Helmholtz CH4.9d, CHA.24; crate CLAUDE.md, "Inlining check"). A constant per
+/// monomorphisation, so a branch on it costs nothing.
+#[inline(always)]
+pub(crate) fn featured<T: SimdScalar, S: Simd<T>>() -> bool {
+    matches!(S::ISA, Isa::Avx2 | Isa::Avx512)
+}
+
 /// The vector operations of one ISA on `T` (docs/design/simd-p2p.md §5.3).
 ///
 /// Implemented by a zero-sized token per ISA, [`scalar::Scalar`], `neon::Neon`,
@@ -101,11 +111,7 @@ pub(crate) trait Simd<T: SimdScalar>: Copy {
     type Mask: Copy;
     /// The number of lanes, [`Isa::lanes`] of [`Self::ISA`].
     const W: usize;
-    /// The ISA.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "names the ISA in the tests' messages")
-    )]
+    /// The ISA: it names the ISA in the tests' messages, and [`featured`] reads it.
     const ISA: Isa;
 
     /// Every lane equal to `x`.
