@@ -162,6 +162,16 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         comm,
         tally,
     );
+    check_empty_boxes(
+        &builder,
+        (sources, targets),
+        charges,
+        &fmm,
+        &output,
+        threads,
+        comm,
+        tally,
+    );
     check_plane_wave(
         &builder,
         (sources, targets),

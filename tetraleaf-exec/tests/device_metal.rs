@@ -30,6 +30,8 @@
 //! - sources and targets disjoint by the parity of their level-2 cell, so that leaves
 //!   hold sources only or targets only (empty target and source leaves), p = 4;
 //! - coincident points: 40 positions with five copies each in a cloud, p = 4;
+//! - a sphere's surface, p = 4, 16 points per leaf, with the empty-box rule (Helmholtz CH4.0g):
+//!   Metal with the rule equal as values to Metal without it, and `check_backend` with it;
 //! - f64 with Metal is refused with `SettingsError::PrecisionUnsupported` at build, and so
 //!   is the output pass on the device (`OutputPass::Device`, Phase 4S T9) with
 //!   `SettingsError::OutputPassUnsupported`; by default the output pass runs on the host,
@@ -242,6 +244,57 @@ fn metal_device_path() {
         }
     }
 
+    // The empty-box rule (Helmholtz CH4.0g) on a sphere's surface, where it leaves out most
+    // V entries: Metal with the rule gives Metal without it as values (−0 and +0 equal), and
+    // `check_backend` holds it to the host path with the rule.
+    let surface: Vec<[f64; 3]> = cube(&mut rng, 4000)
+        .into_iter()
+        .filter_map(|x| {
+            let norm = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt();
+            (norm > 1e-3).then(|| x.map(|c| 0.9 * c / norm))
+        })
+        .collect();
+    let q = charges(&mut rng, surface.len());
+    let builder = FmmBuilder::<f32>::new(4)
+        .gradients(true)
+        .max_points_per_leaf(16)
+        .empty_boxes(true);
+    let values = |rule: bool| {
+        let mut fmm = builder
+            .clone()
+            .empty_boxes(rule)
+            .backend(Backend::Metal)
+            .build(&surface, &surface, &comm)
+            .unwrap();
+        let left = fmm.plan().empty_boxes();
+        let output = fmm.evaluate(&q).unwrap();
+        let mut values: Vec<f32> = output.potential.clone();
+        values.extend(output.gradient.unwrap().as_flattened());
+        (values, left.v_without_targets + left.v_without_sources)
+    };
+    let ((on, left), (off, none)) = (values(true), values(false));
+    assert!(
+        left > 0 && none == 0,
+        "the rule left out {left} V entries, off {none}"
+    );
+    assert!(
+        on == off,
+        "Metal: the empty-box rule changes the output's values"
+    );
+    eprintln!(
+        "rank {}: sphere's surface, the empty-box rule: {left} V entries left out on this rank, \
+         Metal's output the rule off's values",
+        comm.rank()
+    );
+    scenario(
+        "sphere's surface, the empty-box rule",
+        builder,
+        &surface,
+        &surface,
+        &q,
+        &comm,
+    );
+
     // A cloud and a dense blob near a corner: leaves on several levels, W and X lists.
     let mut adaptive = cube(&mut rng, 200);
     adaptive
@@ -250,7 +303,8 @@ fn metal_device_path() {
     for gradients in [false, true] {
         let builder = FmmBuilder::<f32>::new(3)
             .gradients(gradients)
-            .max_points_per_leaf(8);
+            .max_points_per_leaf(8)
+            .empty_boxes(false);
         let fmm = builder.build(&adaptive, &adaptive, &comm).unwrap();
         let sizes = fmm.list_sizes();
         assert!(sizes.w > 0 && sizes.x > 0, "W and X lists: {sizes:?}");

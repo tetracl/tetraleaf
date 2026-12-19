@@ -117,6 +117,29 @@ pub fn check_redistribution<C: CommunicatorCollectives>(
             redistribution.max_per_item(),
             "{label}, on the index"
         );
+        // The arrivals' leaves looked up on a pool of three threads (Helmholtz CH4.0k): the same
+        // routes.
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(3)
+            .build()
+            .expect("a pool of three threads");
+        let pooled = Redistribution::with_index_and_pool(octree, &index_of, &mine, Some(&pool))
+            .unwrap_or_else(|error| panic!("{label}, on a pool: {error}"));
+        assert_eq!(
+            pooled.counts(),
+            redistribution.counts(),
+            "{label}, on a pool"
+        );
+        assert_eq!(
+            pooled.origins(),
+            redistribution.origins(),
+            "{label}, on a pool"
+        );
+        assert_eq!(
+            pooled.max_per_item(),
+            redistribution.max_per_item(),
+            "{label}, on a pool"
+        );
         assert_eq!(redistribution.nsent(), mine.len(), "{label}");
         let (min, max) = extremes(comm, redistribution.max_per_item());
         assert_eq!(min, max, "{label}: max_per_item differs between ranks");

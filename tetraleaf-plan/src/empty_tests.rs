@@ -258,6 +258,7 @@ fn the_near_rule_sees_the_entries_the_rule_keeps() {
                 near: Some(&rule),
                 empty_boxes: Some(&counts),
                 global_locals: None,
+                pool: None,
             },
         )
         .unwrap();
@@ -346,11 +347,13 @@ fn a_plan_on_a_prebuilt_index_is_the_plan_and_another_index_is_not_one() {
             near: Some(&rule),
             empty_boxes: Some(&counts),
             global_locals: None,
+            pool: None,
         };
         let both_v = PlanRules {
             near: Some(&v_rule),
             empty_boxes: Some(&counts),
             global_locals: None,
+            pool: None,
         };
         for (label, rules) in [
             ("no rule", PlanRules::default()),
@@ -390,4 +393,100 @@ fn a_plan_on_a_prebuilt_index_is_the_plan_and_another_index_is_not_one() {
         kinds.insert(leaf, KeyType::GhostLeaf(7));
         assert!(!index.is_index_of(&kinds, n), "{name}: a kind changed");
     }
+}
+
+/// The build on a pool (Helmholtz CH4.0k; `PlanRules::pool`, with the unit tests' small
+/// split, so that every level of these trees with more than 8 boxes is built in ranges): the
+/// serial plan bit for bit, under every rule, on pools of 2 and 5 threads; and a malformed
+/// tree's error is the serial build's.
+#[test]
+fn a_plan_on_a_pool_is_the_serial_plan() {
+    let pools = [2, 5].map(|threads| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .expect("a pool")
+    });
+    let mut split = 0;
+    for (name, map) in cases() {
+        let counts = counts_of(&map, count);
+        let rule = NearRule::new(&counts, &predicate);
+        let v_rule = NearRule::new(&counts, &predicate).with_v_pairs(&v_predicate);
+        for (label, rules) in [
+            ("no rule", PlanRules::default()),
+            (
+                "near",
+                PlanRules {
+                    near: Some(&rule),
+                    ..PlanRules::default()
+                },
+            ),
+            ("empty", empty_rule(&counts)),
+            (
+                "both with V",
+                PlanRules {
+                    near: Some(&v_rule),
+                    empty_boxes: Some(&counts),
+                    ..PlanRules::default()
+                },
+            ),
+        ] {
+            let serial = plan_with(&map, &rules).unwrap();
+            for pool in &pools {
+                let pooled = plan_with(
+                    &map,
+                    &PlanRules {
+                        pool: Some(pool),
+                        ..rules
+                    },
+                )
+                .unwrap();
+                assert!(
+                    pooled == serial,
+                    "{name}, {label}, {} threads",
+                    pool.current_num_threads()
+                );
+                assert_eq!(pooled.near_pairs(), serial.near_pairs(), "{name}, {label}");
+                assert_eq!(
+                    pooled.empty_boxes(),
+                    serial.empty_boxes(),
+                    "{name}, {label}"
+                );
+            }
+        }
+        split += usize::from((0..nlevels(&map)).any(|level| {
+            crate::plan::ranges(
+                Some(&pools[0]),
+                map.keys().filter(|k| morton::level(**k) == level).count(),
+            )
+            .len()
+                > 1
+        }));
+        // A missing count: the same error as the serial build's.
+        let mut partial = LeafCounts::new();
+        for (&key, &kind) in &map {
+            if is_leaf(kind) && morton::level(key) > 1 {
+                partial.set_sources(key, 1);
+                partial.set_targets(key, 1);
+            }
+        }
+        let rule = NearRule::new(&partial, &predicate);
+        let rules = PlanRules {
+            near: Some(&rule),
+            ..PlanRules::default()
+        };
+        let serial = plan_with(&map, &rules).map(|_| ());
+        for pool in &pools {
+            let pooled = plan_with(
+                &map,
+                &PlanRules {
+                    pool: Some(pool),
+                    ..rules
+                },
+            )
+            .map(|_| ());
+            assert_eq!(pooled, serial, "{name}, a missing count");
+        }
+    }
+    assert!(split > 0, "no tree was built in ranges");
 }

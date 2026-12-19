@@ -1,7 +1,7 @@
 //! Definition of Octree.
 mod implementation;
 mod partition_map;
-use std::{collections::HashMap, error::Error, fmt};
+use std::{collections::HashMap, error::Error, fmt, sync::OnceLock};
 
 pub(crate) use implementation::*;
 use itertools::Itertools;
@@ -474,7 +474,9 @@ pub struct Octree<'o, C> {
     coarse_tree_bounds: Vec<MortonKey>,
     partition_map: PartitionMap,
     all_keys: HashMap<MortonKey, KeyType>,
-    neighbours: HashMap<MortonKey, Vec<MortonKey>>,
+    /// The neighbour map, built from `all_keys` on the first [`Octree::neighbour_map`] call
+    /// (Helmholtz CHA.14): no product crate reads it.
+    neighbours: OnceLock<HashMap<MortonKey, Vec<MortonKey>>>,
     options: OctreeOptions,
     comm: &'o C,
 }
@@ -626,7 +628,6 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
 
         // The locally essential keys: S, the map's top-tree keys and the push.
         let all_keys = generate_all_keys(&leaf_tree, &partition_map, options, comm);
-        let neighbours = compute_neighbours(&all_keys);
 
         Self {
             coarse_tree_leafs: coarse_tree,
@@ -634,7 +635,7 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
             coarse_tree_bounds,
             partition_map,
             all_keys,
-            neighbours,
+            neighbours: OnceLock::new(),
             options,
             comm,
         }
@@ -794,7 +795,6 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
         // The locally essential keys of the new ownership: S, the map's top-tree keys and
         // the push.
         let all_keys = generate_all_keys(&leaf_tree, &partition_map, self.options, comm);
-        let neighbours = compute_neighbours(&all_keys);
 
         Self {
             coarse_tree_leafs: coarse_tree,
@@ -802,7 +802,7 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
             coarse_tree_bounds,
             partition_map,
             all_keys,
-            neighbours,
+            neighbours: OnceLock::new(),
             options: self.options,
             comm,
         }
@@ -1037,6 +1037,11 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
     /// 26 neighbouring cells contributes either the same-level key, when the tree
     /// holds it, or that cell's parent, one level coarser; a coarser neighbour that
     /// covers several cells is listed once.
+    ///
+    /// The map is built locally, without communication, from [`Octree::all_keys`] on the
+    /// first call and kept for the tree's life (Helmholtz CHA.14); [`Octree::new`] and
+    /// [`Octree::repartition`] do not build it. The first call costs a hash map entry and a
+    /// vector of up to 26 keys per non-ghost key.
     /// # Examples
     ///
     /// ```no_run
@@ -1054,7 +1059,8 @@ impl<'o, C: CommunicatorCollectives> Octree<'o, C> {
     /// let _ = tree.neighbour_map();
     /// ```
     pub fn neighbour_map(&self) -> &HashMap<MortonKey, Vec<MortonKey>> {
-        &self.neighbours
+        self.neighbours
+            .get_or_init(|| compute_neighbours(&self.all_keys))
     }
 
     /// Return the rank owning a valid finest-level Morton key without communication.

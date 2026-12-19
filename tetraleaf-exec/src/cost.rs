@@ -63,6 +63,8 @@
 use std::fmt;
 
 use mpi::traits::{CommunicatorCollectives, Equivalence};
+use rayon::ThreadPool;
+use rayon::prelude::*;
 use rlst::distributed_tools::all_to_allv;
 use tetraleaf_octree::{MortonKey, Octree, morton};
 use tetraleaf_plan::exchange::{ExchangeError, SourceExchange};
@@ -327,7 +329,8 @@ struct CountedKey {
 /// numbers of sources and targets, and sends each to the owner of its leaf by the
 /// octree's partition bounds, which adds them up per local leaf: 24 bytes per distinct
 /// key and rank, against the 12 bytes per point of each of `Fmm`'s two
-/// `Redistribution`s.
+/// `Redistribution`s. With a `pool` (Helmholtz CH4.0k) the keys are sorted and the received
+/// keys' leaves found on its threads; the counts are the same.
 ///
 /// # Collective operation
 ///
@@ -336,14 +339,20 @@ struct CountedKey {
 pub(crate) fn leaf_point_counts<C: CommunicatorCollectives>(
     octree: &Octree<'_, C>,
     index: &BoxIndex,
-    source_keys: &[MortonKey],
-    target_keys: &[MortonKey],
+    (source_keys, target_keys): (&[MortonKey], &[MortonKey]),
+    pool: Option<&ThreadPool>,
     comm: &C,
 ) -> (Vec<usize>, Vec<usize>) {
-    let mut sources = source_keys.to_vec();
-    sources.sort_unstable();
-    let mut targets = target_keys.to_vec();
-    targets.sort_unstable();
+    // Keys are integers: any sort gives the one ascending order.
+    let sorted = |keys: &[MortonKey]| {
+        let mut keys = keys.to_vec();
+        match pool {
+            Some(pool) => pool.install(|| keys.par_sort_unstable()),
+            None => keys.sort_unstable(),
+        }
+        keys
+    };
+    let (sources, targets) = (sorted(source_keys), sorted(target_keys));
     // (key, sources, targets) of every distinct key, ascending.
     let mut counted: Vec<CountedKey> = Vec::new();
     let (mut s, mut t) = (0, 0);
@@ -379,22 +388,27 @@ pub(crate) fn leaf_point_counts<C: CommunicatorCollectives>(
     let nlocal = index.leaves().nlocal();
     let mut leaf_sources = vec![0usize; nlocal];
     let mut leaf_targets = vec![0usize; nlocal];
-    for CountedKey {
-        key,
-        sources: n_s,
-        targets: n_t,
-    } in received
-    {
-        let leaf = octree
-            .local_leaf(key)
-            .expect("a received key is a valid finest-level key")
+    // Each received key's local leaf (as `Octree::local_leaf` finds it: the last local leaf at or
+    // before the key, an ancestor of it), on the pool where there is one; the sums in order.
+    let leaves = octree.leaf_keys();
+    let leaf_of = |item: &CountedKey| {
+        let leaf = leaves
+            .partition_point(|&leaf| leaf <= item.key)
+            .checked_sub(1)
+            .map(|at| leaves[at])
+            .filter(|&leaf| morton::is_ancestor(leaf, item.key))
             .expect("every rank routes by the same partition bounds");
-        let j = index
+        index
             .find_leaf(leaf)
-            .expect("every leaf of the octree is a local leaf of the plan")
-            as usize;
-        leaf_sources[j] += n_s as usize;
-        leaf_targets[j] += n_t as usize;
+            .expect("every leaf of the octree is a local leaf of the plan") as usize
+    };
+    let found: Vec<usize> = match pool {
+        Some(pool) => pool.install(|| received.par_iter().map(leaf_of).collect()),
+        None => received.iter().map(leaf_of).collect(),
+    };
+    for (item, j) in received.iter().zip(found) {
+        leaf_sources[j] += item.sources as usize;
+        leaf_targets[j] += item.targets as usize;
     }
     (leaf_sources, leaf_targets)
 }

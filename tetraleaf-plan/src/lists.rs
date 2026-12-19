@@ -376,6 +376,17 @@ impl CsrBuilder {
         self.row_offsets.push(self.entries.len());
     }
 
+    /// Append the rows of `other` after the rows of `self`, as if pushed one by one.
+    pub(crate) fn append(&mut self, other: Self) {
+        if self.row_offsets.is_empty() {
+            self.row_offsets.push(0);
+        }
+        let shift = self.entries.len();
+        self.row_offsets
+            .extend(other.row_offsets.iter().skip(1).map(|&o| o + shift));
+        self.entries.extend(other.entries);
+    }
+
     pub(crate) fn finish(mut self) -> Result<Csr, Overflow> {
         if self.row_offsets.is_empty() {
             self.row_offsets.push(0);
@@ -423,6 +434,17 @@ impl<G: Copy + Into<usize>> GroupedBuilder<G> {
             self.sources.push(source);
         }
         self.row_offsets.push(self.sources.len());
+    }
+
+    /// Append the rows of `other` (of the same group count) after the rows of `self`, as if
+    /// pushed one by one.
+    pub(crate) fn append(&mut self, other: Self) {
+        debug_assert_eq!(self.ngroups, other.ngroups);
+        let shift = self.sources.len();
+        self.row_offsets
+            .extend(other.row_offsets.iter().skip(1).map(|&o| o + shift));
+        self.sources.extend(other.sources);
+        self.groups.extend(other.groups);
     }
 
     pub(crate) fn finish(self) -> Result<GroupedCsr<G>, Overflow> {

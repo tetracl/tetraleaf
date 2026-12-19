@@ -104,6 +104,7 @@ pub fn clustered_distributions(comm: &SimpleCommunicator, tally: &Tally) {
                 .strategy(strategy)
                 .max_points_per_leaf(leaf)
                 .near_rule(NearRuleChoice::Off)
+                .empty_boxes(false)
         };
         // p = 4: every strategy, Dense also at 2, 4 and 8 threads.
         let mut outputs: Vec<Vec<f64>> = Vec::new();
@@ -196,6 +197,7 @@ pub fn strongly_graded_tree(comm: &SimpleCommunicator, tally: &Tally) {
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
     let builder = FmmBuilder::<f64>::new(8)
         .max_points_per_leaf(32)
+        .empty_boxes(false)
         .gradients(true);
     let sets = (&sources[..], &sources[..]);
     // One thread only: p = 8 on this tree is among the most expensive evaluations of the debug
@@ -382,6 +384,7 @@ pub fn one_sided_leaves(comm: &SimpleCommunicator, tally: &Tally) {
     let local_targets = share(&targets, comm);
     let builder = FmmBuilder::<f64>::new(6)
         .max_points_per_leaf(8)
+        .empty_boxes(false)
         .gradients(true)
         .domain(unit_domain());
     let sets = (&local_sources[..], &local_targets[..]);
@@ -468,6 +471,7 @@ pub fn faces_and_corners(comm: &SimpleCommunicator, tally: &Tally) {
     let (sources, local_charges) = (share(&points, comm), share(&charges, comm));
     let builder = FmmBuilder::<f64>::new(6)
         .max_points_per_leaf(8)
+        .empty_boxes(false)
         .gradients(true)
         .domain(unit_domain());
     let sets = (&sources[..], &sources[..]);

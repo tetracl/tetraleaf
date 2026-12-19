@@ -96,6 +96,9 @@
 //!   M2M, M2L and L2L parts per rank and the time per V pair (Phase 5N T3);
 //! - `--cut work|points` the blocks cut again by the modelled cost of their work (`work`,
 //!   the library's default, `FmmBuilder::work_cut`; Phase 5S T7) or by points only;
+//! - `--empty-boxes on|off|default` the empty-box rule (`FmmBuilder::empty_boxes`, Helmholtz
+//!   CH4.0g; `default` the library's): the summary's `empty_left_out` gives the V, W, X and M2M
+//!   entries it left out;
 //! - `--near off|cost|W,X` the near rule (`FmmBuilder::near_rule`, Phase 6 T12; `cost`,
 //!   the library's default since Phase 6 T11): W and X pairs between leaves whose fine leaf holds fewer points
 //!   than the crossovers run as P2P, with the crossovers of the cost model (`cost`) or
@@ -259,6 +262,14 @@ fn arguments() -> Arguments {
                         Some((Ok(w), Ok(x))) => NearRuleChoice::Crossovers { w, x },
                         _ => fail(&format!("--near: off, cost or W,X, not {value}")),
                     },
+                };
+            }
+            "--empty-boxes" => {
+                s.empty_boxes = match value.as_str() {
+                    "on" => Some(true),
+                    "off" => Some(false),
+                    "default" => None,
+                    _ => fail(&format!("--empty-boxes: on, off or default, not {value}")),
                 };
             }
             "--routing" => {
