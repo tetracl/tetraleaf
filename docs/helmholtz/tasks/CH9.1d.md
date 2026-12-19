@@ -23,6 +23,26 @@ are answered in one report.
   Recommended over one PR held until D merges: the split lets d1's rows merge without waiting on another lane, and d2's
   runs measure D's defaults (fmm-8a, 2026-12-18: "Run your Yukawa and complex-k rows after group D merges").
 
+## CH9.1d2 (planned 2026-12-19, on resuming; the user overlapped d1 and d2, separate PRs)
+Group D's defaults (#420) and group G's (#426) are merged; every lane has stopped.
+- **The rows**: `ck-*`, `ckc-*` (A18), `yk-*` on Kathleen (4 × 10, 1 × 40) and locust (4 × 18), T3, the campaign protocol;
+  FMM3D's grid on Kathleen first (`d2-grid`, a 4-node `small` job, four `srun` streams by row: the user's request), copied
+  to locust; `m26-yk-*` (M26 at Yukawa) and `m33-*` (M33) crosschecked on Kathleen and locust (no rows cut) and NEON's box
+  run on the M6 (`m6-d2`); B14's and B15's sphere rows rerun after group G (its Also; `d2-laplace`, B15 under Batched
+  again); the steps of `tools/helmholtz/tasks/ch9-1d-runs.sh`. Read as d1's rows (§1–§3 of the report).
+- **CH6.1i** (`tools/helmholtz/tasks/ch6-1i-runs.sh`, accuracy only, Kathleen's AVX-512 and the M6's NEON): `fmm`, W1 and
+  W4's clusters at N = 10⁵, real kD and Yukawa κD at 0.01, 0.1, 1, ε 10⁻³–10⁻⁶, Rotation and the waves by the rule (the
+  library's defaults otherwise); `scan`, the same at 10⁻⁶ with each wave level alone at iprec 1, 2, 3 (CH6.1e's level scan).
+  **Reading, fixed before the runs**: the rule (iprec 2 at the level's degree at ε ≥ 10⁻⁶) is kept, with the ratio
+  stated, if under it every case's φ and ∇φ at the samples are within 0.5 ε and its errors within 1.25× Rotation's (CH6.1's
+  "about 1.1×", read beside CH2.1d2b's 1.107–1.156 on the record); else the scan names the levels, and iprec 3 on them is
+  recommended where it brings the case within 1.1× (a change of `precision_for_tolerance`, Helmholtz only, CH6.1e's tests).
+  The pair chain (CH6.1c's measure, the spikes' workspace) is not rerun: CH6.1e set this rule on the level scan, the pair
+  chain being CH6.1f's study below 10⁻⁶ (a deviation from the H6 gate's "pair evidence and FMM evidence, both", recorded).
+- **A22** (`ch6-1i-runs.sh a22`, Kathleen, AVX-512 and AVX2 by `--p2p avx2`): W1@16 at kD = 500 + 3i, 10⁻⁸,
+  `helmholtz_boxes --study levels`, the diagonal form off and on (the default): the level and class of the worst box with
+  the form on; `tools/helmholtz/tasks/ch5-4-tables.py form` gains the box ratio (done, aedbc585).
+
 ## Acceptance (the roadmap's CH9.1d, verbatim)
 "the rows of `tools/helmholtz/ch9-1-matrix.txt` the two-hour campaign leaves out run or each closed with a reason, among
 them the gates' findings that asked CH9.1 for them: the H4 gate's B11 (both FMM3D builds on the density cases), B14 and
@@ -173,10 +193,8 @@ The cut kept by the user after hearing CH7.7 needs no locust (2026-12-18, relaye
    for all 27 tier-1 rows (step `t1-cross`, T3); on locust not run (the user's cut freed locust), NEON's evidence for the 14
    rows new in CH9.1d from the M6's box run (step `m6-t1`), as for the cut accuracy rows; the core rows' locust crosscheck
    is CH7.6's.
-10. d1 and d2 in one PR (#425), on resuming after the usage pause (2026-12-19): group D is merged, so decision 1's reason
-   (d1 not waiting on another lane) is gone, and one PR saves a CI run, a `/verify` and a review pass (fmm-8a: stay lean).
-   d1's report finished first; d2's campaign then runs once per machine, group G's Also (B14/B15's sphere rows rerun after
-   its empty-box rule) in it.
+10. d1 and d2: d1's PR (#425) separate and merged when ready, d2 in its own PR (the user, 2026-12-19, through fmm-8a:
+   overlap them to finish sooner); d2's campaign once per machine, group G's Also (B14/B15's sphere rows) in it.
 9. The trace's new cause (8 vectors on W3 at kD = 100) becomes CH9.2 (several charge vectors per call), off the list, with
    no proposal §10 row now: CH9.1's interface rows (`vec8`) are CH9.1a2a's, inside CH9.1's row; whether several vectors
    get a row of their own is the next gate's question.
