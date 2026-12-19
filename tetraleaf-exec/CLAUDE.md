@@ -207,7 +207,7 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
 - Measurement and test settings are never rules, are off or empty by default and change no other
   output: `M2lOverride`, `PlaneWavePrecision::PerLevel`, `VAfterPlan`, `reference_leaves`, `pair_calls`,
   `machine_class_backend`, `m2l_tables_everywhere`, `translations_everywhere`, `far_steps_everywhere`,
-  `phi_fingerprint_salt`.
+  `phi_fingerprint_salt`, `exchange_zeros`.
   `TransferBuild::Direct` is the interpolated build's oracle, `PlaneWaveRaise::Level` that of `Leaves` and
   `M2l`, `VAfterPlan::RaisedLevels` under `VRaisedPrice::PerPair` that of `PerBox`; `DampingFactor::RADII`
   is `check_diagonal_range`'s setting, `ComplexDegrees::{Larger, Tightened}` and `YukawaVPrice::Chosen`
@@ -229,7 +229,9 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   aligned window of the thread's scratch, one box at a time (never on a signature buffer of another
   alignment class). The time rule's costs are the product's.
 - Pruning is Yukawa's and complex k's (κ = Im k), never real k's; the diagonal form takes no pruned
-  level; the plan and the exchanges are unchanged (they move the zeros).
+  level; the plan is unchanged, and the pruned levels are the evaluator's zero levels
+  (`ExchangeOptions::zero_levels`, CH2.3e): no exchange moves their multipoles or locals, so nothing
+  may write one there (`HelmholtzOperator::skips`); `exchange_zeros` is the exchanges before, the oracle.
 - The level calls' times are `HelmholtzFmm::kind_timings` (Laplace's `KindTimings`, through
   `Timed`, always on, per evaluation; a call that does no work, by `HelmholtzOperator::skips`,
   untimed); the operator keeps only its passes' (`plane_wave_times`, `diagonal_times`). All are
@@ -270,7 +272,8 @@ Helmholtz (records `docs/helmholtz/tasks/<ID>.md`; module docs `helmholtz::opera
 - Diagonal form (CH4.2b–c, CH4.3b, CH5.1c2, CH5.4b1–b2): "M2L"; `tests/helmholtz/diagonal.rs`, `check_diagonal`.
 - V rule after the plan (CH4.3b2b, b2d): `check_v_after_plan`. φ step (CH4.6a1–a2; FFTW CH4.6b):
   `check_phi_step` per back end (CI's `run-tests-fft`).
-- Yukawa (CH2.1b–d3d, CHA.7d4): "Yukawa"; `check_yukawa`. Pruning (CH2.3a, c, g, CH5.1a): `check_pruning`.
+- Yukawa (CH2.1b–d3d, CHA.7d4): "Yukawa"; `check_yukawa`. Pruning (CH2.3a, c, g, CH5.1a): `check_pruning`; its
+  zeros left out of the exchanges (CH2.3e): `check_pruned_exchanges`.
 - Table store (CH2.2a–c, CH8.4): "The table store"; `check_table_store`. Per node (CH8.0b–c3): `helmholtz_node`.
 - Dipoles (CH9.0b1, c2a, c2b, c3): "Dipoles"; `helmholtz_common/dipoles.rs`, `check_dipole_prices`.
 - Device path (CH7.2a–c, CH7.3d, CH7.1b–c, CH7.4b, CH7.5d2, CH7.8, CH7.9): `helmholtz::device`; `tests/helmholtz_device.rs`.

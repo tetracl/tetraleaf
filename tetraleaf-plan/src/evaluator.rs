@@ -117,7 +117,7 @@
 //!
 //! | Call | Collectives, in order |
 //! | --- | --- |
-//! | [`Evaluator::new`], [`with_options`](Evaluator::with_options) | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::new`]; [`TopExchange::with_cap`] (under `new` the default cap, [`TopExchange::new`]'s); [`MultipoleExchange::new`]; [`LocalExchange::new`] (none without the assigned `Global` locals) |
+//! | [`Evaluator::new`], [`with_options`](Evaluator::with_options) | all-reduce (validity); [`SourceExchange::new`]; [`ReductionExchange::with_zero_levels`] ([`ReductionExchange::new`]'s with no zero level); [`TopExchange::with_cap`] (under `new` the default cap, [`TopExchange::new`]'s); [`MultipoleExchange::new`]; [`LocalExchange::with_zero_levels`] (none without the assigned `Global` locals) |
 //! | [`exchange_sources`](Evaluator::exchange_sources) | one neighbour all-to-all |
 //! | [`upward_global`](Evaluator::upward_global) | one neighbour all-to-all per reduction level, deepest first; one all-gather-v |
 //! | [`exchange_multipoles`](Evaluator::exchange_multipoles) | per level, in level order: one neighbour all-to-all (`MultipoleRouting::Direct`), or point-to-point messages, forwards posted as their copies arrive (the forwarding tree, the default; Phase 5S T8s) |
@@ -608,8 +608,8 @@ pub(crate) fn validate<Op: FmmOperator>(
 
 /// How [`Evaluator::with_options`] builds the exchanges: the multipole exchange's routing
 /// and this rank's node (as [`Evaluator::with_routing`]), the replicated top's cap
-/// (Helmholtz CH8.1b), and where the multipole exchange keeps its buffers (Helmholtz
-/// CH8.8).
+/// (Helmholtz CH8.1b), where the multipole exchange keeps its buffers (Helmholtz CH8.8),
+/// and the levels no exchange moves (Helmholtz CH2.3e).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExchangeOptions {
     /// How the multipole exchange moves each multipole to its readers.
@@ -621,17 +621,25 @@ pub struct ExchangeOptions {
     /// Where the multipole exchange keeps its buffers; under
     /// [`MultipoleBuffers::Shared`] the overlapped stages panic.
     pub multipole_buffers: MultipoleBuffers,
+    /// The zero levels n (Helmholtz CH2.3e; the `exchange` module docs, "Zero levels"): the
+    /// operator promises that the multipoles and locals of levels 0..n stay zero on every
+    /// rank in every evaluation (as `reset` leaves them), so no exchange moves them: the
+    /// reduction, the replicated top, the multipole exchange and the assigned locals' copies
+    /// leave them out, and their slots keep `reset`'s zeros. Agreed over the ranks; 0, the
+    /// default, moves every level.
+    pub zero_levels: usize,
 }
 
 impl ExchangeOptions {
     /// The options of [`Evaluator::new`] for the rank `rank`: the default routing, the rank
-    /// a node of its own, the default cap, and every level's buffers held.
+    /// a node of its own, the default cap, every level's buffers held and no zero level.
     pub fn default_for(rank: usize) -> Self {
         Self {
             routing: MultipoleRouting::default(),
             node: rank,
             top_cap: TopCap::default(),
             multipole_buffers: MultipoleBuffers::PerLevel,
+            zero_levels: 0,
         }
     }
 }
@@ -730,6 +738,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             node,
             top_cap: TopCap::default(),
             multipole_buffers: MultipoleBuffers::PerLevel,
+            zero_levels: 0,
         };
         Self::with_options(plan, comm, operator, source_counts, target_counts, options)
     }
@@ -744,7 +753,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
     ///
     /// # Errors
     /// As [`with_routing`](Self::with_routing), and on every rank if the ranks pass
-    /// different caps.
+    /// different caps or zero levels.
     pub fn with_options(
         plan: P,
         comm: &'p C,
@@ -758,6 +767,7 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
             node,
             top_cap,
             multipole_buffers,
+            zero_levels,
         } = options;
         let planned: &Plan = plan.borrow();
         let local = validate(planned, &operator, source_counts, target_counts);
@@ -772,8 +782,9 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
         let source_exchange =
             SourceExchange::new(planned, comm, source_counts, operator.source_point_size())
                 .map_err(EvaluatorError::Exchange)?;
-        let reduction_exchange = ReductionExchange::new(planned, comm, &multipole_sizes)
-            .map_err(EvaluatorError::Exchange)?;
+        let reduction_exchange =
+            ReductionExchange::with_zero_levels(planned, comm, &multipole_sizes, zero_levels)
+                .map_err(EvaluatorError::Exchange)?;
         let top_exchange = TopExchange::with_cap(
             planned,
             comm,
@@ -795,7 +806,8 @@ impl<'p, C: CommunicatorCollectives, Op: FmmOperator, P: Borrow<Plan>> Evaluator
         .map_err(EvaluatorError::Exchange)?;
         let (_, local_sizes) = level_sizes(&operator, planned.nlevels());
         let local_exchange =
-            LocalExchange::new(planned, comm, &local_sizes).map_err(EvaluatorError::Exchange)?;
+            LocalExchange::with_zero_levels(planned, comm, &local_sizes, zero_levels)
+                .map_err(EvaluatorError::Exchange)?;
 
         let data = Data::new(
             planned,

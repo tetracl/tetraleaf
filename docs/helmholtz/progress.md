@@ -10319,3 +10319,37 @@ request, using this template:
 - **Laplace:** not touched (tetraleaf-tables' change is in `helmholtz::plane_wave`; exec's in `helmholtz`, `cost/helmholtz.rs`).
 - **Coordination:** Kathleen in `small` jobs beside CH9.1d's `singlenode` chain; locust 06:45–13:12, then queued for the NEON fit.
 - **Follow-ups:** CH2.3i (Yukawa's degrees on sparse trees), off the list.
+
+## 2026-12-18: Group E (CHA.8's C22, CH2.3e, CH8.6c) the exchanges split, the pruned levels' zeros left out of the exchanges
+- **Done** (`/next-task group-e`, the Kathleen lane's last group):
+  - `tetraleaf-plan/src/exchange.rs` (2,875 lines) into `src/exchange/{flight,source,level,multipole,reduction,local,top}.rs`,
+    re-exported at the same paths. Moves only: `tools/helmholtz/tasks/group-h-check.py moves` finds 176 items; two
+    signatures were re-wrapped and the doc links point to the parent module.
+  - `LevelExchange::new` takes `Sends` (`Computed` or `Assigned`) and checks a buffer against the level's window;
+    `LocalLevel` is removed (review C22).
+  - `ExchangeOptions::zero_levels`, `ReductionExchange::with_zero_levels` and `LocalExchange::with_zero_levels`: no ghost,
+    no call and no need of R on a zero level, agreed at build (CH2.3e). The Helmholtz FMM passes its pruned levels;
+    `HelmholtzTuning::exchange_zeros` (doc-hidden) brings back the old exchanges.
+  - The harness: `--exchange-zeros` and the table Pruning's "values sent". Scripts `tools/helmholtz/tasks/group-e-runs.sh`
+    and `group-e-tables.py`.
+  - CH8.6c closed unbuilt (E-1).
+  - Report `tetraleaf-validate/results/helmholtz-group-e.md`, record `docs/helmholtz/tasks/group-e.md`.
+- **Findings:**
+  - The zero levels change no bit: one checksum per κD over 1 × 40, 40, 80 and 160 ranks, old and new.
+  - They save little time: 0.972–1.004× at 40 and 160 ranks (W3 at 10⁶, κD = 100, 300, 1000, 10⁻⁶; three launches a
+    side; one case rerun by the plan's rule).
+  - As values moved, the zeros were 0.3–2.6 % at κD = 100 and 300, against CH2.3c's 8–33 % of the multipoles read.
+  - At κD = 1000 every level is pruned (group D's spacing clause), and 5.2–5.6 M values per evaluation no longer move:
+    0.979–0.994×.
+- **Checks:** see the PR.
+  - The M6: fmt; Clippy of plan, exec and validate; plan's unit tests and docs; `mpi_regressions` and `helmholtz_yukawa`
+    at 1, 2 and 4 ranks (opt-level 1); `repo-checks.py`.
+  - Kathleen: `check.sbatch root strict` (693843) and `mpi.sbatch 1 2 4 8` (693848), every step passed.
+  - dps31: CUDA `helmholtz_device` at 1, 2 and 4 ranks, and `mpi_exec` with `cuda` at 2 and 4.
+  - D9 on Kathleen (693842) and locust.
+- **Decisions:** E-1 to E-7, taken as recommended under the standing rule (2026-12-17); none to the user.
+- **Deviations:** `check_pruned_exchanges` runs Yukawa only (complex k reaches the evaluator by the same `shapes.pruned`).
+  The device path's pruning case prunes level 0 alone, so no device check meets a zero level that held exchanged boxes.
+- **Laplace:** `zero_levels` 0 changes no list, call or bit; the split is moves only; D9 is within the spread on Kathleen
+  and locust.
+- **Follow-ups:** none.

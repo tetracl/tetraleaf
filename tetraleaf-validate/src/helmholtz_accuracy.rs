@@ -327,6 +327,10 @@ pub struct Case {
     /// Helmholtz CH2.1d3d): `Some(false)` in [`Case::new`] (the full waves), `None` in
     /// [`Case::defaults`] (the library's).
     pub wave_halving: Option<bool>,
+    /// The pruned levels' zeros exchanged as before Helmholtz CH2.3e (`HelmholtzTuning::exchange_zeros`,
+    /// a measurement): `false` (the library's) in [`Case::new`] and [`Case::defaults`]; no output
+    /// changes.
+    pub exchange_zeros: bool,
     /// The dense, class and batched tables' bytes per node (`HelmholtzTuning::dense_node_budget`;
     /// `None` the library's
     /// [`DEFAULT_DENSE_NODE_BUDGET`](tetraleaf_exec::helmholtz::rules::DEFAULT_DENSE_NODE_BUDGET),
@@ -508,6 +512,7 @@ impl Case {
             pruning: Some(Pruning::Off),
             pruning_spacing: Some(false),
             wave_halving: Some(false),
+            exchange_zeros: false,
             dense_node_budget: None,
             node_tables: NodeTables::PerRank,
             work_cut: false,
@@ -551,6 +556,7 @@ impl Case {
             pruning: None,
             pruning_spacing: None,
             wave_halving: None,
+            exchange_zeros: false,
             node_tables: NodeTables::Auto,
             top_bytes: None,
             multipole_buffers: None,
@@ -1661,6 +1667,11 @@ pub struct Row {
     /// [`remote_multipoles`](Self::remote_multipoles) by the level of the multipole read
     /// (Helmholtz CH2.3c): on a pruned level the zeros the exchanges still move.
     pub remote_multipoles_by_level: Vec<usize>,
+    /// The values the exchanges send per evaluation (the reduction's, the replicated top's, the
+    /// multipole exchange's and the assigned locals'; `HelmholtzReport::exchange_values`), summed
+    /// over the ranks (Helmholtz CH2.3e: without the pruned levels' zeros unless
+    /// [`Case::exchange_zeros`]).
+    pub exchange_sent: usize,
     /// Per level, the diagonal form's scratch if every V pair of the level ran it (an upper
     /// bound: CH4.3's rule takes fewer pairs; Helmholtz CH4.1b), each rank's under its share
     /// of `DEFAULT_SIGNATURE_NODE_BUDGET` (over `HelmholtzReport::ranks_per_node`) at its degree
@@ -2686,6 +2697,9 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     if let Some(on) = case.wave_halving {
         builder = builder.tune(|t| t.wave_halving(on));
     }
+    if case.exchange_zeros {
+        builder = builder.tune(|t| t.exchange_zeros(true));
+    }
     if let Some(price) = case.v_raised_price {
         builder = builder.tune(|t| t.v_raised_price(price));
     }
@@ -3043,6 +3057,11 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     );
     let remote_multipoles_by_level: Vec<usize> =
         summed_by_level.iter().map(|&n| n as usize).collect();
+    let sent = fmm.report().exchange_values();
+    let sent = (sent.sent_reduction + sent.sent_multipoles + sent.sent_locals) as u64;
+    let mut exchange_sent = 0u64;
+    comm.all_reduce_into(&sent, &mut exchange_sent, SystemOperation::sum());
+    let exchange_sent = exchange_sent as usize;
     let signature_scratch = signature_scratch(comm, &fmm, threads);
     let diagonal = diagonal_columns(comm, &fmm, &diagonal_before, &diagonal_counts_before);
     let diagonal_barriers = diagonal.barriers.clone();
@@ -3140,6 +3159,7 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
         left_out: core::array::from_fn(|i| totals[i] as usize),
         remote_multipoles: totals[8] as usize,
         remote_multipoles_by_level,
+        exchange_sent,
         signature_scratch,
         near_v: fmm.report().near_v(),
         far_interactions,

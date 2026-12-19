@@ -55,6 +55,7 @@
 //! | `--wave-sources` | `targets`, `ranks` | `rank_wave_sources` |
 //! | `--pruning-spacing` | `on`, `off` | `pruning_spacing` |
 //! | `--wave-halving` | `on`, `off` | `wave_halving` |
+//! | `--exchange-zeros` | `on`, `off` | `exchange_zeros` |
 //! | `--top-bytes` | `off` (unbounded), `default` (the library's), `node:<MiB>` | `top_bytes` |
 //! | `--routing` | `direct`, `tree`, `tree<F>` (F ≥ 2) | `routing` |
 //! | `--global-assignment` | `shared`, `assigned`, `default` | `global_assignment` |
@@ -335,6 +336,8 @@ pub struct HarnessFlags {
     pub rank_wave_sources: Option<bool>,
     /// `--pruning-spacing` (Helmholtz CH2.3g).
     pub pruning_spacing: Option<bool>,
+    /// `--exchange-zeros` (Helmholtz CH2.3e).
+    pub exchange_zeros: Option<bool>,
     /// `--wave-halving` (Helmholtz CH2.1d3d).
     pub wave_halving: Option<bool>,
     /// `--top-bytes` (`Some(None)`: `default`).
@@ -625,6 +628,7 @@ impl HarnessFlags {
         "--device-kind-sync",
         "--wave-sources",
         "--pruning-spacing",
+        "--exchange-zeros",
         "--wave-halving",
         "--top-bytes",
         "--points-per-thread",
@@ -780,6 +784,9 @@ impl HarnessFlags {
                 .map(|l| self.diagonal_tables_by_leader = Some(l))
                 .is_some(),
             "--work-cut" => on_off(value).map(|w| self.work_cut = Some(w)).is_some(),
+            "--exchange-zeros" => on_off(value)
+                .map(|z| self.exchange_zeros = Some(z))
+                .is_some(),
             "--pruning-spacing" => on_off(value)
                 .map(|w| self.pruning_spacing = Some(w))
                 .is_some(),
@@ -1109,6 +1116,9 @@ impl HarnessFlags {
         set(&mut case.work_cut, &self.work_cut);
         set(&mut case.device_kind_sync, &self.device_kind_sync);
         set(&mut case.rank_wave_sources, &self.rank_wave_sources);
+        if let Some(on) = self.exchange_zeros {
+            case.exchange_zeros = on;
+        }
         if let Some(on) = self.pruning_spacing {
             case.pruning_spacing = Some(on);
         }
@@ -1303,6 +1313,7 @@ mod tests {
                 Box::new(|c| c.rank_wave_sources = true),
             ),
             ("--wave-sources targets", Box::new(|_| {})),
+            ("--exchange-zeros on", Box::new(|c| c.exchange_zeros = true)),
             (
                 "--pruning-spacing on",
                 Box::new(|c| c.pruning_spacing = Some(true)),
