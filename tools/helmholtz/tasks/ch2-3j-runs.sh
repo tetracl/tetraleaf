@@ -18,6 +18,8 @@
 # evaluation seconds are reported (one launch per setting, not a decision). Stages:
 #   verify   Yukawa (`--kd 0 --kim κ`) on CH2.3i's set: TREES (default W1 and W3 at 10⁵ with 2 and 4 points per leaf)
 #            at κD = KAPPAS (default 30 100 300 1000), DENSITIES (default random constant)
+#   edge     the trees between F's fit points: E_TREES (default W1 at 10⁵ with 2 and 4 points per leaf) at κD = E_KAPPAS
+#            (default 500 700), DENSITIES
 #   dense    Yukawa on the default leaves: D_TREES (default W1, W3, W4's Plummer and clusters at 10⁵) at κD = KAPPAS,
 #            the constant density (the term's worst)
 #   avx2     the miss (Yukawa W1@2 at κD = 1000, the constant density) with the P2P kernel, and so the machine
@@ -52,6 +54,8 @@ FLOORS=${FLOORS:-default kept}
 TREES=${TREES:-w1:$N@2 w1:$N@4 w3:$N@2 w3:$N@4}
 D_TREES=${D_TREES:-w1:$N@default w3:$N@default w4-plummer:$N@default w4-clusters:$N@default}
 KAPPAS=${KAPPAS:-30 100 300 1000}
+E_TREES=${E_TREES:-w1:$N@2 w1:$N@4}
+E_KAPPAS=${E_KAPPAS:-500 700}
 DENSITIES=${DENSITIES:-random constant}
 REFS=${REFS:-$out/../refs}
 
@@ -107,6 +111,17 @@ for stage in "$@"; do
                     c="$(tag "$t")-$kappa-$d"
                     # shellcheck disable=SC2046
                     boxes verify "$c" "$c" $(tree_args "$t") --kd 0 --kim "$kappa" --density "$d"
+                done
+            done
+        done
+        ;;
+    edge)
+        for d in $DENSITIES; do
+            for t in $E_TREES; do
+                for kappa in $E_KAPPAS; do
+                    c="$(tag "$t")-$kappa-$d"
+                    # shellcheck disable=SC2046
+                    boxes edge "$c" "$c" $(tree_args "$t") --kd 0 --kim "$kappa" --density "$d"
                 done
             done
         done

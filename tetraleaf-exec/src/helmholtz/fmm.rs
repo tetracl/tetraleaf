@@ -1933,10 +1933,14 @@ impl HelmholtzTuning {
 
     /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose ε_l lies far below ε near the
     /// exponential M2L's floor (`HelmholtzOperator::with_wave_floor`, [`WaveFloor`]; Helmholtz
-    /// CH2.3j): by default [`WaveFloor::Below`] at `AUTO_WAVE_FLOOR_FACTOR` (100), at ε < 2·10⁻⁸
-    /// Batched or Rotation on a level whose ε_l lies below ε / 100; [`WaveFloor::Kept`] the waves at
-    /// their floor, as before. Real and complex k never change. A function of k, the level and ε, so
-    /// every rank chooses alike.
+    /// CH2.3j): by default [`WaveFloor::Below`] at `AUTO_WAVE_FLOOR_FACTOR` (1500), at ε < 2·10⁻⁸
+    /// Batched or Rotation on a level whose ε_l lies below ε / 1500; [`WaveFloor::Kept`] the waves
+    /// at their floor, as before. Real and complex k never change. A function of k, the level and
+    /// ε, so every rank chooses alike.
+    ///
+    /// # Panics
+    ///
+    /// [`build`](HelmholtzFmmBuilder::build) panics if a factor is below 1 or not finite.
     pub fn wave_floor(mut self, floor: WaveFloor) -> Self {
         self.wave_floor = floor;
         self

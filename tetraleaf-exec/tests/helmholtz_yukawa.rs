@@ -1791,12 +1791,14 @@ fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunica
     rose
 }
 
-/// Auto's waves below their range (Helmholtz CH2.3j) on `scenario` (Yukawa or complex k at a
-/// tolerance) at `leaf` points per leaf, under Auto with the waves and the calibrated degree rule: under the default
+/// Auto's waves near their floor (Helmholtz CH2.3j) on a Yukawa `scenario` at a tolerance, at
+/// `leaf` points per leaf, under Auto with the waves and the calibrated degree rule: under the default
 /// [`WaveFloor`] each level keeps [`WaveFloor::Kept`]'s precision but where `below_range` reads its
 /// ε_l (Kept's own tolerances) below the waves' range, where it has none; Kept's output bit for bit
-/// where no level is left out; within the bound against the direct sum; 2 threads and the one-rank
-/// FMM bit for bit. Returns whether some level's waves were left out.
+/// where no level is left out; within the scenario's bound against the direct sum (ERROR_FACTOR ε;
+/// within ε on the campaign's trees is the report's, CH2.3j); 2 threads and the one-rank FMM bit for
+/// bit. Prints the smallest ε_l / ε of Kept's wave levels. Returns whether some level's waves were
+/// left out.
 fn check_wave_floor(scenario: &Scenario, leaf: usize, comm: &SimpleCommunicator) -> bool {
     let name = format!("{}: the waves' floor", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
@@ -1819,6 +1821,10 @@ fn check_wave_floor(scenario: &Scenario, leaf: usize, comm: &SimpleCommunicator)
         .map(|l| op.plane_wave_precision(l))
         .collect();
     let tolerances = op.level_tolerances().cloned().expect("a tolerance");
+    let tightest = (0..kept_precisions.len())
+        .filter(|&l| kept_precisions[l].is_some())
+        .map(|l| tolerances.level(l) / epsilon)
+        .fold(f64::INFINITY, f64::min);
     drop(fmm);
     let (fmm, output) = run(&auto, &inputs, kind, comm);
     let op = fmm.report().operator();
@@ -1844,8 +1850,8 @@ fn check_wave_floor(scenario: &Scenario, leaf: usize, comm: &SimpleCommunicator)
     let (kept_phi, kept_grad) = errors(scenario, &inputs, &kept_output, 0, comm);
     if comm.rank() == 0 {
         println!(
-            "{name}: waves left out on levels {left:?}, φ {phi:.3e} (Kept {kept_phi:.3e}), ∇φ \
-             {grad:.3e} (Kept {kept_grad:.3e})"
+            "{name}: Kept's smallest ε_l / ε on its wave levels {tightest:.2e}, waves left out on \
+             levels {left:?}, φ {phi:.3e} (Kept {kept_phi:.3e}), ∇φ {grad:.3e} (Kept {kept_grad:.3e})"
         );
     }
     assert!(

@@ -961,29 +961,33 @@ pub const AUTO_PLANE_WAVE_MAX_IM_KAPPA: f64 = 5.0 * std::f64::consts::PI;
 
 /// F of [`WaveFloor::Below`], the default (Helmholtz CH2.3j): on Yukawa at ε below
 /// [`AUTO_WAVE_FLOOR_MAX_TOLERANCE`], [`HelmholtzM2l::Auto`] takes no waves on a level whose ε_l
-/// lies below ε / F. The term's tightening ε_l / ε separates the levels whose waves' floor reached
-/// the output (at most 0.0035 on W1 at 10⁵ with 2 points per leaf, κD = 1000) from those of the
-/// dense trees (at least 0.017 on W1 and W3 at the default and 16 points per leaf, κD 30–1000).
-/// Measured at Helmholtz CH2.3j (tetraleaf-validate/results/helmholtz-ch2-3j.md).
-pub const AUTO_WAVE_FLOOR_FACTOR: f64 = 100.0;
+/// lies below ε / F. The term's tightening ε_l / ε (a property of the tree and the level, not of
+/// ε) puts the one level whose waves' floor reached the output at 4.5·10⁻⁴ (level 7 of W1 at 10⁵
+/// with 2 points per leaf, κD = 1000) and every other wave level of the measured trees at
+/// 9.4·10⁻⁴ or above (CH2.3i's sparse W1 trees at κD 30–1000, W1 and W3 at the default and 16
+/// points per leaf, W4); 1 / F = 6.7·10⁻⁴ lies between. F = 100 changed every sparse W1 tree,
+/// widening its worst box for nothing (Kathleen 694095). Measured at Helmholtz CH2.3j
+/// (tetraleaf-validate/results/helmholtz-ch2-3j.md).
+pub const AUTO_WAVE_FLOOR_FACTOR: f64 = 1500.0;
 
 /// The FMM tolerance below which [`WaveFloor::Below`] reads the levels (Helmholtz CH2.3j): twice
 /// `RESOLVING_MIN_TOLERANCE`. At their floor Yukawa's waves deliver about 1.3·10⁻⁸ of the field
-/// whatever the level's degree (∇φ 1.26·10⁻⁸ at the samples on W1 at 10⁵ with 2 points per leaf,
-/// κD = 1000, the worst of CH2.3i's set), within 0.63 ε from here up.
+/// whatever the level's degree (∇φ 1.26·10⁻⁸ at the samples on W1 at 10⁵ with 2 points per
+/// leaf, κD = 1000, the worst of CH2.3i's set), within 0.63 ε from here up.
 pub const AUTO_WAVE_FLOOR_MAX_TOLERANCE: f64 = 2.0 * RESOLVING_MIN_TOLERANCE;
 
 /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose tolerance ε_l (the degree rule's
-/// term's) lies far below the FMM's ε near the exponential M2L's range (Helmholtz CH2.3j). The
+/// term's) lies far below the FMM's ε near the exponential M2L's floor (Helmholtz CH2.3j). The
 /// waves take their precision at min(ε, `RESOLVING_MIN_TOLERANCE`) = 10⁻⁸ or above
-/// (`HelmholtzOperator::plane_wave_tolerance`), so a level's waves deliver their floor, about 10⁻⁸ of the field, whatever
-/// its degree; on a level that carries much of the field (ε_l ≪ ε) that floor reaches the output
-/// where ε lies near it (W1 at 10⁵ with 2 points per leaf, κD = 1000, ε = 10⁻⁸: ∇φ 1.26 ε). A function
-/// of k, the level and ε alone (proposal §2, constraint 9). Real k (ε_l = ε) and complex k never
-/// change: on complex k RCR at the level's degree meets the samples but not every point (W1@2 at
-/// kD = 30 + 1000i, ε = 10⁻⁸: 4.1 ε over every point and a worst box of 444 ε, against the waves'
-/// 2.75 ε and 53 ε), so its waves keep their floor (a limit of the defaults, CH2.3j's report §5). Under
-/// [`HelmholtzM2l::PlaneWave`] the waves run as named.
+/// (`HelmholtzOperator::plane_wave_tolerance`), so a level's waves deliver their floor, about
+/// 10⁻⁸ of the field, whatever its degree; on a level that carries most of the field (ε_l ≪ ε)
+/// that floor reaches the output where ε lies near it (W1 at 10⁵ with 2 points per leaf, κD =
+/// 1000, ε = 10⁻⁸: ∇φ 1.26 ε). A function of k, the level and ε alone (proposal §2, constraint
+/// 9). Real k (ε_l = ε) and complex k never change: on complex k RCR at the level's degree meets
+/// the samples but not every point (W1@2 at kD = 30 + 1000i, ε = 10⁻⁸: 4.1 ε over every point and
+/// a worst box of 444 ε, against the waves' 2.75 ε and 53 ε), so its waves keep their floor (a
+/// limit of the defaults, CH2.3j's report). Under [`HelmholtzM2l::PlaneWave`] the waves run as
+/// named.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WaveFloor {
     /// The waves at their floor, as before Helmholtz CH2.3j (the records' runs).
@@ -2383,9 +2387,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     }
 
     /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose ε_l lies far below ε near the
-    /// exponential M2L's range ([`WaveFloor`]; default [`WaveFloor::Below`] at
-    /// [`AUTO_WAVE_FLOOR_FACTOR`]; Helmholtz CH2.3j). Before or after [`with_m2l`](Self::with_m2l); under Auto with the
-    /// exponential M2L the levels are chosen again; the other settings ignore it.
+    /// exponential M2L's floor ([`WaveFloor`]; default [`WaveFloor::Below`] at
+    /// [`AUTO_WAVE_FLOOR_FACTOR`]; Helmholtz CH2.3j). Before or after
+    /// [`with_m2l`](Self::with_m2l); under Auto with the exponential M2L the levels are chosen
+    /// again; the other settings ignore it.
     ///
     /// # Panics
     ///
@@ -6690,9 +6695,9 @@ mod tests {
         let floor = WaveFloor::default();
         assert_eq!(floor, WaveFloor::Below(AUTO_WAVE_FLOOR_FACTOR));
         assert_eq!(AUTO_WAVE_FLOOR_MAX_TOLERANCE, 2e-8);
-        assert!(floor.below_range(1e-8, 0.99e-10));
-        assert!(floor.below_range(1.99e-8, 1.98e-10));
-        assert!(!floor.below_range(1e-8, 1e-10));
+        assert!(floor.below_range(1e-8, 6.6e-12));
+        assert!(floor.below_range(1.99e-8, 1.3e-11));
+        assert!(!floor.below_range(1e-8, 6.7e-12));
         assert!(!floor.below_range(2e-8, 1e-20));
         for k in [
             Wavenumber::new(0.0, 30.0).unwrap(),
@@ -6700,14 +6705,14 @@ mod tests {
         ] {
             let yukawa = k.re() == 0.0;
             for (epsilon, below) in [(1e-8, true), (1.5e-8, true), (2e-8, false), (1e-7, false)] {
-                // Levels 3 and 5 below ε / 100, level 4 at it.
+                // Levels 3 and 5 below ε / F, level 4 above it.
                 let levels = vec![
                     epsilon,
                     epsilon,
                     epsilon,
-                    0.005 * epsilon,
-                    0.01 * epsilon,
-                    2e-4 * epsilon,
+                    5e-4 * epsilon,
+                    1e-3 * epsilon,
+                    1e-4 * epsilon,
                 ];
                 let tolerances = LevelTolerances::new(epsilon, levels.clone());
                 for m2l in [HelmholtzM2l::Auto, HelmholtzM2l::PlaneWave] {
@@ -6731,7 +6736,7 @@ mod tests {
                         let left = below
                             && yukawa
                             && m2l == HelmholtzM2l::Auto
-                            && levels[l] * 100.0 < epsilon;
+                            && levels[l] * AUTO_WAVE_FLOOR_FACTOR < epsilon;
                         assert_eq!(*chosen, kept.filter(|_| !left), "{case}, level {l}");
                     }
                     check::<f64>(k, &settings(floor));
