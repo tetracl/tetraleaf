@@ -178,12 +178,12 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   `-align-loops=64` on both sides.
 
 ## Pending runs
-- Kathleen job 693872 (singlenode, 4 h; from 5eb7012b): `bash /scratch/scratch/ucahtbe/fmm/runs/group-g/k8.sh`, the ignored
-  `multi_rank` in release at 2, 4 and 8 ranks (timeout 3600 s each) and `mpi_exec` at 8 ranks (opt-level 1); logs
-  `/scratch/scratch/ucahtbe/fmm/runs/group-g/k8-*.log`. On the M6 the three `multi_rank` launches ran oversubscribed past the
-  documented 1800 s timeout without a failure printed (the last Plummer Batched rows). PR #426 is a draft until it passes.
+None. Kathleen jobs 693872 (node-c11b-023: `mpi_exec` at 8 ranks passed, 34 s; `multi_rank` release at 4 and 8 passed, 3,410
+and 3,291 s; at 2 past its 3,600 s timeout), 693901 (`multi_rank` at 2 passed, 3,757 s) and 693902 (`main` 9390844a's at 2
+ranks: 3,832 s): the test's hour is `main`'s, a follow-up (CHA.23).
 
 ## Follow-ups (for the roadmap at the record step)
+- CHA.23 (`multi_rank`'s run time, about an hour where its docs say 30 min; `main` alike): added off the lanes.
 - CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d, 2026-12-18: the build at p = 8 2.75× p = 12's on Kathleen 4 × 10, the
   plan 1,449 ms per rank; the leaf size 64 against 128 and the empty boxes' entries): a rerun after group G merges shows the
   rule and the threaded plan there. An "Also" on CH9.1d (its PR points to group G; the rerun is not in CH9.1d1).

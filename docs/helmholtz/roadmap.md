@@ -1690,3 +1690,8 @@ item is removed only where the task names it.
   40 ranks on the inputs that move items, the memory per call stated, adopted where faster with every output bit for bit
   (`with_full_paths` the oracle), Laplace within D9 on locust and Kathleen. *Needs:* CHA.22. *Machines:* Kathleen,
   locust. Off the lanes.
+- [ ] **CHA.23 `multi_rank`'s run time.** Added at group G (its record's checks): the ignored `tests/multi_rank.rs` documents
+  `timeout 1800` but runs 55–64 min in release on one Kathleen node (2 ranks 3,832 s on `main` 9390844a, 3,757 s with group G;
+  4 and 8 ranks 3,410 and 3,291 s), and past 30 min oversubscribed on the M6. *Done when:* its cases trimmed or split so that a
+  by-hand run at 2, 4 and 8 ranks fits a stated bound, or the bound and tetraleaf-exec `CLAUDE.md`'s instruction updated to what it
+  takes. *Needs:* none. *Machines:* Kathleen (correctness). Off the lanes.

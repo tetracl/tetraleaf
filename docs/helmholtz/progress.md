@@ -10376,4 +10376,5 @@ request, using this template:
 - **Decisions:** taken as recommended (standing rule, 2026-12-17), the plan's 1–5; the decision table's row "Group G".
 - **Laplace:** outputs bit for bit (the rule leaves out exact zeros: the rule off's values, −0 = +0; the threaded build the serial
   one); D9 passes; the empty-box rule a new Laplace default.
-- **Follow-ups:** an Also on CH9.1d (its B14/B15 sphere rows rerun after G).
+- **Follow-ups:** an Also on CH9.1d (its B14/B15 sphere rows rerun after G); CHA.23 (`multi_rank`'s run time: about an hour at 2
+  ranks on Kathleen on `main` and here alike, against its documented 30 min), off the lanes.
