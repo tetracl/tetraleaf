@@ -187,7 +187,8 @@ required-features = ["gpu"]
 # costs (`tables`), the translations' times (`timing`); the Helmholtz FMM's errors per box
 # (`helmholtz_boxes`), its S → F and F → R products (`helmholtz_conversions`) and its leaf
 # operators' parts (`helmholtz_leaf`); Laplace's leaf kernels against the reference
-# (`laplace_leaf`, Helmholtz CH4.9d). Each one's module docs say what it prints.
+# (`laplace_leaf`, Helmholtz CH4.9d); the P2P kernels' blocks per call (`p2p_blocks`, Helmholtz
+# CHA.24). Each one's module docs say what it prints.
 [[example]]
 name = "accuracy"
 
@@ -223,6 +224,9 @@ name = "helmholtz_leaf"
 
 [[example]]
 name = "laplace_leaf"
+
+[[example]]
+name = "p2p_blocks"
 
 # No `unsafe` in any target of this crate (root CLAUDE.md, "Working rules"; Helmholtz CHA.2).
 [lints.rust]
