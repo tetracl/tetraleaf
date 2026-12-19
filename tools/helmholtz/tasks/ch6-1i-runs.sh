@@ -13,7 +13,8 @@
 #          ε 10⁻³ to 10⁻⁶, `--m2l rotation,planewave`: Rotation, then the waves by the rule (CH2.1d2b §3.3's cases)
 #   scan   the same trees at ε = 10⁻⁶, `--m2l planewave-scan`: Rotation, then each level with a quadrature at iprec 1, 2
 #          and 3 alone (CH6.1e's level scan: which level carries the FMM's excess)
-#   a22    A22 (review 2026-12-08): W1@16 (W1 at 10⁵, 16 points per leaf) at kD = 500 + 3i, ε = 10⁻⁸, `helmholtz_boxes
+#   a22    A22 (review 2026-12-08): W1@16 (W1 at 10⁵, 16 points per leaf) at kD = 500 + 3i, the constant density (CH5.4b1's
+#          window case), ε = 10⁻⁸, `helmholtz_boxes
 #          --study levels` with the diagonal form off and on (`--diagonal off`, the default), the box measure by level;
 #          on an x86 node also AVX2's class (`--p2p avx2`, CH5.4's)
 set -u
@@ -68,7 +69,7 @@ for stage in "$@"; do
                     [ "$c" = native ] || p2p=(--p2p "$c")
                     # shellcheck disable=SC2086
                     launch "a22-$c-$form" $M "$X" --m2l defaults --pruning default --study levels --refine 8 \
-                        --refine-faces --worst 8 --workload w1:100000 --leaf-size 16 --kd 500 --kim 3 --eps 1e-8 \
+                        --refine-faces --worst 8 --workload w1:100000 --leaf-size 16 --kd 500 --kim 3 --density constant --eps 1e-8 \
                         --diagonal "$form" --threads "$T" ${p2p[@]+"${p2p[@]}"}
                 done
             done
