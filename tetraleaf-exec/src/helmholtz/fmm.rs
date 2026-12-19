@@ -45,7 +45,7 @@
 //!    (every plan of the octree has the index's local leaves, so the routes hold for the plans
 //!    built after), the leaf ranges, radii and the output order;
 //! 7. the degree of every level ([`Degrees::resolve_levels`] under the rule's
-//!    `for_outputs(gradients).for_leaves(n̄)`, Helmholtz CH2.3h, CH2.3i), the [`HelmholtzOperator`] with its
+//!    `for_outputs(gradients).for_leaves(tree)`, Helmholtz CH2.3h, CH2.3i, CH2.3k), the [`HelmholtzOperator`] with its
 //!    tables, on the pool, and the evaluator, whose multipole exchange is routed by
 //!    `HelmholtzTuning::multipole_routing` with the node of step 1's `split_shared`, as
 //!    Laplace's (Helmholtz CHA.7b), and whose replicated top is capped at 1 GiB of all-gather
@@ -187,8 +187,9 @@
 //! # P2P kernel
 //!
 //! [`HelmholtzFmmBuilder::p2p_kernel`] chooses the kernel of P2P ([`P2pChoice`], Helmholtz
-//! CH3.4c): by default `tetraleaf_simd::P2pKernel::evaluate_helmholtz` on the default ISA of
-//! this machine, [`P2pChoice::Reference`] the trusted slower path
+//! CH3.4c): by default `tetraleaf_simd::P2pKernel::evaluate_helmholtz_many` (every charge vector
+//! in one call, each the one-vector `evaluate_helmholtz`'s bits; Helmholtz CH9.2b) on the default
+//! ISA of this machine, [`P2pChoice::Reference`] the trusted slower path
 //! (`tetraleaf_ref::helmholtz::p2p::p2p`). The choice changes the output only in the last bits
 //! (the kernel's accuracy contract, the [`operator`](super::operator) module documentation,
 //! "P2P kernel"); on an operator built on its own, [`HelmholtzOperator::p2p_kernel`] gives the
@@ -256,7 +257,7 @@ use super::{
     Output, OverrideError, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, Pruning,
     PruningError, RcrSplit, Regime, TableTimings, TransferBuild, Wavenumber, YukawaM2lCosts,
 };
-use super::{HelmholtzSources, SourceType};
+use super::{HelmholtzSources, SourceType, TreeShape, WaveFloor};
 use crate::cost::{self, LevelCounts};
 use crate::fmm::{
     self, Backend, ExchangeTraffic, FmmError, KindTiming, KindTimings, MultipoleRouting,
@@ -1490,6 +1491,7 @@ impl HelmholtzFmmBuilder {
             degrees,
             min_leaf_level: tree.leaf_level,
             max_leaf_points: levels.max_leaf_points,
+            tree: levels.tree,
             max_points_per_leaf: agreed.max_points_per_leaf,
             c_leaf: self.tuning.c_leaf,
             pool: agreed.pool,
@@ -1559,6 +1561,7 @@ pub struct HelmholtzTuning {
     m2l_block_targets: Option<usize>,
     batched_rows: BatchedRows,
     auto_plane_wave: bool,
+    wave_floor: WaveFloor,
     m2l_plane_wave_min_degree: Option<usize>,
     plane_wave_precision: PlaneWavePrecision,
     plane_wave_budget: usize,
@@ -1638,6 +1641,7 @@ impl Default for HelmholtzTuning {
             m2l_block_targets: None,
             batched_rows: BatchedRows::Off,
             auto_plane_wave: true,
+            wave_floor: WaveFloor::default(),
             m2l_plane_wave_min_degree: None,
             plane_wave_precision: PlaneWavePrecision::Rule,
             plane_wave_budget: DEFAULT_PLANE_WAVE_NODE_BUDGET,
@@ -1689,9 +1693,9 @@ impl HelmholtzTuning {
     /// default [`DiagonalTolerance::Level`] (Helmholtz CH5.4b2), the diagonal form read too;
     /// Helmholtz CH4.3c2, for measuring one rule against another, such as
     /// [`DegreeRule::CH3_3`]). Named degrees ignore it. The build reads it through
-    /// `for_outputs(gradients).for_leaves(n̄)`, n̄ the tree's mean source points per occupied leaf,
-    /// all-reduced (Helmholtz CH2.3i), so the degrees depend on k, the domain, ε, the outputs and
-    /// that global count alone (constraint 9).
+    /// `for_outputs(gradients).for_leaves(tree)`, the tree's mean source points per occupied leaf and
+    /// its occupied boxes' growth per level, all-reduced (Helmholtz CH2.3i, CH2.3k; `TreeShape`), so the
+    /// degrees depend on k, the domain, ε, the outputs and those global counts alone (constraint 9).
     pub fn degree_rule(mut self, rule: DegreeRule) -> Self {
         self.degree_rule = rule;
         self
@@ -1925,6 +1929,21 @@ impl HelmholtzTuning {
     /// [`HelmholtzM2l::PlaneWave`].
     pub fn auto_plane_wave(mut self, on: bool) -> Self {
         self.auto_plane_wave = on;
+        self
+    }
+
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose ε_l lies far below ε near the
+    /// exponential M2L's floor (`HelmholtzOperator::with_wave_floor`, [`WaveFloor`]; Helmholtz
+    /// CH2.3j): by default [`WaveFloor::Below`] at `AUTO_WAVE_FLOOR_FACTOR` (1500), at ε < 2·10⁻⁸
+    /// Batched or Rotation on a level whose ε_l lies below ε / 1500; [`WaveFloor::Kept`] the waves
+    /// at their floor, as before. Real and complex k never change. A function of k, the level and
+    /// ε, so every rank chooses alike.
+    ///
+    /// # Panics
+    ///
+    /// [`build`](HelmholtzFmmBuilder::build) panics if a factor is below 1 or not finite.
+    pub fn wave_floor(mut self, floor: WaveFloor) -> Self {
+        self.wave_floor = floor;
         self
     }
 
@@ -2987,6 +3006,8 @@ where
     degrees: Vec<usize>,
     min_leaf_level: usize,
     max_leaf_points: usize,
+    /// The tree's counts that Yukawa's term read (Helmholtz CH2.3i, CH2.3k).
+    tree: TreeShape,
     /// The octree's refinement target as built (Helmholtz CH4.0d3).
     max_points_per_leaf: usize,
     /// The maximum leaf width in wavelengths as built (Helmholtz CH4.0d3).
@@ -3396,7 +3417,7 @@ where
     }
 
     /// The degree p_l at which every level runs: [`Degrees::resolve_levels`]' under the rule the
-    /// build reads (`for_outputs(gradients).for_leaves(n̄)`, Helmholtz CH2.3i), or under
+    /// build reads (`for_outputs(gradients).for_leaves(tree)`, Helmholtz CH2.3i, CH2.3k), or under
     /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`]
     /// at 10⁻⁸ ≤ ε < 10⁻⁷ the raised degree of a level with waves
     /// (`HelmholtzOperator::degree`; Helmholtz CH6.1g).

@@ -26,7 +26,7 @@
 //! | M2L under [`HelmholtzM2l::PlaneWave`] | `tetraleaf_tables::helmholtz::plane_wave::merge::PlaneWaveM2l`, merge and shift on the levels with a quadrature, RCR on the others |
 //! | P2L | `tetraleaf_ref::helmholtz::leaf::p2l` in the source leaf's units, at (ĉ(t\|s), r̂(t\|s)) |
 //! | M2P | `tetraleaf_ref::helmholtz::leaf::m2p` in the target leaf's units, at (ĉ(s\|t), r̂(s\|t)) |
-//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz` on the ISA of the [`P2pChoice`], or `tetraleaf_ref::helmholtz::p2p::p2p` for [`P2pChoice::Reference`], in the target leaf's units, the sources mapped as ĉ(s\|t) + r̂(s\|t) u |
+//! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_many` (every vector in one call, Helmholtz CH9.2b; Yukawa's `evaluate_yukawa_many` over its columns) on the ISA of the [`P2pChoice`], or `tetraleaf_ref::helmholtz::p2p::p2p` for [`P2pChoice::Reference`], in the target leaf's units, the sources mapped as ĉ(s\|t) + r̂(s\|t) u |
 //!
 //! A box of level l holds r_l φ̃ in its own units, as a leaf's chunk does (CONVENTIONS
 //! §3.13 and §3.15, "Level units"; `tetraleaf_tables::helmholtz`, "Levels and units"). P2L
@@ -79,11 +79,14 @@
 //! Laplace's operator does: `tetraleaf_simd::P2pKernel::evaluate_helmholtz` (Helmholtz CH3.4b)
 //! on the default ISA of the machine (`Isa::detect`) or on a named one, and
 //! [`P2pChoice::Reference`] keeps `tetraleaf_ref::helmholtz::p2p::p2p`, the trusted slower
-//! path. The kernel takes one vector of all the leaf's targets per call: the charges of
-//! vector v, Re q and Im q of a source together (the chunk's own strengths for one vector,
-//! gathered into scratch for several), and the output chunk's planes as they lie, since the
-//! potentials of output columns 2v and 2v + 1 are 2 n_t adjacent values and their gradients
-//! 2 n_t adjacent triples, the kernel's layout. Each ISA is within the kernel's accuracy
+//! path. The kernel takes every vector of all the leaf's targets in one call
+//! (`P2pKernel::evaluate_helmholtz_many`, Helmholtz CH9.2b; for one vector `evaluate_helmholtz`
+//! itself): the chunk's charges as they lie (each source's m vectors, Re q and Im q together),
+//! and the output chunk's planes as they lie, since the potentials of output columns 2v and
+//! 2v + 1 are 2 n_t adjacent values after vector v − 1's and their gradients 2 n_t adjacent
+//! triples, the kernel's layout; each vector's output is the one-vector call's bits (the pair's
+//! values that do not depend on the charge are formed once per pair and shared by the
+//! vectors). Each ISA is within the kernel's accuracy
 //! contract of the reference (docs/design/simd-p2p.md §4.12), and `Isa::Scalar` is the
 //! reference bit for bit. For one machine, ISA and build the output is deterministic, the
 //! same at every thread count and on P ranks (constraint 2);
@@ -493,7 +496,8 @@
 //! real vector of one plane, so the tables take one plane and c m vectors (m with real charges;
 //! 2m with complex ones, Re q⁰, Im q⁰, …, the storage of [`Densities`]' two planes per vector),
 //! and so do P2L (`leaf::p2l_yukawa`), M2P (`leaf::m2p_yukawa`, output column j for charge
-//! column j) and P2P (`P2pKernel::evaluate_yukawa`, or `p2p::p2p_yukawa` under
+//! column j) and P2P (`P2pKernel::evaluate_yukawa_many` over every column in one call, Helmholtz
+//! CH9.2b, each column `evaluate_yukawa`'s bits; or `p2p::p2p_yukawa` per column under
 //! [`P2pChoice::Reference`]); P2M is the batched kernel as for real and complex k (Helmholtz
 //! CH2.1c: `LeafP2m` restates `p2m_yukawa` per real column), and so is L2P (Helmholtz CH2.1e:
 //! `LeafL2p` restates `l2p_yukawa` per real local).
@@ -959,6 +963,64 @@ pub fn auto_yukawa_batched_max_degree(machine: impl Into<Machine>) -> usize {
 /// such levels run Batched or RCR.
 pub const AUTO_PLANE_WAVE_MAX_IM_KAPPA: f64 = 5.0 * std::f64::consts::PI;
 
+/// F of [`WaveFloor::Below`], the default (Helmholtz CH2.3j): on Yukawa at ε below
+/// [`AUTO_WAVE_FLOOR_MAX_TOLERANCE`], [`HelmholtzM2l::Auto`] takes no waves on a level whose ε_l
+/// lies below ε / F. The term's tightening ε_l / ε (a property of the tree and the level, not of
+/// ε) puts the one level whose waves' floor reached the output at 4.5·10⁻⁴ (level 7 of W1 at 10⁵
+/// with 2 points per leaf, κD = 1000) and every other wave level of the measured trees at
+/// 9.4·10⁻⁴ or above (CH2.3i's sparse W1 trees at κD 30–1000, W1 and W3 at the default and 16
+/// points per leaf, W4); 1 / F = 6.7·10⁻⁴ lies between. F = 100 changed every sparse W1 tree,
+/// widening its worst box for nothing (Kathleen 694095). Measured at Helmholtz CH2.3j
+/// (tetraleaf-validate/results/helmholtz-ch2-3j.md).
+pub const AUTO_WAVE_FLOOR_FACTOR: f64 = 1500.0;
+
+/// The FMM tolerance below which [`WaveFloor::Below`] reads the levels (Helmholtz CH2.3j): twice
+/// `RESOLVING_MIN_TOLERANCE`. At their floor Yukawa's waves deliver about 1.3·10⁻⁸ of the field
+/// whatever the level's degree (∇φ 1.26·10⁻⁸ at the samples on W1 at 10⁵ with 2 points per
+/// leaf, κD = 1000, the worst of CH2.3i's set), within 0.63 ε from here up.
+pub const AUTO_WAVE_FLOOR_MAX_TOLERANCE: f64 = 2.0 * RESOLVING_MIN_TOLERANCE;
+
+/// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose tolerance ε_l (the degree rule's
+/// term's) lies far below the FMM's ε near the exponential M2L's floor (Helmholtz CH2.3j). The
+/// waves take their precision at min(ε, `RESOLVING_MIN_TOLERANCE`) = 10⁻⁸ or above
+/// (`HelmholtzOperator::plane_wave_tolerance`), so a level's waves deliver their floor, about
+/// 10⁻⁸ of the field, whatever its degree; on a level that carries most of the field (ε_l ≪ ε)
+/// that floor reaches the output where ε lies near it (W1 at 10⁵ with 2 points per leaf, κD =
+/// 1000, ε = 10⁻⁸: ∇φ 1.26 ε). A function of k, the level and ε alone (proposal §2, constraint
+/// 9). Real k (ε_l = ε) and complex k never change: on complex k RCR at the level's degree meets
+/// the samples but not every point (W1@2 at kD = 30 + 1000i, ε = 10⁻⁸: 4.1 ε over every point and
+/// a worst box of 444 ε, against the waves' 2.75 ε and 53 ε), so its waves keep their floor (a
+/// limit of the defaults, CH2.3j's report). Under [`HelmholtzM2l::PlaneWave`] the waves run as
+/// named.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WaveFloor {
+    /// The waves at their floor, as before Helmholtz CH2.3j (the records' runs).
+    Kept,
+    /// The default, with F = [`AUTO_WAVE_FLOOR_FACTOR`]: on Yukawa at ε <
+    /// [`AUTO_WAVE_FLOOR_MAX_TOLERANCE`] a level whose ε_l lies below ε / F takes no waves, and
+    /// Auto runs Batched or Rotation there at the level's own degree. F ≥ 1.
+    Below(f64),
+}
+
+impl Default for WaveFloor {
+    fn default() -> Self {
+        Self::Below(AUTO_WAVE_FLOOR_FACTOR)
+    }
+}
+
+impl WaveFloor {
+    /// Whether a Yukawa level of tolerance `level_tolerance` (its ε_l before the waves' floor) in
+    /// an FMM at tolerance `epsilon` leaves its waves out under this setting.
+    pub fn below_range(self, epsilon: f64, level_tolerance: f64) -> bool {
+        match self {
+            Self::Kept => false,
+            Self::Below(factor) => {
+                epsilon < AUTO_WAVE_FLOOR_MAX_TOLERANCE && level_tolerance * factor < epsilon
+            }
+        }
+    }
+}
+
 /// A level's matrix M2L tables, as the device operator reads them (Helmholtz CH7.1c;
 /// [`HelmholtzOperator`]'s `matrix_device_level`).
 #[cfg(feature = "gpu")]
@@ -991,6 +1053,9 @@ pub(crate) struct WaveSettings<'a> {
     /// with the degree rule's term each level's waves take [`wave_tolerance`]'s tolerance in place
     /// of ε (Helmholtz CH2.1d2b, CH5.1b).
     pub(crate) tolerances: Option<&'a LevelTolerances>,
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level near the waves' floor
+    /// ([`HelmholtzOperator::with_wave_floor`]; Helmholtz CH2.3j).
+    pub(crate) floor: WaveFloor,
 }
 
 impl WaveSettings<'_> {
@@ -1002,6 +1067,17 @@ impl WaveSettings<'_> {
     /// The tolerance the waves of `level` are chosen for ([`wave_tolerance`]).
     pub(crate) fn level_tolerance(&self, level: usize) -> Option<f64> {
         wave_tolerance(self.tolerances, level)
+    }
+
+    /// Whether Auto leaves `level`'s waves out on Yukawa ([`WaveFloor`]); never without a
+    /// tolerance.
+    fn below_range(&self, level: usize) -> bool {
+        match (self.tolerance(), term_tolerance(self.tolerances, level)) {
+            (Some(epsilon), Some(level_tolerance)) => {
+                self.floor.below_range(epsilon, level_tolerance)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -1125,9 +1201,10 @@ pub(crate) fn wave_levels<T>(
                 .enumerate()
                 .map(|(l, precision)| {
                     precision.filter(|_| {
-                        yukawa
+                        (yukawa
                             || (base[l] >= settings.min_degree
-                                && kappa(l).im < AUTO_PLANE_WAVE_MAX_IM_KAPPA)
+                                && kappa(l).im < AUTO_PLANE_WAVE_MAX_IM_KAPPA))
+                            && !(yukawa && settings.below_range(l))
                     })
                 })
                 .collect(),
@@ -1648,6 +1725,8 @@ struct Kernel<T: SimdScalar> {
     max_degree: Option<usize>,
     /// Whether [`HelmholtzM2l::Auto`] takes the exponential M2L (Helmholtz CH6.2h).
     auto_plane_wave: bool,
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level near the waves' floor (Helmholtz CH2.3j).
+    wave_floor: WaveFloor,
     /// The smallest degree at which Auto takes the exponential M2L if named, else `None`
     /// for the rule's ([`auto_plane_wave_min_degree`]).
     plane_wave_min_degree: Option<usize>,
@@ -1735,7 +1814,8 @@ struct Scratch<T: SimdScalar> {
     mapped: Vec<[T; 3]>,
     /// One vector's charges.
     charges: Vec<Complex<T>>,
-    /// One vector's charges for the P2P kernel, Re q and Im q per source.
+    /// One real column's charges of a Yukawa chunk (Yukawa's P2L and its reference P2P; the P2P
+    /// kernels read the chunk itself since Helmholtz CH9.2b).
     strengths: Vec<T>,
     /// One leaf's dipole moments as complex triples (Helmholtz CH9.0b1); empty without dipoles.
     moments: Vec<[Complex<T>; 3]>,
@@ -1884,6 +1964,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             dense_budget: DEFAULT_DENSE_BUDGET,
             max_degree: None,
             auto_plane_wave: true,
+            wave_floor: WaveFloor::default(),
             plane_wave_min_degree: None,
             shapes: None,
             min_columns: None,
@@ -2308,6 +2389,37 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             }
         }
         self
+    }
+
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level whose ε_l lies far below ε near the
+    /// exponential M2L's floor ([`WaveFloor`]; default [`WaveFloor::Below`] at
+    /// [`AUTO_WAVE_FLOOR_FACTOR`]; Helmholtz CH2.3j). Before or after
+    /// [`with_m2l`](Self::with_m2l); under Auto with the exponential M2L the levels are chosen
+    /// again; the other settings ignore it.
+    ///
+    /// # Panics
+    ///
+    /// If a factor is below 1 or not finite.
+    pub fn with_wave_floor(mut self, floor: WaveFloor) -> Self {
+        if let WaveFloor::Below(factor) = floor {
+            assert!(
+                factor.is_finite() && factor >= 1.0,
+                "the waves' floor factor must be finite and at least 1, got {factor}"
+            );
+        }
+        if self.kernel.wave_floor != floor {
+            self.kernel.wave_floor = floor;
+            if self.kernel.auto_takes_plane_waves() {
+                self.select_tables();
+            }
+        }
+        self
+    }
+
+    /// What [`HelmholtzM2l::Auto`] runs on a Yukawa level near the waves' floor
+    /// ([`with_wave_floor`](Self::with_wave_floor)).
+    pub fn wave_floor(&self) -> WaveFloor {
+        self.kernel.wave_floor
     }
 
     /// Names the smallest degree at which [`HelmholtzM2l::Auto`] takes the exponential M2L
@@ -4465,7 +4577,9 @@ impl<T: SimdScalar> Scratch<T> {
         Self {
             leaf: LeafScratch::with_vectors(p_max, kernel.densities.vectors()),
             workspace: Workspace::new(p_max),
-            tables: kernel.tables.scratch(),
+            // The column buffers of the vectors the tables take (Helmholtz CH9.2a): m, or
+            // Yukawa's real columns.
+            tables: kernel.tables.scratch_for(kernel.multipole_columns().1),
             classes: kernel
                 .classes
                 .as_ref()
@@ -4630,6 +4744,7 @@ impl<T: SimdScalar> Kernel<T> {
                 auto_plane_wave: kernel.auto_plane_wave,
                 min_degree: kernel.auto_plane_wave_min_degree(),
                 tolerances: kernel.tolerances.as_ref(),
+                floor: kernel.wave_floor,
             },
             k_root,
             &base,
@@ -5664,7 +5779,7 @@ impl<T: SimdScalar> Kernel<T> {
             return self.p2p_yukawa((k.im, scale), points, sources, targets, output, buffers);
         }
         if self.densities.sources().has_charges() {
-            self.p2p_charges(k, points, sources, targets, output, (charges, strengths));
+            self.p2p_charges(k, points, sources, targets, output, charges);
         }
         if self.densities.sources().has_dipoles() {
             // The dipoles' terms after the charges': by the kernel (Helmholtz CH9.0c2a), or by the
@@ -5746,7 +5861,7 @@ impl<T: SimdScalar> Kernel<T> {
         sources: &[T],
         targets: &[[T; 3]],
         output: &mut [T],
-        (charges, strengths): (&mut [Complex<T>], &mut [T]),
+        charges: &mut [Complex<T>],
     ) {
         let n = points.len();
         let Some(kernel) = &self.p2p else {
@@ -5763,41 +5878,31 @@ impl<T: SimdScalar> Kernel<T> {
         let (m, nt) = (d.vectors(), targets.len());
         // The real columns of a vector's charges: 1 (real) or 2 (complex).
         let c = d.columns() / m;
-        // The potentials of every output column, then their gradients (CONVENTIONS §3.13).
+        // Every vector in one call (Helmholtz CH9.2b): the chunk's charges, point-major, m
+        // vectors of c values per source; the outputs' columns c_out v + part, vector after
+        // vector, the potentials then the gradients (CONVENTIONS §3.13), each vector's two
+        // planes the one-vector call's bits.
+        let charges = &sources[3 * n..3 * n + c * m * n];
+        let charges = if c == 1 {
+            HelmholtzCharges::Real(charges)
+        } else {
+            HelmholtzCharges::Complex(charges)
+        };
         let (potentials, gradients) = output.split_at_mut(d.output_columns() * nt);
-        for v in 0..m {
-            let charges = if m == 1 {
-                &sources[3 * n..3 * n + c * n]
-            } else {
-                assert!(
-                    c * n <= strengths.len(),
-                    "a leaf has {n} source points, more than max_leaf_points = {}",
-                    strengths.len() / 2
-                );
-                let w = &mut strengths[..c * n];
-                for (j, q) in w.chunks_exact_mut(c).enumerate() {
-                    q.copy_from_slice(&sources[d.charge_index(n, j, v, 0)..][..c]);
-                }
-                &*w
-            };
-            let charges = if c == 1 {
-                HelmholtzCharges::Real(charges)
-            } else {
-                HelmholtzCharges::Complex(charges)
-            };
-            let re = d.output_column(v, 0);
-            let potential = &mut potentials[re * nt..(re + 2) * nt];
-            let gradient = self
-                .gradients
-                .then(|| &mut gradients.as_chunks_mut::<3>().0[re * nt..(re + 2) * nt]);
-            kernel.evaluate_helmholtz(k, points, charges, targets, potential, gradient);
-        }
+        debug_assert_eq!(d.output_column(m - 1, 1) + 1, 2 * m);
+        let potential = &mut potentials[..2 * m * nt];
+        let gradient = self
+            .gradients
+            .then(|| &mut gradients.as_chunks_mut::<3>().0[..2 * m * nt]);
+        kernel.evaluate_helmholtz_many(k, points, charges, m, targets, potential, gradient);
     }
 
-    /// Yukawa's P2P at κ̂ = `kappa` (module documentation, "Yukawa"): per real charge column j
-    /// into output column j, by the kernel or the reference; `points` the sources in the
-    /// target's units. With dipoles (Helmholtz CH9.0b1) then column j's moments times `scale`
-    /// (r̂(s|t)), by the kernel (Helmholtz CH9.0c2a) or the reference.
+    /// Yukawa's P2P at κ̂ = `kappa` (module documentation, "Yukawa"): every real charge column j
+    /// into output column j, by the kernel in one call over the columns (Helmholtz CH9.2b) or by
+    /// the reference column by column; `points` the sources in the target's units. With dipoles
+    /// (Helmholtz CH9.0b1) then column j's moments times `scale` (r̂(s|t)), by the kernel
+    /// (Helmholtz CH9.0c2a) or the reference: each column takes its charges' terms, then its
+    /// dipoles', as the one-column calls did.
     fn p2p_yukawa(
         &self,
         (kappa, scale): (T, T),
@@ -5810,21 +5915,39 @@ impl<T: SimdScalar> Kernel<T> {
         let d = &self.densities;
         let (n, nt, c) = (points.len(), targets.len(), d.columns());
         let (potentials, gradients) = output.split_at_mut(d.output_columns() * nt);
-        for j in 0..c {
-            if d.sources().has_dipoles() {
+        if d.sources().has_charges() {
+            match &self.p2p {
+                // The chunk's charges, point-major (c per source); the output columns one after
+                // the other.
+                Some(kernel) => kernel.evaluate_yukawa_many(
+                    kappa,
+                    points,
+                    &sources[3 * n..3 * n + c * n],
+                    c,
+                    targets,
+                    &mut potentials[..c * nt],
+                    self.gradients
+                        .then(|| &mut gradients.as_chunks_mut::<3>().0[..c * nt]),
+                ),
+                None => {
+                    for j in 0..c {
+                        let potential = &mut potentials[j * nt..(j + 1) * nt];
+                        let gradient = self
+                            .gradients
+                            .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
+                        let charges = Self::charge_column(sources, n, c, j, strengths);
+                        p2p::p2p_yukawa(kappa, points, charges, targets, potential, gradient);
+                    }
+                }
+            }
+        }
+        if d.sources().has_dipoles() {
+            for j in 0..c {
                 self.moment_column(sources, n, j, scale, real_moments);
-            }
-            let potential = &mut potentials[j * nt..(j + 1) * nt];
-            let mut gradient = self
-                .gradients
-                .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
-            if d.sources().has_charges() {
-                let gradient = gradient.as_deref_mut();
-                self.p2p_yukawa_charges(
-                    kappa, j, points, sources, targets, potential, gradient, strengths,
-                );
-            }
-            if d.sources().has_dipoles() {
+                let potential = &mut potentials[j * nt..(j + 1) * nt];
+                let gradient = self
+                    .gradients
+                    .then(|| &mut gradients.as_chunks_mut::<3>().0[j * nt..(j + 1) * nt]);
                 // By the kernel (Helmholtz CH9.0c2a), or by the reference.
                 let moments = &real_moments[..n];
                 match &self.p2p {
@@ -5839,43 +5962,28 @@ impl<T: SimdScalar> Kernel<T> {
         }
     }
 
-    /// Yukawa's P2P of real charge column j into `potential` and `gradient`, by the kernel or the
-    /// reference.
-    #[allow(clippy::too_many_arguments)]
-    fn p2p_yukawa_charges(
-        &self,
-        kappa: T,
+    /// Real charge column j of a Yukawa chunk of n points with c columns: the chunk's own values
+    /// for one column, else copied into `strengths`.
+    fn charge_column<'a>(
+        sources: &'a [T],
+        n: usize,
+        c: usize,
         j: usize,
-        points: &[[T; 3]],
-        sources: &[T],
-        targets: &[[T; 3]],
-        potential: &mut [T],
-        gradient: Option<&mut [[T; 3]]>,
-        strengths: &mut [T],
-    ) {
-        let (n, c) = (points.len(), self.densities.columns());
-        {
-            let charges = if c == 1 {
-                &sources[3 * n..4 * n]
-            } else {
-                assert!(
-                    n <= strengths.len(),
-                    "a leaf has {n} source points, more than max_leaf_points = {}",
-                    strengths.len() / 2
-                );
-                let w = &mut strengths[..n];
-                for (i, q) in w.iter_mut().enumerate() {
-                    *q = sources[3 * n + i * c + j];
-                }
-                &*w
-            };
-            match &self.p2p {
-                Some(kernel) => {
-                    kernel.evaluate_yukawa(kappa, points, charges, targets, potential, gradient);
-                }
-                None => p2p::p2p_yukawa(kappa, points, charges, targets, potential, gradient),
-            }
+        strengths: &'a mut [T],
+    ) -> &'a [T] {
+        if c == 1 {
+            return &sources[3 * n..4 * n];
         }
+        assert!(
+            n <= strengths.len(),
+            "a leaf has {n} source points, more than max_leaf_points = {}",
+            strengths.len() / 2
+        );
+        let w = &mut strengths[..n];
+        for (i, q) in w.iter_mut().enumerate() {
+            *q = sources[3 * n + i * c + j];
+        }
+        w
     }
 
     /// For each of the `nt` targets of vector v: loads its two output columns as complex
@@ -6351,8 +6459,9 @@ mod tests {
     use tetraleaf_tables::helmholtz::plane_wave::Precision;
 
     use super::{
-        DEFAULT_BLOCK_BUDGET, DiagonalCosts, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
-        PlaneWavePrecision, WaveSettings, YukawaM2lCosts, wave_levels,
+        AUTO_WAVE_FLOOR_FACTOR, AUTO_WAVE_FLOOR_MAX_TOLERANCE, DEFAULT_BLOCK_BUDGET, DiagonalCosts,
+        HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator, PlaneWavePrecision, WaveFloor,
+        WaveSettings, YukawaM2lCosts, wave_levels,
     };
     use crate::geometry::{Domain, radius};
     use crate::helmholtz::{ChargeKind, DegreeRule, Densities, LevelTolerances, Wavenumber};
@@ -6382,6 +6491,7 @@ mod tests {
             .with_level_tolerances(settings.tolerances.cloned())
             .with_m2l_plane_wave_min_degree(Some(settings.min_degree))
             .with_auto_plane_wave(settings.auto_plane_wave)
+            .with_wave_floor(settings.floor)
             .with_plane_wave_precision(settings.precision.clone())
             // On Yukawa under Auto free waves keep every candidate (Helmholtz CH2.1d3b); the
             // machine's costs, below, keep some.
@@ -6461,6 +6571,7 @@ mod tests {
             auto_plane_wave: false,
             min_degree: 0,
             tolerances,
+            floor: WaveFloor::Kept,
         });
         let auto =
             [(true, 0), (true, 6), (false, 0)].map(|(auto_plane_wave, min_degree)| WaveSettings {
@@ -6469,6 +6580,7 @@ mod tests {
                 auto_plane_wave,
                 min_degree,
                 tolerances,
+                floor: WaveFloor::Kept,
             });
         let rotation = WaveSettings {
             m2l: HelmholtzM2l::Rotation,
@@ -6476,6 +6588,7 @@ mod tests {
             auto_plane_wave: true,
             min_degree: 0,
             tolerances,
+            floor: WaveFloor::Kept,
         };
         plane_wave
             .into_iter()
@@ -6566,6 +6679,67 @@ mod tests {
                 });
                 for settings in settings(tolerances.as_ref(), [&rule, &named, &mixed]) {
                     check::<f64>(k, &settings);
+                }
+            }
+        }
+    }
+
+    /// Auto's waves near their floor (Helmholtz CH2.3j): under [`WaveFloor::Below`] a Yukawa level
+    /// whose ε_l times F lies below ε takes no waves at ε < 2·10⁻⁸, each other level keeps
+    /// [`WaveFloor::Kept`]'s precision; at ε ≥ 2·10⁻⁸, on complex k and under PlaneWave nothing
+    /// changes; the operator agrees with `wave_levels`. ε_l by hand.
+    #[test]
+    fn levels_near_the_waves_floor_take_no_waves() {
+        let rule = PlaneWavePrecision::Rule;
+        assert!(!WaveFloor::Kept.below_range(1e-8, 1e-20));
+        let floor = WaveFloor::default();
+        assert_eq!(floor, WaveFloor::Below(AUTO_WAVE_FLOOR_FACTOR));
+        assert_eq!(AUTO_WAVE_FLOOR_MAX_TOLERANCE, 2e-8);
+        assert!(floor.below_range(1e-8, 6.6e-12));
+        assert!(floor.below_range(1.99e-8, 1.3e-11));
+        assert!(!floor.below_range(1e-8, 6.7e-12));
+        assert!(!floor.below_range(2e-8, 1e-20));
+        for k in [
+            Wavenumber::new(0.0, 30.0).unwrap(),
+            Wavenumber::new(10.0, 30.0).unwrap(),
+        ] {
+            let yukawa = k.re() == 0.0;
+            for (epsilon, below) in [(1e-8, true), (1.5e-8, true), (2e-8, false), (1e-7, false)] {
+                // Levels 3 and 5 below ε / F, level 4 above it.
+                let levels = vec![
+                    epsilon,
+                    epsilon,
+                    epsilon,
+                    5e-4 * epsilon,
+                    1e-3 * epsilon,
+                    1e-4 * epsilon,
+                ];
+                let tolerances = LevelTolerances::new(epsilon, levels.clone());
+                for m2l in [HelmholtzM2l::Auto, HelmholtzM2l::PlaneWave] {
+                    let settings = |floor| WaveSettings {
+                        m2l,
+                        precision: &rule,
+                        auto_plane_wave: true,
+                        min_degree: 0,
+                        tolerances: Some(&tolerances),
+                        floor,
+                    };
+                    let r0 = radius(0, &unit_domain());
+                    let k_root = Complex::new(k.re() * r0, k.im() * r0);
+                    let kept = wave_levels::<f64>(&settings(WaveFloor::Kept), k_root, &DEGREES)
+                        .expect("waves");
+                    let chosen =
+                        wave_levels::<f64>(&settings(floor), k_root, &DEGREES).expect("waves");
+                    let case = format!("k {k:?}, ε {epsilon:e}, {m2l:?}");
+                    assert!(kept[2..].iter().all(Option::is_some), "{case}: {kept:?}");
+                    for (l, (kept, chosen)) in kept.iter().zip(&chosen).enumerate() {
+                        let left = below
+                            && yukawa
+                            && m2l == HelmholtzM2l::Auto
+                            && levels[l] * AUTO_WAVE_FLOOR_FACTOR < epsilon;
+                        assert_eq!(*chosen, kept.filter(|_| !left), "{case}, level {l}");
+                    }
+                    check::<f64>(k, &settings(floor));
                 }
             }
         }

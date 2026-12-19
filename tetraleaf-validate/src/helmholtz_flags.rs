@@ -40,7 +40,7 @@
 //! | `--settings` | `harness` (the base [`Case::new`]), `defaults` ([`Case::defaults`]) | every field not named |
 //! | `--rule` | [`RuleFlag`] | `degree_rule` |
 //! | `--yukawa` | `c,c₂`: the rule's Yukawa term ([`YukawaTerm`]) | `degree_rule` |
-//! | `--sparse-leaves` | `n,β` or `off`: the rule's factor on sparse trees ([`SparseLeaves`]) | `degree_rule` |
+//! | `--sparse-leaves` | `n,β[,g]` or `off`: the rule's factor on sparse trees ([`SparseLeaves`]; g its volume growth, Helmholtz CH2.3k) | `degree_rule` |
 //! | `--complex` | `real`, `larger`, `tightened`, `scaled:c,c₂,F`, `norm:c,c₂,F,s,n` ([`ComplexDegrees`]) | `degree_rule` |
 //! | `--p2p` | `auto`, `reference`, an ISA this machine runs (list) | `p2p` |
 //! | `--leaves` | `kernel`, `reference` | `reference_leaves` |
@@ -67,6 +67,7 @@
 //! | `--points-per-thread` | `off`, `default` (the library's), a count | `points_per_thread` |
 //! | `--form-choice` | `machine`, `rules`, `build`, `build:<n>`, `decided`, `decided:<n>`, `matrices`, `matrices:<n>`, `default` (the library's) | `form_choice` |
 //! | `--work-per-thread` | `off`, `machine`, seconds, `default` (the library's) | `work_per_thread` |
+//! | `--wave-floor` | `kept`, a factor ≥ 1, `default` (the library's) | `wave_floor` |
 //! | `--split` | `auto` (the library's), `parents`, `children` (list) | `plane_wave_split` |
 //! | `--rcr-split` | `auto` (the library's), `boxes`, `pairs` (list) | `rcr_split` |
 //! | `--diagonal` | `off`, `rule`, `auto`, a tolerance (list) | `diagonal` |
@@ -100,7 +101,7 @@ use tetraleaf_exec::helmholtz::{
     DipolePricing, FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep,
     MultipoleBuffers, NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread,
     PotentialDegrees, Pruning, RcrSplit, SourceType, SparseLeaves, TopBytes, TransferBuild,
-    VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
+    VAfterPlan, VNear, VRaisedPrice, WaveFloor, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -191,7 +192,8 @@ pub enum RuleFlag {
     /// `s7`: spike S7's per-level degree (`helmholtz_accuracy` alone).
     S7,
     /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`,
-    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i), a candidate of Helmholtz CH2.3h
+    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i, `ch2-3i`: the default before Helmholtz
+    /// CH2.3k), a candidate of Helmholtz CH2.3h
     /// (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
     /// `potentials:<name>` (the named rule as a build without gradients reads it,
     /// `DegreeRule::for_outputs(false)`, for the box measure, which always builds with gradients;
@@ -217,6 +219,7 @@ impl FromStr for RuleFlag {
             "ch5-1b" => named(DegreeRule::CH5_1B),
             "ch5-4b" => named(DegreeRule::CH5_4B),
             "ch2-3h" => named(DegreeRule::CH2_3H),
+            "ch2-3i" => named(DegreeRule::CH2_3I),
             "ch2-3h-plateau" => named(DegreeRule::CH2_3H_PLATEAU),
             "ch2-3h-fieldnorm" => named(DegreeRule::CH2_3H_FIELD_NORM),
             "ch2-3h-norm" => named(DegreeRule::CH2_3H_NORM),
@@ -354,6 +357,8 @@ pub struct HarnessFlags {
     pub form_choice: Option<Option<FormChoice>>,
     /// `--work-per-thread` (`Some(None)`: `default`; Helmholtz CH4.7b2d1).
     pub work_per_thread: Option<Option<WorkPerThread>>,
+    /// `--wave-floor` (Helmholtz CH2.3j; `Some(None)`: `default`).
+    pub wave_floor: Option<Option<WaveFloor>>,
     /// `--routing`.
     pub routing: Option<MultipoleRouting>,
     /// `--global-assignment` (`Some(None)`: `default`).
@@ -641,6 +646,7 @@ impl HarnessFlags {
         "--points-per-thread",
         "--form-choice",
         "--work-per-thread",
+        "--wave-floor",
         "--routing",
         "--global-assignment",
         "--multipole-buffers",
@@ -760,6 +766,16 @@ impl HarnessFlags {
                         Some(Some(SparseLeaves {
                             reference,
                             exponent,
+                            volume_growth: None,
+                        }))
+                    }
+                    Some(&[reference, exponent, growth])
+                        if reference > 0.0 && exponent >= 0.0 && growth > 0.0 =>
+                    {
+                        Some(Some(SparseLeaves {
+                            reference,
+                            exponent,
+                            volume_growth: Some(growth),
                         }))
                     }
                     _ => None,
@@ -838,6 +854,12 @@ impl HarnessFlags {
                 choice => choice.parse::<FormChoice>().ok().map(Some),
             }
             .map(|c| self.form_choice = Some(c))
+            .is_some(),
+            "--wave-floor" => match value {
+                "default" => Some(None),
+                floor => floor.parse::<WaveFloor>().ok().map(Some),
+            }
+            .map(|f| self.wave_floor = Some(f))
             .is_some(),
             "--work-per-thread" => match value {
                 "default" => Some(None),
@@ -1161,6 +1183,7 @@ impl HarnessFlags {
         set(&mut case.points_per_thread, &self.points_per_thread);
         set(&mut case.form_choice, &self.form_choice);
         set(&mut case.work_per_thread, &self.work_per_thread);
+        set(&mut case.wave_floor, &self.wave_floor);
         if let Some(routing) = self.routing {
             case.routing = Some(routing);
         }
@@ -1388,6 +1411,12 @@ mod tests {
                 "--work-per-thread default",
                 Box::new(|c| c.work_per_thread = None),
             ),
+            ("--wave-floor default", Box::new(|c| c.wave_floor = None)),
+            ("--wave-floor kept", Box::new(|_| {})),
+            (
+                "--wave-floor 30",
+                Box::new(|c| c.wave_floor = Some(WaveFloor::Below(30.0))),
+            ),
             ("--work-per-thread off", Box::new(|_| {})),
             (
                 "--work-per-thread machine",
@@ -1606,6 +1635,7 @@ mod tests {
             ("ch5-1b", DegreeRule::CH5_1B),
             ("ch5-4b", DegreeRule::CH5_4B),
             ("ch2-3h", DegreeRule::CH2_3H),
+            ("ch2-3i", DegreeRule::CH2_3I),
             ("ch2-3h-plateau", DegreeRule::CH2_3H_PLATEAU),
             ("ch2-3h-fieldnorm", DegreeRule::CH2_3H_FIELD_NORM),
             ("ch2-3h-norm", DegreeRule::CH2_3H_NORM),
@@ -1686,7 +1716,18 @@ mod tests {
         let sparse = SparseLeaves {
             reference: 3.0,
             exponent: 2.5,
+            volume_growth: None,
         };
+        assert_eq!(
+            rule("--sparse-leaves 3,2.5,7"),
+            Some(DegreeRule {
+                sparse: Some(SparseLeaves {
+                    volume_growth: Some(7.0),
+                    ..sparse
+                }),
+                ..DegreeRule::CALIBRATED
+            })
+        );
         assert_eq!(
             rule("--sparse-leaves 3,2.5"),
             Some(DegreeRule {
@@ -1733,6 +1774,7 @@ mod tests {
             "--yukawa 0,1",
             "--sparse-leaves 0,1",
             "--sparse-leaves 3",
+            "--sparse-leaves 3,2.5,0",
             "--complex scaled:2,0.5",
             "--complex norm:2,0.5,0.5,1,1",
         ] {

@@ -10560,6 +10560,130 @@ request, using this template:
 - **Follow-ups:** none (the remaining entries are named with their costs; a form that removes them without moving the source
   loops was not found).
 
+## 2026-12-19: CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees
+- **Done** (`/next-task CH2.3k`, a solo session, the M6 and Kathleen): CH2.3i's factor on Yukawa's term only on trees read as
+  surfaces: the occupied boxes per level counted exactly over the ranks in the build (an exclusive max-scan and an all-reduce,
+  `tree_shape`), their growth at the deepest level from 3 down with at least 4 points per box (`TreeShape`,
+  `HelmholtzReport::tree_shape`), the factor dropped at a growth of 6 or more (`SparseLeaves::volume_growth`, `CH2_3K_SPARSE` in
+  `CALIBRATED`; `DegreeRule::CH2_3I` CH2.3i's rule; the harness's `--rule ch2-3i`, `--sparse-leaves n,β,g`, `Row::tree_growth`).
+  Record `docs/helmholtz/tasks/CH2.3k.md`, report `tetraleaf-validate/results/helmholtz-ch2-3k.md` (Kathleen 694024, 694028; the
+  M6 by hand).
+- **Findings:**
+  - The census (the M6): sparse surfaces grow 3.70–4.73 per level (W1, W2, W4 clusters), Plummer 2, sparse volumes 7.98–8.00 (W3,
+    the grid); trees below level 3's filling (300 and 10³ points) have no growth and keep the factor.
+  - Verification (CH2.3i's 64 launches under the new default): W3 bit for bit CH2.3i's `before` (96 runs, every printed error), W1
+    CH2.3i's `verify` (96); W3's evaluation 0.66–0.74× CH2.3i's (one launch each, reported).
+  - Complex k on W1 at 2 and 4 points per leaf (35 pairs of CH5.4b2's ends and CH5.1b's grid, constant density, six ε): within the
+    gated range ∇φ ≤ 0.78 ε, box ≤ 30.0 ε; above it boxes up to 105.9 ε (|k|D ≥ 1000, reported) and one miss, 30 + 1000i at 10⁻⁸
+    (3.14 ε): the waves' floor (∇φ 3.2·10⁻⁸ at every ε from 10⁻⁵, Rotation 0.088 ε at the same degrees), CH2.3j's mechanism.
+- **Tests:** `the_factor_on_volume_trees`, the named rules' fields (`CH2_3I`, `CH2_3K_SPARSE`, `TreeShape`'s constants);
+  `check_sparse_leaves` on the sparse sphere (growth 3.41, the factor) and a sparse cube (growth 7.98, CH2.3h's output bit for
+  bit, CH2.3i's degrees higher), the counts the one-rank FMM's at 2 and 4 ranks; the flags' parse.
+- **Checks:** the M6: fmt, Clippy (workspace), docs, `cargo test --workspace` at opt-level 1, `helmholtz_yukawa` at 1, 2 and 4
+  ranks (127, 126, 111 s), `repo-checks.py`, the tables script's `selftest`. Nothing pending.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the growth test (option 1); g_c from the census; the growth
+  from level 3 (the self-review); complex k's runs on the constant density; its 10⁻⁸ miss a stated limit, added to CH2.3j; no
+  factor on complex k. The decision table's row "CH2.3k"; proposal §3.5 amended.
+- **Laplace:** not touched.
+- **Follow-ups:** CH2.3j's line gains complex k's 10⁻⁸ miss (an Also); no new task.
+
+## 2026-12-19: CHA.19a The plane-wave device modules' shared half
+- **Done** (`/next-task CHA.19a`, a solo session, dps31, the M6 and locust): `tetraleaf-kernels/src/plane_wave/shared.rs` holds the
+  kernel-agnostic half of both plane-wave modules: `WaveLists` (the lists validated in the validators' order with their messages,
+  the type's name passed in, and uploaded), `WaveScratch`, `check_csr`, the merge and gather launches and kernels (the Helmholtz
+  module's form, `cube_item` and an `if`); `PlaneWavePlan`, `HelmholtzPlaneWavePlan` and both scratches wrap them with their own
+  checks; public API unchanged. Report `tetraleaf-validate/results/helmholtz-cha-19a.md`, record `docs/helmholtz/tasks/CHA.19a.md`.
+- **Findings:**
+  - The two modules lose 645 lines (3,379 → 2,734), the shared module 561 with its docs, asserts and tests.
+  - Laplace's merge and gather lose `item_range`'s 0-or-1 loop (the CPU layouts' residue); same arithmetic, same bits; D9 on locust
+    within noise (CUDA `PlaneWave` rows −1.4 % to 0.0 %, every row's ranges overlapping, errors equal).
+  - The self-review found the shared launches safe only through their callers' checks; they now assert the block length, the
+    scratch and the shift tables themselves (O(1) on the host).
+- **Checks:** see the PR (the M6: fmt, Clippy of the workspace and of tetraleaf-kernels with `metal` and `cuda`, docs, the kernels'
+  host tests, Metal's kernel and exec device tests, Laplace's Metal A/B; dps31: the kernels' CUDA suite twice, exec's CUDA tests
+  plain and ignored, `helmholtz_device` and `mpi_exec` at 2 and 4 ranks, Laplace's CUDA A/B; locust: D9).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): the shared half a private child of `plane_wave`; the public API
+  kept; the Helmholtz kernels' form; Laplace's `outgoing` and `local` untouched; each module's messages and check order kept.
+- **Laplace:** its plane-wave merge and gather kernels and its plan and scratch moved; device outputs bit for bit (CUDA, Metal),
+  D9 within noise on locust; host code untouched (Kathleen's D9 not needed: no host change).
+- **Follow-ups:** none.
+
+## 2026-12-19: CH9.2a The RCR translations by columns
+- **Done** (`/next-task CH9.2`, a solo session, the M6 and Kathleen): CH9.2 split into CH9.2a (this) and CH9.2b (the P2P of
+  several vectors and the `v8-*` reruns). For a call of m > 1 vectors `HelmholtzTables`' `translate` (M2L, the pair
+  contributions, M2M, L2L) runs each step once per pair over the m · planes columns, the columns innermost, in groups of up to
+  `COLUMN_VECTORS` = 8 vectors (`HelmholtzTables::scratch_for`; the operator's per-thread scratch takes it): each rotation,
+  y-block entry and coaxial entry read once, every value the one-vector form's operations in its order. Record
+  `docs/helmholtz/tasks/CH9.2.md`, report `tetraleaf-validate/results/helmholtz-ch9-2.md` §1 (Kathleen 694093).
+- **Findings:** on `v8-w3-100` at 10⁻³ (4 × 10, AVX-512, medians of three) the RCR levels 4 and 5 take 2.31× and 2.17× less
+  (1.776 → 0.770 s, 7.309 → 3.374 s), M2M and L2L 2.8× less, the evaluation 21.94 → 16.98 s; 8 vectors now cost 6.5× one
+  (7.8× before), P2P (11.3 s) the rest: CH9.2b. Checksums equal to `main`'s with 8 vectors and with one.
+- **Tests:** `tetraleaf-tables/tests/helmholtz/columns.rs` (M2L, contributions, M2M, L2L by columns against each vector's
+  one-vector call, bit for bit: real, complex and imaginary k, one and two planes, stored and per-call blocks, raised degrees,
+  m 2–11, f64 and f32; any scratch the same bits; a mutation of one product's order caught); the FMM's `check_vectors` and
+  `check_rcr_split` (m = 2, by pairs and boxes).
+- **Checks:** see the PR (the M6: fmt, Clippy, docs, `cargo test` and `cargo test --workspace` at opt-level 1, the Helmholtz
+  MPI executables at 2 and 4 ranks, `repo-checks.py`).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the roadmap's row "CH9.2": the split; the column form for
+  every m > 1 in groups of at most 8; no §10 row now.
+- **Laplace:** not touched (the Helmholtz `translate` alone; Laplace's tables, `rotation` and drivers unchanged).
+- **Follow-ups:** CH9.2b (on the roadmap).
+
+## 2026-12-19: CH9.2b The P2P of several vectors, and the reruns (CH9.2 done)
+- **Done** (`/next-task CH9.2`, a solo session, the M6, Kathleen and locust): the Helmholtz and Yukawa pair kernels of
+  `tetraleaf-simd` split into their charge-free values and per-charge steps (`SharedPair`; `pair` the two in turn), the body
+  `p2p_shared_many` (the shared values once per source and target vector for a group of 8 vectors), `P2pKernel::
+  evaluate_helmholtz_many` and `evaluate_yukawa_many` (entry points in `arch/many.rs`, scalar paths, design §4.14); the
+  operator's P2P on them (every vector, Yukawa every column, in one call, no copies). Record `docs/helmholtz/tasks/CH9.2.md`,
+  report `tetraleaf-validate/results/helmholtz-ch9-2.md` §2–§5 (Kathleen 694096, 694098, 694099, 694100; locust).
+- **Findings:**
+  - Groups of 8 vectors, with and without gradients, the fastest on AVX2, AVX-512 and NEON (`p2p_blocks`): with gradients the
+    accumulators spill, and forming sin, cos and exp once for 8 vectors still wins 1.46–2.56× over groups of 2. Per pair the
+    8-vector kernel runs 2.08–5.35× faster than the one-vector kernel at 1,728 sources.
+  - The `v8-*` rows rerun: P2P 2.3–2.8× less, ours ÷ FMM3D 0.41 → 0.28 (Kathleen) and 0.28 → 0.18 (locust), none flagged;
+    every checksum CH9.1d1's. On one build 8 vectors cost 3.4–8.3× one (`v8-w3-100` at 10⁻³ 3.5×, CH9.1d1 7.7×).
+  - The waves and the diagonal form still take one vector at a time (level 5's waves 7.6× one vector's at 10⁻⁸): CH9.3.
+- **Tests:** `tests/p2p/helmholtz_many.rs` (every ISA, the public API, every charge kind, damping, gradient, precision, m 1–9,
+  the panics) and `src/arch/tests.rs`' `p2p_shared_many_is_the_single_skeleton_vector_by_vector` (every K and group); the
+  FMM's `check_vectors`.
+- **Checks:** see the PR (the M6 `/verify`; Kathleen every tetraleaf-simd test on AVX2 and AVX-512; the entry points against
+  `main` on aarch64 and x86_64, default and one codegen unit: every existing one identical).
+- **Decisions:** taken as recommended (standing rule, 2026-12-17), the roadmap's row "CH9.2": groups of 8 on the
+  measurement; the m = 1 rows on the same build; CH9.3 for the waves and the diagonal form.
+- **Laplace:** bits and code unchanged: every existing `tetraleaf-simd` entry point, Laplace's included, `main`'s instruction
+  for instruction; `p2p_skeleton`, `Laplace`, `p2p_many_body` untouched; no D9 (no Laplace instruction changes).
+- **Follow-ups:** CH9.3 (on the roadmap, off the list).
+
+## 2026-12-19: CH2.3j Yukawa's waves below their quadrature range
+- **Done** (`/next-task CH2.3j`, a solo session, the M6 and Kathleen): on Yukawa at ε < 2·10⁻⁸ `HelmholtzM2l::Auto` takes no waves on a
+  level whose term's ε_l lies below ε / 1500 (`WaveFloor::Below`, `AUTO_WAVE_FLOOR_FACTOR`, `AUTO_WAVE_FLOOR_MAX_TOLERANCE`;
+  `HelmholtzTuning::wave_floor`, `HelmholtzOperator::with_wave_floor`; `WaveFloor::Kept` the rule before); the harness's
+  `--wave-floor`, `Case::wave_floor` and "M2L per level"'s column ε_l (`Row::term_tolerances`). Record `docs/helmholtz/tasks/CH2.3j.md`,
+  report `tetraleaf-validate/results/helmholtz-ch2-3j.md` (Kathleen 694095, 694100; the M6 by hand).
+- **Findings:**
+  - The waves deliver their 10⁻⁸ floor whatever the degree; on W1@2 at κD = 1000 level 7 carries the far field at ε_l / ε =
+    4.5·10⁻⁴, and ∇φ sat at 1.26·10⁻⁸. Every other wave level of the measured trees lies at 9.4·10⁻⁴ or above (two censuses on the
+    M6), so F = 1500.
+  - F = 100, read from the first census (dense trees only), changed every sparse W1 tree on Kathleen (694095): better samples, wider
+    boxes (W1@4 at κD = 1000: 4.4 → 91.8 ε), 1.2–2.7× the evaluation. Refuted.
+  - F = 1500 (694100, 114 launches): the miss 0.31 ε at 10⁻⁸ and 0.20 ε at 1.5·10⁻⁸ (from 1.26, 0.84 ε) on AVX-512 and AVX2, the
+    same on the M6; W1@2 at κD 500 and 700 closer; CH2.3i's other trees and all 48 default-leaf runs bit for bit; the changed runs
+    1.09–1.34× Kept's evaluation (one launch each).
+  - Complex k (CH2.3k's Also): RCR on W1@2 at 30 + 1000i meets the samples (0.037 ε) but is worse over every point (4.13 ε against
+    2.75 ε) and in the box (444 ε against 53 ε); the waves kept, a limit.
+- **Tests:** `levels_near_the_waves_floor_take_no_waves` (operator); `check_wave_floor` in `helmholtz_yukawa` (every Yukawa wave
+  candidate kept: the default leaves the sparse sphere's level 7 out at 10⁻⁸, keeps Kept's bits at 10⁻⁷ and on the dense sphere; 2
+  threads, the one-rank FMM; the first CI run failed on x86, whose costs had taken that level off the waves already);
+  `WaveFloor`'s names round trip; `default_builder` names `WaveFloor::Kept`.
+- **Checks:** the M6: fmt, Clippy (default, examples, workspace), docs, `cargo test` and `--workspace` at opt-level 1, the six
+  Helmholtz MPI executables at 2 and 4 ranks, `helmholtz_yukawa` after the last test change at 1, 2, 4 ranks (134, 126, 115 s),
+  `repo-checks.py`, the tables script's `selftest`. Nothing pending.
+- **Decisions:** taken as recommended (standing rule, 2026-12-17): Yukawa alone, the band ε < 2·10⁻⁸, the tightening against ε;
+  F = 1500 as measured after F = 100's refutation; complex k a limit (CH6.1j); `check_wave_floor` under a named F. The decision
+  table's row "CH2.3j"; proposal §3.5 and §6 amended (Appendix A).
+- **Laplace:** not touched.
+- **Follow-ups:** CH6.1j (a quadrature below 10⁻⁸, complex k's floor), off the list.
+
 ## 2026-12-19: CHA.23 `multi_rank`'s run time
 - **Done** (`/next-task CHA.23`, a solo session, the M6 and Kathleen): the ignored C5.1 host gate `tetraleaf-exec/tests/multi_rank.rs`
   spreads its one-rank references over the ranks (a queue flushed when its references reach one per rank, one all-reduce of

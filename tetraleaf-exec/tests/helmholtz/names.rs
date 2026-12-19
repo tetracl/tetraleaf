@@ -8,7 +8,7 @@ use std::str::FromStr;
 use tetraleaf_exec::helmholtz::{
     BatchedRows, DipolePrices, DipolePricing, FormChoice, GlobalAssignment, HelmholtzDiagonal,
     HelmholtzM2l, HelmholtzPhiStep, NodeTables, PlaneWaveRaise, Pruning, RcrSplit, UnknownSetting,
-    VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaVPrice,
+    VAfterPlan, VNear, VRaisedPrice, WaveFloor, WorkPerThread, WxNear, YukawaVPrice,
 };
 
 /// Each value parses back from its `Display` form.
@@ -128,6 +128,14 @@ fn the_near_rules_parse_their_display_and_the_harness_words() {
     refused::<VRaisedPrice>(&["", "pairs"]);
     round_trip(&[YukawaVPrice::Before, YukawaVPrice::Chosen]);
     refused::<YukawaVPrice>(&["", "after"]);
+    // Helmholtz CH2.3j: the waves' floor, `kept` or a factor of at least 1.
+    round_trip(&[
+        WaveFloor::Kept,
+        WaveFloor::Below(100.0),
+        WaveFloor::Below(2.5),
+    ]);
+    assert_eq!("1".parse::<WaveFloor>(), Ok(WaveFloor::Below(1.0)));
+    refused::<WaveFloor>(&["", "0.5", "-3", "inf", "NaN", "below"]);
     round_trip(&[DipolePricing::Measured, DipolePricing::Charges]);
     let named = DipolePricing::Named(DipolePrices {
         p2p: 1.5,

@@ -333,7 +333,10 @@ The proposal's Section 12, plus D0. A decision is recorded here when the user ta
 | Group E | CHA.8 (C22), CH2.3e, CH8.6c's choices | the plan's decisions E-1 to E-7 (`docs/helmholtz/tasks/group-e.md`) | group E | – | taken as recommended 2026-12-18 (the standing rule; no question to the user): E-1 CH8.6c closed, not built; E-2 the zero levels an exchange option (`ExchangeOptions::zero_levels`); E-3 no box of a zero level a need of R (R chosen among the rest); E-4 the reduction's and the assigned locals' zero levels left out too; E-5 a zero level's exchange makes no call; E-6 `exchange_zeros` kept as the measurement and oracle; E-7 the split's layout `src/exchange/*.rs` |
 | CH4.0m | Auto's Batched term on one-block levels | option 1 of the plan (`docs/helmholtz/tasks/CH4.0m.md`): a level of at most 64 boxes runs Rotation, every class and kind | CH4.0m | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): the rule over an m* refit (option 2) or m̂ at narrowed blocks (option 3), on every machine class and kind of k; the measured cost at 1 × 1 (W3 kD = 10, 1.30×) accepted, since the choice reads no thread count; no follow-up |
 | CH2.3i | Yukawa's degrees on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3i.md`): the term's scale × max(1, 3.3/n̄)^{2.5} | CH2.3i | CH2.3j, CH2.3k | taken as recommended 2026-12-19 (the standing rule; no question to the user): the factor over a limit stated alone (option 2) or a larger c on every tree (option 3); n_c and β read from the M6 grid (need 4–8 at n̄ = 1.31; β = 2.5 gives 10.1); the 10⁻⁸ miss stated as the waves' limit (CH2.3j); W3's cost recorded (CH2.3k) |
+| CH2.3k | the factor on volume trees; complex k on sparse trees | option 1 of the plan (`docs/helmholtz/tasks/CH2.3k.md`): the factor where the occupied boxes' growth per level (from level 3) is below g_c = 6 | CH2.3k | CH2.3j (Also) | taken as recommended 2026-12-19 (the standing rule; no question to the user): the growth test over the cost kept (option 2) or the leaves' occupied volume (option 3); g_c from the census before the runs; the growth read from level 3 (the self-review); complex k's 10⁻⁸ miss at 30 + 1000i stated as the waves' floor and added to CH2.3j, no factor on complex k (no gated miss) |
+| CH2.3j | Auto's Yukawa waves near their floor | option 1 of the plan (`docs/helmholtz/tasks/CH2.3j.md`): on Yukawa at ε < 2·10⁻⁸ no waves on a level with ε_l < ε / 1500 (`WaveFloor::Below`) | CH2.3j | CH6.1j | taken as recommended 2026-12-19 (the standing rule; no question to the user): Yukawa alone over complex k too (RCR worse over every point on complex k), the band ε < 2·10⁻⁸ over ε < 10⁻⁷, the tightening against ε over against 10⁻⁸; F = 100 from the first census refuted on Kathleen 694095 (every sparse W1 tree changed, the box wider) and F = 1500 taken as measured; complex k's 10⁻⁸ miss a limit, CH6.1j |
 | CHA.24 | Where the set-ups of `p2p_many` and the Helmholtz P2P take loops | the plan's reading (`docs/helmholtz/tasks/CHA.24.md`, decisions 0–3): the loop form only where it costs nothing at 1,728 sources | CHA.24 | – | taken as recommended 2026-12-19 (the standing rule; no question to the user): AVX-512's `p2p_many` in loops (`block_many_avx512`) and `load3` by three loads; AVX2's `p2p_many` and the Helmholtz family's set-ups on AVX2 and AVX-512 keep `main`'s closures (14 functions out of line, named with their costs, the list not empty against the plan's expectation); NEON `main`'s; Laplace's one-plane `block` `main`'s; the inlined closures elsewhere left |
+| CH9.2 | How the RCR levels and the P2P take several vectors | the plan's (`docs/helmholtz/tasks/CH9.2.md`): split into CH9.2a (RCR by columns) and CH9.2b (the P2P's shared pair values, the reruns) | CH9.2a, CH9.2b | CH9.3 | taken as recommended 2026-12-19 (the standing rule; no question to the user): the split; the column form for every m > 1, groups of at most 8 vectors; no §10 row now (a question for the next gate, as CH9.2's line says); the P2P's groups of 8 vectors with and without gradients, taken on the measurement (`p2p_blocks`, the report §2) over the plan's 4 and 2; the m = 1 rows rerun on the same build (the review); the waves and the diagonal form a new task, CH9.3 |
 
 ## HR: RLST's FFTW interface and its adoption
 
@@ -560,16 +563,15 @@ lines were condensed at H2.G; each task's full line is in its record or report a
   κ a 6.8: all of the error; not the near rules). Yukawa's term × max(1, 3.3/n̄)^{2.5} (n̄ all-reduced; trees at n̄ ≥ 3.3 bit for bit):
   W1, W3 at 2, 4 points per leaf, κD 30–1000, within the bound (≤ 59.7 ε, before 597 ε) and ε but W1@2 at κD = 1000, 10⁻⁸ (1.26 ε,
   the waves' range: a limit, CH2.3j). Report `helmholtz-ch2-3i.md`, record `tasks/CH2.3i.md` (taken as recommended, 2026-12-19).
-- [ ] **CH2.3j Yukawa's waves below their quadrature range.** CH2.3i §5: W1 at 10⁵ with 2 points per leaf, κD = 1000, the constant
-  density, ε = 10⁻⁸: level 7's waves keep their tolerance at `RESOLVING_MIN_TOLERANCE` (10⁻⁸), so ∇φ floors at 1.26 ε whatever the
-  degree; RCR there 0.31 ε. *Done when:* Auto takes RCR (or a tighter quadrature) on a level whose ε_l lies below the waves' range
-  by more than a measured factor, that tree within ε, the dense trees' changes measured (errors and time, Kathleen) or none.
-  *Needs:* CH2.3i. *Machines:* Kathleen. Off the list.
-- [ ] **CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees.** CH2.3i §6–§7: n̄ does not tell a surface from a
-  volume, so W3 at 2 and 4 points per leaf (within before) pays 1.33–1.64× (at most 6.1×) for nothing; complex k's term has no
-  factor and no sparse tree was run. *Done when:* a global count that separates them (the occupied boxes' growth by level) read by
-  the factor, or the cost stated as kept; complex k's sparse W1 trees run, within target or mended. *Needs:* CH2.3i. *Machines:*
-  Kathleen. Off the list.
+- [x] **CH2.3j Yukawa's waves below their quadrature range.** On Yukawa at ε < 2·10⁻⁸ Auto takes no waves on a level with ε_l < ε / 1500
+  (`WaveFloor`; F = 100 refuted, Kathleen 694095): W1@2 at κD = 1000 within ε at 10⁻⁸ (0.31 ε, from 1.26 ε) on AVX-512, AVX2, NEON;
+  W1@2 at κD 500–700 closer; every dense tree bit for bit (694100). Not RCR but Batched or Rotation at the level's degree. Complex k
+  (the Also) not mended: a limit, RCR worse over every point (CH6.1j). Report `helmholtz-ch2-3j.md`, record `tasks/CH2.3j.md`
+  (taken as recommended, 2026-12-19).
+- [x] **CH2.3k CH2.3i's factor on volume trees, and complex k on sparse trees.** The factor only where the occupied boxes grow
+  by less than 6 per level (`TreeShape`, `CH2_3K_SPARSE`; surfaces 3.7–4.7, volumes 8): W3's sparse trees CH2.3i's `before` and W1's
+  CH2.3i's `verify` bit for bit (192 runs). Complex k on W1@2, @4 within target but kD = 30 + 1000i at 10⁻⁸ (3.14 ε, the waves'
+  floor: CH2.3j). Report `helmholtz-ch2-3k.md`, record `tasks/CH2.3k.md` (taken as recommended, 2026-12-19).
 - [x] **CH2.3h Yukawa's plateau when no gradients are asked.** Group D (#420): without gradients no term (`PotentialDegrees::Plateau`,
   Yukawa on the plateau, complex k at Re(k) a): φ ≤ 0.19 ε, worst box ≤ 16.4 ε on every class, the evaluation 0.87×; A23: complex k's
   term without the ramp (`CH2_3H_COMPLEX`), ∇φ ≤ 0.75 ε, box ≤ 62 ε. Report `tetraleaf-validate/results/helmholtz-group-d.md` §3–§4,
@@ -714,6 +716,12 @@ task's full line is in its record or report and its progress entry
 - [x] **CH6.1i The rule's iprec 2 near Laplace at 10⁻⁶.** With CH9.1d2, `helmholtz-ch9-1d.md` §10.4–§10.5. The rule kept:
   ≤ 1.138× Rotation (AVX-512), 1.112× (NEON), ≤ 0.26 ε; the excess the deepest wave level's truncation, iprec 3 no better. A22:
   the worst box level 5's (the form on 25/34 classes), 65.5 ε; `ch5-4-tables.py form` prints the box ratio. No sign-off.
+- [ ] **CH6.1j A quadrature below 10⁻⁸ for the exponential M2L.** CH2.3j §5: on complex k a level whose ε_l lies far below ε keeps
+  its waves at their 10⁻⁸ floor (W1 at 10⁵ with 2 points per leaf, kD = 30 + 1000i: ∇φ 3.14 ε at 10⁻⁸, 1.04 ε at 3·10⁻⁸), because
+  RCR there is worse over every point (4.13 ε against 2.75 ε, worst box 444 ε against 53 ε). *Done when:* a precision beyond iprec
+  3 (a quadrature of this library's own, by the Bessel bound of CH6.1a, or FMM3D's if it has one) on such levels, that tree within ε
+  at the samples and over every point, or the limit stated with the reason none is built. A sub-task of §10 CH6.1, so no §10 row.
+  *Needs:* CH2.3j. *Machines:* Kathleen. Off the list.
 - [x] **H6.G Gate.** `/milestone-gate H6`. Report: `docs/helmholtz/gates/H6.md`. Closed
   2026-11-12 (the user: "Run first, then close (Recommended)", then all as recommended): the
   large cases at 10⁻⁷ and 10⁻⁸ verified (Kathleen job 633000: errors 0.45–0.84× Rotation's,
@@ -1341,14 +1349,23 @@ Condensed at the gate (2026-12-14); the lines in full in `git show 28debd14:docs
 - [x] **CH9.1d2 Yukawa, complex k and CH6.1i.** `helmholtz-ch9-1d.md` §10. Ours ÷ FMM3D 0.36 (Kathleen) and 0.30 (locust),
   none flagged; M33 within ε; M26 at Yukawa within ε against the direct sum (FMM3D's 10⁻¹² reference floors at κD = 100);
   B14/B15's sphere after group G 0.17–0.34; CH6.1i's rule kept (≤ 1.14× Rotation); A22 named (level 5, 65.5 ε). No sign-off.
-- [ ] **CH9.2 Several charge vectors per call.** Added at CH9.1d1 (its trace of `v8-w3-100` at 10⁻³, taken as recommended;
-  standing rule, 2026-12-17), off the list. With 8 vectors in one call ours' evaluation costs 7.7× one vector's on W3 at
-  kD = 100 (Kathleen 4 × 10: P2P 11.3 s against FMM3D's 5.5 s, the RCR levels 4–5 9.3 s against FMM3D's 0.9 s at level 5),
-  FMM3D's vectorised call 2.5× (`helmholtz-ch9-1d.md` §2). *Done when:* the P2P and the RCR levels take the vectors of a
-  call together (one pass over the sources and the pairs per call, the vectors innermost), or the report says why not; the
-  `v8-*` rows of `ch9-1-matrix.txt` rerun on Kathleen and locust; outputs bit for bit per vector against one vector's call
-  (constraint 2). *Needs:* CH9.1d1. *Machines:* Kathleen, locust. Proposal: none (a §10 row for several vectors, CH9.1's
-  interface rows, a question for the next gate).
+- [x] **CH9.2 Several charge vectors per call.** Done in CH9.2a and CH9.2b, report `helmholtz-ch9-2.md`, record
+  `tasks/CH9.2.md`. The P2P and the RCR levels take a call's vectors together, each vector the one-vector call's bits; the
+  `v8-*` rows rerun on Kathleen (ours ÷ FMM3D 0.41 → 0.28) and locust (0.28 → 0.18), none flagged. The waves and the
+  diagonal form left to CH9.3. No sign-off; a §10 row for several vectors a question for the next gate.
+- [x] **CH9.2a The RCR translations by columns.** `helmholtz-ch9-2.md` §1. For m > 1 vectors `translate` runs each step
+  once per pair over the m · planes columns (`HelmholtzTables::scratch_for`), every vector the one-vector call's bits;
+  `v8-w3-100` at 10⁻³ on Kathleen (694093): RCR levels 2.2–2.3× faster, evaluation 21.94 → 16.98 s. No sign-off.
+- [x] **CH9.2b The P2P of several vectors, and the reruns.** `helmholtz-ch9-2.md` §2–§5. `evaluate_helmholtz_many`,
+  `evaluate_yukawa_many` (the pair's charge-free values once per pair, groups of 8 measured), the operator on them; P2P
+  2.3–2.8× less with 8 vectors; 8 vectors cost 3.4–8.3× one (CH9.1d1 7.7× on `v8-w3-100`, now 3.5×). No sign-off.
+- [ ] **CH9.3 The exponential M2L and the diagonal form by vectors.** Added at CH9.2b (`helmholtz-ch9-2.md` §4; taken as
+  recommended, standing rule, 2026-12-17), off the list. With 8 vectors the waves of `v8-w3-100` at 10⁻⁸ take 7.6× one
+  vector's (level 5: 27.06 s against 3.54 s, Kathleen 4 × 10), and W1 at kD = 500 keeps 4.6–8.3× over its waves and diagonal
+  levels. *Done when:* the waves' passes (modes, merges, shifts, sums) and the diagonal form's conversions and products take
+  the vectors of a call together where the kernels allow it (each vector the one-vector call's bits), or the report says why
+  not per pass; `v8-w1-500` and `v8-w3-100` at 10⁻⁶ and 10⁻⁸ rerun on Kathleen and locust. *Needs:* CH9.2. *Machines:*
+  Kathleen, locust. Proposal: none (CH9.2's question for the gate).
 - [x] **H9.G Gate.** Report `docs/helmholtz/gates/H9.md`; on H7.G's review (`docs/reviews/2026-12-16-H7.md`), carried with
   each finding's status at 4513c3a5. Signed off 2026-12-17 (the user: "1-4 as recommended"): H9 closed; C1–C3 applied to
   the proposal (§9.2, §10, §12); the triage (G9's Also on CH9.1d); the priority list after H9 (CHA.5f, CH4.7, CHA.6,
@@ -1663,11 +1680,11 @@ item is removed only where the task names it.
   `/verify`'s device check on dps31 (CUDA) and the M6 (Metal) replacing it; CONVENTIONS §3.13's column gone; the
   `tracel-llvm` bundle in CUDA builds alone (NVPTX). Sign-offs as recommended (standing rule, 2026-12-17). Report
   `tetraleaf-validate/results/helmholtz-cha-19.md`, record `docs/helmholtz/tasks/CHA.19.md`.
-- [ ] **CHA.19a The plane-wave device modules' shared half.** Added at CHA.19 (review 2026-12-16, L16; its Also moved here,
-  CHA.19's decision 8). *Done when:* `plane_wave.rs` and `helmholtz_plane_wave.rs` share the merge and gather kernels,
-  `check_csr` and the plan validator (~350–450 lines), every output bit for bit (the kernels' tests on CUDA and Metal,
-  Laplace's device outputs by `tools/helmholtz/tasks/cha-6a-bits.sh`), D9 on locust (constraint 1: Laplace's plane-wave kernels).
-  *Needs:* CHA.19. *Machines:* dps31, locust, the M6. Off the lanes.
+- [x] **CHA.19a The plane-wave device modules' shared half.** `plane_wave::shared` holds the merge and gather kernels and
+  launches, `check_csr`, the plan's validation (`WaveLists`) and the scratch of both modules (−645 lines there, 561 shared),
+  public API unchanged; bits on CUDA (dps31) and Metal (the M6), Laplace's device outputs by `cha-6a-bits.sh` (0 differences),
+  D9 on locust within noise. Decisions as recommended (standing rule, 2026-12-17). Report
+  `tetraleaf-validate/results/helmholtz-cha-19a.md`, record `docs/helmholtz/tasks/CHA.19a.md`.
 - [x] **CHA.20 Kathleen's strict check at opt-level 1.** Added at the HR, H0 and H8 gate (review 2026-12-14, G5; the user:
   "Accept all (Recommended)"). `check.sbatch`'s two test steps build at CI's opt-level 1 in `target/opt1` by default, the
   log naming the profile; `root strict` passed in 38.5 min (job 692652). Shared with the MPI jobs one job after the other

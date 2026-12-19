@@ -66,7 +66,7 @@ use thiserror::Error;
 pub use crate::operator::SourceType;
 pub use degree::{
     ComplexDegrees, ComplexTerm, DegreeError, DegreeRule, Degrees, FieldNorm, LevelTolerances,
-    PotentialDegrees, ResolvedDegrees, SparseLeaves, YukawaTerm,
+    PotentialDegrees, ResolvedDegrees, SparseLeaves, TreeShape, YukawaTerm,
 };
 pub use densities::{
     ChargeKind, Charges, Densities, DensityError, Dipoles, HelmholtzSources, LeafScratch, Output,
@@ -87,7 +87,8 @@ pub use operator::{
     LevelFormChoice, LevelShape, M2lOverride, ModelledTableBuilds, OperatorError, OverrideError,
     OverrideM2l, PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit,
     PlaneWaveTimes, RangeError, RangeLimit, RcrCounts, RcrSplit, Regime, TableTimings,
-    TransferBuild, WaveLevelChoice, Width, YukawaLevelShape, YukawaM2lCosts, YukawaWaveChoice,
+    TransferBuild, WaveFloor, WaveLevelChoice, Width, YukawaLevelShape, YukawaM2lCosts,
+    YukawaWaveChoice,
 };
 pub use operator::{Built, TableState, Unbuilt};
 pub use pruning::{Pruning, PruningError};

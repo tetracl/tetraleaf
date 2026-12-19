@@ -910,6 +910,8 @@ macro_rules! isa_entries {
         // The Helmholtz family's dipole P2P entry points (Helmholtz CH9.0c1; `arch::dipoles`),
         // one target vector per block, as the charges' (`HELMHOLTZ_K`).
         $crate::arch::dipoles::helmholtz_dipole_entries!($feature, $token);
+        // The Helmholtz family's P2P of several charge vectors (Helmholtz CH9.2b; `arch::many`).
+        $crate::arch::many::helmholtz_many_entries!($feature, $token);
         $crate::arch::entries::p2p_helmholtz_entries!(
             $feature,
             $token,

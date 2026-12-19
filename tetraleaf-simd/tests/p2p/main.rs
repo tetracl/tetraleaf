@@ -37,6 +37,7 @@ mod dipoles;
 mod domain;
 mod helmholtz;
 mod helmholtz_dipoles;
+mod helmholtz_many;
 mod inputs;
 mod invariance;
 mod many;

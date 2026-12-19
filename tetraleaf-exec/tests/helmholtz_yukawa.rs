@@ -38,15 +38,16 @@ use mpi::collective::SystemOperation;
 use mpi::topology::SimpleCommunicator;
 use mpi::traits::{Communicator, CommunicatorCollectives};
 use tetraleaf_exec::helmholtz::rules::{
-    CH2_3D2_YUKAWA, DEFAULT_PRUNING_THRESHOLD, V_COSTS_NEON, YUKAWA_M2L_COST_CONSTANTS,
-    auto_yukawa_batched_max_degree, pruned_levels, pruned_levels_by_spacing, v_costs, v_costs_for,
-    v_crossover, wx_costs, wx_costs_for, wx_crossovers, yukawa_m2l_costs, yukawa_raised_crossover,
-    yukawa_wave_choice,
+    CH2_3D2_YUKAWA, CH2_3K_SPARSE, DEFAULT_PRUNING_THRESHOLD, V_COSTS_NEON,
+    YUKAWA_M2L_COST_CONSTANTS, auto_yukawa_batched_max_degree, pruned_levels,
+    pruned_levels_by_spacing, v_costs, v_costs_for, v_crossover, wx_costs, wx_costs_for,
+    wx_crossovers, yukawa_m2l_costs, yukawa_raised_crossover, yukawa_wave_choice,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, DegreeRule, Degrees, HelmholtzDiagonal, HelmholtzFmm, HelmholtzFmmBuilder,
     HelmholtzM2l, LeafVShape, PlaneWavePrecision, Pruning, VAfterPlan, VCosts, VNear, VRaisedPrice,
-    Wavenumber, WavenumberKind, WxCosts, WxNear, YukawaLevelShape, YukawaM2lCosts, YukawaVPrice,
+    WaveFloor, Wavenumber, WavenumberKind, WxCosts, WxNear, YukawaLevelShape, YukawaM2lCosts,
+    YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS};
 use tetraleaf_octree::PhysicalBox;
@@ -1640,14 +1641,19 @@ fn check_pruning_spacing(scenario: &Scenario, comm: &SimpleCommunicator) -> bool
     n > leaf_level
 }
 
-/// Yukawa's term on trees sparser than its calibration's (Helmholtz CH2.3i) on `scenario` (sources and
-/// targets the same points, a Yukawa tolerance) under Rotation: at 2 points per leaf the default rule's
-/// degrees `DegreeRule::for_leaves`' at the tree's mean points per occupied leaf (summed over the
-/// ranks), at least the rule before CH2.3i's (`DegreeRule::CH2_3H`) on every level and above it on
-/// some; within the bound against the direct sum; 2 threads and on P ranks the one-rank FMM bit for
-/// bit. At the scenario's own 32-point leaves (mean above the factor's reference) the default's output
-/// is CH2.3h's bit for bit. Returns whether a level's degree rose.
-fn check_sparse_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+/// Yukawa's term on trees sparser than its calibration's (Helmholtz CH2.3i, CH2.3k) on `scenario` (sources
+/// and targets the same points, a Yukawa tolerance) under Rotation, at 2 points per leaf. The tree's counts
+/// (`HelmholtzReport::tree_shape`): its mean points per occupied leaf the test's (summed over the ranks), its
+/// growth that of the one-rank FMM over the union of the points (the counts are the tree's on any rank count),
+/// below g_c on a surface and at least g_c in a volume (`volume`). The default rule's degrees
+/// `DegreeRule::for_leaves`' at those counts. On a surface they are at least the rule before CH2.3i's
+/// (`DegreeRule::CH2_3H`) on every level, within the bound against the direct sum, and 2 threads the one-thread
+/// output bit for bit; at the scenario's own 32-point leaves (mean above the factor's reference) the
+/// default's output is CH2.3h's bit for bit. In a volume the default's output is CH2.3h's bit for bit. On P ranks
+/// both the one-rank FMM bit for bit. In a volume CH2.3i's
+/// rule (`DegreeRule::CH2_3I`, the factor on every tree) has degrees at least the default's. Returns whether a
+/// level's degree rose: above CH2.3h's on a surface, under CH2.3i's rule in a volume.
+fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunicator) -> bool {
     assert!(
         scenario.n.1.is_none(),
         "{}: targets the sources",
@@ -1661,27 +1667,29 @@ fn check_sparse_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let Degrees::Tolerance(epsilon) = scenario.degrees else {
         panic!("{name}: a tolerance")
     };
-    // The scenario's own leaves: the factor is 1, so the default is CH2.3h's rule bit for bit.
     let dense = builder(scenario).tune(|t| t.degree_rule(DegreeRule::CALIBRATED));
-    let (fmm, dense_output) = run(&dense, &inputs, kind, comm);
-    let dense_degrees = fmm.degrees().to_vec();
-    drop(fmm);
-    let (fmm, before) = run(
-        &builder(scenario).tune(|t| t.degree_rule(DegreeRule::CH2_3H)),
-        &inputs,
-        kind,
-        comm,
-    );
-    assert_eq!(
-        fmm.degrees(),
-        &dense_degrees[..],
-        "{name}: dense, the degrees"
-    );
-    drop(fmm);
-    assert_same(&format!("{name}, dense"), &dense_output, &before, comm);
+    if !volume {
+        // The scenario's own leaves: the factor is 1, so the default is CH2.3h's rule bit for bit.
+        let (fmm, dense_output) = run(&dense, &inputs, kind, comm);
+        let dense_degrees = fmm.degrees().to_vec();
+        drop(fmm);
+        let (fmm, before) = run(
+            &builder(scenario).tune(|t| t.degree_rule(DegreeRule::CH2_3H)),
+            &inputs,
+            kind,
+            comm,
+        );
+        assert_eq!(
+            fmm.degrees(),
+            &dense_degrees[..],
+            "{name}: dense, the degrees"
+        );
+        drop(fmm);
+        assert_same(&format!("{name}, dense"), &dense_output, &before, comm);
+    }
     // Two points per leaf.
     let sparse = dense.clone().max_points_per_leaf(2);
-    let (fmm, _) = run(
+    let (fmm, before) = run(
         &sparse.clone().tune(|t| t.degree_rule(DegreeRule::CH2_3H)),
         &inputs,
         kind,
@@ -1699,9 +1707,34 @@ fn check_sparse_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     let mut occupied = 0u64;
     comm.all_reduce_into(&local, &mut occupied, SystemOperation::sum());
     let mean = global_sum(inputs.sources.len() as f64, comm) / occupied as f64;
+    let tree = fmm.report().tree_shape();
+    assert_eq!(tree.mean_points, mean, "{name}: the mean points");
+    let g_c = CH2_3K_SPARSE.volume_growth.expect("a volume growth");
+    let growth = tree.growth.expect("a growth");
+    assert_eq!(growth >= g_c, volume, "{name}: the growth {growth}");
+    // The one-rank FMM over the union of the points reads the same counts.
+    if comm.size() > 1 {
+        let union_inputs = Inputs {
+            sources: union_points(&inputs.sources, comm).0,
+            targets: union_points(&inputs.targets, comm).0,
+            charges: inputs
+                .charges
+                .iter()
+                .map(|(re, im)| (union(re, comm).0, union(im, comm).0))
+                .collect(),
+        };
+        let one = SimpleCommunicator::self_comm();
+        let (single, _) = run(&sparse.clone().threads(1), &union_inputs, kind, &one);
+        assert_eq!(
+            single.report().tree_shape(),
+            tree,
+            "{name}: the counts on one rank"
+        );
+    }
+    check_one_rank(&name, &sparse, &inputs, kind, &output, comm);
     let want = Degrees::Tolerance(epsilon)
         .resolve_levels(
-            &DegreeRule::CALIBRATED.for_leaves(mean),
+            &DegreeRule::CALIBRATED.for_leaves(tree),
             &k,
             fmm.domain(),
             fmm.nlevels(),
@@ -1713,18 +1746,40 @@ fn check_sparse_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
         want.tolerances.as_ref(),
         "{name}: the tolerances"
     );
+    let degrees = fmm.degrees().to_vec();
+    drop(fmm);
     let mut rose = false;
-    for (l, (&p, &q)) in fmm.degrees().iter().zip(&old).enumerate() {
+    if volume {
+        assert_eq!(degrees, old, "{name}: a volume keeps CH2.3h's degrees");
+        assert_same(&format!("{name}, CH2.3h's"), &output, &before, comm);
+        let (fmm, _) = run(
+            &sparse.clone().tune(|t| t.degree_rule(DegreeRule::CH2_3I)),
+            &inputs,
+            kind,
+            comm,
+        );
+        for (l, (&p, &q)) in fmm.degrees().iter().zip(&degrees).enumerate() {
+            assert!(p >= q, "{name}, level {l}: CH2.3i's {p} below {q}");
+            rose |= p > q;
+        }
+        if comm.rank() == 0 {
+            println!(
+                "{name}: {mean:.2} points per occupied leaf, growth {growth:.2}, degrees {degrees:?} \
+                 (CH2.3i's {:?})",
+                fmm.degrees()
+            );
+        }
+        return rose;
+    }
+    for (l, (&p, &q)) in degrees.iter().zip(&old).enumerate() {
         assert!(p >= q, "{name}, level {l}: {p} below CH2.3h's {q}");
         rose |= p > q;
     }
-    let degrees = fmm.degrees().to_vec();
-    drop(fmm);
     let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
     if comm.rank() == 0 {
         println!(
-            "{name}: {mean:.2} points per occupied leaf, degrees {degrees:?} (CH2.3h's {old:?}), \
-             φ {phi:.2e}, ∇φ {grad:.2e}"
+            "{name}: {mean:.2} points per occupied leaf, growth {growth:.2}, degrees {degrees:?} \
+             (CH2.3h's {old:?}), φ {phi:.2e}, ∇φ {grad:.2e}"
         );
     }
     assert!(
@@ -1733,8 +1788,89 @@ fn check_sparse_leaves(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
     );
     let (_, threaded) = run(&sparse.clone().threads(2), &inputs, kind, comm);
     assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
-    check_one_rank(&name, &sparse, &inputs, kind, &output, comm);
     rose
+}
+
+/// Auto's waves near their floor (Helmholtz CH2.3j) on a Yukawa `scenario` at a tolerance, at
+/// `leaf` points per leaf, under Auto with the waves (every candidate kept, `FREE_YUKAWA_WAVES`) and
+/// the calibrated degree rule: under `floor`
+/// (the default [`WaveFloor`], or a named factor) each level keeps [`WaveFloor::Kept`]'s precision but where `below_range` reads its
+/// ε_l (Kept's own tolerances) below the waves' range, where it has none; Kept's output bit for bit
+/// where no level is left out; within the scenario's bound against the direct sum (ERROR_FACTOR ε;
+/// within ε on the campaign's trees is the report's, CH2.3j); 2 threads and the one-rank FMM bit for
+/// bit. Prints the smallest ε_l / ε of Kept's wave levels. Returns whether some level's waves were
+/// left out.
+fn check_wave_floor(
+    scenario: &Scenario,
+    leaf: usize,
+    floor: WaveFloor,
+    comm: &SimpleCommunicator,
+) -> bool {
+    let name = format!("{}: the waves' floor", scenario.name);
+    let inputs = Inputs::new(scenario, 1, comm);
+    let kind = scenario.charges;
+    let Degrees::Tolerance(epsilon) = scenario.degrees else {
+        panic!("{name}: a tolerance")
+    };
+    let auto = default_builder(scenario)
+        .max_points_per_leaf(leaf)
+        .tune(|t| {
+            t.degree_rule(DegreeRule::CALIBRATED)
+                .auto_plane_wave(true)
+                .wave_floor(floor)
+                // Every candidate level keeps its waves, so the levels do not read the machine class
+                // (on x86 the class's costs take the sphere's tightest level off the waves).
+                .yukawa_m2l_costs(Some(FREE_YUKAWA_WAVES))
+        });
+    let kept = auto.clone().tune(|t| t.wave_floor(WaveFloor::Kept));
+    let (fmm, kept_output) = run(&kept, &inputs, kind, comm);
+    let op = fmm.report().operator();
+    assert_eq!(op.wave_floor(), WaveFloor::Kept, "{name}: Kept named");
+    let kept_precisions: Vec<Option<Precision>> = (0..fmm.nlevels())
+        .map(|l| op.plane_wave_precision(l))
+        .collect();
+    let tolerances = op.level_tolerances().cloned().expect("a tolerance");
+    let tightest = (0..kept_precisions.len())
+        .filter(|&l| kept_precisions[l].is_some())
+        .map(|l| tolerances.level(l) / epsilon)
+        .fold(f64::INFINITY, f64::min);
+    drop(fmm);
+    let (fmm, output) = run(&auto, &inputs, kind, comm);
+    let op = fmm.report().operator();
+    assert_eq!(op.wave_floor(), floor, "{name}: the setting");
+    let mut left = Vec::new();
+    for (l, kept) in kept_precisions.iter().enumerate() {
+        let below = floor.below_range(epsilon, tolerances.level(l));
+        assert_eq!(
+            op.plane_wave_precision(l),
+            kept.filter(|_| !below),
+            "{name}, level {l}: ε_l {:.2e}",
+            tolerances.level(l)
+        );
+        if kept.is_some() && below {
+            left.push(l);
+        }
+    }
+    drop(fmm);
+    if left.is_empty() {
+        assert_same(&format!("{name}, Kept's"), &output, &kept_output, comm);
+    }
+    let (phi, grad) = errors(scenario, &inputs, &output, 0, comm);
+    let (kept_phi, kept_grad) = errors(scenario, &inputs, &kept_output, 0, comm);
+    if comm.rank() == 0 {
+        println!(
+            "{name}: Kept's smallest ε_l / ε on its wave levels {tightest:.2e}, waves left out on \
+             levels {left:?}, φ {phi:.3e} (Kept {kept_phi:.3e}), ∇φ {grad:.3e} (Kept {kept_grad:.3e})"
+        );
+    }
+    assert!(
+        phi < scenario.bound && grad < scenario.bound,
+        "{name}: φ {phi:.2e}, ∇φ {grad:.2e} against the direct sum"
+    );
+    let (_, threaded) = run(&auto.clone().threads(2), &inputs, kind, comm);
+    assert_same(&format!("{name}, 2 threads"), &threaded, &output, comm);
+    check_one_rank(&name, &auto, &inputs, kind, &output, comm);
+    !left.is_empty()
 }
 
 /// Real k with a pruning threshold (Helmholtz CH2.3a): nothing pruned, the output the setting
@@ -2004,9 +2140,57 @@ fn helmholtz_yukawa() {
         ..yukawa_term_scenarios()[2].clone()
     };
     assert!(
-        check_sparse_leaves(&sparse, &comm),
+        check_sparse_leaves(&sparse, false, &comm),
         "no level's degree rose on the sparse tree"
     );
+    // On a sparse volume (CH2.3k): the cube of 3,000 points at κD = 300 and 10⁻⁶, the factor dropped.
+    let cube = Scenario {
+        name: "Yukawa, cube, κD = 300, ε = 1e-6, real charges, gradients",
+        layout: Layout::Cube,
+        n: (3000, None),
+        empty_rank0: false,
+        ..sparse.clone()
+    };
+    assert!(
+        check_sparse_leaves(&cube, true, &comm),
+        "CH2.3i's rule raised no level of the sparse volume"
+    );
+    // Auto's waves near their floor (CH2.3j): the sparse sphere at κD = 1000 and 10⁻⁸, every Yukawa
+    // wave candidate kept, leaves its tightest level's waves out under the default (ε_l / ε = 4.2·10⁻⁴,
+    // below 1 / 1500); at 10⁻⁷, and the dense sphere at 10⁻⁸, none (Kept's bits).
+    let floor = Scenario {
+        name: "Yukawa, sphere, κD = 1000, ε = 1e-8, real charges, gradients, 2 per leaf",
+        k: (0.0, 1000.0),
+        degrees: Degrees::Tolerance(1e-8),
+        bound: ERROR_FACTOR * 1e-8,
+        ..sparse.clone()
+    };
+    assert!(
+        check_wave_floor(&floor, 2, WaveFloor::default(), &comm),
+        "no level's waves were left out below their range"
+    );
+    for scenario in [
+        Scenario {
+            name: "Yukawa, sphere, κD = 1000, ε = 1e-7, real charges, gradients, 2 per leaf",
+            degrees: Degrees::Tolerance(1e-7),
+            bound: ERROR_FACTOR * 1e-7,
+            ..floor.clone()
+        },
+        Scenario {
+            name: "Yukawa, sphere, κD = 300, ε = 1e-8, real charges, gradients",
+            k: (0.0, 300.0),
+            degrees: Degrees::Tolerance(1e-8),
+            bound: ERROR_FACTOR * 1e-8,
+            ..yukawa_term_scenarios()[2].clone()
+        },
+    ] {
+        let leaf = if scenario.k.1 == 1000.0 { 2 } else { 32 };
+        assert!(
+            !check_wave_floor(&scenario, leaf, WaveFloor::default(), &comm),
+            "{}: waves left out",
+            scenario.name
+        );
+    }
     // The degrees without gradients (CH2.3h): Yukawa on the sphere at κD = 30 and the clusters at
     // κD = 30 (whose term tightens the levels), complex k on the cube at kD = 20 + 2i.
     let mut fell = false;

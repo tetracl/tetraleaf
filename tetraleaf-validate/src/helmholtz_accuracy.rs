@@ -129,8 +129,8 @@ use tetraleaf_exec::helmholtz::{
     LevelFormChoice, LevelMemory, LevelShape, M2lOverride, MultipoleBuffers, NodeTables, Output,
     PlaneWaveCounts, PlaneWavePrecision, PlaneWaveRaise, PlaneWaveSplit, PlaneWaveTimes,
     PointsPerThread, Pruning, RcrSplit, Regime, SourceType, TableStores, TopBytes, TopCap,
-    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, Wavenumber, WorkPerThread, WxCosts,
-    WxNear, YukawaVPrice, YukawaWaveChoice,
+    TransferBuild, VAfterPlan, VCosts, VNear, VRaisedPrice, WaveFloor, Wavenumber, WorkPerThread,
+    WxCosts, WxNear, YukawaVPrice, YukawaWaveChoice,
 };
 use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS, MulAdd, P2pChoice, SimdScalar};
 use tetraleaf_math::Complex;
@@ -397,6 +397,10 @@ pub struct Case {
     /// `None`, the library's ([`WorkPerThread::Machine`]), in [`Case::defaults`]. The output is the
     /// same bit for bit at every setting; [`Row::pool_work`] gives the planned work it read.
     pub work_per_thread: Option<WorkPerThread>,
+    /// What Auto runs on a level whose ε_l lies below the waves' range (`HelmholtzTuning::wave_floor`;
+    /// Helmholtz CH2.3j): [`WaveFloor::Kept`] in [`Case::new`] (the waves at their floor), `None`, the
+    /// library's ([`WaveFloor::Below`] at `AUTO_WAVE_FLOOR_FACTOR`), in [`Case::defaults`].
+    pub wave_floor: Option<WaveFloor>,
     /// The bytes per node of the diagonal form's scratch (`HelmholtzTuning::diagonal_budget`;
     /// `None` the library's `DEFAULT_SIGNATURE_NODE_BUDGET`, in both constructors; Helmholtz
     /// CH8.0c1).
@@ -527,6 +531,7 @@ impl Case {
             points_per_thread: Some(PointsPerThread::Off),
             form_choice: Some(FormChoice::Rules),
             work_per_thread: Some(WorkPerThread::Off),
+            wave_floor: Some(WaveFloor::Kept),
             diagonal_budget: None,
             signatures_per_rank: false,
             diagonal_tables_by_leader: false,
@@ -565,6 +570,7 @@ impl Case {
             points_per_thread: None,
             form_choice: None,
             work_per_thread: None,
+            wave_floor: None,
             batched_rows: None,
             ..Self::new(workload, k, degrees)
         }
@@ -1874,6 +1880,13 @@ pub struct Row {
     pub yukawa_predicted_differs: Vec<usize>,
     /// The FMM's scalar ([`Case::precision`]; Helmholtz CH7.7).
     pub precision: crate::calibration::Precision,
+    /// The occupied boxes' growth per level the degree rule read (`HelmholtzReport::tree_shape`,
+    /// `TreeShape::growth`; Helmholtz CH2.3k), the same on every rank; `None` where no level is well filled.
+    pub tree_growth: Option<f64>,
+    /// Per level, the degree rule's ε_l before the waves' floor (`HelmholtzOperator::level_tolerances`,
+    /// `LevelTolerances::level`; Helmholtz CH2.3j): the term's on Yukawa and complex k, else ε; `None`
+    /// with named degrees.
+    pub term_tolerances: Vec<Option<f64>>,
 }
 
 /// The Helmholtz device path's transfers, launches and placement of a [`Row`] (Helmholtz CH7.6;
@@ -2733,6 +2746,9 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     if let Some(cap) = case.work_per_thread {
         builder = builder.tune(|t| t.work_per_thread(cap));
     }
+    if let Some(floor) = case.wave_floor {
+        builder = builder.tune(|t| t.wave_floor(floor));
+    }
     if let Some(rows) = case.batched_rows {
         builder = builder.tune(|t| t.batched_rows(rows));
     }
@@ -3291,6 +3307,15 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
             .unwrap_or_default()
             .to_vec(),
         precision: case.precision,
+        tree_growth: fmm.report().tree_shape().growth,
+        term_tolerances: (0..fmm.nlevels())
+            .map(|l| {
+                fmm.report()
+                    .operator()
+                    .level_tolerances()
+                    .map(|t| t.level(l))
+            })
+            .collect(),
     };
     Ok(Run {
         row,
