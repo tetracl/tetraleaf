@@ -111,13 +111,23 @@ m = 8 evaluation ÷ m = 1's.
 4. No §10 row now: the question goes to the next gate, as the roadmap line says.
 
 ## Members
-- CH9.2a: done (04ca1b09 the change, the record after it); report `helmholtz-ch9-2.md` §1; Kathleen 694093 finished
-  (outputs `~/projects/fmm-archive/kathleen/runs/ch9-2/levels`). PR to follow.
-- CH9.2b: in progress on `tbetcke/h-ch9-2b` (worktree `../fmm-solo-ch9-2b`, from CH9.2a's branch): the kernels, the
-  operator, the tests (9f754950); Kathleen's tetraleaf-simd tests and `p2p_blocks` running.
+- CH9.2a: done, merged as #436 (965bf7ad); report §1.
+- CH9.2b: done on `tbetcke/h-ch9-2b` (from CH9.2a's branch, `main` merged in after #436): the kernels (9f754950), docs
+  (d38760c9), the runs script's stages `groups`, `v8`, `one` (5a4e73d9, a6520395, 1726a2ba), groups of 8 (56a5b2f6), the review's
+  fixes (27f3295a); report §2–§5.
+
+## CH9.2b as done (beside its plan above)
+- Groups: the plan's 4 and 2 were a guess; `p2p_blocks` measured (4, 2), (8, 4), (8, 8) on AVX2, AVX-512 (Kathleen 694098)
+  and NEON (locust) and 8 with and without gradients won everywhere (report §2), taken on the measurement.
+- The review (one subagent pass, the branch at 1726a2ba): nothing blocking in the code; fixed real charges at damped k in
+  the every-K/VG test, panic tests of the new API, `p2p_blocks`' random stream (the earlier kinds' bits as before), the
+  `groups` stage's restore on exit and its table, the stale docs, a dead `allow`; the m = 1 rows rerun on the same build
+  (`one`) so that "8 ÷ 1" compares one build; left: the AVX2 block set-up's `bzero` (once per block, named in the report).
+- The reruns found the waves (and the diagonal form) still one vector at a time: CH9.3.
 
 ## Pending runs
-None for CH9.2a.
+None: Kathleen 694093 (levels), 694096 (tetraleaf-simd tests), 694098 (groups), 694099 (v8), 694100 (one); locust's
+groups, v8 and one stages; all fetched to `~/projects/fmm-archive/{kathleen,locust}/runs/ch9-2/`.
 
 ## Open questions
 None.

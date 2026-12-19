@@ -488,7 +488,7 @@ pub(crate) const HELMHOLTZ_K: usize = 1;
 /// (tetraleaf-validate/results/helmholtz-ch9-2.md §2).
 pub(crate) const HELMHOLTZ_VG: usize = 8;
 /// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
-/// accumulators per vector, so a group spills, and still 1.4–2.3× faster per pair than groups
+/// accumulators per vector, so a group spills, and still 1.46–2.56× faster per pair than groups
 /// of 2 (as [`HELMHOLTZ_VG`]; differences far above code placement's ±5–13 %).
 pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 8;
 /// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`

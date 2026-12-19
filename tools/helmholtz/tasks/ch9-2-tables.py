@@ -4,6 +4,7 @@
 
     python3 tools/helmholtz/tasks/ch9-2-tables.py levels <out-dir>
     python3 tools/helmholtz/tasks/ch9-2-tables.py groups <out-dir>…
+    python3 tools/helmholtz/tasks/ch9-2-tables.py kinds <old out-dir> <new out-dir> <split> [<one out-dir>]
 
 `levels`: per binary and vector count (the launches `<binary>-<m>-<round>.md`), the medians over the rounds of the
 evaluation, the RCR levels' M2L, M2M + L2L over the levels and P2P (seconds, `compare`'s "Levels", each the slowest
@@ -13,6 +14,10 @@ rank's), the launches' evaluations and their checksums (one per binary and m, or
 beside the one-vector `helmholtz cq`, `yukawa 8` beside `yukawa`), outputs and sources, the ns per pair of the one-vector
 kernel (the first setting's run) and of 8 vectors under each group setting, and the one-vector kernel's ns ÷ the
 fastest setting's; bits equal across the settings, or the cell says "differ".
+
+`kinds`: per `v8-*` row and ε at <split>, the campaign's (old) and the rerun's (new) evaluation, P2P and RCR M2L seconds
+(`compare`'s "Levels", summed over the levels, each the slowest rank's), the faster of launches a and b by evaluation;
+with <one out-dir> (the stage `one`: the m = 1 rows on the rerun's build) also the one-vector evaluation and new ÷ one.
 """
 import statistics
 import sys
@@ -87,10 +92,49 @@ def groups(dirs):
                   + f" | {first / best:.2f} | {'same' if len(bits) == 1 else 'differ'} |")
 
 
+def kinds(old_dir, new_dir, split, one_dir=None):
+    def best(directory, row, eps):
+        found = []
+        for launch in "ab":
+            path = Path(directory) / f"ours-{row}-{eps}-{split}-{launch}.md"
+            if not path.exists():
+                continue
+            rows = [r for r in common.compare_rows(path) if r.code.startswith("ours")]
+            if rows:
+                found.append((rows[0].run, common.compare_levels(path)))
+        if not found:
+            return None
+        run, lv = min(found, key=lambda x: x[0])
+        p2p = sum(x.seconds["P2P"] for x in lv)
+        rcr = sum(x.seconds["M2L"] for x in lv if x.m2l == "RCR")
+        return run, p2p, rcr
+
+    head = ["row", "ε", "old evaluation", "new evaluation", "old P2P", "new P2P", "old RCR", "new RCR"]
+    if one_dir:
+        head += ["one vector", "new ÷ one"]
+    print("| " + " | ".join(head) + " |")
+    print("| --- | --- |" + " ---: |" * (len(head) - 2))
+    for row in ("v8-w1-100", "v8-w1-500", "v8-w3-100"):
+        for eps in ("1e-3", "1e-6", "1e-8"):
+            old, new = best(old_dir, row, eps), best(new_dir, row, eps)
+            if not old or not new:
+                continue
+            cells = [row, eps, f"{old[0]:.3f}", f"{new[0]:.3f}", f"{old[1]:.3f}", f"{new[1]:.3f}",
+                     f"{old[2]:.3f}", f"{new[2]:.3f}"]
+            if one_dir:
+                one = best(one_dir, row[3:], eps)
+                cells += ["–", "–"] if not one else [f"{one[0]:.3f}", f"{new[0] / one[0]:.2f}"]
+            print("| " + " | ".join(cells) + " |")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] not in ("levels", "groups"):
+    if len(sys.argv) < 3 or sys.argv[1] not in ("levels", "groups", "kinds"):
         sys.exit(__doc__)
     if sys.argv[1] == "levels":
         levels(sys.argv[2])
-    else:
+    elif sys.argv[1] == "groups":
         groups(sys.argv[2:])
+    else:
+        if len(sys.argv) not in (5, 6):
+            sys.exit(__doc__)
+        kinds(*sys.argv[2:])
