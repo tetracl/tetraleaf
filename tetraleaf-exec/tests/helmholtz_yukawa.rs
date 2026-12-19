@@ -1792,14 +1792,19 @@ fn check_sparse_leaves(scenario: &Scenario, volume: bool, comm: &SimpleCommunica
 }
 
 /// Auto's waves near their floor (Helmholtz CH2.3j) on a Yukawa `scenario` at a tolerance, at
-/// `leaf` points per leaf, under Auto with the waves and the calibrated degree rule: under the default
-/// [`WaveFloor`] each level keeps [`WaveFloor::Kept`]'s precision but where `below_range` reads its
+/// `leaf` points per leaf, under Auto with the waves and the calibrated degree rule: under `floor`
+/// (the default [`WaveFloor`], or a named factor) each level keeps [`WaveFloor::Kept`]'s precision but where `below_range` reads its
 /// ε_l (Kept's own tolerances) below the waves' range, where it has none; Kept's output bit for bit
 /// where no level is left out; within the scenario's bound against the direct sum (ERROR_FACTOR ε;
 /// within ε on the campaign's trees is the report's, CH2.3j); 2 threads and the one-rank FMM bit for
 /// bit. Prints the smallest ε_l / ε of Kept's wave levels. Returns whether some level's waves were
 /// left out.
-fn check_wave_floor(scenario: &Scenario, leaf: usize, comm: &SimpleCommunicator) -> bool {
+fn check_wave_floor(
+    scenario: &Scenario,
+    leaf: usize,
+    floor: WaveFloor,
+    comm: &SimpleCommunicator,
+) -> bool {
     let name = format!("{}: the waves' floor", scenario.name);
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -1811,7 +1816,7 @@ fn check_wave_floor(scenario: &Scenario, leaf: usize, comm: &SimpleCommunicator)
         .tune(|t| {
             t.degree_rule(DegreeRule::CALIBRATED)
                 .auto_plane_wave(true)
-                .wave_floor(WaveFloor::default())
+                .wave_floor(floor)
         });
     let kept = auto.clone().tune(|t| t.wave_floor(WaveFloor::Kept));
     let (fmm, kept_output) = run(&kept, &inputs, kind, comm);
@@ -1828,10 +1833,10 @@ fn check_wave_floor(scenario: &Scenario, leaf: usize, comm: &SimpleCommunicator)
     drop(fmm);
     let (fmm, output) = run(&auto, &inputs, kind, comm);
     let op = fmm.report().operator();
-    assert_eq!(op.wave_floor(), WaveFloor::default(), "{name}: the default");
+    assert_eq!(op.wave_floor(), floor, "{name}: the setting");
     let mut left = Vec::new();
     for (l, kept) in kept_precisions.iter().enumerate() {
-        let below = WaveFloor::default().below_range(epsilon, tolerances.level(l));
+        let below = floor.below_range(epsilon, tolerances.level(l));
         assert_eq!(
             op.plane_wave_precision(l),
             kept.filter(|_| !below),
@@ -2146,8 +2151,11 @@ fn helmholtz_yukawa() {
         check_sparse_leaves(&cube, true, &comm),
         "CH2.3i's rule raised no level of the sparse volume"
     );
-    // Auto's waves below their range (CH2.3j): the sparse sphere at κD = 1000 and 10⁻⁸ leaves some
-    // levels' waves out; at 10⁻⁷, and the dense sphere at 10⁻⁸, none (Kept's bits).
+    // Auto's waves near their floor (CH2.3j): the sparse sphere at κD = 1000 and 10⁻⁸ under F = 1000
+    // leaves some levels' waves out (its tightest wave level reads ε_l / ε = 8.2·10⁻⁴: the default's
+    // F = 1500 leaves none on a tree this small, and at κD = 2000 the tightest levels are pruned or
+    // past the damping bound); under the default at 10⁻⁷, and the dense sphere at 10⁻⁸, none
+    // (Kept's bits).
     let floor = Scenario {
         name: "Yukawa, sphere, κD = 1000, ε = 1e-8, real charges, gradients, 2 per leaf",
         k: (0.0, 1000.0),
@@ -2156,7 +2164,7 @@ fn helmholtz_yukawa() {
         ..sparse.clone()
     };
     assert!(
-        check_wave_floor(&floor, 2, &comm),
+        check_wave_floor(&floor, 2, WaveFloor::Below(1000.0), &comm),
         "no level's waves were left out below their range"
     );
     for scenario in [
@@ -2176,7 +2184,7 @@ fn helmholtz_yukawa() {
     ] {
         let leaf = if scenario.k.1 == 1000.0 { 2 } else { 32 };
         assert!(
-            !check_wave_floor(&scenario, leaf, &comm),
+            !check_wave_floor(&scenario, leaf, WaveFloor::default(), &comm),
             "{}: waves left out",
             scenario.name
         );
