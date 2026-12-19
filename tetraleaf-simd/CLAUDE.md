@@ -216,9 +216,9 @@ Map (kernel: task, contract, tests):
   moments at real k, f32 φ, f32 φ and ∇φ, f64 φ, f64 φ and ∇φ: NEON 71/71, 125/127, 96/91,
   143/138; AVX2 86/82, 155/153, 108/106, 177/178; AVX-512 79/61, 105/104, 97/72, 116/115.
   The entry points are crate-private, so in a release rlib their symbols carry ` (.llvm.N)`; inspect the linked test binary.
-  A body (`#[inline(always)]`, no target features) never passes a closure that calls the layer to `core::array::from_fn`
-  or `map`, nor calls one several times: the closure inherits no feature, and where LLVM does not inline it, it is a
-  function without the ISA's features whose every intrinsic is a call. The loop check misses it (the calls sit in that
+  A body (`#[inline(always)]`, no target features) holds no closure that calls the layer, through `core::array::from_fn`
+  or `map` or called directly: the closure inherits no feature, and where LLVM does not inline it (a generic of `core`, a
+  closure called several times), it is a function without the ISA's features whose every intrinsic is a call. The loop check misses it (the calls sit in that
   function, not in the entry point); `tools/entry_points.py calls <binary>...` lists every function that calls an
   intrinsic out of line and the entry points reaching it. On x86_64 L2P's gradient contractions ran so until Helmholtz
   CH4.9d (1.01–1.07× the scalar reference on AVX-512); NEON's intrinsics are the baseline and inline anywhere. After CH4.9d

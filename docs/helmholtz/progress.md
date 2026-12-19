@@ -10502,5 +10502,6 @@ request, using this template:
   `kinds` stage as D9 for the changed kernels; no locust run (NEON only inlined); the bits by the tests and the example, as
   `scaling --kinds` checks no errors.
 - **Laplace:** its L2P and P2M kernels changed code, not bits (`tests/leaf.rs`, `laplace_leaf`); every other entry point of
-  tetraleaf-simd identical to `main`'s (both architectures, default and one codegen unit); its evaluation faster.
+  tetraleaf-simd's ISA modules identical to `main`'s (both architectures, default and one codegen unit; x86_64 on the M6's
+  cross-build); its evaluation faster on AVX-512 (NEON's changed leaf entry points not timed).
 - **Follow-ups:** CHA.24 (the remaining out-of-line intrinsics: `p2p_many` and the Helmholtz P2P set-ups, AVX-512's `load3`).

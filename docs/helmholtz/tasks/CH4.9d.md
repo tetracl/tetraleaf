@@ -108,7 +108,7 @@ None. Done: Kathleen job 694009 (node-c11a-122, 26 min; build, tests, leaf, kind
   the potential-only path, sharing buffers, divisions and broadcasts, ran 0.23–0.25× (0.39–0.40×); the branch's 0.24–0.25×
   (0.43–0.44×), bits equal at every ISA and degree.
 - The acceptance (report §3): the FMM's L2P kind 0.305–0.331× the reference's (R) and 0.28–0.31× `main`'s at p = 3–18, 1 × 40;
-  Laplace's evaluation 0.80–0.94× `main`'s; the other kinds within 0.95–1.05×.
+  Laplace's evaluation 0.80–0.94× `main`'s; the other kinds within 0.92–1.05×.
 - Bits: `tests/leaf.rs` on Kathleen (scalar, AVX2, AVX-512; 256 tetraleaf-simd tests with the ignored ones) and the M6
   (scalar, NEON); `laplace_leaf`'s bit check on every ISA and degree.
 
@@ -123,7 +123,8 @@ None (standing rule, 2026-12-17).
    showing every other entry point unchanged (recommended; standing rule, 2026-12-17).
 3. NEON: no locust run. NEON's leaf entry points changed only by inlining the gradient's contractions that `main` called
    through one outlined closure (its intrinsics inline in both; bits equal, the M6's tests), so no slowdown is expected
-   and the task's machine is Kathleen (recommended; standing rule, 2026-12-17).
+   and the task's machine is Kathleen; D9 on NEON is therefore unmeasured, said in the report (recommended; standing rule,
+   2026-12-17).
 4. The bits in the FMM: `scaling --kinds` checks no errors, so the plan's "kinds' errors of A and B equal" is replaced by
    `tests/leaf.rs` and `laplace_leaf`'s check on every ISA (a departure from the plan's reading, recorded; recommended;
    standing rule, 2026-12-17).

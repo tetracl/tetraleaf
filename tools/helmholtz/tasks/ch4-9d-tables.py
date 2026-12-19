@@ -2,7 +2,8 @@
 """tools/helmholtz/tasks/ch4-9d-tables.py: the tables of Helmholtz CH4.9d's runs (docs/helmholtz/tasks/CH4.9d.md),
 from the outputs of tools/helmholtz/tasks/ch4-9d-runs.sh.
 
-    python3 tools/helmholtz/tasks/ch4-9d-tables.py <stage> <out-dir>      (stage: leaf, kinds)
+    python3 tools/helmholtz/tasks/ch4-9d-tables.py <stage> <out-dir>      (stage: leaf, kinds; <out-dir> the runs'
+                                                                          root, holding leaf/ and kinds/)
     python3 tools/helmholtz/tasks/ch4-9d-tables.py selftest
 
 leaf   `laplace_leaf`'s rows, per degree, kind and ISA: the medians over the launches of a side of the reference's and the

@@ -26,9 +26,13 @@ A B R per degree, R = B with `--p2p reference`). Raw outputs `~/projects/fmm-arc
 - **Below the reference on AVX-512**: one thread, L2P with gradients 0.24–0.25× the reference (`main` 0.91–0.98×; 3.7–3.9×
   faster); AVX2 0.43–0.44× (`main` 1.55–1.65×). In the FMM (cube, N = 10⁷, 1 × 40) the L2P kind is 0.28–0.31× `main`'s and
   0.31–0.33× the reference's at p = 3–18, and Laplace's evaluation 0.80–0.94× `main`'s.
-- **Constraint 1**: only the leaf entry points changed, every other entry point of tetraleaf-simd identical to `main`'s
-  instruction for instruction (aarch64 and x86_64, default settings and one codegen unit; §1); Laplace's evaluation faster
-  at every degree with the P2P, P2M and M2L kinds unchanged (§3).
+- **Constraint 1**: only the leaf entry points changed, every other entry point of tetraleaf-simd's ISA modules
+  (`arch::{neon,avx2,avx512}`) identical to `main`'s instruction for instruction (aarch64 and x86_64, default settings and
+  one codegen unit; the x86_64 side on the M6's `x86_64-apple-darwin` cross-build, not the Linux binary timed; §1);
+  Laplace's evaluation faster at every degree with the P2P, P2M and M2L kinds unchanged (§3). NEON's gradient L2P entry
+  points changed (the contractions inlined) and were not timed: D9 on NEON (the M6, locust) is unmeasured (decision 3 of
+  the record). P2M's bits against `main` rest on its unchanged operations (`scaled` and the moments only rewritten) and the
+  tests' every-ISA identity and contract; no A-against-B P2M bit comparison ran.
 - **The check**: `tetraleaf-simd/tools/entry_points.py calls` lists every function that calls an intrinsic out of line and
   the entry points reaching it. After the fix it still lists AVX-512's `load3` (L2P with gradients) and the block set-ups of
   `p2p_many` and of the Helmholtz family's P2P on AVX2 and AVX-512: follow-up CHA.24.
@@ -113,12 +117,12 @@ is not the lanes; the divisions and broadcasts are the same operations as the re
 separable from it without a change of bits. None is fixed here (the acceptance is met).
 
 The rows whose entry points are identical on A and B (default settings: every potential-only and P2M entry point on x86_64)
-read 0.99–1.06× on AVX-512 and 1.03–1.14× on AVX2: code placement in the example's binary (the reference and the scalar rows
+read 1.00–1.04× on AVX-512 and 1.03–1.14× on AVX2: code placement in the example's binary (the reference and the scalar rows
 move 0.97–1.04× the same way), not a change of the kernels; the FMM's P2M kind (§3) is 0.92–1.05× A.
 
 ## 3. The FMM: `scaling --kinds` (the acceptance, and D9 for these kernels)
 
-The cube, N = 10⁷, f64, gradients, the library's defaults (`p2p=avx512`, leaf 128), one rank × 40 threads, `--evals 3`; the
+The cube, N = 10⁷, f64, gradients, the library's defaults (`p2p=avx512`, leaf 64 at p ≤ 8, 128 at p ≥ 12), one rank × 40 threads, `--evals 3`; the
 kinds' slowest-rank ms (`KindTiming::Synchronous`) and the evaluation wall time, medians of three launches. R runs B with
 `--p2p reference`: L2P (and P2M, P2P and the batched M2L's kernel) by the scalar reference, so R's L2P is the reference's time.
 
@@ -130,7 +134,7 @@ kinds' slowest-rank ms (`KindTiming::Synchronous`) and the evaluation wall time,
 | 18 | 1285.071 | 380.020 | 1216.981 | 203.145 | 204.567 | 841.349 | 313.268 | 314.272 | 1822.755 | 2397.748 | 2378.696 | 18921.486 | 0.296 | 0.312 | 4906.4 | 3970.2 | 23519.3 | 0.809 |
 
 The acceptance: B's L2P kind is below R's at every degree (0.305–0.331×). A's L2P matches group F's (65.8–1279 ms there,
-65.7–1285 ms here). Laplace's evaluation is 0.80–0.94× `main`'s, the P2P, P2M and M2L kinds within 0.95–1.05× of A's: D9's
+65.7–1285 ms here). Laplace's evaluation is 0.80–0.94× `main`'s, the P2P, P2M and M2L kinds within 0.92–1.05× of A's: D9's
 reading for the changed kernels (no row slower). The D9 anchor set is not rerun: no other entry point changed (§1).
 
 ## 4. Correctness
