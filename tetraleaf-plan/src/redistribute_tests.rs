@@ -136,12 +136,16 @@ fn gathers_between_slices_move_chunks_as_the_cycles_in_place() {
             let mut to = vec![f64::NAN; n * size];
             gathers.gather_to(&values, &mut to, size);
             assert_eq!(bits(&to), bits(&applied), "n = {n}, size = {size}");
+            let gathered = gathers.gathered_to(&values, size);
+            assert_eq!(bits(&gathered), bits(&applied), "n = {n}, size = {size}");
 
             let mut unapplied = values.clone();
             in_place.apply_inverse(&mut unapplied, size);
             let mut back = vec![f64::NAN; n * size];
             gathers.gather_back(&values, &mut back, size);
             assert_eq!(bits(&back), bits(&unapplied), "n = {n}, size = {size}");
+            let gathered = gathers.gathered_back(&values, size);
+            assert_eq!(bits(&gathered), bits(&unapplied), "n = {n}, size = {size}");
         }
     }
 }
@@ -192,9 +196,7 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
                 .enumerate()
                 .flat_map(|(position, &(_, leaf))| [position as u32, leaf])
                 .collect();
-            let mut sent = vec![0; values.len()];
-            sender.pack_into(&values, &mut sent, 2);
-            sent
+            sender.packed(&values, 2)
         })
         .collect();
     let arrived = all_to_all_v(&routed, &send_counts, 2);
@@ -248,8 +250,7 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
         .iter()
         .zip(&senders)
         .map(|(values, sender)| {
-            let mut send = vec![u64::MAX; values.len()];
-            sender.pack_into(values, &mut send, 3);
+            let send = sender.packed(values, 3);
             let mut in_place = values.clone();
             with_cycles(&sender.order).apply(&mut in_place, 3);
             assert_eq!(send, in_place, "forward's pack");
@@ -281,6 +282,7 @@ fn check_simulated(items: &[Items], nleaves: &[usize]) {
         .map(|(receiver, values)| {
             let mut send = vec![u64::MAX; values.len()];
             receiver.pack_into(values, &mut send, 3);
+            assert_eq!(send, receiver.packed(values, 3), "backward's pack, packed");
             let mut in_place = values.clone();
             with_cycles(&receiver.order).apply_inverse(&mut in_place, 3);
             assert_eq!(send, in_place, "backward's pack");

@@ -31,8 +31,8 @@
 //! # Paths (Helmholtz CHA.22, CHA.22a)
 //!
 //! A call has four parts: the **copy** (as before CHA.22a, of the caller's values into a
-//! send buffer; now the allocation of the buffers), the **pack** (the caller's values into
-//! the send buffer, grouped by destination rank), the **exchange** along the routes, and the
+//! send buffer; now the allocation of the receive scratch), the **pack** (the caller's
+//! values into the send buffer, grouped by destination rank), the **exchange** along the routes, and the
 //! **unpack** (what arrived into the received order, or for `backward` into the caller's).
 //! The pack and the unpack are each one pass between two slices, a gather by an index array
 //! of the permutation (Helmholtz CHA.22a): into the send buffer from the caller's slice, and
@@ -97,7 +97,8 @@
 //! its inverse, 4 bytes each; none where it is the identity) and 16 bytes on its owner
 //! (origin rank and position, and the permutation into the received order and its inverse;
 //! 8 where that is the identity), plus O(P) counts for P ranks; it sends 12 bytes per item
-//! (key and position). [`with_full_paths`](Redistribution::with_full_paths) keeps the
+//! (key and position), holding them twice at the peak where its items move (32 bytes per
+//! item). [`with_full_paths`](Redistribution::with_full_paths) keeps the
 //! cycles instead, at most 6 bytes per item on each side. `forward` and `backward` send
 //! `per_item` values per item. Per call they allocate a send buffer of the values they send
 //! where those are not already in send order, and a receive scratch of the values that
@@ -230,7 +231,8 @@ pub struct Redistribution {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RedistributionTimes {
     /// The full path's copy of the caller's values into the send buffer; elsewhere the
-    /// allocation of the send buffer and of the receive scratch (Helmholtz CHA.22a).
+    /// allocation of the receive scratch (Helmholtz CHA.22a; the send buffer is allocated
+    /// by its gather, in `pack`).
     pub copy: Duration,
     /// The full path's reorder of the send buffer by destination rank (forward: the
     /// sender's; backward: the receiver's inverse), in place; elsewhere the gather of the
@@ -404,9 +406,13 @@ impl Redistribution {
                 position: position as u32,
             })
             .collect();
-        let mut sent = vec![Routed::default(); routed.len()];
-        sender.pack_into(&routed, &mut sent, 1);
-        drop(routed);
+        // Gathered into send order where the items move (both vectors held at once, 32
+        // bytes per item at the peak), else sent as they are.
+        let sent = if sender.is_identity() {
+            routed
+        } else {
+            sender.packed(&routed, 1)
+        };
         let arrived = routes.exchange(&sent, 1);
         drop(sent);
 
@@ -627,11 +633,8 @@ impl Redistribution {
         let send: &[T] = if self.sender.is_identity() {
             payload
         } else {
-            let mut buffer = vec![T::default(); nsend];
-            times.copy = lap(&mut clock);
-            self.sender.pack_into(payload, &mut buffer, per_item);
+            owned = self.sender.packed(payload, per_item);
             times.pack = lap(&mut clock);
-            owned = buffer;
             &owned
         };
         // The arrivals: into `received` where they arrive in received order, else into a
@@ -641,7 +644,7 @@ impl Redistribution {
             times.exchange = lap(&mut clock);
         } else {
             let mut arrived = vec![T::default(); nreceive];
-            times.copy += lap(&mut clock);
+            times.copy = lap(&mut clock);
             self.routes.exchange_into(send, per_item, &mut arrived);
             times.exchange = lap(&mut clock);
             self.receiver.unpack_from(&arrived, received, per_item);
@@ -786,11 +789,8 @@ impl Redistribution {
         let send: &[T] = if self.receiver.is_identity() {
             results
         } else {
-            let mut buffer = vec![T::default(); nsend];
-            times.copy = lap(&mut clock);
-            self.receiver.pack_into(results, &mut buffer, per_item);
+            owned = self.receiver.packed(results, per_item);
             times.pack = lap(&mut clock);
-            owned = buffer;
             &owned
         };
         // What comes back: into `returned` where the send order is the caller's, else into
@@ -800,7 +800,7 @@ impl Redistribution {
             times.exchange = lap(&mut clock);
         } else {
             let mut arrived = vec![T::default(); nreceive];
-            times.copy += lap(&mut clock);
+            times.copy = lap(&mut clock);
             self.routes.exchange_back_into(send, per_item, &mut arrived);
             times.exchange = lap(&mut clock);
             self.sender.unpack_from(&arrived, returned, per_item);
@@ -927,6 +927,42 @@ fn gather_arrays<const N: usize, T: Copy>(
     for (chunk, j) in to.iter_mut().zip(from_chunks) {
         *chunk = from[j];
     }
+}
+
+/// The chunks `from_chunks` of `from` (chunks of `per_item` values), one after the other,
+/// in a new vector (Helmholtz CHA.22a): [`gather_chunks`] into a vector that is written
+/// once, not first filled with default values.
+fn gathered_chunks<T: Copy>(
+    from: &[T],
+    per_item: usize,
+    from_chunks: impl ExactSizeIterator<Item = usize>,
+) -> Vec<T> {
+    match per_item {
+        0 => Vec::new(),
+        1 => gathered_arrays::<1, T>(from, from_chunks),
+        2 => gathered_arrays::<2, T>(from, from_chunks),
+        3 => gathered_arrays::<3, T>(from, from_chunks),
+        4 => gathered_arrays::<4, T>(from, from_chunks),
+        _ => {
+            let mut to = Vec::with_capacity(from_chunks.len() * per_item);
+            for j in from_chunks {
+                to.extend_from_slice(&from[j * per_item..(j + 1) * per_item]);
+            }
+            to
+        }
+    }
+}
+
+/// [`gathered_chunks`] for chunks of the fixed width `N`.
+fn gathered_arrays<const N: usize, T: Copy>(
+    from: &[T],
+    from_chunks: impl Iterator<Item = usize>,
+) -> Vec<T> {
+    let (from, _) = from.as_chunks::<N>();
+    from_chunks
+        .map(|j| from[j])
+        .collect::<Vec<[T; N]>>()
+        .into_flattened()
 }
 
 /// A permutation σ of chunks, as its cycles, to apply in place: element a moves to σ(a).
@@ -1063,6 +1099,28 @@ impl Order {
         }
     }
 
+    /// [`gather_to`](Self::gather_to) into a new vector.
+    fn gathered_to<T: Copy>(&self, from: &[T], size: usize) -> Vec<T> {
+        match self {
+            Self::Identity => from.to_vec(),
+            Self::Gathers { sources, .. } => {
+                gathered_chunks(from, size, sources.iter().map(|&a| a as usize))
+            }
+            Self::Cycles(_) => unreachable!("the full path reorders in place"),
+        }
+    }
+
+    /// [`gather_back`](Self::gather_back) into a new vector.
+    fn gathered_back<T: Copy>(&self, from: &[T], size: usize) -> Vec<T> {
+        match self {
+            Self::Identity => from.to_vec(),
+            Self::Gathers { slots, .. } => {
+                gathered_chunks(from, size, slots.iter().map(|&s| s as usize))
+            }
+            Self::Cycles(_) => unreachable!("the full path reorders in place"),
+        }
+    }
+
     /// Move chunk a of `values` to chunk σ(a), in place (the full path).
     fn apply<T>(&self, values: &mut [T], size: usize) {
         match self {
@@ -1115,9 +1173,10 @@ impl Sender {
         self.order.is_identity()
     }
 
-    /// Per-item chunks from caller order (`values`) to send order (`send`), in one pass.
-    fn pack_into<T: Copy>(&self, values: &[T], send: &mut [T], per_item: usize) {
-        self.order.gather_to(values, send, per_item);
+    /// Per-item chunks from caller order (`values`) to send order, in one pass into a new
+    /// vector.
+    fn packed<T: Copy>(&self, values: &[T], per_item: usize) -> Vec<T> {
+        self.order.gathered_to(values, per_item)
     }
 
     /// Per-item chunks from send order (`arrived`) to caller order (`values`), in one pass.
@@ -1188,6 +1247,12 @@ impl Receiver {
     /// pass.
     fn unpack_from<T: Copy>(&self, arrived: &[T], values: &mut [T], per_item: usize) {
         self.order.gather_to(arrived, values, per_item);
+    }
+
+    /// Per-item chunks from received order (`values`) to arrival order, in one pass into a
+    /// new vector.
+    fn packed<T: Copy>(&self, values: &[T], per_item: usize) -> Vec<T> {
+        self.order.gathered_back(values, per_item)
     }
 
     /// Per-item chunks from received order (`values`) to arrival order (`send`), in one pass.

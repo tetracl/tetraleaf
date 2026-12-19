@@ -281,7 +281,8 @@ pub fn check_redistribution<C: CommunicatorCollectives>(
 /// every rank): `stays_local` exactly where every item stays and every item received comes
 /// from this rank (on one rank and on the `owners` always), and `forward`, `forward_into`,
 /// `backward`, `backward_into` and the timed variants bit for bit the full path's, for
-/// `f64` with three and four values per item and `u32` with one. Collective.
+/// `f64` with one, three, four and seven values per item (the gathers' array widths and a
+/// slice's) and `u32` with one. Collective.
 fn check_paths<C: CommunicatorCollectives>(
     label: &str,
     octree: &Octree<'_, C>,
