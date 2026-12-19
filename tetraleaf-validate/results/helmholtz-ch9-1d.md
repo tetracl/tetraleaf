@@ -4,8 +4,8 @@ Helmholtz task CH9.1d1 ([docs/helmholtz/tasks/CH9.1d.md](../../docs/helmholtz/ta
 the rows of `tools/helmholtz/ch9-1-matrix.txt` that the two-hour campaigns (CH9.1b on Kathleen, CH7.6 on locust, ours
 rerun in CH9.1c2) left out, at real k and Laplace's, run at the final defaults or closed with a reason, and the gate
 findings that asked CH9.1 for them: B11, B14, B15, B16, M16, M18, M21 (with B24), M22, M26 at real k, B19, A20 and G9.
-Yukawa's and complex k's rows (A18, `yk-*`, `ck-*`, `ckc-*`, `m26-yk-*`, M33) and CH6.1i are CH9.1d2's, under group D's
-defaults (merged after these runs, #420). The two machines are reported apart and never pooled (B41). Nothing here was
+Yukawa's and complex k's rows (A18, `yk-*`, `ck-*`, `ckc-*`, `m26-yk-*`, M33), CH6.1i and A22 are CH9.1d2's, under group
+D's defaults (#420): §10. The two machines are reported apart and never pooled (B41). Nothing here was
 timed on the M6; the M6's rows are accuracy only.
 
 **What ran.** Ours from branch `tbetcke/h-ch9-1d` on `main` at d0cf1ae0 (groups B and C merged: `FormChoice::Matrices`,
@@ -2408,6 +2408,559 @@ the feature `rustfft`), each the smaller of launches a and b; errors within 1 % 
   Kathleen's single-node jobs took 14.9 h against the model's 23.6 h (most steps 0.36–0.39× the model, `d` 1.14×: its
   `helmholtz_boxes` on W2 at kD = 500 1.6×), locust's run 6.5 h against the model's 15.4 h before the user's cut.
 
+## 10. CH9.1d2: Yukawa, complex k, CH6.1i and A22
+
+Helmholtz task CH9.1d2 (the same record, "CH9.1d2"; the user overlapped it with d1 on 2026-12-19, its own PR): the rows at
+Yukawa and complex k under group D's defaults (#420), group G's Also (B14's and B15's sphere rows after its empty-box rule,
+#426), CH6.1i and A22. Ours from `main` at aedbc585 (groups D and G merged), rebuilt on Kathleen, locust and the M6. The
+campaign protocol as d1's (T3; Kathleen 4 × 10 and 1 × 40, locust 4 × 18; FMM3D's grid on Kathleen in four `srun` streams,
+693931, 54 min; the rows 693951 and 693952 beside locust's detached run, 10:10–11:31). Every launch exit 0: Kathleen 370,
+locust 284, the M6's 12 box runs and 16 CH6.1i launches. Raw outputs `fmm-archive/{kathleen,locust}/runs/ch9-1d/merged2`,
+`fmm-archive/{kathleen,m6}/runs/ch6-1i`, `fmm-archive/kathleen/runs/ch6-1i-a22`.
+
+### 10.1 Yukawa and complex k beside FMM3D (A18's rows)
+
+Ours ÷ FMM3D (closest match, build + one evaluation): **Kathleen 0.36** (39 runs, 0.12–0.77: complex k 0.33, its constant
+density 0.34, Yukawa 0.39) and **locust 0.30** (39, 0.11–0.60: 0.26, 0.24, 0.36); none flagged. On 12 of Kathleen's and 15
+of locust's runs FMM3D's errors come no closer than 10× ours at any eps of its grid (its steps, and Yukawa at κD = 100,
+where FMM3D does not reach its eps, CH5.3): off matched, named by the "(factor)" of the table; over the matched runs
+alone 0.33 (27) and 0.30 (24).
+
+#### Kathleen
+
+<details><summary>Every case (`compare`)</summary>
+
+| row | case | code | kind | ε | split | build s | evaluate s | ours s | ours GB (growth, ranks summed) | closest: build, eps (factor), call s, tree s | ours ÷ FMM3D | evaluate ÷ (call − tree) | n* | within 5 %: build, eps (factor), call s, tree s | ours ÷ FMM3D | evaluate ÷ (call − tree) | n* | FMM3D GB (peak) | flag |
+| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| ck-w1-1 | w1@100+1i | ours (avx512) | node | 1e-3 | 4x10 | 0.074975 | 0.055991 | 0.131 | 0.22 | fastker, 1e-3 (67.7), 0.423, 0.007319 | 0.31 | 0.13 | 1 | fastker, 3e-4 (77.5), 0.418, 0.005587 | 0.31 | 0.14 | 1 | 0.67 |  |
+| ck-w1-1 | w1@100+1i | ours (avx512) | node | 1e-6 | 4x10 | 0.105 | 0.123 | 0.228 | 0.38 | fastker, 3e-5 (52.4), 0.445, 0.006079 | 0.51 | 0.28 | 1 | fastker, 3e-4 (52.5), 0.418, 0.005587 | 0.54 | 0.30 | 1 | 0.34 |  |
+| ck-w1-1 | w1@100+1i | ours (avx512) | node | 1e-8 | 4x10 | 0.167 | 0.178 | 0.345 | 0.66 | fastker, 3e-7 (1.3), 0.597, 0.005816 | 0.58 | 0.30 | 1 | fastker, 3e-7 (1.3), 0.597, 0.005816 | 0.58 | 0.30 | 1 | 0.45 |  |
+| ck-w1-10 | w1@100+10i | ours (avx512) | node | 1e-3 | 4x10 | 0.083698 | 0.069382 | 0.153 | 0.26 | fastker, 3e-4 (11.2), 0.356, 0.007146 | 0.43 | 0.20 | 1 | fastker, 3e-4 (11.2), 0.356, 0.007146 | 0.43 | 0.20 | 1 | 0.31 |  |
+| ck-w1-10 | w1@100+10i | ours (avx512) | node | 1e-6 | 4x10 | 0.159 | 0.177 | 0.336 | 0.63 | fastker, 3e-7 (1.7), 0.552, 0.005942 | 0.61 | 0.32 | 1 | fastker, 3e-7 (1.7), 0.552, 0.005942 | 0.61 | 0.32 | 1 | 0.45 |  |
+| ck-w1-10 | w1@100+10i | ours (avx512) | node | 1e-8 | 1x40 | 0.108 | 0.347 | 0.455 | 0.44 | fastker, 3e-9 (10.7), 0.655, 0.006015 | 0.69 | 0.53 | 1 | fastker, 3e-7 (11.1), 0.552, 0.005942 | 0.82 | 0.64 | 1 | 0.48 |  |
+| ck-w1-500 | w1@500+10i | ours (avx512) | node | 1e-3 | 4x10 | 1.208 | 2.090 | 3.298 | 4.80 | fastker, 3e-4 (7.1), 28.266, 0.235 | 0.12 | 0.07 | 1 | fastker, 3e-4 (7.1), 28.266, 0.235 | 0.12 | 0.07 | 1 | 9.16 |  |
+| ck-w1-500 | w1@500+10i | ours (avx512) | node | 1e-6 | 1x40 | 1.956 | 4.865 | 6.821 | 5.85 | fastker, 3e-7 (1.4), 40.262, 0.230 | 0.17 | 0.12 | 1 | fastker, 3e-7 (1.4), 40.262, 0.230 | 0.17 | 0.12 | 1 | 11.78 |  |
+| ck-w1-500 | w1@500+10i | ours (avx512) | node | 1e-8 | 1x40 | 1.979 | 7.612 | 9.591 | 8.10 | fastker, 1e-9 (6.8), 48.650, 0.230 | 0.20 | 0.16 | 1 | fastker, 1e-7 (6.8), 41.445, 0.225 | 0.23 | 0.18 | 1 | 12.32 |  |
+| ck-w3-10 | w3@100+10i | ours (avx512) | node | 1e-3 | 4x10 | 0.949 | 4.040 | 4.989 | 3.26 | fastker, 3e-4 (13.7), 20.153, 0.898 | 0.25 | 0.21 | 1 | fastker, 3e-4 (13.7), 20.153, 0.898 | 0.25 | 0.21 | 1 | 8.46 |  |
+| ck-w3-10 | w3@100+10i | ours (avx512) | node | 1e-6 | 4x10 | 1.030 | 7.113 | 8.143 | 8.53 | fastker, 3e-8 (1.4), 26.530, 0.895 | 0.31 | 0.28 | 1 | fastker, 3e-7 (1.4), 25.001, 0.895 | 0.33 | 0.30 | 1 | 12.37 |  |
+| ck-w3-10 | w3@100+10i | ours (avx512) | node | 1e-8 | 4x10 | 1.021 | 7.625 | 8.646 | 8.80 | fastker, 3e-8 (14.2), 26.530, 0.895 | 0.33 | 0.30 | 1 | fastker, 3e-7 (14.2), 25.001, 0.895 | 0.35 | 0.32 | 1 | 12.37 |  |
+| ckc-w1-1 | w1@100+1i/constant | ours (avx512) | node | 1e-3 | 4x10 | 0.073113 | 0.058009 | 0.131 | 0.22 | fastker, 3e-4 (56.5), 0.416, 0.006102 | 0.32 | 0.14 | 1 | fastker, 3e-4 (56.5), 0.416, 0.006102 | 0.32 | 0.14 | 1 | 0.33 |  |
+| ckc-w1-1 | w1@100+1i/constant | ours (avx512) | node | 1e-6 | 4x10 | 0.105 | 0.119 | 0.224 | 0.38 | fastker, 3e-5 (37.9), 0.449, 0.005922 | 0.50 | 0.27 | 1 | fastker, 3e-4 (38.0), 0.416, 0.006102 | 0.54 | 0.29 | 1 | 0.33 |  |
+| ckc-w1-1 | w1@100+1i/constant | ours (avx512) | node | 1e-8 | 1x40 | 0.130 | 0.206 | 0.336 | 0.39 | fastker, 3e-7 (2.4), 0.596, 0.005635 | 0.56 | 0.35 | 1 | fastker, 3e-7 (2.4), 0.596, 0.005635 | 0.56 | 0.35 | 1 | 0.45 |  |
+| ckc-w1-10 | w1@100+10i/constant | ours (avx512) | node | 1e-3 | 4x10 | 0.084002 | 0.063502 | 0.148 | 0.26 | fastker, 3e-4 (7.3), 0.358, 0.005931 | 0.41 | 0.18 | 1 | fastker, 3e-4 (7.3), 0.358, 0.005931 | 0.41 | 0.18 | 1 | 0.31 |  |
+| ckc-w1-10 | w1@100+10i/constant | ours (avx512) | node | 1e-6 | 4x10 | 0.160 | 0.179 | 0.339 | 0.63 | fastker, 3e-8 (1.7), 0.591, 0.005904 | 0.57 | 0.31 | 1 | fastker, 3e-7 (1.7), 0.552, 0.005943 | 0.61 | 0.33 | 1 | 0.46 |  |
+| ckc-w1-10 | w1@100+10i/constant | ours (avx512) | node | 1e-8 | 1x40 | 0.108 | 0.349 | 0.457 | 0.43 | fastker, 3e-8 (35.5), 0.591, 0.005904 | 0.77 | 0.60 | 1 | fastker, 3e-7 (35.5), 0.552, 0.005943 | 0.83 | 0.64 | 1 | 0.46 |  |
+| ckc-w1-500 | w1@500+10i/constant | ours (avx512) | node | 1e-3 | 4x10 | 1.218 | 2.072 | 3.290 | 4.78 | fastker, 3e-4 (5.8), 28.264, 0.230 | 0.12 | 0.07 | 1 | fastker, 3e-4 (5.8), 28.264, 0.230 | 0.12 | 0.07 | 1 | 9.16 |  |
+| ckc-w1-500 | w1@500+10i/constant | ours (avx512) | node | 1e-6 | 1x40 | 1.981 | 4.886 | 6.867 | 5.83 | fastker, 3e-8 (1.6), 42.968, 0.229 | 0.16 | 0.11 | 1 | fastker, 3e-7 (1.7), 40.180, 0.229 | 0.17 | 0.12 | 1 | 11.99 |  |
+| ckc-w1-500 | w1@500+10i/constant | ours (avx512) | node | 1e-8 | 1x40 | 1.937 | 7.686 | 9.623 | 8.15 | fastker, 3e-8 (4.3), 42.968, 0.229 | 0.22 | 0.18 | 1 | fastker, 3e-7 (4.3), 40.180, 0.229 | 0.24 | 0.19 | 1 | 11.99 |  |
+| yk-w1-1 | w1:1000000@i1 | ours (avx512) | node | 1e-3 | 4x10 | 0.335 | 0.222 | 0.557 | 0.63 | fastker, 3e-3 (2.3), 1.858, 0.114 | 0.30 | 0.13 | 1 | fastker, 3e-3 (2.3), 1.858, 0.114 | 0.30 | 0.13 | 1 | 1.73 |  |
+| yk-w1-1 | w1:1000000@i1 | ours (avx512) | node | 1e-6 | 4x10 | 0.252 | 0.477 | 0.729 | 0.61 | fastker, 3e-4 (1.4), 2.107, 0.092307 | 0.35 | 0.24 | 1 | fastker, 3e-4 (1.4), 2.107, 0.092307 | 0.35 | 0.24 | 1 | 1.19 |  |
+| yk-w1-1 | w1:1000000@i1 | ours (avx512) | node | 1e-8 | 4x10 | 0.287 | 0.873 | 1.160 | 0.91 | fastker, 3e-7 (2.7), 3.753, 0.087899 | 0.31 | 0.24 | 1 | fastker, 3e-7 (2.7), 3.753, 0.087899 | 0.31 | 0.24 | 1 | 2.56 |  |
+| yk-w1-10 | w1:1000000@i10 | ours (avx512) | node | 1e-3 | 4x10 | 0.395 | 0.238 | 0.633 | 0.81 | fastker, 1e-3 (5.6), 2.012, 0.113 | 0.31 | 0.13 | 1 | fastker, 3e-3 (5.6), 1.802, 0.112 | 0.35 | 0.14 | 1 | 1.73 |  |
+| yk-w1-10 | w1:1000000@i10 | ours (avx512) | node | 1e-6 | 4x10 | 0.274 | 0.577 | 0.851 | 0.68 | fastker, 1e-6 (3.7), 2.672, 0.093817 | 0.32 | 0.22 | 1 | fastker, 1e-5 (3.8), 2.423, 0.093219 | 0.35 | 0.25 | 1 | 1.46 |  |
+| yk-w1-10 | w1:1000000@i10 | ours (avx512) | node | 1e-8 | 4x10 | 0.273 | 1.016 | 1.289 | 1.60 | fastker, 1e-9 (9.3), 5.019, 0.089058 | 0.26 | 0.21 | 1 | fastker, 1e-9 (9.3), 5.019, 0.089058 | 0.26 | 0.21 | 1 | 2.99 |  |
+| yk-w1-100 | w1:1000000@i100 | ours (avx512) | node | 1e-3 | 4x10 | 0.476 | 0.276 | 0.752 | 1.11 | fastker, 3e-4 (2.0), 1.836, 0.089869 | 0.41 | 0.16 | 1 | fastker, 3e-4 (2.0), 1.836, 0.089869 | 0.41 | 0.16 | 1 | 1.14 |  |
+| yk-w1-100 | w1:1000000@i100 | ours (avx512) | node | 1e-6 | 4x10 | 0.283 | 0.755 | 1.038 | 0.78 | fastker, 1e-9 (1.8), 4.174, 0.089679 | 0.25 | 0.18 | 1 | fastker, 1e-9 (1.8), 4.174, 0.089679 | 0.25 | 0.18 | 1 | 2.73 |  |
+| yk-w1-100 | w1:1000000@i100 | ours (avx512) | node | 1e-8 | 4x10 | 0.272 | 1.056 | 1.328 | 1.68 | fastker, 1e-9 (830.5), 4.174, 0.089679 | 0.32 | 0.26 | 1 | fastker, 1e-9 (830.5), 4.174, 0.089679 | 0.32 | 0.26 | 1 | 2.73 |  |
+| yk-w3-1 | w3:1000000@i1 | ours (avx512) | node | 1e-3 | 4x10 | 0.303 | 0.484 | 0.787 | 0.57 | default, 3e-3 (2.5), 1.811, 0.214 | 0.43 | 0.30 | 1 | fastker, 3e-3 (2.2), 1.779, 0.168 | 0.44 | 0.30 | 1 | 1.60 |  |
+| yk-w3-1 | w3:1000000@i1 | ours (avx512) | node | 1e-6 | 4x10 | 0.243 | 0.645 | 0.888 | 0.74 | fastker, 3e-4 (1.7), 2.026, 0.164 | 0.44 | 0.35 | 1 | fastker, 3e-4 (1.7), 2.026, 0.164 | 0.44 | 0.35 | 1 | 0.66 |  |
+| yk-w3-1 | w3:1000000@i1 | ours (avx512) | node | 1e-8 | 4x10 | 0.271 | 1.082 | 1.353 | 1.23 | fastker, 3e-7 (1.6), 2.702, 0.168 | 0.50 | 0.43 | 1 | fastker, 3e-7 (1.6), 2.702, 0.168 | 0.50 | 0.43 | 1 | 1.28 |  |
+| yk-w3-10 | w3:1000000@i10 | ours (avx512) | node | 1e-3 | 4x10 | 0.357 | 0.490 | 0.847 | 0.70 | fastker, 1e-3 (7.1), 1.840, 0.173 | 0.46 | 0.29 | 1 | fastker, 3e-3 (7.1), 1.840, 0.167 | 0.46 | 0.29 | 1 | 0.39 |  |
+| yk-w3-10 | w3:1000000@i10 | ours (avx512) | node | 1e-6 | 4x10 | 0.262 | 0.974 | 1.236 | 0.52 | fastker, 1e-6 (3.0), 2.336, 0.167 | 0.53 | 0.45 | 1 | fastker, 3e-6 (3.0), 2.279, 0.174 | 0.54 | 0.46 | 1 | 0.80 |  |
+| yk-w3-10 | w3:1000000@i10 | ours (avx512) | node | 1e-8 | 4x10 | 0.270 | 1.167 | 1.437 | 1.38 | fastker, 1e-9 (7.6), 3.363, 0.168 | 0.43 | 0.37 | 1 | fastker, 3e-9 (7.7), 3.246, 0.166 | 0.44 | 0.38 | 1 | 1.52 |  |
+| yk-w3-100 | w3:1000000@i100 | ours (avx512) | node | 1e-3 | 4x10 | 0.372 | 0.515 | 0.887 | 0.79 | fastker, 1e-4 (1.5), 1.792, 0.165 | 0.49 | 0.32 | 1 | fastker, 1e-4 (1.5), 1.792, 0.165 | 0.49 | 0.32 | 1 | 0.57 |  |
+| yk-w3-100 | w3:1000000@i100 | ours (avx512) | node | 1e-6 | 4x10 | 0.262 | 1.033 | 1.295 | 1.21 | fastker, 1e-9 (1496.4), 2.580, 0.167 | 0.50 | 0.43 | 1 | fastker, 1e-9 (1496.4), 2.580, 0.167 | 0.50 | 0.43 | 1 | 1.29 |  |
+| yk-w3-100 | w3:1000000@i100 | ours (avx512) | node | 1e-8 | 4x10 | 0.263 | 1.068 | 1.331 | 1.29 | fastker, 1e-9 (1496.4), 2.580, 0.167 | 0.52 | 0.44 | 1 | fastker, 1e-9 (1496.4), 2.580, 0.167 | 0.52 | 0.44 | 1 | 1.29 |  |
+- node, ours (avx512): 39 runs; closest gmean 0.36 over 39 (0.12–0.77); within gmean 0.37 over 39 (0.12–0.83); flagged 0
+
+</details>
+
+#### locust
+
+<details><summary>Every case (`compare`)</summary>
+
+| row | case | code | kind | ε | split | build s | evaluate s | ours s | ours GB (growth, ranks summed) | closest: build, eps (factor), call s, tree s | ours ÷ FMM3D | evaluate ÷ (call − tree) | n* | within 5 %: build, eps (factor), call s, tree s | ours ÷ FMM3D | evaluate ÷ (call − tree) | n* | FMM3D GB (peak) | flag |
+| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| ck-w1-1 | w1@100+1i | ours (neon) | node | 1e-3 | 4x18 | 0.039809 | 0.035336 | 0.075145 | 0.27 | fastker, 1e-3 (65.0), 0.297, 0.005745 | 0.25 | 0.12 | 1 | default, 3e-4 (82.0), 0.317, 0.006007 | 0.24 | 0.11 | 1 | 0.67 |  |
+| ck-w1-1 | w1@100+1i | ours (neon) | node | 1e-6 | 4x18 | 0.077683 | 0.089715 | 0.167 | 0.86 | default, 1e-5 (16.8), 0.367, 0.005858 | 0.46 | 0.25 | 1 | default, 3e-4 (16.8), 0.317, 0.006007 | 0.53 | 0.29 | 1 | 1.33 |  |
+| ck-w1-1 | w1@100+1i | ours (neon) | node | 1e-8 | 4x18 | 0.088979 | 0.113 | 0.202 | 0.84 | fastker, 3e-7 (1.3), 0.614, 0.004630 | 0.33 | 0.19 | 1 | fastker, 3e-7 (1.3), 0.614, 0.004630 | 0.33 | 0.19 | 1 | 0.47 |  |
+| ck-w1-10 | w1@100+10i | ours (neon) | node | 1e-3 | 4x18 | 0.044686 | 0.037987 | 0.082673 | 0.34 | default, 3e-4 (12.1), 0.287, 0.005738 | 0.29 | 0.13 | 1 | default, 3e-4 (12.1), 0.287, 0.005738 | 0.29 | 0.13 | 1 | 1.23 |  |
+| ck-w1-10 | w1@100+10i | ours (neon) | node | 1e-6 | 4x18 | 0.079159 | 0.113 | 0.192 | 1.02 | fastker, 3e-7 (1.7), 0.584, 0.004317 | 0.33 | 0.19 | 1 | fastker, 3e-7 (1.7), 0.584, 0.004317 | 0.33 | 0.19 | 1 | 0.47 |  |
+| ck-w1-10 | w1@100+10i | ours (neon) | node | 1e-8 | 4x18 | 0.076285 | 0.107 | 0.183 | 0.95 | fastker, 3e-9 (10.7), 0.634, 0.004371 | 0.29 | 0.17 | 1 | fastker, 3e-7 (11.1), 0.584, 0.004317 | 0.31 | 0.18 | 1 | 0.49 |  |
+| ck-w1-500 | w1@500+10i | ours (neon) | node | 1e-3 | 4x18 | 0.776 | 0.998 | 1.774 | 6.84 | default, 3e-4 (20.3), 16.716, 0.131 | 0.11 | 0.06 | 1 | default, 3e-4 (20.3), 16.716, 0.131 | 0.11 | 0.06 | 1 | 46.86 |  |
+| ck-w1-500 | w1@500+10i | ours (neon) | node | 1e-6 | 4x18 | 1.045 | 2.165 | 3.210 | 15.18 | fastker, 3e-7 (1.4), 22.035, 0.106 | 0.15 | 0.10 | 1 | fastker, 3e-7 (1.4), 22.035, 0.106 | 0.15 | 0.10 | 1 | 12.01 |  |
+| ck-w1-500 | w1@500+10i | ours (neon) | node | 1e-8 | 4x18 | 0.979 | 3.140 | 4.119 | 11.79 | fastker, 1e-9 (6.4), 25.233, 0.105 | 0.16 | 0.12 | 1 | fastker, 1e-7 (6.4), 22.661, 0.107 | 0.18 | 0.14 | 1 | 12.58 |  |
+| ck-w3-10 | w3@100+10i | ours (neon) | node | 1e-3 | 4x18 | 0.789 | 3.045 | 3.834 | 7.56 | default, 3e-4 (14.2), 10.913, 0.587 | 0.35 | 0.29 | 1 | default, 3e-4 (14.2), 10.913, 0.587 | 0.35 | 0.29 | 1 | 20.66 |  |
+| ck-w3-10 | w3@100+10i | ours (neon) | node | 1e-6 | 4x18 | 0.800 | 4.039 | 4.839 | 11.73 | default, 3e-8 (1.5), 13.560, 0.598 | 0.36 | 0.31 | 1 | default, 3e-7 (1.5), 12.942, 0.581 | 0.37 | 0.33 | 1 | 30.84 |  |
+| ck-w3-10 | w3@100+10i | ours (neon) | node | 1e-8 | 4x18 | 0.715 | 3.940 | 4.655 | 8.94 | default, 3e-8 (14.4), 13.560, 0.598 | 0.34 | 0.30 | 1 | default, 3e-7 (14.5), 12.942, 0.581 | 0.36 | 0.32 | 1 | 30.84 |  |
+| ckc-w1-1 | w1@100+1i/constant | ours (neon) | node | 1e-3 | 4x18 | 0.041425 | 0.034603 | 0.076028 | 0.28 | default, 3e-4 (60.3), 0.319, 0.005876 | 0.24 | 0.11 | 1 | default, 3e-4 (60.3), 0.319, 0.005876 | 0.24 | 0.11 | 1 | 1.30 |  |
+| ckc-w1-1 | w1@100+1i/constant | ours (neon) | node | 1e-6 | 4x18 | 0.075278 | 0.089107 | 0.164 | 0.86 | default, 3e-4 (25.7), 0.319, 0.005876 | 0.52 | 0.28 | 1 | default, 3e-4 (25.7), 0.319, 0.005876 | 0.52 | 0.28 | 1 | 1.30 |  |
+| ckc-w1-1 | w1@100+1i/constant | ours (neon) | node | 1e-8 | 4x18 | 0.088286 | 0.111 | 0.199 | 0.84 | fastker, 3e-7 (2.4), 0.613, 0.004277 | 0.33 | 0.18 | 1 | fastker, 3e-7 (2.4), 0.613, 0.004277 | 0.33 | 0.18 | 1 | 0.47 |  |
+| ckc-w1-10 | w1@100+10i/constant | ours (neon) | node | 1e-3 | 4x18 | 0.045692 | 0.037059 | 0.082751 | 0.32 | default, 3e-4 (8.7), 0.284, 0.007279 | 0.29 | 0.13 | 1 | default, 3e-4 (8.7), 0.284, 0.007279 | 0.29 | 0.13 | 1 | 1.24 |  |
+| ckc-w1-10 | w1@100+10i/constant | ours (neon) | node | 1e-6 | 4x18 | 0.078134 | 0.113 | 0.191 | 1.02 | fastker, 3e-8 (1.6), 0.605, 0.004116 | 0.32 | 0.19 | 1 | fastker, 3e-7 (1.7), 0.583, 0.004663 | 0.33 | 0.20 | 1 | 0.48 |  |
+| ckc-w1-10 | w1@100+10i/constant | ours (neon) | node | 1e-8 | 4x18 | 0.075468 | 0.106 | 0.181 | 0.94 | fastker, 3e-8 (35.5), 0.605, 0.004116 | 0.30 | 0.18 | 1 | fastker, 3e-7 (35.5), 0.583, 0.004663 | 0.31 | 0.18 | 1 | 0.48 |  |
+| ckc-w1-500 | w1@500+10i/constant | ours (neon) | node | 1e-3 | 4x18 | 0.762 | 1.006 | 1.768 | 6.85 | default, 3e-4 (13.6), 16.732, 0.134 | 0.11 | 0.06 | 1 | default, 3e-4 (13.6), 16.732, 0.134 | 0.11 | 0.06 | 1 | 46.86 |  |
+| ckc-w1-500 | w1@500+10i/constant | ours (neon) | node | 1e-6 | 4x18 | 1.058 | 2.165 | 3.223 | 15.20 | fastker, 3e-8 (1.4), 23.260, 0.102 | 0.14 | 0.09 | 1 | fastker, 3e-7 (1.4), 22.050, 0.104 | 0.15 | 0.10 | 1 | 12.22 |  |
+| ckc-w1-500 | w1@500+10i/constant | ours (neon) | node | 1e-8 | 4x18 | 0.985 | 3.136 | 4.121 | 11.85 | fastker, 3e-8 (4.2), 23.260, 0.102 | 0.18 | 0.14 | 1 | fastker, 3e-7 (4.2), 22.050, 0.104 | 0.19 | 0.14 | 1 | 12.22 |  |
+| yk-w1-1 | w1:1000000@i1 | ours (neon) | node | 1e-3 | 4x18 | 0.205 | 0.152 | 0.357 | 0.61 | fastker, 3e-3 (2.2), 1.074, 0.060486 | 0.33 | 0.15 | 1 | fastker, 3e-3 (2.2), 1.074, 0.060486 | 0.33 | 0.15 | 1 | 1.74 |  |
+| yk-w1-1 | w1:1000000@i1 | ours (neon) | node | 1e-6 | 4x18 | 0.169 | 0.243 | 0.412 | 1.30 | fastker, 3e-4 (2.5), 1.839, 0.051037 | 0.22 | 0.14 | 1 | fastker, 3e-4 (2.5), 1.839, 0.051037 | 0.22 | 0.14 | 1 | 1.21 |  |
+| yk-w1-1 | w1:1000000@i1 | ours (neon) | node | 1e-8 | 4x18 | 0.176 | 0.479 | 0.655 | 1.67 | fastker, 3e-8 (5.5), 2.659, 0.050369 | 0.25 | 0.18 | 1 | fastker, 3e-8 (5.5), 2.659, 0.050369 | 0.25 | 0.18 | 1 | 2.76 |  |
+| yk-w1-10 | w1:1000000@i10 | ours (neon) | node | 1e-3 | 4x18 | 0.232 | 0.160 | 0.392 | 0.85 | fastker, 1e-3 (5.2), 1.140, 0.061226 | 0.34 | 0.15 | 1 | fastker, 3e-3 (5.2), 1.056, 0.061877 | 0.37 | 0.16 | 1 | 1.74 |  |
+| yk-w1-10 | w1:1000000@i10 | ours (neon) | node | 1e-6 | 4x18 | 0.183 | 0.296 | 0.479 | 0.78 | fastker, 1e-6 (3.3), 2.093, 0.052018 | 0.23 | 0.15 | 1 | fastker, 1e-5 (3.5), 1.983, 0.051837 | 0.24 | 0.15 | 1 | 1.49 |  |
+| yk-w1-10 | w1:1000000@i10 | ours (neon) | node | 1e-8 | 4x18 | 0.177 | 0.524 | 0.701 | 1.70 | fastker, 1e-9 (7.8), 2.995, 0.050806 | 0.23 | 0.18 | 1 | fastker, 1e-9 (7.8), 2.995, 0.050806 | 0.23 | 0.18 | 1 | 3.06 |  |
+| yk-w1-100 | w1:1000000@i100 | ours (neon) | node | 1e-3 | 4x18 | 0.173 | 0.190 | 0.363 | 0.49 | default, 3e-4 (1.9), 1.622, 0.062335 | 0.22 | 0.12 | 1 | default, 3e-4 (1.9), 1.622, 0.062335 | 0.22 | 0.12 | 1 | 4.72 |  |
+| yk-w1-100 | w1:1000000@i100 | ours (neon) | node | 1e-6 | 4x18 | 0.185 | 0.393 | 0.578 | 0.93 | fastker, 1e-9 (2.4), 2.618, 0.051497 | 0.22 | 0.15 | 1 | fastker, 1e-9 (2.4), 2.618, 0.051497 | 0.22 | 0.15 | 1 | 2.81 |  |
+| yk-w1-100 | w1:1000000@i100 | ours (neon) | node | 1e-8 | 4x18 | 0.184 | 0.540 | 0.724 | 1.76 | fastker, 1e-9 (824.6), 2.618, 0.051497 | 0.28 | 0.21 | 1 | fastker, 1e-9 (824.6), 2.618, 0.051497 | 0.28 | 0.21 | 1 | 2.81 |  |
+| yk-w3-1 | w3:1000000@i1 | ours (neon) | node | 1e-3 | 4x18 | 0.273 | 0.140 | 0.413 | 0.78 | default, 3e-3 (2.4), 0.746, 0.136 | 0.55 | 0.23 | 1 | default, 3e-3 (2.4), 0.746, 0.136 | 0.55 | 0.23 | 1 | 1.61 |  |
+| yk-w3-1 | w3:1000000@i1 | ours (neon) | node | 1e-6 | 4x18 | 0.244 | 0.312 | 0.556 | 2.26 | default, 3e-4 (1.7), 1.234, 0.136 | 0.45 | 0.28 | 1 | default, 3e-4 (1.7), 1.234, 0.136 | 0.45 | 0.28 | 1 | 3.88 |  |
+| yk-w3-1 | w3:1000000@i1 | ours (neon) | node | 1e-8 | 4x18 | 0.174 | 0.770 | 0.944 | 1.31 | fastker, 1e-8 (10.8), 2.191, 0.112 | 0.43 | 0.37 | 1 | fastker, 1e-8 (10.8), 2.191, 0.112 | 0.43 | 0.37 | 1 | 1.43 |  |
+| yk-w3-10 | w3:1000000@i10 | ours (neon) | node | 1e-3 | 4x18 | 0.298 | 0.159 | 0.457 | 0.90 | default, 1e-3 (7.0), 0.801, 0.134 | 0.57 | 0.24 | 1 | default, 3e-3 (7.0), 0.749, 0.136 | 0.61 | 0.26 | 1 | 1.75 |  |
+| yk-w3-10 | w3:1000000@i10 | ours (neon) | node | 1e-6 | 4x18 | 0.257 | 0.810 | 1.067 | 1.62 | default, 1e-6 (3.8), 1.773, 0.137 | 0.60 | 0.50 | 1 | default, 3e-6 (3.8), 1.663, 0.138 | 0.64 | 0.53 | 1 | 4.97 |  |
+| yk-w3-10 | w3:1000000@i10 | ours (neon) | node | 1e-8 | 4x18 | 0.176 | 0.787 | 0.963 | 1.44 | fastker, 1e-9 (7.6), 2.298, 0.113 | 0.42 | 0.36 | 1 | fastker, 3e-9 (7.7), 2.216, 0.115 | 0.43 | 0.37 | 1 | 1.57 |  |
+| yk-w3-100 | w3:1000000@i100 | ours (neon) | node | 1e-3 | 4x18 | 0.305 | 0.215 | 0.520 | 1.02 | default, 1e-4 (2.2), 1.010, 0.136 | 0.51 | 0.25 | 1 | default, 1e-4 (2.2), 1.010, 0.136 | 0.51 | 0.25 | 1 | 3.77 |  |
+| yk-w3-100 | w3:1000000@i100 | ours (neon) | node | 1e-6 | 4x18 | 0.243 | 0.804 | 1.047 | 1.69 | fastker, 1e-9 (58.2), 2.007, 0.112 | 0.52 | 0.42 | 1 | fastker, 1e-9 (58.2), 2.007, 0.112 | 0.52 | 0.42 | 1 | 1.31 |  |
+| yk-w3-100 | w3:1000000@i100 | ours (neon) | node | 1e-8 | 4x18 | 0.175 | 0.775 | 0.950 | 1.36 | fastker, 1e-9 (1496.4), 2.007, 0.112 | 0.47 | 0.41 | 1 | fastker, 1e-9 (1496.4), 2.007, 0.112 | 0.47 | 0.41 | 1 | 1.31 |  |
+- node, ours (neon): 39 runs; closest gmean 0.30 over 39 (0.11–0.60); within gmean 0.30 over 39 (0.11–0.64); flagged 0
+
+</details>
+
+### 10.2 The accuracy rows: M26 at Yukawa, M33
+
+The crosscheck (as §3) on both machines, the M6's box run (as §3's NEON) beside it. **M33** (the grid under complex k,
+Im kD 5 and 10): ours within ε at every target (at most 0.009 ε) with the worst box at most 0.22 ε; FMM3D at eps = ε
+errs up to 2.6 ε there. **M26 at Yukawa**: κD = 10 within ε everywhere; at κD = 100 the crosscheck reads ours above ε over
+every target at 10⁻⁸ (3.33 ε, the worst box 485 ε), but ours' all-target errors are the same at 10⁻⁶ and 10⁻⁸ (2.22·10⁻⁹,
+3.33·10⁻⁸) while its samples against the direct sum fall to 1.7·10⁻¹⁰: the floor is the reference's, FMM3D at 10⁻¹², which
+at κD = 100 errs 1.65·10⁻⁶ even at eps = 10⁻⁸ (it reaches its eps only to Im kD ≈ 30, CH5.3). Against the direct sum (the
+M6's box run, NEON) ours is 0.022 ε over its targets and its worst box 1.79 ε at 10⁻⁸. So M26 at Yukawa holds; B19's
+reading at κD = 100 (all ÷ samples up to 197×) is the reference's floor, not ours, and the crosscheck's FMM3D reference
+is not a trusted path there (a note for any later crosscheck at strong damping).
+
+#### Kathleen (AVX-512)
+
+| row | ε | code | φ | ∇φ | all φ | all ∇φ | worst box φ / ε, ∇φ / ε |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| m26-yk-10 | 1e-3 | ours (avx512) | 7.46e-07 | 2.02e-05 | 7.76e-7 | 2.02e-5 | 0.02 / 0.23 |
+| m26-yk-10 | 1e-3 | FMM3D default | 4.53e-05 | 8.40e-04 | 4.95e-5 | 8.75e-4 | 0.61 / 6.29 |
+| m26-yk-10 | 1e-3 | FMM3D fastker | 4.32e-05 | 7.96e-04 | 4.73e-5 | 8.30e-4 | 0.60 / 5.98 |
+| m26-yk-10 | 1e-6 | ours (avx512) | 3.88e-10 | 2.33e-08 | 5.09e-10 | 2.56e-8 | 0.02 / 0.63 |
+| m26-yk-10 | 1e-6 | FMM3D default | 3.14e-08 | 1.42e-07 | 3.13e-8 | 1.54e-7 | 0.11 / 2.33 |
+| m26-yk-10 | 1e-6 | FMM3D fastker | 1.74e-08 | 1.29e-07 | 1.74e-8 | 1.42e-7 | 0.09 / 2.34 |
+| m26-yk-10 | 1e-8 | ours (avx512) | 1.08e-13 | 4.46e-12 | 1.12e-13 | 4.63e-12 | 0.00 / 0.03 |
+| m26-yk-10 | 1e-8 | FMM3D default | 6.09e-12 | 1.17e-10 | 6.19e-12 | 1.39e-10 | 0.01 / 0.50 |
+| m26-yk-10 | 1e-8 | FMM3D fastker | 6.08e-12 | 1.17e-10 | 6.19e-12 | 1.39e-10 | 0.01 / 0.50 |
+| m26-yk-100 | 1e-3 | ours (avx512) | 1.41e-06 | 2.67e-05 | 1.50e-6 | 3.09e-5 | 0.03 / 0.92 |
+| m26-yk-100 | 1e-3 | FMM3D default | 3.94e-04 | 4.83e-03 | 3.98e-4 | 5.21e-3 | 2.09 / 91.80 |
+| m26-yk-100 | 1e-3 | FMM3D fastker | 4.32e-04 | 5.06e-03 | 4.36e-4 | 5.52e-3 | 2.69 / 91.63 |
+| m26-yk-100 | 1e-6 | ours (avx512) | 2.90e-12 | 1.69e-10 | 2.22e-9 | 3.33e-8 | 0.13 / 4.85 |
+| m26-yk-100 | 1e-6 | FMM3D default | 8.16e-06 | 7.69e-05 | 7.35e-6 | 7.33e-5 | 66.59 / 805.41 |
+| m26-yk-100 | 1e-6 | FMM3D fastker | 8.16e-06 | 7.69e-05 | 7.35e-6 | 7.33e-5 | 66.60 / 805.80 |
+| m26-yk-100 | 1e-8 | ours (avx512) | 2.93e-12 | 1.71e-10 | 2.22e-9 | 3.33e-8 | 12.66 / 485.47 |
+| m26-yk-100 | 1e-8 | FMM3D default | 1.30e-07 | 2.17e-06 | 9.26e-8 | 1.65e-6 | 427.41 / 6534.15 |
+| m26-yk-100 | 1e-8 | FMM3D fastker | 1.30e-07 | 2.17e-06 | 9.26e-8 | 1.65e-6 | 427.41 / 6534.15 |
+| m33-10 | 1e-3 | ours (avx512) | 9.30e-07 | 9.58e-06 | 9.37e-7 | 9.29e-6 | 0.01 / 0.12 |
+| m33-10 | 1e-3 | FMM3D default | 1.75e-03 | 8.50e-03 | 1.72e-3 | 8.47e-3 | 13.85 / 43.61 |
+| m33-10 | 1e-3 | FMM3D fastker | 1.72e-03 | 8.37e-03 | 1.72e-3 | 8.38e-3 | 14.51 / 46.26 |
+| m33-10 | 1e-6 | ours (avx512) | 7.11e-11 | 4.33e-10 | 7.37e-11 | 4.44e-10 | 0.00 / 0.02 |
+| m33-10 | 1e-6 | FMM3D default | 2.94e-07 | 1.89e-06 | 3.02e-7 | 1.89e-6 | 3.55 / 19.69 |
+| m33-10 | 1e-6 | FMM3D fastker | 2.95e-07 | 1.86e-06 | 3.03e-7 | 1.85e-6 | 3.69 / 19.73 |
+| m33-10 | 1e-8 | ours (avx512) | 1.12e-11 | 5.82e-11 | 1.15e-11 | 5.80e-11 | 0.03 / 0.22 |
+| m33-10 | 1e-8 | FMM3D default | 9.91e-11 | 8.77e-10 | 1.07e-10 | 9.04e-10 | 0.25 / 1.86 |
+| m33-10 | 1e-8 | FMM3D fastker | 9.91e-11 | 8.77e-10 | 1.07e-10 | 9.04e-10 | 0.25 / 1.86 |
+| m33-5 | 1e-3 | ours (avx512) | 1.02e-06 | 7.02e-06 | 1.04e-6 | 6.85e-6 | 0.01 / 0.09 |
+| m33-5 | 1e-3 | FMM3D default | 2.51e-03 | 9.30e-03 | 2.64e-3 | 9.46e-3 | 21.60 / 48.36 |
+| m33-5 | 1e-3 | FMM3D fastker | 2.51e-03 | 9.26e-03 | 2.63e-3 | 9.42e-3 | 21.60 / 48.48 |
+| m33-5 | 1e-6 | ours (avx512) | 1.76e-10 | 1.07e-09 | 1.67e-10 | 8.33e-10 | 0.00 / 0.02 |
+| m33-5 | 1e-6 | FMM3D default | 2.13e-07 | 1.14e-06 | 2.14e-7 | 1.12e-6 | 2.45 / 11.31 |
+| m33-5 | 1e-6 | FMM3D fastker | 1.81e-07 | 9.79e-07 | 1.80e-7 | 9.79e-7 | 2.16 / 10.78 |
+| m33-5 | 1e-8 | ours (avx512) | 2.53e-11 | 8.43e-11 | 2.57e-11 | 8.47e-11 | 0.03 / 0.18 |
+| m33-5 | 1e-8 | FMM3D default | 1.45e-10 | 9.54e-10 | 1.53e-10 | 9.89e-10 | 0.29 / 1.63 |
+| m33-5 | 1e-8 | FMM3D fastker | 1.45e-10 | 9.54e-10 | 1.53e-10 | 9.89e-10 | 0.29 / 1.63 |
+
+#### locust (NEON), the same rows
+
+<details><summary>`accuracy`</summary>
+
+| row | ε | code | φ | ∇φ | all φ | all ∇φ | worst box φ / ε, ∇φ / ε |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| m26-yk-10 | 1e-3 | ours (neon) | 7.47e-07 | 2.07e-05 | 7.78e-7 | 2.08e-5 | 0.02 / 0.24 |
+| m26-yk-10 | 1e-3 | FMM3D default | 4.53e-05 | 8.40e-04 | 4.95e-5 | 8.75e-4 | 0.61 / 6.29 |
+| m26-yk-10 | 1e-3 | FMM3D fastker | 4.32e-05 | 7.96e-04 | 4.73e-5 | 8.30e-4 | 0.60 / 5.98 |
+| m26-yk-10 | 1e-6 | ours (neon) | 3.96e-10 | 3.83e-08 | 5.21e-10 | 4.45e-8 | 0.02 / 2.10 |
+| m26-yk-10 | 1e-6 | FMM3D default | 3.14e-08 | 1.42e-07 | 3.13e-8 | 1.54e-7 | 0.11 / 2.33 |
+| m26-yk-10 | 1e-6 | FMM3D fastker | 1.74e-08 | 1.29e-07 | 1.74e-8 | 1.42e-7 | 0.09 / 2.34 |
+| m26-yk-10 | 1e-8 | ours (neon) | 8.37e-13 | 3.89e-10 | 1.26e-12 | 5.20e-10 | 0.02 / 5.52 |
+| m26-yk-10 | 1e-8 | FMM3D default | 6.09e-12 | 1.17e-10 | 6.19e-12 | 1.39e-10 | 0.01 / 0.50 |
+| m26-yk-10 | 1e-8 | FMM3D fastker | 6.08e-12 | 1.17e-10 | 6.19e-12 | 1.39e-10 | 0.01 / 0.50 |
+| m26-yk-100 | 1e-3 | ours (neon) | 1.50e-06 | 3.72e-05 | 1.62e-6 | 4.20e-5 | 0.03 / 0.93 |
+| m26-yk-100 | 1e-3 | FMM3D default | 3.94e-04 | 4.83e-03 | 3.98e-4 | 5.21e-3 | 2.09 / 91.80 |
+| m26-yk-100 | 1e-3 | FMM3D fastker | 4.32e-04 | 5.06e-03 | 4.36e-4 | 5.52e-3 | 2.69 / 91.63 |
+| m26-yk-100 | 1e-6 | ours (neon) | 5.53e-10 | 6.74e-08 | 2.41e-9 | 1.33e-7 | 0.10 / 8.05 |
+| m26-yk-100 | 1e-6 | FMM3D default | 8.16e-06 | 7.69e-05 | 7.35e-6 | 7.33e-5 | 66.59 / 805.41 |
+| m26-yk-100 | 1e-6 | FMM3D fastker | 8.16e-06 | 7.69e-05 | 7.35e-6 | 7.33e-5 | 66.60 / 805.80 |
+| m26-yk-100 | 1e-8 | ours (neon) | 2.93e-12 | 1.71e-10 | 2.22e-9 | 3.33e-8 | 12.66 / 485.47 |
+| m26-yk-100 | 1e-8 | FMM3D default | 1.30e-07 | 2.17e-06 | 9.26e-8 | 1.65e-6 | 427.41 / 6534.15 |
+| m26-yk-100 | 1e-8 | FMM3D fastker | 1.30e-07 | 2.17e-06 | 9.26e-8 | 1.65e-6 | 427.41 / 6534.15 |
+| m33-10 | 1e-3 | ours (neon) | 1.06e-06 | 1.17e-05 | 1.04e-6 | 1.16e-5 | 0.01 / 0.14 |
+| m33-10 | 1e-3 | FMM3D default | 1.75e-03 | 8.50e-03 | 1.72e-3 | 8.47e-3 | 13.85 / 43.61 |
+| m33-10 | 1e-3 | FMM3D fastker | 1.72e-03 | 8.37e-03 | 1.72e-3 | 8.38e-3 | 14.51 / 46.26 |
+| m33-10 | 1e-6 | ours (neon) | 7.87e-11 | 4.46e-10 | 7.92e-11 | 4.09e-10 | 0.00 / 0.01 |
+| m33-10 | 1e-6 | FMM3D default | 2.94e-07 | 1.89e-06 | 3.02e-7 | 1.89e-6 | 3.55 / 19.69 |
+| m33-10 | 1e-6 | FMM3D fastker | 2.95e-07 | 1.86e-06 | 3.03e-7 | 1.85e-6 | 3.69 / 19.73 |
+| m33-10 | 1e-8 | ours (neon) | 1.40e-11 | 6.57e-11 | 1.46e-11 | 6.68e-11 | 0.02 / 0.22 |
+| m33-10 | 1e-8 | FMM3D default | 9.91e-11 | 8.77e-10 | 1.07e-10 | 9.04e-10 | 0.25 / 1.86 |
+| m33-10 | 1e-8 | FMM3D fastker | 9.91e-11 | 8.77e-10 | 1.07e-10 | 9.04e-10 | 0.25 / 1.86 |
+| m33-5 | 1e-3 | ours (neon) | 1.11e-06 | 8.50e-06 | 1.11e-6 | 8.41e-6 | 0.01 / 0.10 |
+| m33-5 | 1e-3 | FMM3D default | 2.51e-03 | 9.30e-03 | 2.64e-3 | 9.46e-3 | 21.60 / 48.36 |
+| m33-5 | 1e-3 | FMM3D fastker | 2.51e-03 | 9.26e-03 | 2.63e-3 | 9.42e-3 | 21.60 / 48.48 |
+| m33-5 | 1e-6 | ours (neon) | 1.79e-10 | 1.08e-09 | 1.69e-10 | 8.36e-10 | 0.00 / 0.02 |
+| m33-5 | 1e-6 | FMM3D default | 2.13e-07 | 1.14e-06 | 2.14e-7 | 1.12e-6 | 2.45 / 11.31 |
+| m33-5 | 1e-6 | FMM3D fastker | 1.81e-07 | 9.79e-07 | 1.80e-7 | 9.79e-7 | 2.16 / 10.78 |
+| m33-5 | 1e-8 | ours (neon) | 2.59e-11 | 8.58e-11 | 2.63e-11 | 8.60e-11 | 0.03 / 0.18 |
+| m33-5 | 1e-8 | FMM3D default | 1.45e-10 | 9.54e-10 | 1.53e-10 | 9.89e-10 | 0.29 / 1.63 |
+| m33-5 | 1e-8 | FMM3D fastker | 1.45e-10 | 9.54e-10 | 1.53e-10 | 9.89e-10 | 0.29 / 1.63 |
+
+</details>
+
+#### The M6 (NEON, ours only, the box run against the direct sum)
+
+| row | ε | here: §9.1 φ, ∇φ | here: the reference's targets φ, ∇φ | here: worst box / ε φ, ∇φ | there: samples φ, ∇φ | there: every target φ, ∇φ | there: worst box / ε φ, ∇φ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| m26-yk-10 | 1e-3 | 7.47e-07, 2.07e-05 | 8.10e-07, 2.20e-05 | 0.01, 0.25 | 7.46e-07, 2.02e-05 | 7.76e-7, 2.02e-5 | 0.02, 0.23 |
+| m26-yk-10 | 1e-6 | 3.96e-10, 3.83e-08 | 7.35e-10, 5.52e-08 | 0.02, 2.16 | 3.88e-10, 2.33e-08 | 5.09e-10, 2.56e-8 | 0.02, 0.63 |
+| m26-yk-10 | 1e-8 | 8.37e-13, 3.89e-10 | 1.53e-12, 6.25e-10 | 0.02, 5.68 | 1.08e-13, 4.46e-12 | 1.12e-13, 4.63e-12 | 0.00, 0.03 |
+| m26-yk-100 | 1e-3 | 1.50e-06, 3.72e-05 | 1.61e-06, 4.14e-05 | 0.02, 0.99 | 1.41e-06, 2.67e-05 | 1.50e-6, 3.09e-5 | 0.03, 0.92 |
+| m26-yk-100 | 1e-6 | 5.53e-10, 6.74e-08 | 9.91e-10, 1.49e-07 | 0.05, 8.69 | 2.90e-12, 1.69e-10 | 2.22e-9, 3.33e-8 | 0.13, 4.85 |
+| m26-yk-100 | 1e-8 | 2.93e-12, 1.71e-10 | 3.01e-12, 2.20e-10 | 0.02, 1.79 | 2.93e-12, 1.71e-10 | 2.22e-9, 3.33e-8 | 12.66, 485.47 |
+| m33-10 | 1e-3 | 1.06e-06, 1.17e-05 | 1.01e-06, 1.13e-05 | 0.01, 0.14 | 9.30e-07, 9.58e-06 | 9.37e-7, 9.29e-6 | 0.01, 0.12 |
+| m33-10 | 1e-6 | 7.87e-11, 4.46e-10 | 8.51e-11, 4.75e-10 | 0.00, 0.01 | 7.11e-11, 4.33e-10 | 7.37e-11, 4.44e-10 | 0.00, 0.02 |
+| m33-10 | 1e-8 | 1.40e-11, 6.57e-11 | 1.42e-11, 6.84e-11 | 0.02, 0.22 | 1.12e-11, 5.82e-11 | 1.15e-11, 5.80e-11 | 0.03, 0.22 |
+| m33-5 | 1e-3 | 1.11e-06, 8.50e-06 | 1.09e-06, 8.09e-06 | 0.01, 0.10 | 1.02e-06, 7.02e-06 | 1.04e-6, 6.85e-6 | 0.01, 0.09 |
+| m33-5 | 1e-6 | 1.79e-10, 1.08e-09 | 1.88e-10, 9.72e-10 | 0.00, 0.02 | 1.76e-10, 1.07e-09 | 1.67e-10, 8.33e-10 | 0.00, 0.02 |
+| m33-5 | 1e-8 | 2.59e-11, 8.58e-11 | 2.65e-11, 8.82e-11 | 0.03, 0.18 | 2.53e-11, 8.43e-11 | 2.57e-11, 8.47e-11 | 0.03, 0.18 |
+
+### 10.3 B14's and B15's sphere rows after group G (its Also)
+
+The rows rerun at `main` aedbc585, the empty-box rule Laplace's default (#426): the sphere's build at p = 8 falls from 1.82 s
+to 0.37 s on Kathleen (0.54 → 0.15 s on locust) and at p = 12 from 0.66 to 0.25 s (0.21 → 0.12 s), the evaluation unchanged
+(0.19 s); ours ÷ `lfmm3d` now 0.17–0.32 (`default`) and 0.46–0.54 (`fastker`) on Kathleen, 0.19–0.34 and 0.30–0.56 on
+locust, at both p. B15 under Batched unchanged (0.95–1.20×, the errors bit for bit with d1's).
+
+#### Kathleen
+
+| row | p | build | ours φ, ∇φ | FMM3D eps: φ, ∇φ | ours build s | ours evaluate s | FMM3D call s | tree s | (build + evaluate) ÷ call | evaluate ÷ (call − tree) | 8 vectors: ours ÷ FMM3D | one thread: (build + evaluate) ÷ call |
+| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| b14-sphere | 8 | default | 9.769e-6, 3.425e-7 | 2e-3: 1.885e-5, 3.845e-7 | 0.373 | 0.194 | 1.797 | 0.222 | 0.32 | 0.12 | 0.23 | 0.36 |
+| b14-sphere | 12 | default | 3.430e-7, 1.054e-8 | 2e-4: 4.170e-8, 1.379e-9 | 0.251 | 0.193 | 2.158 | 0.202 | 0.21 | 0.10 | 0.18 | 0.18 |
+| b14-sphere | 8 | fastker | 9.769e-6, 3.425e-7 | 2e-3: 1.808e-5, 2.909e-7 | 0.373 | 0.194 | 1.117 | 0.205 | 0.51 | 0.21 | 0.49 | 0.75 |
+| b14-sphere | 12 | fastker | 3.430e-7, 1.054e-8 | 2e-4: 3.691e-8, 6.028e-10 | 0.251 | 0.193 | 0.848 | 0.169 | 0.52 | 0.28 | 0.56 | 0.45 |
+| b15-const | 8 | default | 4.465e-7, 1.348e-6 | 2e-3: 3.844e-6, 1.530e-6 | 0.369 | 0.194 | 1.831 | 0.226 | 0.31 | 0.12 | 0.23 | 0.36 |
+| b15-const | 12 | default | 1.189e-8, 3.958e-8 | 2e-5: 7.571e-9, 1.836e-9 | 0.250 | 0.193 | 2.570 | 0.202 | 0.17 | 0.08 | 0.15 | 0.15 |
+| b15-const | 8 | fastker | 4.465e-7, 1.348e-6 | 5e-3: 3.835e-6, 1.519e-6 | 0.369 | 0.194 | 1.045 | 0.198 | 0.54 | 0.23 | 0.57 | 0.87 |
+| b15-const | 12 | fastker | 1.189e-8, 3.958e-8 | 2e-5: 7.258e-9, 1.443e-9 | 0.250 | 0.193 | 0.970 | 0.166 | 0.46 | 0.24 | 0.47 | 0.37 |
+B15: ours' errors at the 1,000 samples (8 vectors' RMS, `scaling`), the default (Auto → PlaneWave) beside Batched (T9's strategy), and their ratio:
+| row | p | split | default φ, ∇φ | Batched φ, ∇φ | default ÷ Batched φ, ∇φ |
+| --- | ---: | --- | --- | --- | --- |
+| b15-const | 12 | 4x10 | 1.189e-08, 3.958e-08 | 9.873e-09, 3.984e-08 | 1.20, 0.99 |
+| b15-const | 8 | 4x10 | 4.465e-07, 1.348e-06 | 4.704e-07, 1.349e-06 | 0.95, 1.00 |
+
+#### locust
+
+| row | p | build | ours φ, ∇φ | FMM3D eps: φ, ∇φ | ours build s | ours evaluate s | FMM3D call s | tree s | (build + evaluate) ÷ call | evaluate ÷ (call − tree) | 8 vectors: ours ÷ FMM3D | one thread: (build + evaluate) ÷ call |
+| --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| b14-sphere | 8 | default | 9.769e-6, 3.425e-7 | 2e-3: 1.885e-5, 3.845e-7 | 0.151 | 0.093639 | 0.726 | 0.139 | 0.34 | 0.16 | 0.24 | 0.37 |
+| b14-sphere | 12 | default | 3.430e-7, 1.054e-8 | 2e-4: 4.170e-8, 1.379e-9 | 0.117 | 0.093602 | 0.945 | 0.137 | 0.22 | 0.12 | 0.16 | 0.21 |
+| b14-sphere | 8 | fastker | 9.769e-6, 3.425e-7 | 2e-3: 1.808e-5, 2.909e-7 | 0.151 | 0.093639 | 0.471 | 0.130 | 0.52 | 0.27 | 0.48 | 0.41 |
+| b14-sphere | 12 | fastker | 3.430e-7, 1.054e-8 | 2e-4: 3.691e-8, 6.028e-10 | 0.117 | 0.093602 | 0.663 | 0.114 | 0.32 | 0.17 | 0.35 | 0.19 |
+| b15-const | 8 | default | 4.465e-7, 1.348e-6 | 2e-3: 3.844e-6, 1.530e-6 | 0.151 | 0.093555 | 0.725 | 0.139 | 0.34 | 0.16 | 0.24 | 0.37 |
+| b15-const | 12 | default | 1.189e-8, 3.958e-8 | 2e-5: 7.571e-9, 1.836e-9 | 0.119 | 0.093175 | 1.093 | 0.135 | 0.19 | 0.10 | 0.14 | 0.18 |
+| b15-const | 8 | fastker | 4.465e-7, 1.348e-6 | 5e-3: 3.835e-6, 1.519e-6 | 0.151 | 0.093555 | 0.438 | 0.131 | 0.56 | 0.30 | 0.51 | 0.45 |
+| b15-const | 12 | fastker | 1.189e-8, 3.958e-8 | 2e-5: 7.258e-9, 1.443e-9 | 0.119 | 0.093175 | 0.709 | 0.113 | 0.30 | 0.16 | 0.32 | 0.18 |
+B15: ours' errors at the 1,000 samples (8 vectors' RMS, `scaling`), the default (Auto → PlaneWave) beside Batched (T9's strategy), and their ratio:
+| row | p | split | default φ, ∇φ | Batched φ, ∇φ | default ÷ Batched φ, ∇φ |
+| --- | ---: | --- | --- | --- | --- |
+| b15-const | 12 | 8x9 | 1.189e-08, 3.958e-08 | 9.873e-09, 3.984e-08 | 1.20, 0.99 |
+| b15-const | 8 | 8x9 | 4.465e-07, 1.348e-06 | 4.704e-07, 1.349e-06 | 0.95, 1.00 |
+
+### 10.4 CH6.1i: the waves' rule near Laplace
+
+`tools/helmholtz/tasks/ch6-1i-runs.sh fmm scan` (accuracy only; Kathleen 693933, AVX-512; the M6, NEON): W1 and W4's clusters
+at N = 10⁵, real kD and Yukawa κD at 0.01, 0.1 and 1, ε 10⁻³ to 10⁻⁶, Rotation beside the waves by the rule (iprec 2 at the
+level's degree at ε ≥ 10⁻⁶), the library's defaults otherwise (group D's: Yukawa's waves halved); the level scan at 10⁻⁶
+(each wave level alone at iprec 1, 2, 3, the rest Rotation). **By the plan's reading the rule is kept**: every case within
+0.5 ε (at most 0.216 ε on Kathleen, 0.264 ε on NEON) and within 1.25× Rotation's (at most **1.138×** on Kathleen, 1.112×
+on NEON; CH2.1d2b's 1.107–1.156 before group D). The scan puts the excess on the deepest wave level (level 7 of the
+clusters, level 4 or 5 of W1): 1.07–1.12× Rotation's ∇φ at iprec 2 on Kathleen, and iprec 3 there no better (1.13–1.15×
+on Kathleen, 1.05–1.10× on NEON): the waves' truncation of a degree-p multipole (CH6.1f's finding), not the quadrature's
+precision, so no iprec change helps and none is proposed. The pair chain was not rerun (the plan: CH6.1e set this rule on
+the level scan; the chain is CH6.1f's study below 10⁻⁶), a deviation from the H6 gate's "both measures", recorded.
+
+<details><summary>Kathleen: the rule against Rotation (`fmm`)</summary>
+
+| case | kD | ε | Rotation φ, ∇φ | rule φ, ∇φ | rule ÷ Rotation φ, ∇φ | rule ÷ ε (max) | waves |
+| --- | --- | --- | --- | --- | --- | ---: | --- |
+| clusters-real | 0.01 | 1e-3 | 4.48e-05, 6.11e-05 | 4.48e-05, 6.11e-05 | 1.000, 1.000 | 0.061 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.01 | 1e-4 | 7.25e-06, 1.14e-05 | 7.25e-06, 1.15e-05 | 1.000, 1.009 | 0.115 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.01 | 1e-5 | 7.05e-07, 1.34e-06 | 7.08e-07, 1.36e-06 | 1.004, 1.015 | 0.136 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.01 | 1e-6 | 6.85e-08, 1.89e-07 | 7.17e-08, 2.09e-07 | 1.047, 1.106 | 0.209 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.1 | 1e-3 | 4.48e-05, 6.11e-05 | 4.48e-05, 6.11e-05 | 1.000, 1.000 | 0.061 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.1 | 1e-4 | 7.25e-06, 1.14e-05 | 7.25e-06, 1.15e-05 | 1.000, 1.009 | 0.115 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.1 | 1e-5 | 7.05e-07, 1.34e-06 | 7.08e-07, 1.36e-06 | 1.004, 1.015 | 0.136 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 0.1 | 1e-6 | 6.85e-08, 1.89e-07 | 7.18e-08, 2.09e-07 | 1.048, 1.106 | 0.209 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 1 | 1e-3 | 4.48e-05, 6.11e-05 | 4.48e-05, 6.11e-05 | 1.000, 1.000 | 0.061 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 1 | 1e-4 | 7.25e-06, 1.14e-05 | 7.25e-06, 1.15e-05 | 1.000, 1.009 | 0.115 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 1 | 1e-5 | 7.06e-07, 1.34e-06 | 7.08e-07, 1.36e-06 | 1.003, 1.015 | 0.136 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-real | 1 | 1e-6 | 6.85e-08, 1.89e-07 | 7.20e-08, 2.09e-07 | 1.051, 1.106 | 0.209 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-3 | 5.49e-05, 5.90e-05 | 5.48e-05, 5.90e-05 | 0.998, 1.000 | 0.059 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-4 | 8.71e-06, 1.15e-05 | 8.67e-06, 1.14e-05 | 0.995, 0.991 | 0.114 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-5 | 7.60e-07, 1.14e-06 | 7.61e-07, 1.16e-06 | 1.001, 1.018 | 0.116 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-6 | 8.48e-08, 1.96e-07 | 8.73e-08, 2.16e-07 | 1.029, 1.102 | 0.216 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-3 | 5.50e-05, 5.90e-05 | 5.49e-05, 5.90e-05 | 0.998, 1.000 | 0.059 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-4 | 8.72e-06, 1.15e-05 | 8.68e-06, 1.14e-05 | 0.995, 0.991 | 0.114 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-5 | 7.61e-07, 1.14e-06 | 7.62e-07, 1.16e-06 | 1.001, 1.018 | 0.116 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-6 | 8.49e-08, 1.96e-07 | 8.75e-08, 2.16e-07 | 1.031, 1.102 | 0.216 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-3 | 5.58e-05, 5.90e-05 | 5.57e-05, 5.90e-05 | 0.998, 1.000 | 0.059 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-4 | 8.85e-06, 1.15e-05 | 8.81e-06, 1.14e-05 | 0.995, 0.991 | 0.114 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-5 | 7.72e-07, 1.14e-06 | 7.74e-07, 1.16e-06 | 1.003, 1.018 | 0.116 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-6 | 8.62e-08, 1.96e-07 | 8.89e-08, 2.16e-07 | 1.031, 1.102 | 0.216 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2 |
+| w1-real | 0.01 | 1e-3 | 2.76e-05, 4.32e-05 | 2.77e-05, 4.43e-05 | 1.004, 1.025 | 0.044 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.01 | 1e-4 | 4.72e-06, 7.62e-06 | 4.79e-06, 8.03e-06 | 1.015, 1.054 | 0.080 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.01 | 1e-5 | 4.04e-07, 6.67e-07 | 4.13e-07, 7.59e-07 | 1.022, 1.138 | 0.076 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.01 | 1e-6 | 4.56e-08, 8.38e-08 | 4.64e-08, 8.88e-08 | 1.018, 1.060 | 0.089 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.1 | 1e-3 | 2.76e-05, 4.32e-05 | 2.77e-05, 4.43e-05 | 1.004, 1.025 | 0.044 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.1 | 1e-4 | 4.72e-06, 7.62e-06 | 4.79e-06, 8.03e-06 | 1.015, 1.054 | 0.080 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.1 | 1e-5 | 4.04e-07, 6.67e-07 | 4.14e-07, 7.59e-07 | 1.025, 1.138 | 0.076 | 2:i2,3:i2,4:i2 |
+| w1-real | 0.1 | 1e-6 | 4.56e-08, 8.38e-08 | 4.74e-08, 8.89e-08 | 1.039, 1.061 | 0.089 | 2:i2,3:i2,4:i2 |
+| w1-real | 1 | 1e-3 | 2.75e-05, 4.32e-05 | 2.76e-05, 4.43e-05 | 1.004, 1.025 | 0.044 | 2:i2,3:i2,4:i2 |
+| w1-real | 1 | 1e-4 | 4.71e-06, 7.63e-06 | 4.77e-06, 8.04e-06 | 1.013, 1.054 | 0.080 | 2:i2,3:i2,4:i2 |
+| w1-real | 1 | 1e-5 | 4.03e-07, 6.67e-07 | 4.11e-07, 7.59e-07 | 1.020, 1.138 | 0.076 | 2:i2,3:i2,4:i2 |
+| w1-real | 1 | 1e-6 | 4.54e-08, 8.38e-08 | 4.63e-08, 8.98e-08 | 1.020, 1.072 | 0.090 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-3 | 2.56e-05, 4.33e-05 | 2.55e-05, 4.41e-05 | 0.996, 1.018 | 0.044 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-4 | 4.28e-06, 7.51e-06 | 4.41e-06, 7.95e-06 | 1.030, 1.059 | 0.080 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-5 | 3.71e-07, 6.71e-07 | 3.78e-07, 7.54e-07 | 1.019, 1.124 | 0.075 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-6 | 4.02e-08, 8.04e-08 | 4.17e-08, 8.78e-08 | 1.037, 1.092 | 0.088 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-3 | 2.59e-05, 4.33e-05 | 2.58e-05, 4.40e-05 | 0.996, 1.016 | 0.044 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-4 | 4.33e-06, 7.51e-06 | 4.46e-06, 7.95e-06 | 1.030, 1.059 | 0.080 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-5 | 3.76e-07, 6.71e-07 | 3.83e-07, 7.54e-07 | 1.019, 1.124 | 0.075 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-6 | 4.06e-08, 8.04e-08 | 4.22e-08, 8.78e-08 | 1.039, 1.092 | 0.088 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-3 | 2.81e-05, 4.33e-05 | 2.80e-05, 4.40e-05 | 0.996, 1.016 | 0.044 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-4 | 4.70e-06, 7.50e-06 | 4.85e-06, 7.95e-06 | 1.032, 1.060 | 0.080 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-5 | 4.09e-07, 6.70e-07 | 4.15e-07, 7.54e-07 | 1.015, 1.125 | 0.075 | 2:i2,3:i2,4:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-6 | 4.42e-08, 8.03e-08 | 4.81e-08, 8.75e-08 | 1.088, 1.090 | 0.087 | 2:i2,3:i2,4:i2 |
+Worst ratio 1.138 (w1-real kD 1 ε 1e-5); worst error 0.216 ε (clusters-yukawa-0.01 kD 0 + 0.01i ε 1e-6); 48 cases.
+
+</details>
+
+<details><summary>Kathleen: the level scan at 10⁻⁶ (`scan`)</summary>
+
+| case | kD | level | iprec 1 ÷ Rotation (φ, ∇φ) | iprec 2 | iprec 3 |
+| --- | --- | ---: | --- | --- | --- |
+| clusters-real | 0.01 | 2 | 24.964, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 3 | 1.460, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 4 | 15.620, 1.037 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 5 | 61.606, 2.487 | 0.994, 0.995 | 1.000, 1.000 |
+| clusters-real | 0.01 | 6 | 138.540, 8.677 | 0.978, 0.984 | 1.003, 1.000 |
+| clusters-real | 0.01 | 7 | 202.920, 19.153 | 1.070, 1.122 | 1.060, 1.153 |
+| clusters-real | 0.1 | 2 | 26.131, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 3 | 1.474, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 4 | 15.620, 1.037 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 5 | 61.898, 2.487 | 0.994, 0.995 | 1.000, 1.000 |
+| clusters-real | 0.1 | 6 | 138.686, 8.677 | 0.978, 0.984 | 1.003, 1.000 |
+| clusters-real | 0.1 | 7 | 202.920, 19.153 | 1.070, 1.122 | 1.060, 1.153 |
+| clusters-real | 1 | 2 | 28.467, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 3 | 1.391, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 4 | 11.036, 1.037 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 5 | 64.380, 2.487 | 0.997, 0.995 | 1.001, 1.000 |
+| clusters-real | 1 | 6 | 141.898, 8.677 | 0.980, 0.984 | 1.004, 1.000 |
+| clusters-real | 1 | 7 | 204.380, 19.153 | 1.072, 1.122 | 1.060, 1.153 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 2 | 32.075, 1.000 | 1.001, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 3 | 1.639, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 4 | 13.915, 1.031 | 0.998, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 5 | 60.731, 2.332 | 0.995, 0.995 | 1.001, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 6 | 129.717, 7.857 | 1.001, 0.980 | 1.009, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 7 | 174.528, 15.867 | 1.031, 1.117 | 1.024, 1.133 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 2 | 29.800, 1.000 | 1.001, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 3 | 1.625, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 4 | 13.899, 1.031 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 5 | 60.424, 2.327 | 0.995, 0.995 | 1.001, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 6 | 129.564, 7.806 | 1.002, 0.980 | 1.011, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 7 | 174.323, 15.867 | 1.032, 1.117 | 1.025, 1.133 |
+| clusters-yukawa-1 | 0 + 1i | 2 | 20.766, 1.000 | 1.002, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 3 | 3.515, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 4 | 14.269, 1.031 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 5 | 56.613, 2.281 | 0.995, 0.995 | 1.001, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 6 | 126.450, 7.704 | 1.002, 0.980 | 1.009, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 7 | 171.694, 15.663 | 1.031, 1.117 | 1.023, 1.133 |
+| w1-real | 0.01 | 2 | 263.158, 10.871 | 1.004, 0.996 | 1.000, 1.000 |
+| w1-real | 0.01 | 3 | 333.333, 21.480 | 1.004, 0.989 | 1.000, 1.005 |
+| w1-real | 0.01 | 4 | 254.386, 39.499 | 1.018, 1.074 | 1.015, 1.128 |
+| w1-real | 0.1 | 2 | 241.228, 9.988 | 1.018, 0.996 | 1.000, 1.000 |
+| w1-real | 0.1 | 3 | 337.719, 21.599 | 1.013, 0.989 | 1.002, 1.005 |
+| w1-real | 0.1 | 4 | 254.386, 39.499 | 1.020, 1.074 | 1.015, 1.128 |
+| w1-real | 1 | 2 | 220.044, 8.067 | 1.004, 0.998 | 1.000, 1.000 |
+| w1-real | 1 | 3 | 314.978, 24.821 | 0.991, 0.992 | 1.002, 1.006 |
+| w1-real | 1 | 4 | 248.899, 38.902 | 1.022, 1.082 | 1.015, 1.129 |
+| w1-yukawa-0.01 | 0 + 0.01i | 2 | 303.483, 12.935 | 1.005, 0.996 | 1.000, 1.000 |
+| w1-yukawa-0.01 | 0 + 0.01i | 3 | 388.060, 24.627 | 1.012, 0.995 | 0.998, 1.006 |
+| w1-yukawa-0.01 | 0 + 0.01i | 4 | 251.244, 39.179 | 1.030, 1.101 | 1.017, 1.129 |
+| w1-yukawa-0.1 | 0 + 0.1i | 2 | 285.714, 12.102 | 1.007, 0.996 | 1.000, 1.000 |
+| w1-yukawa-0.1 | 0 + 0.1i | 3 | 369.458, 23.756 | 1.012, 0.995 | 0.998, 1.006 |
+| w1-yukawa-0.1 | 0 + 0.1i | 4 | 246.305, 38.557 | 1.030, 1.101 | 1.017, 1.129 |
+| w1-yukawa-1 | 0 + 1i | 2 | 312.217, 12.702 | 1.016, 0.994 | 1.000, 1.000 |
+| w1-yukawa-1 | 0 + 1i | 3 | 500.000, 44.832 | 1.061, 0.995 | 0.998, 1.007 |
+| w1-yukawa-1 | 0 + 1i | 4 | 337.104, 65.504 | 1.034, 1.103 | 1.018, 1.131 |
+
+</details>
+
+<details><summary>NEON (the M6): the rule against Rotation</summary>
+
+| case | kD | ε | Rotation φ, ∇φ | rule φ, ∇φ | rule ÷ Rotation φ, ∇φ | rule ÷ ε (max) | waves |
+| --- | --- | --- | --- | --- | --- | ---: | --- |
+| clusters-real | 0.01 | 1e-3 | 4.66e-05, 6.79e-05 | 4.66e-05, 6.80e-05 | 1.000, 1.001 | 0.068 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.01 | 1e-4 | 7.52e-06, 1.28e-05 | 7.55e-06, 1.28e-05 | 1.004, 1.000 | 0.128 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.01 | 1e-5 | 7.17e-07, 1.38e-06 | 7.14e-07, 1.38e-06 | 0.996, 1.000 | 0.138 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.01 | 1e-6 | 7.77e-08, 2.41e-07 | 7.78e-08, 2.35e-07 | 1.001, 0.975 | 0.235 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.1 | 1e-3 | 4.66e-05, 6.79e-05 | 4.66e-05, 6.80e-05 | 1.000, 1.001 | 0.068 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.1 | 1e-4 | 7.52e-06, 1.28e-05 | 7.55e-06, 1.28e-05 | 1.004, 1.000 | 0.128 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.1 | 1e-5 | 7.17e-07, 1.38e-06 | 7.14e-07, 1.38e-06 | 0.996, 1.000 | 0.138 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 0.1 | 1e-6 | 7.77e-08, 2.41e-07 | 7.78e-08, 2.35e-07 | 1.001, 0.975 | 0.235 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 1 | 1e-3 | 4.66e-05, 6.79e-05 | 4.66e-05, 6.80e-05 | 1.000, 1.001 | 0.068 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 1 | 1e-4 | 7.53e-06, 1.28e-05 | 7.55e-06, 1.28e-05 | 1.003, 1.000 | 0.128 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 1 | 1e-5 | 7.17e-07, 1.38e-06 | 7.15e-07, 1.38e-06 | 0.997, 1.000 | 0.138 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-real | 1 | 1e-6 | 7.78e-08, 2.41e-07 | 7.80e-08, 2.35e-07 | 1.003, 0.975 | 0.235 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-3 | 5.65e-05, 6.56e-05 | 5.66e-05, 6.56e-05 | 1.002, 1.000 | 0.066 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-4 | 9.30e-06, 1.28e-05 | 9.33e-06, 1.28e-05 | 1.003, 1.000 | 0.128 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-5 | 7.61e-07, 1.14e-06 | 7.62e-07, 1.16e-06 | 1.001, 1.018 | 0.116 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 1e-6 | 1.05e-07, 2.74e-07 | 1.05e-07, 2.64e-07 | 1.000, 0.964 | 0.264 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-3 | 5.66e-05, 6.56e-05 | 5.67e-05, 6.56e-05 | 1.002, 1.000 | 0.066 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-4 | 9.32e-06, 1.28e-05 | 9.34e-06, 1.28e-05 | 1.002, 1.000 | 0.128 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-5 | 7.63e-07, 1.14e-06 | 7.64e-07, 1.16e-06 | 1.001, 1.018 | 0.116 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 1e-6 | 1.05e-07, 2.74e-07 | 1.05e-07, 2.64e-07 | 1.000, 0.964 | 0.264 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-3 | 5.75e-05, 6.56e-05 | 5.75e-05, 6.56e-05 | 1.000, 1.000 | 0.066 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-4 | 9.46e-06, 1.28e-05 | 9.48e-06, 1.28e-05 | 1.002, 1.000 | 0.128 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-5 | 7.74e-07, 1.14e-06 | 7.75e-07, 1.16e-06 | 1.001, 1.018 | 0.116 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| clusters-yukawa-1 | 0 + 1i | 1e-6 | 1.06e-07, 2.74e-07 | 1.07e-07, 2.64e-07 | 1.009, 0.964 | 0.264 | 2:i2,3:i2,4:i2,5:i2,6:i2,7:i2,8:i2 |
+| w1-real | 0.01 | 1e-3 | 2.96e-05, 6.12e-05 | 2.98e-05, 6.40e-05 | 1.007, 1.046 | 0.064 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.01 | 1e-4 | 4.99e-06, 1.05e-05 | 5.07e-06, 1.10e-05 | 1.016, 1.048 | 0.110 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.01 | 1e-5 | 4.24e-07, 9.63e-07 | 4.35e-07, 1.06e-06 | 1.026, 1.101 | 0.106 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.01 | 1e-6 | 4.69e-08, 1.07e-07 | 4.80e-08, 1.18e-07 | 1.023, 1.103 | 0.118 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.1 | 1e-3 | 2.96e-05, 6.12e-05 | 2.98e-05, 6.40e-05 | 1.007, 1.046 | 0.064 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.1 | 1e-4 | 4.99e-06, 1.05e-05 | 5.07e-06, 1.10e-05 | 1.016, 1.048 | 0.110 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.1 | 1e-5 | 4.24e-07, 9.63e-07 | 4.35e-07, 1.06e-06 | 1.026, 1.101 | 0.106 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 0.1 | 1e-6 | 4.69e-08, 1.07e-07 | 4.91e-08, 1.18e-07 | 1.047, 1.103 | 0.118 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 1 | 1e-3 | 2.95e-05, 6.12e-05 | 2.97e-05, 6.41e-05 | 1.007, 1.047 | 0.064 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 1 | 1e-4 | 4.98e-06, 1.05e-05 | 5.05e-06, 1.10e-05 | 1.014, 1.048 | 0.110 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 1 | 1e-5 | 4.23e-07, 9.63e-07 | 4.33e-07, 1.06e-06 | 1.024, 1.101 | 0.106 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-real | 1 | 1e-6 | 4.68e-08, 1.07e-07 | 4.85e-08, 1.19e-07 | 1.036, 1.112 | 0.119 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-3 | 2.74e-05, 5.88e-05 | 2.75e-05, 6.02e-05 | 1.004, 1.024 | 0.060 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-4 | 4.56e-06, 1.04e-05 | 4.62e-06, 1.08e-05 | 1.013, 1.038 | 0.108 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-5 | 3.88e-07, 9.55e-07 | 3.99e-07, 1.05e-06 | 1.028, 1.099 | 0.105 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.01 | 0 + 0.01i | 1e-6 | 4.12e-08, 1.06e-07 | 4.32e-08, 1.15e-07 | 1.049, 1.085 | 0.115 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-3 | 2.77e-05, 5.88e-05 | 2.78e-05, 6.02e-05 | 1.004, 1.024 | 0.060 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-4 | 4.61e-06, 1.04e-05 | 4.67e-06, 1.08e-05 | 1.013, 1.038 | 0.108 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-5 | 3.92e-07, 9.55e-07 | 4.03e-07, 1.05e-06 | 1.028, 1.099 | 0.105 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-0.1 | 0 + 0.1i | 1e-6 | 4.17e-08, 1.06e-07 | 4.37e-08, 1.15e-07 | 1.048, 1.085 | 0.115 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-3 | 3.02e-05, 5.88e-05 | 3.02e-05, 6.01e-05 | 1.000, 1.022 | 0.060 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-4 | 5.02e-06, 1.04e-05 | 5.08e-06, 1.08e-05 | 1.012, 1.038 | 0.108 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-5 | 4.27e-07, 9.54e-07 | 4.38e-07, 1.05e-06 | 1.026, 1.101 | 0.105 | 2:i2,3:i2,4:i2,5:i2 |
+| w1-yukawa-1 | 0 + 1i | 1e-6 | 4.54e-08, 1.06e-07 | 4.95e-08, 1.15e-07 | 1.090, 1.085 | 0.115 | 2:i2,3:i2,4:i2,5:i2 |
+Worst ratio 1.112 (w1-real kD 1 ε 1e-6); worst error 0.264 ε (clusters-yukawa-0.01 kD 0 + 0.01i ε 1e-6); 48 cases.
+
+</details>
+
+<details><summary>NEON (the M6): the level scan at 10⁻⁶</summary>
+
+| case | kD | level | iprec 1 ÷ Rotation (φ, ∇φ) | iprec 2 | iprec 3 |
+| --- | --- | ---: | --- | --- | --- |
+| clusters-real | 0.01 | 2 | 22.008, 1.004 | 1.001, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 3 | 1.364, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 4 | 13.771, 1.025 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 5 | 54.311, 2.050 | 0.996, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.01 | 6 | 122.780, 6.888 | 0.982, 0.992 | 1.001, 1.000 |
+| clusters-real | 0.01 | 7 | 207.207, 17.220 | 1.021, 0.988 | 1.004, 1.012 |
+| clusters-real | 0.01 | 8 | 17.632, 3.191 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 2 | 23.037, 1.004 | 1.001, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 3 | 1.377, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 4 | 13.900, 1.025 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 5 | 54.569, 2.050 | 0.996, 1.000 | 1.000, 1.000 |
+| clusters-real | 0.1 | 6 | 122.909, 6.888 | 0.982, 0.992 | 1.003, 1.000 |
+| clusters-real | 0.1 | 7 | 207.207, 17.220 | 1.021, 0.988 | 1.004, 1.012 |
+| clusters-real | 0.1 | 8 | 17.632, 3.187 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 2 | 25.193, 1.004 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 3 | 1.311, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 4 | 9.730, 1.025 | 0.999, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 5 | 56.684, 2.050 | 0.997, 1.000 | 1.000, 1.000 |
+| clusters-real | 1 | 6 | 125.578, 6.888 | 0.982, 0.992 | 1.001, 1.000 |
+| clusters-real | 1 | 7 | 208.226, 17.220 | 1.021, 0.988 | 1.004, 1.012 |
+| clusters-real | 1 | 8 | 17.738, 3.187 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 2 | 25.905, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 3 | 1.438, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 4 | 11.333, 1.018 | 0.990, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 5 | 49.048, 1.814 | 0.990, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 6 | 106.667, 5.730 | 0.990, 0.989 | 1.000, 1.000 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 7 | 177.143, 13.686 | 1.010, 0.971 | 1.000, 1.007 |
+| clusters-yukawa-0.01 | 0 + 0.01i | 8 | 6.276, 1.391 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 2 | 24.095, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 3 | 1.438, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 4 | 11.238, 1.018 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 5 | 48.857, 1.810 | 0.990, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 6 | 105.714, 5.730 | 0.990, 0.989 | 1.000, 1.000 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 7 | 177.143, 13.686 | 1.010, 0.971 | 1.000, 1.007 |
+| clusters-yukawa-0.1 | 0 + 0.1i | 8 | 6.276, 1.391 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 2 | 16.887, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 3 | 2.906, 1.000 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 4 | 11.698, 1.015 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 5 | 46.038, 1.781 | 1.000, 1.000 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 6 | 104.717, 5.620 | 1.000, 0.989 | 1.000, 1.000 |
+| clusters-yukawa-1 | 0 + 1i | 7 | 175.472, 13.504 | 1.019, 0.971 | 1.009, 1.007 |
+| clusters-yukawa-1 | 0 + 1i | 8 | 6.274, 1.387 | 1.000, 1.000 | 1.000, 1.000 |
+| w1-real | 0.01 | 2 | 255.864, 8.523 | 1.006, 1.000 | 1.000, 1.000 |
+| w1-real | 0.01 | 3 | 324.094, 16.822 | 1.004, 0.991 | 1.000, 1.000 |
+| w1-real | 0.01 | 4 | 251.599, 32.243 | 1.019, 1.019 | 1.019, 1.065 |
+| w1-real | 0.01 | 5 | 181.237, 38.972 | 1.006, 1.093 | 1.004, 1.103 |
+| w1-real | 0.1 | 2 | 234.542, 7.850 | 1.017, 1.000 | 1.000, 1.000 |
+| w1-real | 0.1 | 3 | 328.358, 16.916 | 1.011, 0.991 | 1.000, 1.000 |
+| w1-real | 0.1 | 4 | 251.599, 32.243 | 1.021, 1.019 | 1.019, 1.065 |
+| w1-real | 0.1 | 5 | 181.237, 38.972 | 1.009, 1.093 | 1.004, 1.103 |
+| w1-real | 1 | 2 | 213.462, 6.336 | 1.002, 1.000 | 1.000, 1.000 |
+| w1-real | 1 | 3 | 305.556, 19.439 | 0.991, 0.991 | 1.000, 1.000 |
+| w1-real | 1 | 4 | 243.590, 31.869 | 1.024, 1.028 | 1.017, 1.065 |
+| w1-real | 1 | 5 | 172.222, 36.822 | 1.015, 1.103 | 1.002, 1.103 |
+| w1-yukawa-0.01 | 0 + 0.01i | 2 | 296.117, 9.811 | 1.007, 1.000 | 1.000, 1.000 |
+| w1-yukawa-0.01 | 0 + 0.01i | 3 | 378.641, 18.679 | 1.017, 0.991 | 1.000, 1.000 |
+| w1-yukawa-0.01 | 0 + 0.01i | 4 | 262.136, 32.547 | 1.034, 1.047 | 1.022, 1.066 |
+| w1-yukawa-0.01 | 0 + 0.01i | 5 | 175.971, 35.660 | 1.010, 1.057 | 1.005, 1.047 |
+| w1-yukawa-0.1 | 0 + 0.1i | 2 | 278.177, 9.189 | 1.007, 1.000 | 1.000, 1.000 |
+| w1-yukawa-0.1 | 0 + 0.1i | 3 | 359.712, 18.113 | 1.014, 0.991 | 1.000, 1.000 |
+| w1-yukawa-0.1 | 0 + 0.1i | 4 | 256.595, 32.075 | 1.034, 1.047 | 1.019, 1.066 |
+| w1-yukawa-0.1 | 0 + 0.1i | 5 | 173.861, 35.377 | 1.007, 1.057 | 1.005, 1.047 |
+| w1-yukawa-1 | 0 + 1i | 2 | 303.965, 9.623 | 1.018, 1.000 | 1.000, 1.000 |
+| w1-yukawa-1 | 0 + 1i | 3 | 486.784, 34.057 | 1.062, 0.991 | 1.000, 1.000 |
+| w1-yukawa-1 | 0 + 1i | 4 | 352.423, 55.849 | 1.040, 1.047 | 1.020, 1.066 |
+| w1-yukawa-1 | 0 + 1i | 5 | 149.780, 32.547 | 1.009, 1.057 | 1.002, 1.047 |
+
+</details>
+
+### 10.5 A22: the diagonal form's worst box
+
+`ch6-1i-runs.sh a22` (Kathleen 693934): W1@16 (W1 at 10⁵, 16 points per leaf) at kD = 500 + 3i, the constant density
+(CH5.4b1's window case), ε = 10⁻⁸, `helmholtz_boxes --study levels` with the form off and on, AVX-512 and AVX2 (`--p2p
+avx2`). A22's case reproduced on both classes, the same to the digits shown: the worst box 12.52 ε (∇φ) with the form off,
+**65.50 ε** with it on, within §9.1's 100 ε. **The level and class**: level 5 (the deepest with V pairs, the form on 25 of
+its 34 classes) carries 0.99 of the error at the worst box (cell (63, 32, 32), the centre of a domain face, 8 targets) and
+0.986 of ∇φ's Σ|e|² over the reference's targets; with the form off the same box's error is level 5's waves'. With the form on,
+∇φ's ℓ2 over the reference's targets is 3.47·10⁻⁹ against 1.29·10⁻⁹ off (both within ε): its error concentrates on face boxes
+with few targets.
+`tools/helmholtz/tasks/ch5-4-tables.py form` now prints the box ratio (on CH5.4b1's runs: 5.9 at the most, this case).
+Within the bound; no change proposed.
+
+| class | the form | §9.1 φ, ∇φ | all φ, ∇φ | worst box / ε φ, ∇φ | each level's share of ∇φ (M2L) |
+| --- | --- | --- | --- | --- | --- |
+| AVX-512 | off | 1.84e-11, 7.60e-10 | 2.30e-11, 1.29e-9 | 0.19, 12.52 | 2 RCR (0.026); 3 RCR (0.036); 4 waves (0.035); 5 waves (0.892) |
+| AVX-512 | on (the default) | 1.62e-11, 7.84e-10 | 5.09e-11, 3.47e-9 | 1.00, 65.50 | 2 diagonal 32/34 (0.004); 3 diagonal 32/34 (0.005); 4 diagonal 29/34 (0.002); 5 diagonal 25/34 (0.986) |
+| AVX2 | off | 1.84e-11, 7.60e-10 | 2.30e-11, 1.29e-9 | 0.19, 12.52 | 2 RCR (0.026); 3 RCR (0.036); 4 waves (0.035); 5 waves (0.892) |
+| AVX2 | on (the default) | 1.62e-11, 7.84e-10 | 5.09e-11, 3.47e-9 | 1.00, 65.50 | 2 diagonal 32/34 (0.004); 3 diagonal 32/34 (0.005); 4 diagonal 29/34 (0.002); 5 diagonal 25/34 (0.986) |
+
 ## Reproduction
 
 ```sh
@@ -2431,5 +2984,12 @@ HWLOC_COMPONENTS=-darwin FMM3D_ROOT=<archive>/m6/runs/ch9-1d/fmm3d-cache tools/h
 # The tables (each machine's steps copied into one directory, merged/):
 T=tools/helmholtz/ch9-1c-tables.py; G=<archive>/kathleen/runs/ch9-1d/grid
 python3 $T compare <merged> --machine K --grid-dir $G   # and splits, accuracy, levels, memory, laplace, fft, flagged
-python3 $T nodes 1=<one node> 2=<nodes2> 4=<nodes4>; python3 $T trace <trace dir>
+python3 $T nodes 1=<one node> 2=<nodes2> 4=<nodes4>; python3 $T trace <trace dir>; python3 $T b16 <merged>
+# CH9.1d2 (§10): Kathleen, the grid on 4 nodes, then the rows; locust detached; the M6:
+tools/kathleen/submit.sh --qos=small --nodes=4 --time=06:00:00 … -- run.sbatch '<the builds>' "tools/helmholtz/tasks/ch9-1d-runs.sh $R/runs/ch9-1d d2-grid"
+tools/kathleen/submit.sh … -- run.sbatch "tools/helmholtz/tasks/ch9-1d-runs.sh $R/runs/ch9-1d d2-ck"   # and d2-yk d2-cross d2-laplace
+GATE=1 SPLITS=4x18 GRID_DIR=/data/ucahtbe/runs/ch9-1d/k/grid tools/helmholtz/tasks/ch9-1d-runs.sh /data/ucahtbe/runs/ch9-1d/l2 d2-ck d2-yk d2-cross d2-laplace
+HWLOC_COMPONENTS=-darwin FMM3D_ROOT=<archive>/m6/runs/ch9-1d/fmm3d-cache tools/helmholtz/tasks/ch9-1d-runs.sh <archive>/m6/runs/ch9-1d m6-d2
+tools/kathleen/submit.sh … -- run.sbatch "tools/helmholtz/tasks/ch6-1i-runs.sh $R/runs/ch6-1i fmm scan a22"   # and on the M6: fmm scan
+python3 $T boxes <M6 m6> --cross-dir <Kathleen merged2>; python3 tools/helmholtz/tasks/ch5-4-tables.py form <CH5.4b1's dirs>
 ```
