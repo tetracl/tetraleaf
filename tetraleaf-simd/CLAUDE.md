@@ -15,7 +15,7 @@ Map (kernel: task, contract, tests):
 - `LeafKernel`, `LeafScratch` (`arch::leaf`): CH4.9c, Laplace's P2M (charges, dipoles) and L2P over a leaf's
   points as lanes: the harmonics and L2P `tetraleaf_ref::leaf`'s operations per lane (L2P its bits), P2M into
   16 fixed partials (`PARTIALS`; every ISA the same bits, the reference's to the order of the sums),
-  `tests/leaf.rs`. The layer's `div` is theirs.
+  `tests/leaf.rs`. The layer's `div` is theirs. No closure over the layer in its bodies (CH4.9d, below).
 - `DiagonalKernel` (`arch::diagonal`, `ComplexSimd` per vector ISA): CH4.2d, the diagonal form's product
   (`gemm_acc`'s chain) and pair (num-complex's `g + w * f`), bit for bit the scalar loops, `tests/diagonal.rs`.
 - `exp::exp_slice` (`arch::exp`): CH2.4a, §4.9, `tests/exp`. `sincos::sincos_slice`: CH3.4a, §4.11.
@@ -215,8 +215,15 @@ Map (kernel: task, contract, tests):
   (Helmholtz CH9.0c1, K = 1; whole blocks, then the tail; every entry point in the record): real
   moments at real k, f32 φ, f32 φ and ∇φ, f64 φ, f64 φ and ∇φ: NEON 71/71, 125/127, 96/91,
   143/138; AVX2 86/82, 155/153, 108/106, 177/178; AVX-512 79/61, 105/104, 97/72, 116/115.
-  The entry points are crate-private, so in a release rlib their symbols carry ` (.llvm.N)`; inspect the linked test binary. From the
-  repository root:
+  The entry points are crate-private, so in a release rlib their symbols carry ` (.llvm.N)`; inspect the linked test binary.
+  A body (`#[inline(always)]`, no target features) never passes a closure that calls the layer to `core::array::from_fn`
+  or `map`, nor calls one several times: the closure inherits no feature, and where LLVM does not inline it, it is a
+  function without the ISA's features whose every intrinsic is a call. The loop check misses it (the calls sit in that
+  function, not in the entry point); `tools/entry_points.py calls <binary>...` lists every function that calls an
+  intrinsic out of line and the entry points reaching it. On x86_64 L2P's gradient contractions ran so until Helmholtz
+  CH4.9d (1.01–1.07× the scalar reference on AVX-512); NEON's intrinsics are the baseline and inline anywhere. After CH4.9d
+  it still lists, on AVX2 and AVX-512, the block set-ups of `p2p_many` and of the Helmholtz family's P2P (charges and
+  dipoles), and AVX-512's `load3` in L2P with gradients (CHA.24). The commands, from the repository root:
 
   ```sh
   # Build the release test binaries; cargo prints their paths ("Executable ...").

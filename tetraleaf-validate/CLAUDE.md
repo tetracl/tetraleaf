@@ -31,7 +31,7 @@ added, in the task record that added it and in its report under `results/` (Lapl
   `device_examples` (feature `gpu`, Helmholtz CHA.4).
 - MPI-free examples: `accuracy`, `timing`, `tables`, `plane_wave_parts`, `helmholtz_m2l`, `helmholtz_table_build`,
   `helmholtz_rcr_pair`, `helmholtz_conversions`, `helmholtz_leaf`, `helmholtz_yukawa_pairs`,
-  `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`.
+  `helmholtz_diagonal_pairs`, `helmholtz_dipole_p2p`, `laplace_leaf`.
 
 ## Rules
 - `publish = false`. No library crate depends on this crate, not even as a dev-dependency (it depends
@@ -142,7 +142,8 @@ Laplace (records in `docs/phaseN/`, reports in `results/`):
 - Calibration of p and the leaf size (C3.4; leaf rule Phase 3S T7): `calibration`; `calibrate`,
   `p2p_fmm`.
 - P2P kernels (Phase 3S C3S.6; device rows Phase 4 T6; `--isa` Phase 6 T6): `p2p_kernels`,
-  `p2p_device`; `tests/p2p_kernels.rs`.
+  `p2p_device`; `tests/p2p_kernels.rs`. The leaf kernels against the reference per point, one thread, L2P bit-checked first
+  (Helmholtz CH4.9d): `laplace_leaf`; `tools/helmholtz/tasks/ch4-9d-runs.sh`, `ch4-9d-tables.py`.
 - Device kernels and the device FMM (Phase 4 T5–T13, Phase 4S T7, Phase 6 T7; `results/phase4-m3max.md`,
   docs/design/device-path.md §18): `device_fmm`, `peaks`; the device examples; `tests/device_fmm.rs`
   (feature `cuda`; `cpu` until Helmholtz CHA.19). Helmholtz CH7.5c: `layout_sweep`'s part `planewave`; CH7.5e: its part `auto` (the device

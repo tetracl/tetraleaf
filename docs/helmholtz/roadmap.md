@@ -1684,3 +1684,10 @@ item is removed only where the task names it.
   4 and 8 ranks 3,410 and 3,291 s), and past 30 min oversubscribed on the M6. *Done when:* its cases trimmed or split so that a
   by-hand run at 2, 4 and 8 ranks fits a stated bound, or the bound and tetraleaf-exec `CLAUDE.md`'s instruction updated to what it
   takes. *Needs:* none. *Machines:* Kathleen (correctness). Off the lanes.
+- [ ] **CHA.24 Intrinsics out of line on x86.** Added at CH4.9d (its record, "The cause"): a closure over the vector layer in
+  an `#[inline(always)]` body (through `core::array::from_fn` or `map`) inherits no target feature, and where LLVM does not
+  inline it every intrinsic is a call; that was L2P's cause on AVX2 and AVX-512. `tetraleaf-simd/tools/entry_points.py calls`
+  still lists, after CH4.9d, the block set-ups of `p2p_many` and of the Helmholtz family's P2P (charges, dipoles) on AVX2 and
+  AVX-512 and AVX-512's `load3` (L2P with gradients). *Done when:* each measured (per call against the kernel's work) and
+  removed where it costs, the list empty or each remaining entry named with its cost; Laplace's `p2p_many` under constraint 1
+  (its bits unchanged, D9). *Needs:* none. *Machines:* Kathleen. Off the list.
