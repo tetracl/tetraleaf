@@ -166,12 +166,22 @@ constraint 1's Laplace protection); `cargo deny --locked check licenses` (rayon 
   1.4–2.1 % slower (Batched auto/off, Dense, Rotation, PlaneWave; several apart), f32 rows within or faster (Classes,
   Rotation −0.7/−1.7 %); every error equal. The plans are `main`'s (the cube: nothing left out; the threaded plan bit for
   bit), so D9's protocol: the failing rows repeated, then both sides at `-align-loops=64`.
+- D9, first set (B fe36686a/90fffafb): Kathleen job 693844 (node-c11b-029/030, 23:15–23:50): the build column 2.49–2.65 →
+  0.71–0.86 s (passes every row); the evaluation 2.4–8.5 % slower on f32 Classes and Rotation and f64 Batched, Classes, Dense,
+  Rotation (apart); locust (above) 1.4–2.1 % on the f64 rows. The plans are `main`'s; the cause read as where the threaded
+  build left the plan's arrays (the first range's buffers, a pool thread's arena): 0debc290 joins every range into buffers of
+  the calling thread and finishes the levels there (bit for bit; the MPI subset at 1, 2, 4 ranks passed).
+- D9, second set (B 0debc290): locust (23:55–00:16, gate others ≤ 4 %): every row within the spread but Rotation, f32 +0.7 %
+  and f64 +2.1 % (apart); the build column passes. Kathleen job 693849 (00:03–00:37): Batched and PlaneWave rows within, f32
+  Classes +6.8 %, f64 Classes +4.6 %, Dense +3.7 %, Rotation +2.0 % (apart); the build passes. D9's protocol: those rows at
+  `-align-loops=64` on both sides.
 
 ## Pending runs
-- Kathleen job 693844 (`small`, 2 nodes; pending since 22:47): D9 host, A `main` 9390844a, B fe36686a.
-- locust (queued behind group E's D9 and CH9.1d's trace, ~00:25): D9's repeat of the failing f64 rows
-  (`PARTS="auto off dense rotation" PRECISION=f64`), then both sides at `RUSTFLAGS="-C llvm-args=-align-loops=64"` in their own
-  target directories.
+- locust (held; detached from 00:41, log `/data/ucahtbe/logs/group-g-l3.log`): D9 aligned, `RUSTFLAGS="$CARGO_TARGET_…_RUSTFLAGS
+  -C llvm-args=-align-loops=64" TARGET_A=…/main-g/target-aligned TARGET_B=$PWD/target-aligned GATE=1 PARTS=rotation
+  cha-7c-d9.sh /data/ucahtbe/fmm/main-g . /data/ucahtbe/runs/group-g/l-d9-aligned`.
+- Kathleen (`small`, 2 nodes; submitted 00:40): D9 aligned, `PARTS="classes dense rotation"`, the same flags, out
+  `/scratch/scratch/ucahtbe/fmm/runs/group-g/k-d9-aligned`.
 
 ## Follow-ups (for the roadmap at the record step)
 - CH9.1d's B14/B15 Laplace sphere rows (fmm-solo-ch9-1d, 2026-12-18: the build at p = 8 2.75× p = 12's on Kathleen 4 × 10, the
