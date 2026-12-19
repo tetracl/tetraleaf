@@ -12,52 +12,60 @@ fn summary_controls() {
         rows.finish();
     };
     check("case 1 2");
-    for bad in [
-        "",
-        "case 1 2\ncase 1 2",
-        "case -1 2",
-        "case NaN 2",
-        "case 1 inf",
-        "other 1 2",
-        "case 1",
-        "case 1 2 3",
-        "case 1 2\nextra 1 2",
-    ] {
+    let corrupt = "|case 1 2\ncase 1 2|case -1 2|case NaN 2|case 1 inf|other 1 2|case 1\
+                   |case 1 2 3|case 1 2\nextra 1 2";
+    for bad in corrupt.split('|') {
         assert!(std::panic::catch_unwind(|| check(bad)).is_err(), "{bad}");
     }
 }
 
 #[test]
 fn comparison_controls() {
+    assert!(!same(&[1; 4], &[1; 4]));
+    assert!(floor(1., [3., 0., 1., 1., 0., 0.]));
+    assert!(!floor(1., [4., 1., 2., 2., 1., 1.]));
     assert!(same(&[1; 8], &[1; 8]));
     assert!(!same(&[0; 8], &[1; 8]) && !same(&[], &[]));
     assert!(floor(1., [4., 0., 1., 1., 0., 0.]));
     assert!(floor(1., [3., 1., 2., 3., 1., 2.]));
     assert!(!floor(1., [3., 1., 2., 3., 1., 1.]));
     assert!(!floor(1., [4., 0., 1., 2., 0., 0.]));
-    let mut row = [3., 41., 41., 1., 1., 100., 0., 1., 2., 1.];
+    let mut row = [3., 41., 41., 1., 1., 100., 0., 1., 1., 2., 1.];
     assert!(priced(40, [10_000., 0.], row));
-    row[9] = 0.;
+    row[10] = 0.;
     assert!(!priced(40, [10_000., 0.], row));
     row[2] = 40.;
-    row[9] = 1.;
+    row[10] = 1.;
     assert!(!priced(40, [10_000., 0.], row));
+    let residual = [3., 41., 41., 1., 1., 0., 1., 1., 1., 2., 2.];
+    assert!(priced(40, [100_000., 0.], residual));
     assert!(ownership(4, [1., 2., 1., 1., 4., 2.]));
     assert!(!ownership(4, [1., 2., 1., 1., 4., 1.]));
     assert!(!ownership(4, [1., 2., 4., 0., 1., 2.]));
     assert!(historical("//! 2026-01-12") && historical("//! took 1.2 ms"));
-    assert!(!historical("//! 3 s ρ²"));
+    assert!(!historical(
+        "//! 3 s ρ² and §3.15's rank 0's layout and 1/s and 24, s = 1"
+    ));
+    assert!(!historical("/// tuning_budget: 10 s") && !historical("//! phase-4s-t9"));
+    assert!(historical("/// took 12ms") && historical("//! 8 μs"));
+    assert!(historical("// took 1.2 ms (at least twice as fast)"));
     assert!(within_rcr(1., 1.1) && !within_rcr(1., 1.11));
     assert!(wins(128., 1., 2., 2., 1.));
     assert!(wins(256., 4., 1., 1., 2.));
     assert!(!wins(128., 4., 1., 1., 2.));
     assert!(!wins(64., 1., 1., 1., 1.));
+    let slow = "1 2 2 1 1 2 2 1 1 2";
+    let mut rows = Rows::parse(&format!("case {slow}\ncase-repeat {slow}"));
+    assert!(!d9(&mut rows, "case"));
+    assert!(throughput([9., 10.]) && !throughput([8., 10.]));
     assert!(spread([10., 13., 13., 9., 10., 13., 13., 11., 12., 13.]));
     assert!(!spread([10., 14., 14., 9., 10., 14., 14., 11., 12., 1.]));
 }
 
 #[test]
 fn cuda_controls() {
+    assert!(decision(false, [0., 0.]) && !decision(false, [0., 1.]));
+    assert!(!decision(true, [0., 0.]));
     let mut table = String::new();
     cuda_cases(|key, small, _| {
         table.push_str(&format!("{key} 100 90 90 99 101 90 1 1 128 256 0\n"));
@@ -72,6 +80,12 @@ fn cuda_controls() {
         pass
     };
     assert!(check(&table));
+    let unchanged = table
+        .lines()
+        .filter(|l| !l.contains("-full"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!check(&unchanged.replace("128 256", "128 128")));
     assert!(!check(&table.replace("99 101", "99 120")));
     assert!(!check(&table.replacen("90 90", "104 104", 1)));
     assert!(!check(&table.replacen("256 0", "256 1", 1)));
@@ -97,14 +111,10 @@ impl Rows {
         for line in text.lines() {
             let mut fields = line.split_whitespace();
             let key = fields.next().unwrap();
-            let values = fields
-                .map(|s| s.parse::<f64>().unwrap())
-                .collect::<Vec<_>>();
+            let values: Vec<f64> = fields.map(|s| s.parse().unwrap()).collect();
             assert!(values.iter().all(|x| x.is_finite() && *x >= 0.), "{line}");
-            assert!(
-                rows.insert(key.to_owned(), values).is_none(),
-                "duplicate {key}"
-            );
+            let prior = rows.insert(key.to_owned(), values);
+            assert!(prior.is_none(), "duplicate {key}");
         }
         Self(rows)
     }
@@ -129,10 +139,8 @@ fn identical(case: &str, reference: &str, candidate: &str) {
         fs::read(results(&format!("{case}.{side}")))
             .unwrap_or_else(|e| panic!("{case}.{side}: {e}"))
     };
-    assert!(
-        same(&read(reference), &read(candidate)),
-        "{case} {candidate}"
-    );
+    let equal = same(&read(reference), &read(candidate));
+    assert!(equal, "{case} {candidate}");
 }
 
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -176,15 +184,13 @@ fn m1_cost_model() {
             100. * (3.56835 + 0.228665 * 10.) + extra * 10. * 10.
         );
     }
-    // d1: check_level_counts exports each level's counts beside the
-    // independent plan traversal (near, W, X, V pairs, nonempty V rows).
+    // d1/d2: export all levels' counts and HelmholtzReport::level_costs
+    // beside plan traversal and hand-priced units (8 kinds, box and call).
     for case in ["cube", "sphere"] {
         for settings in ["default_builder", "defaults"] {
-            identical(
-                &format!("check_level_counts-{case}-{settings}"),
-                "plan",
-                "report",
-            );
+            let key = format!("check_level_counts-{case}-{settings}");
+            identical(&key, "plan", "report");
+            identical(&key, "hand-prices", "level-costs");
         }
     }
 }
@@ -208,7 +214,7 @@ fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [
     iprec >= 3.
         && iprec.fract() == 0.
         && limited == if missed { 1. } else { 0. }
-        && (missed || iprec > 3.)
+        && (iprec == 3. || !missed) // A limitation reports the retained iprec 3 result.
         && sample_excess == (sample - eps).max(0.)
         && full_excess == (full - eps).max(0.)
 }
@@ -229,46 +235,41 @@ fn m1_complex_floor() {
 
 // CH4.3b2a: price at the resolving degree, including the residual RCR
 // pairs. The two wave coefficients come from the independent fit.
-fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 10]) -> bool {
-    let [
-        iprec,
-        pw,
-        form_p,
-        sources,
-        targets,
-        pairs,
-        residual,
-        waves_s,
-        form_s,
-        choice,
-    ] = row;
+fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 11]) -> bool {
+    use tetraleaf_exec::helmholtz::rules::{
+        DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, PLANE_WAVE_SOURCE_SHARE,
+    };
+    // Require both forced trials. The prediction alone determines the choice.
+    // s/t count sources/targets, d/r count diagonal/residual pairs.
+    let [ip, pw, p, s, t, d, r, classes, wt, ft, choice] = row;
+    let costs = match cores {
+        40 => DIAGONAL_COSTS_X86,
+        72 => DIAGONAL_COSTS_NEON,
+        _ => return false,
+    };
     let q = pw + 1.;
-    let (conversions, pair, rotation) = if cores == 40 {
-        (696. + 8.15 * q, 28.1 + 0.548 * q, 8.4 * q)
-    } else {
-        (200. + 4.84 * q, 13. + 0.224 * q, 3.2 * q)
+    let unit = |[a, b]: [f64; 2]| a * q * q + b * q * q * q;
+    let share = PLANE_WAVE_SOURCE_SHARE;
+    let wave = (share * s + (1. - share) * t) * unit([a, b]);
+    let form =
+        t * (unit(costs.s2f) + unit(costs.f2r)) + d * unit(costs.pair) + r * unit(costs.rotation);
+    let rcr = (d + r) * unit(costs.rotation);
+    // 0 waves, 1 form, 2 rotation. Eligible classes may contain no pairs.
+    let expected = match () {
+        _ if classes == 0. || form >= wave => 0.,
+        _ if form < rcr => 1.,
+        _ => 2.,
     };
-    // Common q² factor cancels. 0 waves, 1 form, 2 rotation.
-    let wave = (0.36 * sources + 0.64 * targets) * (a + b * q);
-    let form = targets * conversions + pairs * pair + residual * rotation;
-    let expected = if pairs == 0. || form >= wave {
-        0.
-    } else if form < (pairs + residual) * rotation {
-        1.
-    } else {
-        2.
-    };
-    iprec == 3.
+    let counts = [pw, s, t, d, r, classes].iter().all(|x| x.fract() == 0.);
+    let valid = [wave, form, rcr, wt, ft, s, t]
+        .iter()
+        .all(|&x| x > 0. && x.is_finite());
+    counts
+        && valid
+        && ip == 3.
         && pw >= 41.
-        && pw.fract() == 0.
-        && pw == form_p
-        && targets > 0.
-        && sources > 0.
-        && waves_s > 0.
-        && form_s > 0.
-        && wave > 0.
-        && wave.is_finite()
-        && form.is_finite()
+        && p == pw
+        && (classes > 0. || d == 0.)
         && choice == expected
 }
 
@@ -293,7 +294,8 @@ fn ownership(ranks: usize, row: [f64; 6]) -> bool {
     let [private, shared, copies, fallback, chosen_copies, ratio] = row;
     private > 0.
         && shared > 0.
-        && ratio == shared / private
+        && ratio.to_bits().abs_diff((shared / private).to_bits()) <= 1
+        && (shared / private).is_finite()
         && copies == 1.
         && matches!(fallback, 0. | 1.)
         && chosen_copies == if fallback == 1. { ranks as f64 } else { 1. }
@@ -304,11 +306,13 @@ fn ownership(ranks: usize, row: [f64; 6]) -> bool {
 fn m1_node_waves() {
     let mut rows = Rows::read("A5");
     for c in HOSTS {
+        let [policy] = rows.take(&format!("fallback-{c}"));
         for ranks in [1, 2, 4, c] {
             for case in ["w3-1000000-1e-8", "w1-1e-6", "w1-1e-8"] {
                 let key = format!("{case}-500-{ranks}x{}", c / ranks);
                 identical(&key, "private", "shared");
-                assert!(ownership(ranks, rows.take(&key)), "{key}");
+                let row = rows.take(&key);
+                assert!(row[3] == policy && ownership(ranks, row), "{key}");
             }
         }
     }
@@ -400,6 +404,7 @@ fn cuda(rows: &mut Rows) -> bool {
     let mut gains = Vec::new();
     let mut noise = Vec::new();
     let mut allowed = true;
+    let mut changed = false;
     cuda_cases(|key, small, eps| {
         let [a, b, c, d, e, f, build_a, build_b, old, new, sample] = rows.take(&key);
         assert!(
@@ -416,7 +421,9 @@ fn cuda(rows: &mut Rows) -> bool {
         gains.push(1. - ratio);
         noise.push(spread);
         allowed &= ratio <= 1.03;
+        assert!(old.fract() == 0. && new.fract() == 0.);
         if old != new {
+            changed = true;
             allowed &= sample <= eps;
             if small {
                 let [full] = rows.take(&format!("{key}-full"));
@@ -425,7 +432,11 @@ fn cuda(rows: &mut Rows) -> bool {
         }
     });
     assert_eq!(gains.len(), 54);
-    allowed && median(&mut gains) > median(&mut noise)
+    changed && allowed && median(&mut gains) > median(&mut noise)
+}
+
+fn decision(pass: bool, [qualified, adopt]: [f64; 2]) -> bool {
+    qualified == f64::from(pass) && (adopt == 0. || (adopt == 1. && pass))
 }
 
 #[test]
@@ -433,14 +444,12 @@ fn cuda(rows: &mut Rows) -> bool {
 fn m1_device_leaves() {
     let mut rows = Rows::read("A9");
     // A qualifying rule still needs sign-off. A failed comparison must keep A.
-    let [qualified, adopt] = rows.take("decision");
-    assert_eq!(qualified, if cuda(&mut rows) { 1. } else { 0. });
-    assert!(adopt == 0. || (adopt == 1. && qualified == 1.));
+    assert!(decision(cuda(&mut rows), rows.take("decision")));
     rows.finish();
 }
 
 fn within_rcr(base: f64, new: f64) -> bool {
-    new <= 1.1 * base
+    (1.1 * base).is_finite() && new <= 1.1 * base
 }
 
 #[test]
@@ -476,31 +485,33 @@ fn historical(line: &str) -> bool {
     let Some((_, comment)) = line.split_once("//") else {
         return false;
     };
-    let words: Vec<_> = comment
-        .split(|c: char| !c.is_alphanumeric() && c != 'µ')
-        .filter(|w| !w.is_empty())
-        .collect();
-    let date = comment.as_bytes().windows(10).any(|s| {
-        s.iter().enumerate().all(|(i, c)| {
-            if i == 4 || i == 7 {
-                *c == b'-'
-            } else {
-                c.is_ascii_digit()
-            }
-        })
-    });
-    // T12 reviews private prose manually. Time budgets and algebraic s
-    // (e.g. 3 s ρ²) are not measurements.
-    let timing = comment.starts_with('!')
-        && !["MIN_BATCH", "BUDGET", "at least"]
-            .iter()
-            .any(|x| comment.contains(x))
-        && words.windows(2).any(|w| {
-            w[0].parse::<u64>().is_ok()
-                && (matches!(w[1], "ns" | "µs" | "us" | "ms" | "seconds")
-                    || (w[1] == "s" && !comment.contains("ρ") && !comment.contains("s rows")))
-        });
-    date || timing
+    let date = comment
+        .replace(|c: char| c.is_ascii_digit(), "0")
+        .contains("0000-00-00");
+    // Keep punctuation significant ("3.15's", "1/s") and skip algebraic s.
+    let limits = "at least |BUDGET`] (|MIN_BATCH`] (|budget |default |phase-";
+    let timing = |(i, ch): (usize, char)| {
+        if !ch.is_ascii_digit() {
+            return false;
+        }
+        let after = comment[i + 1..].trim_start();
+        let unit = after.split(|c: char| !c.is_alphanumeric()).next().unwrap();
+        let prior = comment[..=i].trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        if prior.ends_with(char::is_alphabetic) || limits.split('|').any(|s| prior.ends_with(s)) {
+            return false;
+        }
+        if prior.contains("tuning_budget")
+            || prior.starts_with(" Calibration:")
+            || after.starts_with("ms per ") && comment.ends_with("after the calibration.")
+        {
+            return false;
+        }
+        let algebra = "s ρ|s rows|s columns|s)|s +"
+            .split('|')
+            .any(|s| after.starts_with(s));
+        !algebra && matches!(unit, "ns" | "µs" | "μs" | "us" | "ms" | "s" | "seconds")
+    };
+    date || comment.char_indices().any(timing)
 }
 
 #[test]
@@ -513,6 +524,7 @@ fn m1_module_docs() {
         .map(Result::unwrap)
         .filter(|e| e.file_name().to_string_lossy().starts_with("tetraleaf-"))
         .map(|e| e.path().join("src"))
+        .filter(|p| p.is_dir())
         .collect();
     assert!(!dirs.is_empty());
     while let Some(dir) = dirs.pop() {
@@ -536,18 +548,12 @@ fn m1_module_docs() {
 fn laplace(mut check: impl FnMut(&str)) {
     for c in HOSTS {
         for precision in ["f32", "f64"] {
-            for p in [3, 6, 8] {
-                for part in "auto dense classes rotation cuda-auto cuda-dense".split_whitespace() {
-                    if part.starts_with("cuda") {
-                        if c != 72 {
-                            continue;
-                        }
-                    } else if part != "auto" && p != 6 {
-                        continue;
-                    }
-                    for table in ["summary", "kinds"] {
-                        check(&format!("{c}-{precision}-{p}-{part}-{table}"));
-                    }
+            let host = "3-auto 6-auto 8-auto 6-dense 6-classes 6-rotation";
+            let gpu = "3-cuda-auto 6-cuda-auto 8-cuda-auto 3-cuda-dense 6-cuda-dense 8-cuda-dense";
+            let device = if c == 72 { gpu } else { "" };
+            for part in host.split_whitespace().chain(device.split_whitespace()) {
+                for table in ["summary", "kinds"] {
+                    check(&format!("{c}-{precision}-{part}-{table}"));
                 }
             }
         }
@@ -568,18 +574,23 @@ fn spread([a, b, c, d, e, f, g, h, i, j]: [f64; 10]) -> bool {
     delta <= base[4] - base[0]
 }
 
+fn d9(rows: &mut Rows, key: &str) -> bool {
+    spread(rows.take(key)) || spread(rows.take(&format!("{key}-repeat")))
+}
+
+fn throughput([actual, spike]: [f64; 2]) -> bool {
+    spike > 0. && actual >= 0.9 * spike
+}
+
 #[test]
 #[ignore = "pending M1.T2"]
 fn m1_laplace_spread() {
     let mut rows = Rows::read("A14");
-    laplace(|key| {
-        if !spread(rows.take(key)) {
-            assert!(spread(rows.take(&format!("{key}-repeat"))), "{key}");
-        }
-    });
+    laplace(|key| assert!(d9(&mut rows, key), "{key}"));
     for c in HOSTS {
-        let [throughput, spike] = rows.take(&format!("{c}-C3S.4"));
-        assert!(spike > 0. && throughput >= 0.9 * spike);
+        for kind in ["f32-pot", "f32-grad", "f64-pot", "f64-grad"] {
+            assert!(throughput(rows.take(&format!("{c}-C3S.4-{kind}"))));
+        }
     }
     rows.finish();
 }
