@@ -1098,9 +1098,11 @@ grouping, and §4.10's and §4.12's contracts hold per vector unchanged; m = 1 r
 `tests/p2p/helmholtz_many.rs` (the public calls on every ISA) and `src/arch/tests.rs` (every K and VG against the skeleton).
 
 **Groups.** The accumulators are 2 (Helmholtz potential), 8 (with gradients), 1 or 4 (Yukawa) registers per vector and
-target vector, beside the sine and cosine's and the exponential's constants (§4.12): `HELMHOLTZ_VG` = 4 and
-`HELMHOLTZ_VG_GRADIENT` = 2, `YUKAWA_VG` = 4 and `YUKAWA_VG_GRADIENT` = 2 on every vector ISA, K = 1
-(`HELMHOLTZ_K`, `YUKAWA_K`); the cost per pair is measured by `tetraleaf-validate`'s `p2p_blocks` (the report). The scalar
+target vector, beside the sine and cosine's and the exponential's constants (§4.12). Groups of 8 vectors, with and
+without gradients (`HELMHOLTZ_VG`, `HELMHOLTZ_VG_GRADIENT`, `YUKAWA_VG`, `YUKAWA_VG_GRADIENT` = 8 on every vector ISA,
+K = 1: `HELMHOLTZ_K`, `YUKAWA_K`), measured against (4, 2) and (8, 4) by `tetraleaf-validate`'s `p2p_blocks` on AVX2,
+AVX-512 and NEON: with gradients the group spills its accumulators, yet forming the shared values once for 8 vectors
+instead of 4 times costs less (the report §2). The scalar
 path forms the reference's term once per pair and adds every vector's as the one-vector loop does.
 
 ## 5. The crate `tetraleaf-simd`

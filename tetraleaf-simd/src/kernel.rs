@@ -370,8 +370,8 @@ impl<T: SimdScalar> P2pKernel<T> {
     /// gradient's factors) once and then gives every vector exactly the steps
     /// `evaluate_helmholtz` gives it, in source order (design §4.14). Every guarantee of
     /// `evaluate_helmholtz`, its accuracy contract included, therefore holds per vector. The
-    /// vector kernels hold a group of vectors in registers (each ISA's `HELMHOLTZ_VG`, with
-    /// gradients `HELMHOLTZ_VG_GRADIENT`); one vector runs `evaluate_helmholtz` itself.
+    /// vector kernels hold a group of up to 8 vectors (the ISAs' group constants, with and without
+    /// gradients); one vector runs `evaluate_helmholtz` itself.
     ///
     /// # Panics
     ///
