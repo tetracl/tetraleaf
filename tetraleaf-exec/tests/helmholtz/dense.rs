@@ -20,9 +20,9 @@
 
 use tetraleaf_exec::geometry::Domain;
 use tetraleaf_exec::helmholtz::rules::{
-    DEFAULT_DENSE_BUDGET, M2L_MIN_BLOCK_TARGETS, auto_batched_max_degree, auto_batched_min_columns,
-    auto_m2l_mul_add, auto_yukawa_batched_max_degree, auto_yukawa_batched_min_columns,
-    batched_block_targets,
+    AUTO_BATCHED_MIN_TARGETS, DEFAULT_DENSE_BUDGET, M2L_MIN_BLOCK_TARGETS, auto_batched_max_degree,
+    auto_batched_min_columns, auto_m2l_mul_add, auto_yukawa_batched_max_degree,
+    auto_yukawa_batched_min_columns, batched_block_targets,
 };
 use tetraleaf_exec::helmholtz::{
     ChargeKind, Densities, HelmholtzM2l, HelmholtzOperator, LevelShape, Wavenumber,
@@ -875,10 +875,13 @@ fn auto_reads_the_level_shapes() {
     assert!((2..LEVELS).all(|l| none.m2l_on(l) == HelmholtzM2l::Rotation));
     assert_eq!(none.m2l_min_columns(8), 64.0);
     assert!(same_on(&mut none, &mut rotation, 3));
+    // m* = 0: every level of more than one block reaches it; level 2's one box (one block)
+    // runs Rotation whatever m* (Helmholtz CH4.0m).
     let all = named(HelmholtzM2l::Auto)
         .with_m2l_min_columns(Some(vec![0.0; 30]))
         .with_level_shapes(Some(shapes.clone()));
-    assert!((2..LEVELS).all(|l| all.m2l_on(l) == HelmholtzM2l::Batched));
+    assert_eq!(all.m2l_on(2), HelmholtzM2l::Rotation);
+    assert!((3..LEVELS).all(|l| all.m2l_on(l) == HelmholtzM2l::Batched));
     assert_eq!(all.m2l_min_columns(100), 64.0, "beyond the table");
     assert_eq!(
         after.m2l_min_columns(8),
@@ -891,6 +894,29 @@ fn auto_reads_the_level_shapes() {
     assert!((2..LEVELS).all(|l| without.m2l_on(l) == HelmholtzM2l::Batched));
     let batched = named(HelmholtzM2l::Batched).with_level_shapes(Some(shapes));
     assert!((2..LEVELS).all(|l| batched.m2l_on(l) == HelmholtzM2l::Batched));
+}
+
+/// The term's level of one block (Helmholtz CH4.0m): at most 64 boxes never Batched, whatever
+/// m̂ and m*; from 65 boxes Batched exactly where m̂ reaches m*.
+#[test]
+fn a_level_of_one_block_runs_rotation() {
+    assert_eq!(AUTO_BATCHED_MIN_TARGETS, 65);
+    let full = shape(64, 316);
+    assert_eq!(full.batched_columns(), 64.0);
+    assert!(!full.batched_term(0.0));
+    assert!(!full.batched_term(1.0));
+    let coarse = LevelShape {
+        pairs: 3096,
+        targets: 64,
+    };
+    assert!(!coarse.batched_term(0.0));
+    let two = shape(65, 189);
+    let m = two.batched_columns();
+    assert!(m > 1.0, "{m}");
+    assert!(two.batched_term(0.0));
+    assert!(two.batched_term(m));
+    assert!(!two.batched_term(m + 1e-9));
+    assert!(!LevelShape::default().batched_term(0.0));
 }
 
 /// One level shape per level, or a panic.

@@ -48,7 +48,7 @@ use tetraleaf_exec::helmholtz::{
     HelmholtzM2l, LeafVShape, PlaneWavePrecision, Pruning, VAfterPlan, VCosts, VNear, VRaisedPrice,
     Wavenumber, WavenumberKind, WxCosts, WxNear, YukawaLevelShape, YukawaM2lCosts, YukawaVPrice,
 };
-use tetraleaf_exec::operator::Isa;
+use tetraleaf_exec::operator::{Isa, M2L_BLOCK_TARGETS};
 use tetraleaf_octree::PhysicalBox;
 use tetraleaf_tables::helmholtz::plane_wave::Precision;
 use tetraleaf_tables::helmholtz::plane_wave::merge::{
@@ -1023,6 +1023,7 @@ fn check_yukawa_auto_levels(name: &str, fmm: &HelmholtzFmm<'_, f64>) -> Vec<Helm
         let batched = level >= 2
             && level >= fmm.report().pruned_levels()
             && p <= crossover
+            && shapes[level].targets > M2L_BLOCK_TARGETS as u64
             && shapes[level].batched_columns() >= op.m2l_min_columns(p);
         let rule = if batched {
             HelmholtzM2l::Batched
@@ -1103,7 +1104,9 @@ fn check_yukawa_auto_waves(scenario: &Scenario, comm: &SimpleCommunicator) -> (b
         };
         let p = op.base_degree(level);
         let columns = shapes[level].batched_columns();
-        let batched = p <= crossover && columns >= op.m2l_min_columns(p);
+        let batched = p <= crossover
+            && shapes[level].targets > M2L_BLOCK_TARGETS as u64
+            && columns >= op.m2l_min_columns(p);
         let shape = YukawaLevelShape {
             targets: diagonal[level].targets,
             pairs: diagonal[level].pairs(),
