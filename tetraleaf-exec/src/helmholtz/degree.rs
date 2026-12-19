@@ -418,6 +418,10 @@ pub struct DegreeRule {
     /// [`PotentialDegrees::Terms`] in every rule before CH2.3h, so its degrees do not depend on
     /// the outputs asked. [`DegreeRule::for_outputs`] gives the rule a build uses.
     pub potentials: PotentialDegrees,
+    /// The Yukawa term's factor on trees sparser than its calibration's (Helmholtz CH2.3i,
+    /// [`SparseLeaves`]), applied by [`DegreeRule::for_leaves`]; `None` in every rule before CH2.3i.
+    /// The other methods read the rule as given, the term as for a tree at least as dense as n_c.
+    pub sparse: Option<SparseLeaves>,
 }
 
 /// How a rule's degrees read the outputs a build asks for (Helmholtz CH2.3h,
@@ -658,6 +662,52 @@ impl YukawaTerm {
     }
 }
 
+/// Yukawa's term on trees sparser than its calibration's (Helmholtz CH2.3i,
+/// docs/helmholtz/tasks/CH2.3i.md): the term's scale c multiplied by
+///
+/// ```text
+/// max(1, n_c / n̄)^β,
+/// ```
+///
+/// n̄ the mean source points per occupied leaf of the tree (summed over the ranks, the input of
+/// CH2.3g's spacing clause) and n_c the least n̄ of the trees the term was fitted on. The term was
+/// fitted (CH2.3d1, CH2.3d2) on trees of 16 points per leaf and more, whose deepest level with an
+/// M2L lies where the damping relieves it (κ a ≳ 8); with fewer points per leaf that level lies
+/// deeper, at κ a of 2 to 7, and there the constant density's ∇φ needed up to about 25 times the
+/// term's tolerance (W1 at 10⁵ with 2 points per leaf, κD = 1000: level 7 all of the error). A tree
+/// with n̄ ≥ n_c, the defaults' leaves among them, keeps the term as fitted, bit for bit. The factor
+/// reads the tree's counts alone, never the charges (constraint 9), and is applied once, by
+/// [`DegreeRule::for_leaves`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SparseLeaves {
+    /// n_c, the mean points per occupied leaf at and above which the term stands as fitted.
+    pub reference: f64,
+    /// β, the factor's exponent.
+    pub exponent: f64,
+}
+
+impl SparseLeaves {
+    /// max(1, n_c / n̄)^β; 1 where n̄ is not positive (a tree without points, or where no count
+    /// is known).
+    pub fn factor(&self, mean_points: f64) -> f64 {
+        if mean_points > 0.0 {
+            (self.reference / mean_points).max(1.0).powf(self.exponent)
+        } else {
+            1.0
+        }
+    }
+}
+
+/// The default's factor on sparse trees ([`DegreeRule::CALIBRATED`]; Helmholtz CH2.3i,
+/// `tetraleaf-validate/results/helmholtz-ch2-3i.md`): n_c = 3.3, the least n̄ of the term's calibration
+/// trees (W3 at 10⁵ with 16 points per leaf, 3.33), and β = 2.5, which puts W1 at 10⁵ with 2 points per
+/// leaf (n̄ = 1.31) at a factor of 10.1, where the measured need on the constant density at κD = 1000 was
+/// 6–8 (a factor of 4 left its worst box at 133 ε, 8 at 59.7 ε).
+pub const CH2_3I_SPARSE: SparseLeaves = SparseLeaves {
+    reference: 3.3,
+    exponent: 2.5,
+};
+
 impl DegreeRule {
     /// The default rule, calibrated in the full FMM (module documentation), every field a literal
     /// (Helmholtz CHA.5a; review 2026-12-08, P18):
@@ -671,11 +721,13 @@ impl DegreeRule {
     ///   field-norm part of CH5.4b2's term alone, Helmholtz CH2.3h, `helmholtz-group-d.md`; CH5.4b2's
     ///   [`CH5_4B_COMPLEX`] before);
     /// - without gradients no term ([`PotentialDegrees::Plateau`]: Yukawa on the plateau at ε, complex k
-    ///   at Re(k) a and ε; Helmholtz CH2.3h).
+    ///   at Re(k) a and ε; Helmholtz CH2.3h);
+    /// - on trees sparser than the term's calibration its scale raised by [`CH2_3I_SPARSE`]
+    ///   ([`DegreeRule::for_leaves`]; Helmholtz CH2.3i).
     ///
     /// The superseded rules below are this one with the fields that differed, kept for the
     /// records' runs; those before CH2.3h derive from [`DegreeRule::CH5_4B`] (the terms read with and
-    /// without gradients alike, as run).
+    /// without gradients alike, as run), and none has the factor on sparse trees.
     pub const CALIBRATED: Self = Self {
         gamma: 0.30,
         alpha: 0.25,
@@ -689,6 +741,14 @@ impl DegreeRule {
         yukawa: Some(CH2_3D2_YUKAWA),
         complex: ComplexDegrees::Scaled(CH2_3H_COMPLEX),
         potentials: PotentialDegrees::Plateau,
+        sparse: Some(CH2_3I_SPARSE),
+    };
+
+    /// The default before Helmholtz CH2.3i (group D's rule): [`DegreeRule::CALIBRATED`] without the
+    /// factor on sparse trees, so the Yukawa term as fitted on every tree (`--rule ch2-3h`).
+    pub const CH2_3H: Self = Self {
+        sparse: None,
+        ..Self::CALIBRATED
     };
 
     /// CH5.4b2's rule, the default before Helmholtz CH2.3h: [`DegreeRule::CALIBRATED`] with complex k at
@@ -698,7 +758,7 @@ impl DegreeRule {
     pub const CH5_4B: Self = Self {
         complex: ComplexDegrees::Scaled(CH5_4B_COMPLEX),
         potentials: PotentialDegrees::Terms,
-        ..Self::CALIBRATED
+        ..Self::CH2_3H
     };
 
     /// CH2.3h's first candidate without gradients, as measured ([`PotentialDegrees::Plateau`] on
@@ -805,6 +865,28 @@ impl DegreeRule {
             yukawa: None,
             complex: ComplexDegrees::RealPart,
             potentials: PotentialDegrees::Terms,
+            sparse: None,
+        }
+    }
+
+    /// The rule a build uses on a tree of `mean_points` source points per occupied leaf (summed
+    /// over the ranks; Helmholtz CH2.3i, [`SparseLeaves`]): with a Yukawa term and a factor, the
+    /// term's scale c multiplied by [`SparseLeaves::factor`]; the result has no factor, so it is its
+    /// own `for_leaves`. A rule without either is returned without its factor and otherwise as it
+    /// is. A function of the rule and the agreed count alone, so every rank of a build resolves the
+    /// same degrees (constraint 9).
+    pub fn for_leaves(&self, mean_points: f64) -> Self {
+        let yukawa = match (self.yukawa, self.sparse) {
+            (Some(term), Some(sparse)) => Some(YukawaTerm {
+                scale: term.scale * sparse.factor(mean_points),
+                ..term
+            }),
+            (yukawa, _) => yukawa,
+        };
+        Self {
+            yukawa,
+            sparse: None,
+            ..*self
         }
     }
 
