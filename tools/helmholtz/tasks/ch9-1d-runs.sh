@@ -174,8 +174,7 @@ for s in "$@"; do
     nodes2) NODES=2 SPLITS='80x1 8x10' step nodes2 T3 "$MULTI" problems ours ;;
     nodes4) NODES=4 SPLITS='160x1 16x10' step nodes4 T3 "$MULTI" problems ours ;;
     *)
-        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b t1-cross a b c d e m6 m6-t1 d2-grid d2-ck d2-yk d2-cross d2-laplace m6-d2 nodes2
-            nodes4)" >&2
+        echo "ch9-1d-runs.sh: unknown step $s (grid t1a t1a-levels t1b t1-cross a b c d e m6 m6-t1 d2-grid d2-ck d2-yk d2-cross d2-laplace m6-d2 nodes2 nodes4)" >&2
         exit 2
         ;;
     esac

@@ -19,6 +19,7 @@ the output directories of tools/helmholtz/ch9-1-runs.sh (CH9.1b on Kathleen, CH7
     python3 tools/helmholtz/ch9-1c-tables.py laplace <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py fft <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py boxes <boxes out-dir> [--cross-dir D]
+    python3 tools/helmholtz/ch9-1c-tables.py b16 <out-dir>
     python3 tools/helmholtz/ch9-1c-tables.py selftest
 
 Helmholtz CH9.1c2 (docs/helmholtz/tasks/CH9.1c2.md, review 2026-12-16 B34, B38–B40; fixed before its reruns): seconds
@@ -90,7 +91,8 @@ the node's ranks, and the ranks' Σ VmHWM) beside FMM3D's launch peak at the clo
 `tools/fmm3d/run.sh`'s match (`laplace-<id>-fmm3d/matched.txt`), ours' build and evaluation (`scaling`'s summary) beside
 FMM3D's fastest call and tree, with 8 vectors and on one thread. `fft` (A20): the φ step's rustfft beside the product per row,
 ε and split. `boxes` (the M6's NEON rows): `helmholtz_boxes --study single` per row and ε beside another machine's crosscheck,
-two box measures named. `notrun` knows the `memory` and `laplace` outputs.
+two box measures named. `b16` (B16): per `b16-*` row and ε the worst box and the level with the largest part of the error.
+`notrun` knows the `memory` and `laplace` outputs.
 
 Python 3.9 standard library only; imports tools/helmholtz/common.py and ch9-1-tables.py.
 """
@@ -1447,7 +1449,7 @@ def selftest_ch9_1d():
         with contextlib.redirect_stdout(out):
             cmd_levels([str(d), "--matrix", str(matrix), "--machine", "K", "--eps", "1e-7"])
         text = out.getvalue()
-        assert "| lv-w1-10 | 1e-7 | default | 1e-7 | 0.3000 | 0.1500 | 2.00 |" in text, text
+        assert "| lv-w1-10 | 1e-7 | default | 1e-7 | 4x10 | 0.3000 | 0.1500 | 2.00 |" in text, text
         assert "Not traced: no grid of fastker." in text
         # memory: ours' Pss beside FMM3D's peak at the closest match of the problem's node row.
         (d / "mem-mem-w1-10-1e-7-4x10.md").write_text(
@@ -1520,6 +1522,17 @@ def selftest_ch9_1d():
         assert ("| w1-10 | 1e-7 | 1.00e-08, 2.00e-08 | 1.50e-08, 2.50e-08 | 3.00, 4.00 | 1.10e-08, 2.10e-08 "
                 "| 1.2e-8, 2.2e-8 | 3.10, 4.10 |") in out.getvalue(), out.getvalue()
         assert "every point" in out.getvalue()
+        # b16: the worst box and the level with the largest part of the error.
+        (bx / "boxes-b16-w1-500-1e-6.md").write_text(
+            (bx / "boxes-w1-10-1e-7.md").read_text().replace("ε = 1e-7", "ε = 1e-6")
+            + "\n| level | p | M2L | raised to | V pairs | share φ | share ∇φ |\n| ---: | ---: | --- | ---: | ---: | ---: | ---: |\n"
+              "| 2 | 129 | diagonal 34/34 | 138 | 2504 | 0.399 | 0.190 |\n| 6 | 17 | RCR | 30 | 582702 | 0.165 | 0.524 |\n"
+              "| rest | | | | | 0.002 | 0.002 |\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_b16([str(bx)])
+        assert ("| b16-w1-500 | 1e-6 | 3.00, 4.00 | 2 (0.399, diagonal 34/34) | 6 (0.524, RCR) |"
+                in out.getvalue()), out.getvalue()
         # mem-w1-10's output is `mem-<id>-…` (`ch9-1-runs.sh`'s `memory`): mem-mem-w1-10-1e-7-4x10.md.
         assert row_status(rows[2], d, True) == ("run", "")
         assert row_status(rows[4], d, True) == ("run", ""), row_status(rows[4], d, True)
@@ -1716,6 +1729,35 @@ def cmd_boxes(args):
     print("Here's reference (`helmholtz_boxes`' \"all\"): " + "; ".join(sorted(str(r) for r in references)) + ".")
 
 
+def cmd_b16(args):
+    """B16 (review 2026-11-25): CH4.4b's mapping under the default (`helmholtz_boxes --study levels,m2l`, the step d's
+    `b16-*` rows): per row and ε the defaults' run's worst box (§9.1's box measure over the reference's targets) and the
+    level with the largest part of the error (each level's share of Σ|e|², the run minus the run with that level raised
+    and on RCR), with its M2L."""
+    out_dir = Path(args[0])
+    print("| row | ε | worst box / ε φ, ∇φ | level with the largest share of φ (share, M2L) | of ∇φ (share, M2L) |")
+    print("| --- | --- | --- | --- | --- |")
+    for path in sorted(out_dir.glob("boxes-b16-*.md"), key=lambda q: (q.name.rsplit("-", 1)[0], -float(
+            BOXES_FILE.match(q.name).group(2)))):
+        m = BOXES_FILE.match(path.name)
+        runs = common.boxes_runs(path)
+        if not m or not runs:
+            continue
+        parts = None
+        for t in common.tables(path):
+            if t.rows and "share ∇φ" in t.rows[0] and "raised to" in t.rows[0]:
+                parts = [r for r in t.rows if r.get("level", "").isdigit()]
+        cells = []
+        for key in ("share φ", "share ∇φ"):
+            if not parts:
+                cells.append("–")
+                continue
+            r = max(parts, key=lambda r: common.number(r.get(key)) or 0.0)
+            cells.append(f"{r['level']} ({r[key]}, {r['M2L']})")
+        w = runs[0].worst
+        print(f"| {m.group(1)} | {m.group(2)} | {w[0]:.2f}, {w[1]:.2f} | {cells[0]} | {cells[1]} |")
+
+
 FFT_FILE = re.compile(r"fft-(.+)-(1e-\d+)-(\d+x\d+)-(product|rustfft)-([ab])\.md$")
 
 
@@ -1805,15 +1847,17 @@ def cmd_levels(args):
         t = trace_case(path, e, timed)
         print_trace(t, timed)
         ours_m2l, theirs = m2l_totals(t)
-        summary.append((row.id, e, build, eps, ours_m2l, theirs))
+        split = OURS_FILE.match(path.name)
+        summary.append((row.id, e, build, eps, split.group(3) if split else "–", ours_m2l, theirs))
     if summary:
         print("The far field summed over the levels: ours M2L + P2L + M2P against FMM3D's M2L + list 3 + list 4 + setup "
               "(CH6.2d's reading), seconds:")
         print()
-        print("| row | ε | build | eps | ours s | FMM3D s | ours ÷ FMM3D |")
-        print("| --- | --- | --- | --- | ---: | ---: | ---: |")
-        for rid, e, build, eps, o, t in summary:
-            print(f"| {rid} | {e} | {build} | {eps} | {f(o, 4)} | {f(t, 4)} | {f(o / t if t > 0 else None, 2)} |")
+        print("| row | ε | build | eps | ours' split | ours s | FMM3D s | ours ÷ FMM3D |")
+        print("| --- | --- | --- | --- | --- | ---: | ---: | ---: |")
+        for rid, e, build, eps, split, o, t in summary:
+            print(f"| {rid} | {e} | {build} | {eps} | {split} | {f(o, 4)} | {f(t, 4)} | "
+                  f"{f(o / t if t > 0 else None, 2)} |")
 
 
 def node_memory(path) -> Dict[str, Dict[str, str]]:
@@ -2000,7 +2044,7 @@ def main():
     commands = {"compare": cmd_compare, "flagged": cmd_flagged, "trace": cmd_trace, "accuracy": cmd_accuracy,
                 "notrun": cmd_notrun, "splits": cmd_splits, "nodes": cmd_nodes, "device": cmd_device,
                 "kinds": cmd_kinds, "versus": cmd_versus, "levels": cmd_levels, "memory": cmd_memory,
-                "laplace": cmd_laplace, "fft": cmd_fft, "boxes": cmd_boxes}
+                "laplace": cmd_laplace, "fft": cmd_fft, "boxes": cmd_boxes, "b16": cmd_b16}
     if command == "selftest":
         selftest()
     elif command in commands and (args or command == "selftest"):

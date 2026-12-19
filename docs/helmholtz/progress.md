@@ -10391,7 +10391,8 @@ request, using this template:
     thread 0.41 (Kathleen); W1 and the plane wave at kD = 1000 0.05–0.08.
   - Every flag traced: 7 of Kathleen's 8 and all 5 of locust's the build on small trees (CH4.7's cause, fewer than CH9.1c's 9);
     one new, 8 vectors on W3 at kD = 100: ours 7.7× one vector's evaluation, FMM3D's vectorised call 2.5× (CH9.2).
-  - Accuracy: 141 crosschecks within ε at every target (≤ 0.39 ε φ, 0.69 ε ∇φ); the worst box within D1 37.9 ε (M22),
+  - Accuracy: 141 crosschecks within ε at every target (≤ 0.39 ε φ, 0.69 ε ∇φ); the worst box within D1 25.8 ε (M22 at
+    kD = 502.65 37.9 ε); B16's worst boxes 8.7–21.4 ε,
     beyond D1 up to 212 ε (M21 at kD = 1000, reported); M22's φ 2.4–2.8× near kD = 2πn; B19's samples understate every target
     by at most 2.1× at real k; NEON on the M6 (68 cases) the same picture, the worst box 40.2 ε.
   - G9: the far field per level 0.03–0.09 of FMM3D's on W1 at kD = 500, 0.31–0.71 on W3 at kD = 100.

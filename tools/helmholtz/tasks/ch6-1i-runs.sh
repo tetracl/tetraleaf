@@ -69,7 +69,7 @@ for stage in "$@"; do
                     # shellcheck disable=SC2086
                     launch "a22-$c-$form" $M "$X" --m2l defaults --pruning default --study levels --refine 8 \
                         --refine-faces --worst 8 --workload w1:100000 --leaf-size 16 --kd 500 --kim 3 --eps 1e-8 \
-                        --diagonal "$form" --threads "$T" "${p2p[@]}"
+                        --diagonal "$form" --threads "$T" ${p2p[@]+"${p2p[@]}"}
                 done
             done
             ;;

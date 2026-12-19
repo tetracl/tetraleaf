@@ -870,6 +870,15 @@ def selftest():
             "| W1 | 7162 | 30 | 1e-3 | ours (neon) | 2 × 2 | 12, 8 | 0.004 | 0.017 | 2.65e-5 | – | – | – | – | – "
             "| b3e0280bc968c587 | – |\n")
         assert our_errors(tmp, {"p"}) == {"1e-3": (2.65e-5, None)}, our_errors(tmp, {"p"})
+        # `eps --eps` (Helmholtz CH9.1d): the given ε in place of the row's; the row's own (1e-6) finds no ours.
+        import contextlib as _contextlib
+        import io as _io
+        Path(tmp, "m.txt").write_text("1 p w1@30 complex charges 1e-6 node K - o\n")
+        for extra, want in (([], ""), (["--eps", "1e-3"], "p default 1e-3\n")):
+            buf = _io.StringIO()
+            with _contextlib.redirect_stdout(buf), _contextlib.redirect_stderr(_io.StringIO()):
+                cmd_eps([tmp, "--matrix", str(Path(tmp, "m.txt")), "--machine", "K"] + extra)
+            assert buf.getvalue() == want, (extra, buf.getvalue())
     # The cut: a row that does not fit is skipped and the next fitting one taken.
     r = parse_matrix("1 x w1@10 complex charges T3 node K - o\n1 y w1@30 complex charges T3 node K - o\n"
                      "2 z w1@100 complex charges T3 node K - o")

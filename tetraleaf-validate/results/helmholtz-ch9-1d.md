@@ -69,21 +69,27 @@ steps in one directory for the tables).
    level of ours above FMM3D's by more than 4 ms).
 3. **Accuracy** (§3). Kathleen's 141 crosscheck cases (tier 1 at T3, B11, M16, M18, M21, M22, M26 at real k): ours within ε
    at every target against FMM3D at 10⁻¹² (at most 0.39 ε on φ, 0.69 ε on ∇φ) and at the samples (0.93 ε, `m21-750` at 10⁻⁶
-   ∇φ); the worst box within D1 at most 37.9 ε (M22 at kD = 502.65, 10⁻⁶, φ), under §9.1's 100 ε; beyond D1 (kD = 700,
-   750, 1000) up to 212 ε (M21, W2 constant at kD = 1000, 10⁻⁸, ∇φ), reported, not gated (§9.1). **M22**: at kD = 2πn φ's
+   ∇φ); the worst box within D1 (kD ≤ 500) at most 25.8 ε (B11's plane wave at kD = 500, 10⁻⁸, ∇φ), just past it 37.9 ε
+   (M22 at kD = 502.65, 10⁻⁶, φ), under §9.1's 100 ε; beyond D1 (kD = 700, 750, 1000) up to 212 ε (M21, W2 constant at kD = 1000, 10⁻⁸, ∇φ), reported, not gated (§9.1). **M22**: at kD = 2πn φ's
    all-target error is 2.4–2.8× the neighbouring W1@100's (the finding's estimate: up to 5×), ∇φ unchanged, within ε.
    **B19** on the real-k constant densities: the all-target ℓ2 is 0.47–2.11× the samples' (B19's 4–9× was Yukawa's W1@16;
    CH9.1d2 has `m26-yk-*`). **M16, M18, M26**: within ε, worst boxes at most 21.6, 10.9 and 16.0 ε. NEON's (the M6, ours
    only, 68 cases of 23 rows): within ε at the samples (at most 0.44 ε), the worst box at most 40.2 ε (M22 at kD = 502.65,
-   10⁻⁶; Kathleen 37.9 ε), each row's worst box within 0.34–3.4× Kathleen's; `m21-750` did not finish there (its reference
+   10⁻⁶; Kathleen 37.9 ε), each case's within 0.34–3.4× Kathleen's (two measures: the M6's box over `helmholtz_boxes`'
+   sampled and refined reference, Kathleen's over every point against FMM3D at 10⁻¹²); `m21-750` did not finish there (its reference
    direct sum beyond the launch's 2 h on 6 cores, both ε) and `m21-1000` did not fit.
 4. **G9** (§4): the far field per level at 10⁻⁷ and 10⁻⁸, ours (M2L + P2L + M2P) over FMM3D's (M2L, lists 3 and 4, setup):
    W1 at kD = 500 0.03–0.05 on Kathleen and 0.05–0.09 on locust, W1 at kD = 100 0.09–0.33 and 0.10–0.44, W3 at kD = 100
    0.63–0.71 and 0.31–0.37. FMM3D's setup per call (its plane-wave tables) is most of its far field on W1's coarse levels.
-5. **Memory** (§5), two measures: ours' Pss per node at its peak at the node's split, Kathleen 3.4–10.0 GB (4 × 10; 2.6–7.6
+5. **B16** (§3, CH4.4b's mapping under the default, W1 and W2 at kD = 500): the worst box (the larger of φ's and ∇φ's) 8.7–21.4 ε on both machines, RCR in place of
+   the default's form moving it by at most 5 %; the
+   largest part of the error the diagonal form's coarse levels (level 2 at 10⁻³ and 10⁻⁸ on W1, levels 2–4 on W2) and at
+   10⁻⁶ W2's deepest level (8, the waves; ∇φ's share 0.47–0.52).
+6. **Memory** (§5), two measures: ours' Pss per node at its peak at the node's split, Kathleen 3.4–10.0 GB (4 × 10; 2.6–7.6
    at 1 × 40), locust 4.7–12.9 GB (4 × 18), against FMM3D's launch peak at the closest match, Kathleen 4.0–51.2 GB and locust
-   5.2–119.5 GB, the largest at FMM3D's coarse eps.
-6. **Laplace** (§6; B14, B15), the default (Auto → PlaneWave), one vector, build + evaluation over FMM3D's fastest call: at
+   5.2–119.5 GB, the largest at FMM3D's coarse eps (locust's 119.5 GB `default` at 3·10⁻³ on W3 at kD = 100; `fastker`
+   15.7 GB there).
+7. **Laplace** (§6; B14, B15), the default (Auto → PlaneWave), one vector, build + evaluation over FMM3D's fastest call: at
    p = 12 Kathleen 0.37–0.64× `lfmm3d`'s `default` and 0.92–1.47× its `fastker`, locust 0.30–0.54× and 0.46–0.49×; at p = 8
    Kathleen 1.13–2.06×, locust 0.47–1.50×, our build the larger part (on the sphere at p = 8 the plan takes 1.45 s of 1.82 s
    on Kathleen, more than the whole build at p = 12, 0.66 s; locust the same, 0.54 against 0.21 s): Laplace's leaf of 64
@@ -91,12 +97,12 @@ steps in one directory for the tables).
    CH4.0k; #426, merged after these runs) leaves out; the sphere rows rerun after it in CH9.1d2's campaign (group G's Also). On Kathleen with 8 vectors ours is 0.19–1.10× and on one thread 0.24–1.52× (locust 0.18–0.74× and 0.15–0.74×).
    **B15 holds**: on the constant-density sphere PlaneWave's errors are 0.95–1.20× Batched's (the plan's bound 1.5×);
    B15's p = 8 is off matched (FMM3D's plateau, 8.6× ours' error, CH9.1a2b2), named.
-7. **Multi-node rows** (§7), CH9.1b's at the closing defaults (the top's cap 1 GiB, `MultipoleBuffers::Shared`): strong
+8. **Multi-node rows** (§7), CH9.1b's at the closing defaults (the top's cap 1 GiB, `MultipoleBuffers::Shared`): strong
    efficiency from one node's best to 4 nodes 0.54–1.09 on build + evaluation and 0.60–0.93 on the evaluation (CH9.1b:
    0.46–0.74 and 0.61–0.92).
-8. **A20** (§8): the rustfft φ step within 1 % of the product's errors, its build + evaluation 0.93–1.01× the product's
+9. **A20** (§8): the rustfft φ step within 1 % of the product's errors, its build + evaluation 0.93–1.01× the product's
    (W1 at kD = 500 0.93–0.98×, W3 at kD = 100 1.00–1.01×).
-9. **Closed rows** (§9): on both machines `t1-w1-500`, `t1-w3-100`, `t1-w3u-500` (decision 5: 13.5 h on Kathleen and
+10. **Closed rows** (§9): on both machines `t1-w1-500`, `t1-w3-100`, `t1-w3u-500` (decision 5: 13.5 h on Kathleen and
    18.7 h on locust; B6 answered by four `t1` rows); `m21-1000` and the 10⁻⁸ of `m16-700`, `m21-750` on the M6 (memory); on
    locust the user's cut. FMM3D's `fastker` on locust stays scalar (decision 6; CH9.1c §5).
 ## 1. The comparison per machine
@@ -1556,8 +1562,8 @@ rows at T3 (`t1-cross`), B11's nine, M16, M18, M21, M22, M26 at real k. locust r
 tier 1's crosscheck not run there: decision 8; the core rows' are CH7.6's).
 
 The extremes of ours over ε (Kathleen, 141 cases): at the samples 0.33 (φ) and 0.93 (∇φ, `m21-750` at 10⁻⁶); at every
-target 0.39 (φ, `m22-500` at 10⁻³) and 0.69 (∇φ, `m21-750` at 10⁻⁶); the worst box within D1 37.9 ε (`m22-500` at 10⁻⁶,
-φ), beyond it 212.4 ε (`m21-1000` at 10⁻⁸, ∇φ; §9.1 reports it, does not gate it; the H4 gate's W2 constant at kD = 500
+target 0.39 (φ, `m22-500` at 10⁻³) and 0.69 (∇φ, `m21-750` at 10⁻⁶); the worst box within D1 (kD ≤ 500) 25.8 ε (`b11-pw-500` at
+10⁻⁸, ∇φ), just past it 37.9 ε (`m22-500` at kD = 502.65, 10⁻⁶, φ), beyond it 212.4 ε (`m21-1000` at 10⁻⁸, ∇φ; §9.1 reports it, does not gate it; the H4 gate's W2 constant at kD = 500
 was 76.3 ε). The findings:
 
 - **M16** (W1 constant at kD = 350, 700): within ε, worst box 21.3 and 21.6 ε (∇φ, 10⁻⁸ and 10⁻⁶): the high-frequency
@@ -1929,6 +1935,37 @@ million sources); Kathleen's crosscheck stands for it:
 
 Here's reference (`helmholtz_boxes`' "all"): every point; samples + 2 per box of level 5, refined; samples + 2 per box of level 6, refined; samples + 2 per box of level 7, refined.
 
+**B16** (`ch9-1c-tables.py b16 <merged>`: CH4.4b's mapping under the default, `helmholtz_boxes --m2l defaults --pruning
+default --study levels,m2l --refine 8 --refine-faces --worst 8`, W1 and W2 at kD = 500, T3, one rank × every core): per
+row and ε the defaults' worst box over the reference's targets (§9.1's samples, two per box of the deepest level, the
+refined worst and face boxes) and the level with the largest part of the error (its share of Σ|e|² over those targets: the
+run less the run with that level raised and on RCR). Within §9.1's 100 ε on both machines (at most 21.4 ε, W2 at 10⁻⁶ ∇φ);
+the parts lie on the diagonal form's coarse levels but at 10⁻⁶ on W2, where its deepest level's waves hold half of ∇φ's
+error; the study's M2L alternatives (each level on RCR in place of the default's form) move the worst box by at most 5 %
+(0.959–1.054× the default's).
+
+#### Kathleen
+
+| row | ε | worst box / ε φ, ∇φ | level with the largest share of φ (share, M2L) | of ∇φ (share, M2L) |
+| --- | --- | --- | --- | --- |
+| b16-w1-500 | 1e-3 | 13.42, 12.47 | 2 (0.301, diagonal 34/34) | 2 (0.223, diagonal 34/34) |
+| b16-w1-500 | 1e-6 | 6.32, 9.32 | 2 (0.399, diagonal 34/34) | 6 (0.524, diagonal 34/34) |
+| b16-w1-500 | 1e-8 | 10.67, 14.34 | 2 (0.559, diagonal 34/34) | 2 (0.450, diagonal 34/34) |
+| b16-w2-500 | 1e-3 | 13.72, 12.44 | 4 (0.201, diagonal 34/34) | 4 (0.142, diagonal 34/34) |
+| b16-w2-500 | 1e-6 | 8.43, 21.42 | 3 (0.208, diagonal 34/34) | 8 (0.469, waves) |
+| b16-w2-500 | 1e-8 | 8.76, 8.70 | 2 (0.539, diagonal 34/34) | 2 (0.382, diagonal 34/34) |
+
+#### locust
+
+| row | ε | worst box / ε φ, ∇φ | level with the largest share of φ (share, M2L) | of ∇φ (share, M2L) |
+| --- | --- | --- | --- | --- |
+| b16-w1-500 | 1e-3 | 13.33, 12.55 | 2 (0.247, diagonal 34/34) | 2 (0.154, diagonal 34/34) |
+| b16-w1-500 | 1e-6 | 6.32, 11.78 | 2 (0.303, diagonal 34/34) | 7 (0.453, diagonal 21/34) |
+| b16-w1-500 | 1e-8 | 10.31, 14.83 | 2 (0.560, diagonal 34/34) | 2 (0.451, diagonal 34/34) |
+| b16-w2-500 | 1e-3 | 13.71, 12.44 | 4 (0.198, diagonal 34/34) | 8 (0.149, RCR) |
+| b16-w2-500 | 1e-6 | 8.43, 21.12 | 6 (0.201, diagonal 34/34) | 8 (0.521, waves) |
+| b16-w2-500 | 1e-8 | 8.35, 8.76 | 2 (0.544, diagonal 34/34) | 2 (0.387, diagonal 34/34) |
+
 ## 4. The far field per level (G9; proposal §9.2's H6 row)
 
 `ch9-1c-tables.py levels <merged> --machine K|L --grid-dir <Kathleen's grid>`: per `levels` row and ε (10⁻⁷, 10⁻⁸), ours'
@@ -1942,20 +1979,20 @@ below FMM3D's setup.
 
 The far field summed over the levels: ours M2L + P2L + M2P against FMM3D's M2L + list 3 + list 4 + setup (CH6.2d's reading), seconds:
 
-| row | ε | build | eps | ours s | FMM3D s | ours ÷ FMM3D |
-| --- | --- | --- | --- | ---: | ---: | ---: |
-| lv-w1-100 | 1e-7 | default | 3e-7 | 0.0511 | 0.5907 | 0.09 |
-| lv-w1-100 | 1e-7 | fastker | 3e-7 | 0.0511 | 0.2283 | 0.22 |
-| lv-w1-100 | 1e-8 | default | 3e-7 | 0.0761 | 0.5907 | 0.13 |
-| lv-w1-100 | 1e-8 | fastker | 3e-7 | 0.0761 | 0.2283 | 0.33 |
-| lv-w1-500 | 1e-7 | default | 1e-5 | 0.8800 | 31.7377 | 0.03 |
-| lv-w1-500 | 1e-7 | fastker | 1e-5 | 0.8800 | 21.9704 | 0.04 |
-| lv-w1-500 | 1e-8 | default | 3e-9 | 1.4960 | 42.2557 | 0.04 |
-| lv-w1-500 | 1e-8 | fastker | 3e-9 | 1.4960 | 30.6956 | 0.05 |
-| lv-w3-100 | 1e-7 | default | 3e-7 | 3.9072 | 6.1607 | 0.63 |
-| lv-w3-100 | 1e-7 | fastker | 3e-7 | 3.9072 | 5.9963 | 0.65 |
-| lv-w3-100 | 1e-8 | default | 3e-7 | 4.2870 | 6.1607 | 0.70 |
-| lv-w3-100 | 1e-8 | fastker | 3e-7 | 4.2870 | 5.9963 | 0.71 |
+| row | ε | build | eps | ours' split | ours s | FMM3D s | ours ÷ FMM3D |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: |
+| lv-w1-100 | 1e-7 | default | 3e-7 | 4x10 | 0.0511 | 0.5907 | 0.09 |
+| lv-w1-100 | 1e-7 | fastker | 3e-7 | 4x10 | 0.0511 | 0.2283 | 0.22 |
+| lv-w1-100 | 1e-8 | default | 3e-7 | 1x40 | 0.0761 | 0.5907 | 0.13 |
+| lv-w1-100 | 1e-8 | fastker | 3e-7 | 1x40 | 0.0761 | 0.2283 | 0.33 |
+| lv-w1-500 | 1e-7 | default | 1e-5 | 4x10 | 0.8800 | 31.7377 | 0.03 |
+| lv-w1-500 | 1e-7 | fastker | 1e-5 | 4x10 | 0.8800 | 21.9704 | 0.04 |
+| lv-w1-500 | 1e-8 | default | 3e-9 | 4x10 | 1.4960 | 42.2557 | 0.04 |
+| lv-w1-500 | 1e-8 | fastker | 3e-9 | 4x10 | 1.4960 | 30.6956 | 0.05 |
+| lv-w3-100 | 1e-7 | default | 3e-7 | 4x10 | 3.9072 | 6.1607 | 0.63 |
+| lv-w3-100 | 1e-7 | fastker | 3e-7 | 4x10 | 3.9072 | 5.9963 | 0.65 |
+| lv-w3-100 | 1e-8 | default | 3e-7 | 4x10 | 4.2870 | 6.1607 | 0.70 |
+| lv-w3-100 | 1e-8 | fastker | 3e-7 | 4x10 | 4.2870 | 5.9963 | 0.71 |
 
 <details><summary>Per level at 10⁻⁸, FMM3D's `fastker`</summary>
 
@@ -2049,20 +2086,20 @@ Largest excess: stage FMM3D's tree and lists (the call less its steps); our buil
 
 The far field summed over the levels: ours M2L + P2L + M2P against FMM3D's M2L + list 3 + list 4 + setup (CH6.2d's reading), seconds:
 
-| row | ε | build | eps | ours s | FMM3D s | ours ÷ FMM3D |
-| --- | --- | --- | --- | ---: | ---: | ---: |
-| lv-w1-100 | 1e-7 | default | 3e-7 | 0.0486 | 0.2586 | 0.19 |
-| lv-w1-100 | 1e-7 | fastker | 3e-7 | 0.0486 | 0.1094 | 0.44 |
-| lv-w1-100 | 1e-8 | default | 3e-7 | 0.0258 | 0.2586 | 0.10 |
-| lv-w1-100 | 1e-8 | fastker | 3e-7 | 0.0258 | 0.1094 | 0.24 |
-| lv-w1-500 | 1e-7 | default | 1e-5 | 0.6757 | 11.6496 | 0.06 |
-| lv-w1-500 | 1e-7 | fastker | 1e-5 | 0.6757 | 7.7519 | 0.09 |
-| lv-w1-500 | 1e-8 | default | 3e-9 | 0.7558 | 15.2200 | 0.05 |
-| lv-w1-500 | 1e-8 | fastker | 3e-9 | 0.7558 | 10.8645 | 0.07 |
-| lv-w3-100 | 1e-7 | default | 3e-7 | 0.8093 | 2.6308 | 0.31 |
-| lv-w3-100 | 1e-7 | fastker | 3e-7 | 0.8093 | 2.3277 | 0.35 |
-| lv-w3-100 | 1e-8 | default | 3e-7 | 0.8678 | 2.6308 | 0.33 |
-| lv-w3-100 | 1e-8 | fastker | 3e-7 | 0.8678 | 2.3277 | 0.37 |
+| row | ε | build | eps | ours' split | ours s | FMM3D s | ours ÷ FMM3D |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: |
+| lv-w1-100 | 1e-7 | default | 3e-7 | 4x18 | 0.0486 | 0.2586 | 0.19 |
+| lv-w1-100 | 1e-7 | fastker | 3e-7 | 4x18 | 0.0486 | 0.1094 | 0.44 |
+| lv-w1-100 | 1e-8 | default | 3e-7 | 1x72 | 0.0258 | 0.2586 | 0.10 |
+| lv-w1-100 | 1e-8 | fastker | 3e-7 | 1x72 | 0.0258 | 0.1094 | 0.24 |
+| lv-w1-500 | 1e-7 | default | 1e-5 | 4x18 | 0.6757 | 11.6496 | 0.06 |
+| lv-w1-500 | 1e-7 | fastker | 1e-5 | 4x18 | 0.6757 | 7.7519 | 0.09 |
+| lv-w1-500 | 1e-8 | default | 3e-9 | 4x18 | 0.7558 | 15.2200 | 0.05 |
+| lv-w1-500 | 1e-8 | fastker | 3e-9 | 4x18 | 0.7558 | 10.8645 | 0.07 |
+| lv-w3-100 | 1e-7 | default | 3e-7 | 4x18 | 0.8093 | 2.6308 | 0.31 |
+| lv-w3-100 | 1e-7 | fastker | 3e-7 | 4x18 | 0.8093 | 2.3277 | 0.35 |
+| lv-w3-100 | 1e-8 | default | 3e-7 | 4x18 | 0.8678 | 2.6308 | 0.33 |
+| lv-w3-100 | 1e-8 | fastker | 3e-7 | 4x18 | 0.8678 | 2.3277 | 0.37 |
 
 <details><summary>Per level at 10⁻⁸, FMM3D's `fastker`</summary>
 
