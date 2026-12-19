@@ -40,6 +40,7 @@
 //! | `--settings` | `harness` (the base [`Case::new`]), `defaults` ([`Case::defaults`]) | every field not named |
 //! | `--rule` | [`RuleFlag`] | `degree_rule` |
 //! | `--yukawa` | `c,c₂`: the rule's Yukawa term ([`YukawaTerm`]) | `degree_rule` |
+//! | `--sparse-leaves` | `n,β` or `off`: the rule's factor on sparse trees ([`SparseLeaves`]) | `degree_rule` |
 //! | `--complex` | `real`, `larger`, `tightened`, `scaled:c,c₂,F`, `norm:c,c₂,F,s,n` ([`ComplexDegrees`]) | `degree_rule` |
 //! | `--p2p` | `auto`, `reference`, an ISA this machine runs (list) | `p2p` |
 //! | `--leaves` | `kernel`, `reference` | `reference_leaves` |
@@ -98,8 +99,8 @@ use tetraleaf_exec::helmholtz::{
     BatchedRows, ChargeKind, ComplexDegrees, ComplexTerm, DegreeRule, Degrees, DiagonalCosts,
     DipolePricing, FieldNorm, FormChoice, GlobalAssignment, HelmholtzDiagonal, HelmholtzPhiStep,
     MultipoleBuffers, NodeTables, PlaneWaveRaise, PlaneWaveSplit, PointsPerThread,
-    PotentialDegrees, Pruning, RcrSplit, SourceType, TopBytes, TransferBuild, VAfterPlan, VNear,
-    VRaisedPrice, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
+    PotentialDegrees, Pruning, RcrSplit, SourceType, SparseLeaves, TopBytes, TransferBuild,
+    VAfterPlan, VNear, VRaisedPrice, WorkPerThread, WxNear, YukawaTerm, YukawaVPrice,
 };
 use tetraleaf_exec::operator::{Isa, P2pChoice};
 
@@ -190,7 +191,7 @@ pub enum RuleFlag {
     /// `s7`: spike S7's per-level degree (`helmholtz_accuracy` alone).
     S7,
     /// A superseded rule by name (`ch3-3`, `ch4-3c2`, `ch4-3c3`, `ch4-8b`, `ch2-3d1`, `ch5-1b`,
-    /// `ch5-4b`), a candidate of Helmholtz CH2.3h (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
+    /// `ch5-4b`, `ch2-3h`: the default before Helmholtz CH2.3i), a candidate of Helmholtz CH2.3h (`ch2-3h-plateau`, `ch2-3h-fieldnorm`, `ch2-3h-norm`),
     /// `potentials:<name>` (the named rule as a build without gradients reads it,
     /// `DegreeRule::for_outputs(false)`, for the box measure, which always builds with gradients;
     /// Helmholtz CH2.3h), or the constants `γ,α,β,C,a,b,d[,cap[,margin]]` (without a Yukawa or complex
@@ -214,6 +215,7 @@ impl FromStr for RuleFlag {
             "ch2-3d1" => named(DegreeRule::CH2_3D1),
             "ch5-1b" => named(DegreeRule::CH5_1B),
             "ch5-4b" => named(DegreeRule::CH5_4B),
+            "ch2-3h" => named(DegreeRule::CH2_3H),
             "ch2-3h-plateau" => named(DegreeRule::CH2_3H_PLATEAU),
             "ch2-3h-fieldnorm" => named(DegreeRule::CH2_3H_FIELD_NORM),
             "ch2-3h-norm" => named(DegreeRule::CH2_3H_NORM),
@@ -246,6 +248,7 @@ impl FromStr for RuleFlag {
                     yukawa: None,
                     complex: ComplexDegrees::RealPart,
                     potentials: PotentialDegrees::Terms,
+                    sparse: None,
                 };
                 match values.as_slice() {
                     v @ [_, _, _, _, _, _, _] => named(rule(v, None, 0)),
@@ -306,6 +309,8 @@ pub struct HarnessFlags {
     pub rule: Option<RuleFlag>,
     /// `--yukawa`.
     pub yukawa: Option<YukawaTerm>,
+    /// `--sparse-leaves` (`Some(None)`: `off`).
+    pub sparse_leaves: Option<Option<SparseLeaves>>,
     /// `--complex`.
     pub complex: Option<ComplexDegrees>,
     /// `--p2p`.
@@ -613,6 +618,7 @@ impl HarnessFlags {
         "--settings",
         "--rule",
         "--yukawa",
+        "--sparse-leaves",
         "--complex",
         "--p2p",
         "--leaves",
@@ -746,6 +752,20 @@ impl HarnessFlags {
                 }
                 _ => false,
             },
+            "--sparse-leaves" => match value {
+                "off" => Some(None),
+                _ => match list(value, |v| v.parse::<f64>().ok()).as_deref() {
+                    Some(&[reference, exponent]) if reference > 0.0 && exponent >= 0.0 => {
+                        Some(Some(SparseLeaves {
+                            reference,
+                            exponent,
+                        }))
+                    }
+                    _ => None,
+                },
+            }
+            .map(|s| self.sparse_leaves = Some(s))
+            .is_some(),
             "--complex" => complex_degrees(value)
                 .map(|c| self.complex = Some(c))
                 .is_some(),
@@ -1026,8 +1046,9 @@ impl HarnessFlags {
         self.rule == Some(RuleFlag::S7)
     }
 
-    /// The degree rule of `--rule`, `--yukawa` and `--complex`: `None` (the library's) when none
-    /// names a rule or a term; the terms on the named rule, or on [`DegreeRule::CALIBRATED`].
+    /// The degree rule of `--rule`, `--yukawa`, `--sparse-leaves` and `--complex`: `None` (the
+    /// library's) when none names a rule, a term or a factor; the terms and the factor on the named
+    /// rule, or on [`DegreeRule::CALIBRATED`].
     pub fn degree_rule(&self) -> Option<DegreeRule> {
         let mut rule = match self.rule {
             Some(RuleFlag::Rule(rule)) => Some(rule),
@@ -1036,6 +1057,12 @@ impl HarnessFlags {
         if let Some(term) = self.yukawa {
             rule = Some(DegreeRule {
                 yukawa: Some(term),
+                ..rule.unwrap_or(DegreeRule::CALIBRATED)
+            });
+        }
+        if let Some(sparse) = self.sparse_leaves {
+            rule = Some(DegreeRule {
+                sparse,
                 ..rule.unwrap_or(DegreeRule::CALIBRATED)
             });
         }
@@ -1089,7 +1116,11 @@ impl HarnessFlags {
         if let Some(ms) = self.node_memory {
             case.node_memory = Some(ms);
         }
-        if self.rule.is_some() || self.yukawa.is_some() || self.complex.is_some() {
+        if self.rule.is_some()
+            || self.yukawa.is_some()
+            || self.sparse_leaves.is_some()
+            || self.complex.is_some()
+        {
             case.degree_rule = self.degree_rule();
         }
         first(&mut case.p2p, &self.p2p);
@@ -1573,6 +1604,7 @@ mod tests {
             ("ch2-3d1", DegreeRule::CH2_3D1),
             ("ch5-1b", DegreeRule::CH5_1B),
             ("ch5-4b", DegreeRule::CH5_4B),
+            ("ch2-3h", DegreeRule::CH2_3H),
             ("ch2-3h-plateau", DegreeRule::CH2_3H_PLATEAU),
             ("ch2-3h-fieldnorm", DegreeRule::CH2_3H_FIELD_NORM),
             ("ch2-3h-norm", DegreeRule::CH2_3H_NORM),
@@ -1606,6 +1638,7 @@ mod tests {
             yukawa: None,
             complex: ComplexDegrees::RealPart,
             potentials: PotentialDegrees::Terms,
+            sparse: None,
         };
         assert_eq!(rule("--rule 1,2,3,4,5,6,7"), Some(constants));
         assert_eq!(
@@ -1643,6 +1676,29 @@ mod tests {
             })
         );
         assert_eq!(
+            rule("--rule ch2-3h --yukawa 1.5,0.25"),
+            Some(DegreeRule {
+                yukawa: Some(term),
+                ..DegreeRule::CH2_3H
+            })
+        );
+        let sparse = SparseLeaves {
+            reference: 3.0,
+            exponent: 2.5,
+        };
+        assert_eq!(
+            rule("--sparse-leaves 3,2.5"),
+            Some(DegreeRule {
+                sparse: Some(sparse),
+                ..DegreeRule::CALIBRATED
+            })
+        );
+        assert_eq!(
+            rule("--sparse-leaves off"),
+            Some(DegreeRule::CH2_3H),
+            "off is the rule before CH2.3i"
+        );
+        assert_eq!(
             rule("--complex norm:2,0.5,3,0.1,4"),
             Some(DegreeRule {
                 complex: ComplexDegrees::Scaled(ComplexTerm {
@@ -1674,6 +1730,8 @@ mod tests {
             "--rule 1,2,3",
             "--rule 1,2,3,4,5,6,7,40,1.5",
             "--yukawa 0,1",
+            "--sparse-leaves 0,1",
+            "--sparse-leaves 3",
             "--complex scaled:2,0.5",
             "--complex norm:2,0.5,0.5,1,1",
         ] {
