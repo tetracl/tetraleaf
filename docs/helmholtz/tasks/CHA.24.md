@@ -92,10 +92,19 @@ Kathleen); L2P's gradient on AVX-512 changes code, not bits. Risk: LLVM's regist
 a source loop; the timings show it (the loop counts in the record).
 
 ## Members and checkpoints
-- plan.
+- 3d4b0198 plan; fa605878 the set-ups and `load3` (x86_64 `entry_points.py calls`: 0 functions; NEON's and AVX2's Laplace
+  entry points `main`'s at default settings); 97a774c2 `p2p_blocks` and the runs script; then the tables script and the
+  crate `CLAUDE.md` rule. M6 checks: tetraleaf-simd fmt, Clippy (aarch64, x86_64), debug tests, release ignored tests pass;
+  `p2p_blocks` hashes of `main` and the branch equal on all 128 rows (scalar, NEON; f32, f64; 8 and 61 sources, 37 targets;
+  times not used).
 
 ## Pending runs
-None yet.
+- Kathleen job 694019 (`singlenode`, submitted 2026-12-19 14:27): `cha-24-runs.sh src/detached-397aedc0 src/tbetcke_h-cha-24
+  runs/cha-24 build tests blocks leaf d9` (trees under `/scratch/scratch/ucahtbe/fmm/`; A = 397aedc0 with `p2p_blocks`
+  copied, B = 97a774c2). Decides: the costs per call, the AVX-512/AVX2 bits, D9 on Kathleen.
+- locust, detached (started 2026-12-19 14:28, `bash` PID 1159070): `ISA=neon D9_CASES="f64:4 f32:4" cha-24-runs.sh
+  /data/ucahtbe/fmm/detached-397aedc0 . /data/ucahtbe/fmm/runs/cha-24 build blocks d9` in `/data/ucahtbe/fmm/tbetcke/h-cha-24`;
+  log `/data/ucahtbe/fmm/runs/cha-24.log`. Decides: D9 on NEON (`p2p_many`), NEON's bits.
 
 ## Open questions
 None (standing rule, 2026-12-17).
