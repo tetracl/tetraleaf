@@ -4,8 +4,8 @@
 //! On Yukawa the waves' cost turns on the quadrature's wave count, which damping cuts (a level
 //! at κ_l = 25i needs 4 waves per direction where an undamped one needs about 1,200–2,900), and
 //! on the raised degree p_w that the level's tolerance gives them, so no degree threshold
-//! separates the levels where they win (CH2.1d3a measured them at 0.06–14× Rotation's level
-//! time). [`HelmholtzM2l::Auto`] on Yukawa therefore keeps a candidate level's waves where
+//! separates the levels where they win (Helmholtz CH2.1d3a).
+//! [`HelmholtzM2l::Auto`] on Yukawa therefore keeps a candidate level's waves where
 //! [`YukawaM2lCosts`] of the machine class puts the waves' level below the level of the M2L that
 //! Yukawa's Batched rule (Helmholtz CH2.1d3a) gives it, each modelled on the level's V lists
 //! summed over the ranks ([`YukawaLevelShape`]): a function of k, the levels' widths and

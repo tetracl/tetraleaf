@@ -1,4 +1,4 @@
-//! The device path's reports (Helmholtz CHA.8, moved from `device.rs` unchanged): [`DeviceCounters`],
+//! The device path's reports: [`DeviceCounters`],
 //! [`DeviceReport`] and the reports of its tables, level calls and stage timing. Each is re-exported at its
 //! path in [`device`](super); the transfer accounting ([`DataKind`], [`Traffic`]) stays there.
 

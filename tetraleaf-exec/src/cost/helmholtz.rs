@@ -690,11 +690,10 @@ pub const HELMHOLTZ_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
 
 /// Yukawa's [`HelmholtzCosts`] on x86's AVX-512 (Helmholtz CHA.7d4, group D; `tetraleaf-validate/results/helmholtz-group-d.md`
 /// §8): fitted by CHA.7d3's fit (`tools/helmholtz/tasks/group-d-fit.py`) on Yukawa's W1 at 10⁶ points, κD = 3, 30, 300, ε = 10⁻⁶,
-/// under the defaults and named Batched, Dense and Rotation, 40 ranks × 1 thread on one Kathleen node (job 693735); held out
-/// at κD = 10 and 100 its measure is 0.068 against the complex path's constants' 0.746. P2L and M2P are
-/// [`YUKAWA_WX_COSTS_X86`]'s (no run converted a W or X pair; as [`HELMHOLTZ_COSTS_X86`] takes [`WX_COSTS_X86`]'s); the
-/// translations' top and zero terms, their knees, the waves (no fit run kept them) and the diagonal form (none on Yukawa) are
-/// [`HELMHOLTZ_COSTS_X86`]'s.
+/// under the defaults and named Batched, Dense and Rotation, 40 ranks × 1 thread on one node.
+/// P2L and M2P use [`YUKAWA_WX_COSTS_X86`] because the fit includes no converted W or X pairs.
+/// The translations' top and zero terms, their knees, the waves and the diagonal form use
+/// [`HELMHOLTZ_COSTS_X86`].
 pub const YUKAWA_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
     p2m: [258.589, 2.02134],
     l2p: [484.717, 3.44093],
@@ -724,17 +723,17 @@ pub const YUKAWA_COSTS_X86: HelmholtzCosts = HelmholtzCosts {
     ..HELMHOLTZ_COSTS_X86
 };
 
-/// Yukawa's [`HelmholtzCosts`] on x86's AVX2 (Helmholtz CHA.7d4): [`YUKAWA_COSTS_X86`] but P2P, fitted on the same Kathleen runs
-/// with the AVX2 kernels (`--p2p avx2`; x86's P2M and L2P within 10 % there).
+/// Yukawa's AVX2 costs use [`YUKAWA_COSTS_X86`] with P2P fitted separately on the same
+/// cases with `--p2p avx2` (Helmholtz CHA.7d4).
 pub const YUKAWA_COSTS_AVX2: HelmholtzCosts = HelmholtzCosts {
     p2p: 7.382,
     ..YUKAWA_COSTS_X86
 };
 
 /// Yukawa's [`HelmholtzCosts`] on NEON (Helmholtz CHA.7d4, group D; `tetraleaf-validate/results/helmholtz-group-d.md` §8):
-/// fitted as [`YUKAWA_COSTS_X86`] on the same cases, 72 ranks × 1 thread on locust's Grace; held out at κD = 10 and 100 its
-/// measure is 0.098 against the complex path's constants' 1.378. P2L and M2P are [`YUKAWA_WX_COSTS_NEON`]'s; the
-/// translations' top and zero terms, their knees, the waves and the diagonal form are [`HELMHOLTZ_COSTS_NEON`]'s.
+/// fitted as [`YUKAWA_COSTS_X86`] on the same cases with 72 ranks × 1 thread. P2L and M2P
+/// use [`YUKAWA_WX_COSTS_NEON`]. The translations' top and zero terms, their knees, the waves
+/// and the diagonal form use [`HELMHOLTZ_COSTS_NEON`].
 pub const YUKAWA_COSTS_NEON: HelmholtzCosts = HelmholtzCosts {
     p2m: [175.657, 0.91192],
     l2p: [282.142, 1.63628],

@@ -1,4 +1,4 @@
-//! The device operator's autotuning (Helmholtz CHA.8, moved from `device.rs` unchanged): the GEMM and
+//! The device operator's autotuning: the GEMM and
 //! P2P decisions of a build ([module documentation](super#autotune-t12-c47-cratetune)) and the device M2L
 //! strategy's timing for `FmmBuilder::build`.
 

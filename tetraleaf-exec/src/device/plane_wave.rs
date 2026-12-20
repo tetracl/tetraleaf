@@ -1,4 +1,4 @@
-//! The plane-wave M2L on the device (Helmholtz CHA.8, moved from `device.rs` unchanged): the host's
+//! The plane-wave M2L on the device: the host's
 //! plane-wave tables as the device takes them, the parents of a level call by the shared traversal
 //! (`driver::plane`) and their chunks.
 

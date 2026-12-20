@@ -1,4 +1,4 @@
-//! The device operator's state on the device (Helmholtz CHA.8, moved from `device.rs` unchanged): its
+//! The device operator's state on the device: its
 //! stores, tables, translation plans and the exchanges' packed buffers.
 
 use super::*;

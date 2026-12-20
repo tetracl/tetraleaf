@@ -1,4 +1,4 @@
-//! The reports of an [`Fmm`] (Helmholtz CHA.8, moved from `fmm.rs` unchanged): where the operator kinds
+//! The reports of an [`Fmm`]: where the operator kinds
 //! ran ([`Placement`]), the near rule's ([`NearRuleReport`]), the wall times of the build and the
 //! evaluation ([`BuildTimings`], [`StageTimings`], [`KindTime`], [`KindTimings`], [`DeviceStage`],
 //! [`DeviceStageTimings`]) and the sizes and traffic of the lists and exchanges ([`ListSizes`],

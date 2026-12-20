@@ -1,5 +1,5 @@
 //! The key routing by weight, which linearizes the input keys without a sort (S4,
-//! docs/design/scale-out.md §7.1; Helmholtz CHA.8, moved from `implementation.rs` unchanged):
+//! docs/design/scale-out.md §7.1):
 //! [`KeyCount`], [`route_keys`] and their helpers.
 
 use super::{

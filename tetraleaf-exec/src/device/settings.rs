@@ -1,4 +1,4 @@
-//! The device path's settings (Helmholtz CHA.8, moved from `device.rs` unchanged): [`Backend::probe`]
+//! The device path's settings: [`Backend::probe`]
 //! and the opening of a build's device, [`DeviceOptions`], [`RankPlacement`] and [`ExchangeLists`], and the
 //! resolution of the builder's layouts on a device ([`DeviceP2pLayout`], [`DevicePlaneWaveLayout`] with its
 //! budget, [`DeviceLeafLayout`]). Each public item is re-exported at its path in [`device`](super).

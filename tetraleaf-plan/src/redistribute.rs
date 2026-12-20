@@ -892,7 +892,7 @@ fn bucket(of: &[u32], nbuckets: usize) -> (Vec<usize>, Vec<u32>) {
 
 /// Chunk j of `to` from chunk `from_chunks[j]` of `from`, chunks of `per_item` values, for
 /// every chunk of `to` (Helmholtz CHA.22). The widths 1 to 4 move each chunk as an array,
-/// avoiding a runtime-length `memcpy` per chunk (CHA.22, job 693688).
+/// avoiding a runtime-length `memcpy` per chunk.
 fn gather_chunks<T: Copy>(
     from: &[T],
     to: &mut [T],

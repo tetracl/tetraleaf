@@ -156,15 +156,14 @@
 //! - complex multipoles: L_r += A_r M_r; L_r −= A_i M_i (L_r negated, A_i M_i added and L_r
 //!   negated back, exact); L_i += A_i M_r; L_i += A_r M_i. Each column sums the real plane's
 //!   products before the imaginary plane's where Dense alternates them per k, so Batched is
-//!   Dense to rounding here (CH3.2a's sign-off 2), with no per-target epilogue;
+//!   Dense to rounding here (Helmholtz CH3.2a), with no per-target epilogue;
 //! - Yukawa (one real plane in and out, Helmholtz CH2.1d1; "Yukawa" below): L += A M, Dense's
 //!   chain bit for bit, its levels by the one-plane bytes (`BatchedM2l::select_within_for`).
 //!
 //! In the opt-in [`MulAdd::Fused`] mode ([`with_m2l_mul_add`](HelmholtzOperator::with_m2l_mul_add))
 //! each step is one fma: Dense to rounding also with real multipoles (per element within
-//! about n u of the separate form, relative to the sum of its terms' magnitudes), and about
-//! 1.8 times the separate form's rate on the M6, where the kernel is bound by its arithmetic
-//! (tetraleaf-validate/results/helmholtz-ch3-2c.md).
+//! about n u of the separate form, relative to the sum of its terms' magnitudes).
+//! See `tetraleaf-validate/results/helmholtz-ch3-2c.md`.
 //!
 //! An element depends on its own column only, and a target meets the offsets in the order
 //! of its row, so the level call is the pair body (the same calls with one column per
@@ -318,7 +317,7 @@
 //! transfer functions' build, or of f32 at ε ≥ 10⁻⁴ only, decision D3) takes `DiagonalM2l`'s
 //! transfer function; the others stay on RCR. The transfer functions are interpolated in ŝ · t̂
 //! from a double-double table ([`TransferBuild::Interpolated`], C_T = 0.23, the default
-//! [`DEFAULT_DIAGONAL_BUILD`] since its sign-off) or built per sample in double-double
+//! [`DEFAULT_DIAGONAL_BUILD`]) or built per sample in double-double
 //! ([`TransferBuild::Direct`], C_T = 0.15, so a class may pass at a tighter tolerance; the
 //! trusted path; Helmholtz CH4.2c2,
 //! [`with_diagonal_build`](HelmholtzOperator::with_diagonal_build)).
@@ -1000,9 +999,8 @@ pub const AUTO_PLANE_WAVE_MAX_IM_KAPPA: f64 = 5.0 * std::f64::consts::PI;
 /// ε) puts the one level whose waves' floor reached the output at 4.5·10⁻⁴ (level 7 of W1 at 10⁵
 /// with 2 points per leaf, κD = 1000) and every other wave level of the measured trees at
 /// 9.4·10⁻⁴ or above (CH2.3i's sparse W1 trees at κD 30–1000, W1 and W3 at the default and 16
-/// points per leaf, W4); 1 / F = 6.7·10⁻⁴ lies between. F = 100 changed every sparse W1 tree,
-/// widening its worst box for nothing (Kathleen 694095). Measured at Helmholtz CH2.3j
-/// (tetraleaf-validate/results/helmholtz-ch2-3j.md).
+/// points per leaf, W4). The threshold 1 / F = 6.7·10⁻⁴ lies between these cases
+/// (Helmholtz CH2.3j, `tetraleaf-validate/results/helmholtz-ch2-3j.md`).
 pub const AUTO_WAVE_FLOOR_FACTOR: f64 = 1500.0;
 
 /// The FMM tolerance below which [`WaveFloor::Below`] reads the levels (Helmholtz CH2.3j): twice
@@ -1381,9 +1379,8 @@ pub fn batched_block_targets(rows: usize, threads: usize) -> usize {
 
 /// How Batched's level call splits a level of few blocks over the pool (Helmholtz CH4.0f;
 /// module documentation, "M2L"). The output is the same bit for bit under every setting. `Off`
-/// is the default: group F's campaign measured the row slices neutral (Kathleen 1 × 40, locust
-/// 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md), so the others are measurement
-/// settings.
+/// is the default. The other settings allow comparisons of row slicing
+/// (`tetraleaf-validate/results/helmholtz-group-f.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BatchedRows {
     /// Blocks of [`M2L_BLOCK_TARGETS`] cut into [`batched_row_slices`] row slices where a
@@ -2582,8 +2579,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// Runs the translations of each raised level by `raise` (default
     /// [`PlaneWaveRaise::Rule`]; Helmholtz CH6.1h), before or after
-    /// [`with_m2l`](Self::with_m2l). Where the rule raises a level (PlaneWave's rule below
-    /// ε = 10⁻⁶, Auto at 10⁻⁸ ≤ ε < 10⁻⁷) the tables are built again.
+    /// [`with_m2l`](Self::with_m2l). The operator rebuilds tables for wave levels raised
+    /// by the precision rule in the range 10⁻⁸ ≤ ε < 10⁻⁶ under PlaneWave or Auto.
     pub fn with_plane_wave_raise(mut self, raise: PlaneWaveRaise) -> Self {
         self.kernel.plane_wave_raise = raise;
         if self.kernel.m2l == HelmholtzM2l::PlaneWave || self.kernel.auto_takes_plane_waves() {
@@ -4466,9 +4463,9 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The degree p_l at which `level` runs, of its stores and its M2L (and of its leaves'
     /// operators but under [`PlaneWaveRaise::M2l`], [`translation_degree`](Self::translation_degree)):
     /// the degree given, or the raised degree of a level with waves under
-    /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`] at
-    /// 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g; module documentation, "M2L"); on Yukawa with the degree
-    /// rule's term where the level's tolerance lies below 10⁻⁶ (Helmholtz CH2.1d2b).
+    /// the precision rule for [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`] at
+    /// 10⁻⁸ ≤ ε < 10⁻⁶ (Helmholtz CH6.1h, module documentation, "M2L"). Yukawa uses the
+    /// level's tolerance when the degree rule supplies a Yukawa term (Helmholtz CH2.1d2b).
     pub fn degree(&self, level: usize) -> usize {
         self.kernel.tables.m2l_degree(level)
     }

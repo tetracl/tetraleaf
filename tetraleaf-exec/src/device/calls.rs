@@ -1,4 +1,4 @@
-//! The level calls of [`DeviceOperator`] (Helmholtz CHA.8, moved from `device.rs` unchanged): its
+//! The level calls of [`DeviceOperator`]: its
 //! [`FmmSizes`] and [`FmmOperator`] and the translations on the device.
 
 use super::*;

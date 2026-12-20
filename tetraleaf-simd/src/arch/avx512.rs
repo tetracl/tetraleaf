@@ -503,7 +503,7 @@ pub(crate) const MANY_K_GRADIENT: usize = 1;
 pub(crate) const MANY_VG_GRADIENT: usize = 4;
 /// Row vectors per block of the column-accumulation kernel in f32 (`arch::matrix`): 32
 /// vector registers hold 4 × 4 accumulators (f32: 64 rows; f64: 32 rows), 4 of A and the
-/// broadcast (Phase 6 T6, `Batched`, N = 10⁶ cube, job 604543).
+/// broadcast (Phase 6 T6, `Batched`).
 pub(crate) const MATRIX_ROWS_F32: usize = 4;
 /// Row vectors per block of the column-accumulation kernel in f64 (as
 /// [`MATRIX_ROWS_F32`]).

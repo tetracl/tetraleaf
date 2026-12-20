@@ -1,4 +1,4 @@
-//! The choices of a grouped translation (Helmholtz CHA.8, moved from `translate.rs` unchanged): the
+//! The choices of a grouped translation: the
 //! hand-written GEMM's [`GemmLayout`], the [`Orientation`], [`Gather`], [`Reduction`], [`GemmPolicy`],
 //! [`Gemm`] and [`Accumulate`].
 

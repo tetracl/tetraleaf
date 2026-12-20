@@ -326,8 +326,7 @@ pub struct HelmholtzDeviceCounters {
     pub evaluation_traffic: TrafficByData,
     /// The level calls with work of the last evaluation that ran on the host operator, per kind
     /// in [`OperatorKind::ALL`] order. These include the kinds under
-    /// `host_fallback`, the levels above the kernels' degrees, the M2L families the device does
-    /// not take (Classes).
+    /// `host_fallback`, levels above the kernels' degree limits and Classes M2L.
     pub host_calls: [u64; OperatorKind::ALL.len()],
     /// The last evaluation's S → F time inside the diagonal levels' M2L calls, between two syncs,
     /// under `HelmholtzTuning::device_kind_sync`, zero without it.
@@ -385,9 +384,9 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
 /// Why a level call finds the stores: the build attaches them before the evaluator runs.
 const ATTACHED: &str = "the build attaches the stores before any call";
 
-/// The kinds with a device kernel, on the device unless `host_fallback` names them: P2P
-/// (Helmholtz CH7.2c), the leaf operators (CH7.3d) and the translations (CH7.1b; M2L on the
-/// levels whose M2L is Rotation's).
+/// The device handles these kinds unless `host_fallback` names them. M2L supports Rotation,
+/// Dense, Batched, diagonal and exponential levels within the kernel limits. Classes and
+/// unsupported levels run on the host.
 const ON_DEVICE: [OperatorKind; 8] = [
     OperatorKind::P2m,
     OperatorKind::M2m,

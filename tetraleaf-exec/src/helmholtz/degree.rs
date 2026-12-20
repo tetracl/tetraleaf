@@ -599,7 +599,7 @@ pub const CH5_4B_COMPLEX: ComplexTerm = ComplexTerm {
 /// without CH5.1b's ramp ([`ComplexTerm::without_ramp`]), so the scale is the model's field-norm part
 /// alone, min(e^{Im kD}, |k|D/2) at least 1, where the ramp tightened 10.4× at Im kD ≈ 1 against a
 /// measured need of 1–2.7× (CH5.4b2). Within target on CH5.4b2's `ends` and CH5.1b's grid on AVX-512, AVX2
-/// and NEON (∇φ at most 0.751 ε, worst box at most 62 ε; Kathleen 693680, locust).
+/// and NEON (∇φ at most 0.751 ε, worst box at most 62 ε).
 pub const CH2_3H_COMPLEX: ComplexTerm = CH5_4B_COMPLEX.without_ramp();
 
 /// Yukawa's degrees (k = iκ; Helmholtz CH2.3d1, docs/helmholtz/tasks/CH2.3d1.md): a level's

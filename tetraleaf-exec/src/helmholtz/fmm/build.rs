@@ -36,7 +36,8 @@
 //! [`agreed_pool`](HelmholtzFmmBuilder::agreed_pool) runs after settings agreement and before
 //! the tree. It caps the initial pool by point count. After operator selection in step 6,
 //! [`work_pool`](HelmholtzFmmBuilder::work_pool) applies the optional planned-work cap,
-//! replacing the pool if the counts differ by more than [`POOL_KEEP_SHARE`].
+//! replacing the pool if ranks disagree on its size or the count differs from the new
+//! target by more than [`POOL_KEEP_SHARE`] times that target.
 //!
 //! The builder times each step and assembles the evaluator, coordinates and
 //! [`HelmholtzFmm`](super::HelmholtzFmm). Ranks agree on settings and branch conditions

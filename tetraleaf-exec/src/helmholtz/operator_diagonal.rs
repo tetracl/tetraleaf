@@ -22,9 +22,10 @@
 //! levels (constraints 2, 7 and 9). A function of k, the level's width, its degree, ε and T,
 //! and of the agreed count. With the conversions one copy per node (`NodeTables::PerNode`,
 //! Helmholtz CH8.0c1; `with_diagonal_tables_budget`) they count once per node, against the node's
-//! budget, and the rest of the scratch against the rank's ([`DiagonalSettings::fits`]); the
-//! choice ([`choose`]) is then built on the node's leader alone (`node_tables`). With the source
-//! signatures once per node too (Helmholtz CH8.0c2a; `with_diagonal_node_sources`) the node's union of
+//! budget, and the rest of the scratch against the rank's ([`DiagonalSettings::fits`]).
+//! The ranks split the fill of the tables selected by [`choose`] unless
+//! `diagonal_tables_by_leader` assigns it to the leader (`node_tables`). With the source
+//! signatures once per node too (Helmholtz CH8.0c2a, `with_diagonal_node_sources`) the node's union of
 //! the level's sources counts with the conversions against the node's budget, and the rank's part
 //! holds the threads' scratch and the floor of accumulators alone.
 //!

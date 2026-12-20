@@ -484,7 +484,7 @@ pub(crate) const YUKAWA_VG: usize = 8;
 pub(crate) const YUKAWA_VG_GRADIENT: usize = 8;
 /// Target vectors per block of the P2P of several charge vectors (`arch::p2p::p2p_many_body`;
 /// Phase 6 T5), potential only. One target vector shares distances across eight charge
-/// vectors (Xeon Gold 6248, 64 sources and targets, m = 8 and 32, job 604422).
+/// vectors.
 pub(crate) const MANY_K: usize = 1;
 /// Vectors per group of the P2P of several charge vectors, potential only (as [`MANY_K`]).
 pub(crate) const MANY_VG: usize = 8;

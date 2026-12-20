@@ -156,7 +156,7 @@ impl FromStr for VRaisedPrice {
     }
 }
 
-/// Parses `before` or `chosen`, the [`Display`](fmt::Display) form.
+/// Parses the [`Display`](fmt::Display) forms `before`, `chosen` and `predicted`.
 impl FromStr for YukawaVPrice {
     type Err = UnknownSetting;
 
@@ -417,7 +417,7 @@ impl FromStr for Pruning {
     }
 }
 
-/// Prints `rules`, or `build:<n>` (Helmholtz CH4.7b2a).
+/// Prints `machine`, `rules`, `build:<n>`, `decided:<n>` or `matrices:<n>`.
 impl fmt::Display for FormChoice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

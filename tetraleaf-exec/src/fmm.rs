@@ -275,9 +275,10 @@
 //! the interface, the plan and the evaluator: the operator holds its data on the device,
 //! [`Fmm::evaluate`] tells it where an evaluation starts and reads its output once, and
 //! the output scaling is the same code. Every operator kind can run on the host
-//! fallback ([`OperatorKind`], [`Fmm::placement`]); with every kind there the output
-//! equals the host path's bit for bit. By default (Phase 4 T11) every kind runs on the
-//! device under every strategy: P2P ([`DeviceP2pLayout`]), P2M, L2P, P2L and M2P
+//! fallback ([`OperatorKind`], [`Fmm::placement`]). With matching tree and evaluation
+//! settings, full host fallback reproduces the host field bits. The default refinement
+//! target can differ by backend ([`default_max_points_per_leaf`]). By default all kinds
+//! run on the device under every strategy. These include P2P ([`DeviceP2pLayout`]), P2M, L2P, P2L and M2P
 //! ([`DeviceLeafLayout`]), M2M, L2L and dense M2L as grouped GEMMs ([`DeviceGemm`]) and
 //! M2L under `Rotation` by the rotation kernel. The data stay on the device for the whole
 //! evaluation, which moves the charges up and the output down and syncs once, at that
@@ -1370,14 +1371,14 @@ impl<T> FmmBuilder<T> {
         self
     }
 
-    /// Checks the settings that do not depend on the input; whether this machine can
-    /// run the P2P kernel depends on the rank's CPU.
     /// The refinement target: the named one, or [`default_max_points_per_leaf`].
     fn leaf_points(&self) -> usize {
         self.max_points_per_leaf
             .unwrap_or_else(|| default_max_points_per_leaf(self.p, self.backend))
     }
 
+    /// Checks the settings that do not depend on the input. Whether this machine can
+    /// run the P2P kernel depends on the rank's CPU.
     fn check_settings(&self) -> Result<(), SettingsError> {
         if self.p > MAX_DEGREE {
             return Err(SettingsError::DegreeTooLarge { p: self.p });

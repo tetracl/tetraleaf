@@ -148,7 +148,7 @@ pub(crate) trait Simd<T: SimdScalar>: Copy {
     fn rsqrt_estimate(self, x: Self::V) -> Self::V;
     /// The kernel's inverse square root, 1/√x within 4 u_T relative on the kernel
     /// domain 2⁻¹⁰⁸ ≤ x ≤ 2⁷ (CONVENTIONS §3.13; design §4.3), in the formulation
-    /// signed off in Phase 3S T2 for the ISA and precision. Its value at x = 0 is +∞
+    /// for this ISA and precision (Phase 3S T2). Its value at x = 0 is +∞
     /// or NaN; [`Self::rsqrt_masked`] clears it. Outside the domain the result is
     /// unspecified.
     fn rsqrt(self, x: Self::V) -> Self::V;

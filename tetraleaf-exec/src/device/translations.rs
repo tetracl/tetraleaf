@@ -1,4 +1,4 @@
-//! The plans of the device's grouped translations (Helmholtz CHA.8, moved from `device.rs` unchanged):
+//! The plans of the device's grouped translations:
 //! the plan of a level call, its GEMM choice and settings for m charge vectors, the scratch's columns, the
 //! reports, and the rotation tables as the device takes them ([`RotationHostArrays`], re-exported at its
 //! path in [`device`](super)).

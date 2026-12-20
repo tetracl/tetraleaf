@@ -1,5 +1,5 @@
 //! The blocks' leaf flags and the locally essential key set (the map's top-tree keys and the
-//! push; Phase 5S; Helmholtz CHA.8, moved from `implementation.rs` unchanged):
+//! push; Phase 5S):
 //! [`gather_leaf_blocks`], [`generate_all_keys`].
 
 use super::{

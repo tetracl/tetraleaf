@@ -55,10 +55,10 @@
 //!    is the coarsest level holding an occupied leaf, from which `HelmholtzTuning::pruning`
 //!    prunes the coarse levels of Yukawa and complex k (Helmholtz CH2.3a, CH5.1a,
 //!    [`pruning`](super::pruning)).
-//!    Under [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶, and under the default
-//!    [`HelmholtzM2l::Auto`] at 10⁻⁸ ≤ ε < 10⁻⁷, the operator raises the
-//!    degree of each level with waves to the resolving degree (Helmholtz CH6.1g), and
-//!    [`HelmholtzFmm::degrees`] reports the degrees it runs at. Under
+//!    Under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`], the precision rule
+//!    raises wave levels to at least the resolving degree for 10⁻⁸ ≤ ε < 10⁻⁶.
+//!    [`HelmholtzFmm::degrees`] reports the store and M2L degrees. [`PlaneWaveRaise`]
+//!    controls which other operators use them (Helmholtz CH6.1h). Under
 //!    [`YukawaVPrice::Chosen`] (Helmholtz CH2.1d3c2) on Yukawa under Auto, before the tables,
 //!    the operator's M2L per level on the plan's V lists prices the V rule
 //!    ([`HelmholtzOperator::planned_m2l`]), and the plan is built again where a price changed.
@@ -3394,11 +3394,10 @@ where
         self.gradients
     }
 
-    /// The degree p_l at which every level runs: [`Degrees::resolve_levels`]' under the rule the
-    /// build reads (`for_outputs(gradients).for_leaves(tree)`, Helmholtz CH2.3i, CH2.3k), or under
-    /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`]
-    /// at 10⁻⁸ ≤ ε < 10⁻⁷ the raised degree of a level with waves
-    /// (`HelmholtzOperator::degree`; Helmholtz CH6.1g).
+    /// The store and M2L degree p_l at each level. The builder resolves the degrees with
+    /// `for_outputs(gradients).for_leaves(tree)` (Helmholtz CH2.3i, CH2.3k). For wave levels
+    /// under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`] the precision rule also
+    /// applies the resolving degree floor at 10⁻⁸ ≤ ε < 10⁻⁶. See `HelmholtzOperator::degree`.
     pub fn degrees(&self) -> &[usize] {
         &self.degrees
     }

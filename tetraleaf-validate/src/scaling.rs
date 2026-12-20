@@ -1546,8 +1546,7 @@ impl SlurmJob {
 }
 
 impl fmt::Display for SlurmJob {
-    /// For example `job 238836, QoS test, partition kathleen, nodes node-a[01-02];
-    /// binding by Slurm: not set (the launcher binds)`.
+    /// Reports the job ID, quality of service, partition, nodes and Slurm binding.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let or = |v: &Option<String>| v.clone().unwrap_or_else(|| "unknown".to_string());
         write!(

@@ -104,8 +104,8 @@
 //! | P2P | the level's target output | the level's target output |
 //!
 //! A call whose view has no entry, or a leaf call whose leaves have no target, adds
-//! nothing and moves nothing. Every download is one sync. With every kind on the host
-//! the device path's output equals the host path's bit for bit (§7.3): the device stores
+//! nothing and moves nothing. Every download is one sync. With matching tree and evaluation
+//! settings, full host fallback reproduces the host field bits (§7.3). The device stores
 //! start from the same +0.0, every transfer is a copy, and the same operator, built as
 //! `build` builds the host operator, runs on the same data in the same order.
 //!
@@ -585,8 +585,10 @@
 //!
 //! # Example
 //!
-//! A CUDA build with every operator on host fallback reproduces the host field values
-//! bit for bit. The two evaluations have independent stage timings.
+//! At degree 6 both backends default to 64 points per leaf. With these matching settings,
+//! a CUDA build with every operator on host fallback reproduces the host field bits.
+//! For other degrees check the refinement target or set it explicitly on both builders.
+//! The two evaluations have independent stage timings.
 //!
 //! ```no_run
 //! use mpi::traits::Communicator;

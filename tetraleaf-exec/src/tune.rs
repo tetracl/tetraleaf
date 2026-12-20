@@ -69,9 +69,9 @@
 //! The rule changes the device path's `M2lStrategy::Auto` only: with M2L on the device,
 //! `Auto` resolves by this rule (or the tuned strategy), and the host tables are built for
 //! that strategy, so that the host fallback of M2M, L2L and M2L agrees with the device. With
-//! M2L on the host fallback, `Auto` resolves by the host rule, so that every kind on the
-//! host still gives the host path's bits. Host `Auto` selects `PlaneWave` from p = 7
-//! in f64 and p = 8 in f32, and `Batched` below those degrees.
+//! M2L on the host fallback, `Auto` resolves by the host rule. Full host fallback gives
+//! the host field bits for the same tree and evaluation settings. Host `Auto` selects
+//! `PlaneWave` from p = 7 in f64 and p = 8 in f32, and `Batched` below those degrees.
 //!
 //! # When tuning runs (§10.4)
 //!

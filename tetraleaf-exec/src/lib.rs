@@ -182,8 +182,8 @@
 //!   also timed by the device's own timestamps where it has them
 //!   (`fmm::FmmBuilder::device_timestamps`), without a sync;
 //! - **host fallback**: every operator kind can run on the host with explicit
-//!   transfers, a test aid; with every kind there the output equals the host path's bit
-//!   for bit;
+//!   transfers. With the same tree and evaluation settings, full host fallback
+//!   reproduces the host field bits.
 //! - **determinism**: every launch and transfer is issued from the calling thread, in
 //!   order on one stream, and everything is chosen at build; two evaluations, and two
 //!   builds of the same input, are bit-identical;
