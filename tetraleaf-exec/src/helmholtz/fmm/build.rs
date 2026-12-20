@@ -193,6 +193,8 @@ pub(super) struct Levels {
     pub(super) k_root: Complex<f64>,
     /// The diagonal form's time rule's costs, agreed (the largest).
     pub(super) costs: DiagonalCosts,
+    /// The high-degree iprec 3 wave fit and fallback, agreed with the base table.
+    iprec3: [f64; 3],
     /// The cost model of Auto's waves on Yukawa, agreed (the largest).
     pub(super) yukawa_costs: YukawaM2lCosts,
     /// Each level's quadrature, where the setting may run waves.
@@ -1114,9 +1116,18 @@ impl HelmholtzFmmBuilder {
             .diagonal_costs
             .unwrap_or_else(|| diagonal_costs(isa))
             .to_array();
-        let mut agreed_costs = [0.0f64; DIAGONAL_COST_CONSTANTS];
-        comm.all_reduce_into(&local[..], &mut agreed_costs[..], SystemOperation::max());
-        let costs = DiagonalCosts::from_array(agreed_costs);
+        // Keep the high-precision fit separate from fallback coefficients
+        // until the resolving degree is known, using the same collective.
+        let mut prices = [0.0; DIAGONAL_COST_CONSTANTS + 3];
+        prices[..DIAGONAL_COST_CONSTANTS].copy_from_slice(&local);
+        prices[DIAGONAL_COST_CONSTANTS..].copy_from_slice(
+            &crate::helmholtz::operator::iprec3_unit(isa, self.tuning.diagonal_costs),
+        );
+        let mut agreed_costs = [0.0; DIAGONAL_COST_CONSTANTS + 3];
+        comm.all_reduce_into(&prices[..], &mut agreed_costs[..], SystemOperation::max());
+        let (base, high) = agreed_costs.split_at(DIAGONAL_COST_CONSTANTS);
+        let costs = DiagonalCosts::from_array(base.try_into().unwrap());
+        let iprec3 = high.try_into().unwrap();
         // The cost model of Auto's waves on Yukawa (Helmholtz CH2.1d3b), agreed alike.
         let local = self
             .tuning
@@ -1163,6 +1174,7 @@ impl HelmholtzFmmBuilder {
             plane_wave_min_degree,
             k_root,
             costs,
+            iprec3,
             yukawa_costs,
             wave_precisions,
             waves,
@@ -1707,7 +1719,7 @@ impl HelmholtzFmmBuilder {
         .with_first_far_level(buffers.first_far_level)
         .with_signatures_per_node(agreed.signature_node.is_some())
         .with_diagonal_tables_by_leader(self.tuning.diagonal_tables_by_leader)
-        .with_diagonal_costs(Some(levels.costs))
+        .with_agreed_costs(Some((levels.costs, levels.iprec3)))
         .with_diagonal_shapes(Some(shapes.diagonal_shapes))
         .with_yukawa_m2l_costs(Some(levels.yukawa_costs))
         .with_diagonal_chunk(self.tuning.diagonal_chunk)
