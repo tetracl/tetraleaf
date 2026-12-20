@@ -1173,8 +1173,10 @@ fn ordered(bytes: &[u8]) -> bool {
         && bytes.as_chunks::<16>().0.iter().all(|record| {
             let leaf = u64::from_le_bytes(record[..8].try_into().unwrap());
             let i = u64::from_le_bytes(record[8..].try_into().unwrap());
-            let sorted = previous.is_none_or(|(l, j)| l != leaf || j < i);
-            previous = Some((leaf, i));
+            // BoxIndex numbers local leaves by (level, key), then ties by input order.
+            let current = (tetraleaf_octree::morton::level(leaf), leaf, i);
+            let sorted = previous.is_none_or(|last| last < current);
+            previous = Some(current);
             sorted && i < seen.len() as u64 && !std::mem::replace(&mut seen[i as usize], true)
         })
 }
@@ -1190,18 +1192,24 @@ fn point_order_controls() {
     rejects(&A7.replacen(fields[1], "32", 2));
     rejects(&A7.replacen(fields[2], &"0".repeat(64), 1));
     rejects(&A7.replacen(fields[2], "NaN", 2));
-    let valid = |words: [u64; 4]| {
+    rejects(&A7.replacen(fields[2], &"z".repeat(64), 2));
+    rejects(&A7.replacen(fields[1], "32", 1));
+    rejects(&format!("{A7}{}", row.replace(fields[0], "extra")));
+    let valid = |words: &[u64]| {
         ordered(
             &words
-                .into_iter()
+                .iter()
+                .copied()
                 .flat_map(u64::to_le_bytes)
                 .collect::<Vec<_>>(),
         )
     };
-    assert!(valid([1, 0, 1, 1]));
-    assert!(!valid([1, 1, 1, 0]));
-    assert!(!valid([1, 0, 2, 0]));
-    assert!(!valid([1, 0, 2, 2]));
+    assert!(valid(&[1, 0, 1, 1]));
+    assert!(!valid(&[1, 1, 2, 2, 1, 0]));
+    assert!(!valid(&[2, 0, 1, 1]));
+    assert!(!valid(&[1, 1, 1, 0]));
+    assert!(!valid(&[1, 0, 2, 0]));
+    assert!(!valid(&[1, 0, 2, 2]));
 }
 
 fn wins(winner: f64, build128: f64, eval128: f64, build256: f64, eval256: f64) -> bool {

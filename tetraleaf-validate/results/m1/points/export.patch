@@ -1,6 +1,6 @@
 --- a/tetraleaf-exec/src/helmholtz/fmm.rs
 +++ b/tetraleaf-exec/src/helmholtz/fmm.rs
-@@ -1300,2 +1300,37 @@
+@@ -1294,2 +1294,37 @@
          )?;
 +        // Observation only, after both routes, before any evaluator work.
 +        if let Some(dir) = std::env::var_os("M1_POINT_ORDER") {

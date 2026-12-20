@@ -2,19 +2,15 @@
 
 ## Where the time went
 
-I recommend using the existing pool for Morton encoding on one rank
-with a Helmholtz device. Indexed collection preserves position, including
-ties. The octree and communicators stay on the calling
-thread. Below the existing grain or without a pool, use the scalar path.
-The plan already splits its first pass into ranges. Keep the ordered join
-and second pass on the caller to preserve allocation locality.
+I recommend pooling Morton encoding on one rank with a Helmholtz device.
+Indexed collection preserves ties. Small and unpooled inputs use the
+scalar path. The caller retains the octree and communicators. The plan
+already splits its first pass into ranges.
 
-Before changing the code, I timed these parts on main (`d99b448d`) with
-one rank and either one or 72 threads at ε = 10⁻⁶. Times are milliseconds,
-summed across sources and targets or levels as applicable. Tree includes
-encoding. Routes includes sender preparation, self exchange and extraction,
-arrival lookup, receiver construction and coordinate gather. Plan includes
-joining the partial rows and finishing the level lists.
+On main (`d99b448d`), one rank at ε = 10⁻⁶, times in ms sum both sets
+of points or all levels. Tree includes encoding. Routes covers sender
+preparation, self exchange and extraction, lookup, receiver construction
+and gather. Plan includes joining partial rows and finishing level lists.
 
 | Case | Threads | Tree | Encode | Routes | Sender | Exchange | Lookup | Receiver | Gather | Plan | Join | Finish |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -71,8 +67,15 @@ including the MPI self exchange. The plan concatenates ranges in order
 and converts box indices once leaf numbering is complete. Parallelising
 around those dependencies would need separate changes inside the octree
 or plan. The CPU samples have roughly 10 ms granularity per interval,
-so short intervals can show more CPU than elapsed time. They cannot distinguish cache
-stalls from arithmetic or establish a memory bandwidth ceiling.
+so short intervals can show more CPU than elapsed time. These samples
+cannot distinguish cache stalls from arithmetic.
+
+Gather is independent once the origins are known. The shared experiment
+reduced it to 3.7 ms on W2 and 5.2 ms on W3. But `Points::route` returns
+already gathered coordinates. To bypass the gather in the device builder
+we would have to duplicate the route setup, overflow check and leaf and
+output numbering, or split that shared function. I recommend keeping one
+implementation of these ordering rules given the shared D9 result.
 
 ## Historical comparisons
 
@@ -123,25 +126,19 @@ This is a fixed historical comparison, with no new FMM3D matching.
 
 ## Reproduction
 
-Use the GH200 environment, release f64, one BLAS thread and an idle
-machine as in [Measurement](../../AGENTS.md#measurement). From each
-workspace root run the [driver](m1/points/run.sh) with a fresh absolute
-output directory under target and a mode. For `profile` copy the driver
-directory into a copy of main at `d99b448d` first. To reproduce the
-discarded experiment also apply `patch -p1 -F0` there with
-`tetraleaf-validate/results/m1/points/shared.patch` as stdin, then run
-`timing` and `order`. For the final comparison use `timing` on the PR
-checkout. The [matrix](../../tools/helmholtz/ch9-1-matrix.txt) supplies
-the distributions and source kinds. Each invocation uses library defaults,
-a fresh process and two evaluations. Only the build enters these ratios.
-The direct oracle cache may be reused.
+On an [idle GH200](../../AGENTS.md#measurement) run the [driver](m1/points/run.sh)
+from the workspace root with `bash tetraleaf-validate/results/m1/points/run.sh "$PWD/target/new" MODE`.
+Use a fresh directory each time. The [matrix](../../tools/helmholtz/ch9-1-matrix.txt)
+supplies the cases. Each launch uses release f64, one BLAS thread, defaults
+and two evaluations. Ratios use build time only.
 
-For `order` use the changed checkout. In a disposable copy the exporter
-checks every gathered triple against its input by position, then saves
-each leaf key and original position as little-endian u64 pairs for sources
-then targets. The serial CUDA build requests one thread and has no pool.
-The candidate requests 72 with the usual library caps. The driver compares
-the files before saving their sizes and SHA-256 digests. Set `M1_RESULTS`
-to that output directory and run
-`cargo test -p tetraleaf-validate --test m1 m1_point_order` for raw replay.
-Without that variable the test checks the [saved comparisons](m1/A7).
+- `profile` — copy the driver directory into a copy of main at `d99b448d` first.
+- `timing` and `order` — run on this PR. For the discarded experiment run both
+  on that copy of main after `patch -p1 -F0 < tetraleaf-validate/results/m1/points/shared.patch`.
+
+In a disposable copy `order` checks every gathered triple against its origin
+and exports little-endian u64 leaf and position pairs for sources then targets.
+It compares serial CUDA (one thread, no pool) with 72 requested threads under
+library caps before saving sizes and SHA-256 digests. Set `M1_RESULTS` to the
+output directory for `cargo test -p tetraleaf-validate --test m1 m1_point_order`
+to replay the raw data alongside the [saved comparisons](m1/A7).
