@@ -712,6 +712,17 @@ fn the_waves_buffer_is_bounded() {
         assert!(op.plane_wave_buffer_bytes() >= floor);
         assert!(op.plane_wave_buffer_bytes() <= bound.max(floor).min(whole));
     }
+    // One active level. At the exact cutoff a second column fits,
+    // while one byte less leaves the original single-column buffer.
+    let mut single_level = [0; 6];
+    single_level[2] = 512;
+    let bytes = single_level[2] * box_waves[2].unwrap() * size_of::<f64>();
+    for (limit, expected) in [(2 * bytes - 1, bytes), (2 * bytes, 2 * bytes)] {
+        let paired = operator(k, ChargeKind::Complex, 3, PlaneWavePrecision::Rule)
+            .with_plane_wave_buffer(Some(limit))
+            .with_plane_wave_boxes(&single_level);
+        assert_eq!(paired.plane_wave_buffer_bytes(), expected);
+    }
     let middle = whole / 5;
     let op = op().with_plane_wave_buffer(Some(middle));
     // The order of the calls does not matter.
