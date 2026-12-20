@@ -258,7 +258,7 @@
 //! parents (Helmholtz CH6.2a): the level is cut, in index order, into chunks of consecutive
 //! whole parents whose computed children's distinct V sources fit the waves buffer (each
 //! parent joins the chunk while they fit; one parent's sources, at most its 216 slots, always
-//! do). For each chunk, each charge vector and each frame f = 0, 1, 2,
+//! do). For each chunk, each group of one or two charge columns and each frame f = 0, 1, 2,
 //!
 //! 1. **outgoing**: the up and down waves of frame f of the chunk's sources, own and ghost
 //!    boxes (the multipole rotated into the frame by Oⁿ(Q), its modes and the waves, 2W
@@ -291,7 +291,7 @@
 //! target's child index), which the level call equals to rounding (its two shift factors
 //! are the pair's to rounding). It approximates M2L within its quadrature's error, so it is
 //! not Rotation's output. The waves buffer holds one frame of a chunk's sources, 2W reals
-//! per box, at most a byte bound
+//! per box per column. Pair columns only when the entire paired level fits the byte bound
 //! ([`with_plane_wave_buffer`](HelmholtzOperator::with_plane_wave_buffer); none: a whole
 //! level; at least [`MIN_BUFFER_BOXES`] boxes of each level), with a position per box of the
 //! largest level and the chunk's source list, sized from the plan by `HelmholtzFmmBuilder`
@@ -2685,7 +2685,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// buffer holds every box of the largest level until the bound is set.
     pub fn with_plane_wave_boxes(mut self, boxes: &[usize]) -> Self {
         self.plane_buffer.level_boxes = boxes.to_vec();
-        self.plane_buffer.size(self.kernel.plane_waves.as_ref());
+        self.plane_buffer.size(
+            self.kernel.plane_waves.as_ref(),
+            self.kernel.multipole_columns().1,
+        );
         self
     }
 
@@ -2697,7 +2700,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// (`HelmholtzTuning::plane_wave_budget`).
     pub fn with_plane_wave_buffer(mut self, bytes: Option<usize>) -> Self {
         self.plane_buffer.budget.bound = bytes;
-        self.plane_buffer.size(self.kernel.plane_waves.as_ref());
+        self.plane_buffer.size(
+            self.kernel.plane_waves.as_ref(),
+            self.kernel.multipole_columns().1,
+        );
         self
     }
 
@@ -3082,7 +3088,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             &kernel.diagonal_settings,
             kernel.densities.vectors(),
         );
-        self.plane_buffer.size(kernel.plane_waves.as_ref());
+        self.plane_buffer
+            .size(kernel.plane_waves.as_ref(), kernel.multipole_columns().1);
         self.plane_buffer.counts = PlaneWaveCounts::default();
         self.rcr_buffer.counts = RcrCounts::default();
         self.plane_wave_times.fill(PlaneWaveTimes::default());
@@ -4690,7 +4697,10 @@ impl<T: SimdScalar> Scratch<T> {
                 targets: Vec::with_capacity(pairs),
             },
             imaginary_columns: Vec::with_capacity(pairs),
-            plane: kernel.plane_waves.as_ref().map(PlaneScratch::new),
+            plane: kernel
+                .plane_waves
+                .as_ref()
+                .map(|tables| PlaneScratch::new(tables, kernel.multipole_columns().1)),
             diagonal: DiagonalScratch::new(
                 &kernel.diagonal,
                 &kernel.diagonal_settings,

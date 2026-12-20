@@ -31,7 +31,8 @@ const PLANE_CHILD_SHARE: usize = 2;
 /// modes (outgoing); a parent's slots, accumulators and children's incoming waves, a
 /// child's sums and local in the frame (merge and shift); and per level with waves the
 /// pair translation's scratch (the pair body). Sized at construction for the largest
-/// level: 4n + M + S + (a + 16) W values and 216 slots, with n = (p + 1)², M and S the
+/// level: 2n + min(m, 2) (2n + M + S + (a + 16) W) values and 216 slots, with m charge columns,
+/// n = (p + 1)², M and S the
 /// modes and sums, W the reals of one direction's waves and a the most accumulators of a
 /// direction; and per level with waves its own (2 + l) n + M + S + 4W, l its local's planes (one
 /// on Yukawa).
@@ -61,7 +62,7 @@ struct Parts {
 
 impl<T: SimdScalar> PlaneScratch<T> {
     /// The scratch of `m2l`'s levels.
-    pub(super) fn new(m2l: &PlaneWaveM2l<T>) -> Self {
+    pub(super) fn new(m2l: &PlaneWaveM2l<T>, columns: usize) -> Self {
         let levels = || {
             (0..m2l.nlevels())
                 .filter_map(|l| m2l.level(l))
@@ -69,16 +70,16 @@ impl<T: SimdScalar> PlaneScratch<T> {
         };
         let largest = |f: fn(&PlaneWaveLevel<T>) -> usize| levels().map(f).max().unwrap_or(0);
         let n = largest(|t| Layout::new(t.p()).len());
-        let w = largest(PlaneWaveLevel::wave_len);
+        let w = largest(PlaneWaveLevel::wave_len) * columns.min(2);
         let a = m2l.geometry().max_accumulators();
         Self {
             rotated: vec![T::zero(); 2 * n],
-            modes: vec![T::zero(); largest(PlaneWaveLevel::mode_len)],
+            modes: vec![T::zero(); largest(PlaneWaveLevel::mode_len) * columns.min(2)],
             slots: Slots::new(a),
             accs: vec![T::zero(); a * w],
             incoming: vec![T::zero(); 2 * CHILDREN * w],
-            sums: vec![T::zero(); largest(PlaneWaveLevel::sum_len)],
-            frame: vec![T::zero(); 2 * n],
+            sums: vec![T::zero(); largest(PlaneWaveLevel::sum_len) * columns.min(2)],
+            frame: vec![T::zero(); 2 * n * columns.min(2)],
             pairs: (0..m2l.nlevels())
                 .map(|l| m2l.level(l).map(|level| level.tables().scratch()))
                 .collect(),
@@ -287,16 +288,31 @@ impl<T: SimdScalar> PlaneBuffer<T> {
             .capacity(boxes, box_waves * size_of::<T>(), MIN_BUFFER_BOXES)
     }
 
+    // Sharing a traversal must never cause a smaller chunk: repeating
+    // outgoing transforms for overlapping halos can cost more than it saves.
+    fn width(&self, boxes: usize, box_waves: usize, columns: usize) -> usize {
+        if columns > 1
+            && self
+                .budget
+                .bound
+                .is_none_or(|bytes| boxes <= bytes / size_of::<T>() / box_waves.max(1) / 2)
+        {
+            2
+        } else {
+            1
+        }
+    }
+
     /// Sizes the buffers for the levels with waves of `m2l` and the plan's boxes per level,
     /// or empties them where there are none.
-    pub(super) fn size(&mut self, m2l: Option<&PlaneWaveM2l<T>>) {
+    pub(super) fn size(&mut self, m2l: Option<&PlaneWaveM2l<T>>, columns: usize) {
         let (mut values, mut boxes, mut sources) = (0, 0, 0);
         if let Some(m2l) = m2l {
             for (l, &n) in self.level_boxes.iter().enumerate() {
                 let Some(level) = m2l.level(l) else { continue };
                 let box_waves = 2 * level.tables().wave_len();
                 let capacity = self.capacity(n, box_waves);
-                values = values.max(capacity * box_waves);
+                values = values.max(capacity * box_waves * self.width(n, box_waves, columns));
                 boxes = boxes.max(n);
                 sources = sources.max(capacity);
             }
@@ -401,7 +417,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
         };
         let buffer = &mut self.plane_buffer;
         let capacity = buffer.capacity(boxes, box_waves);
-        buffer.reserve(boxes, capacity, box_waves);
+        let width = buffer.width(boxes, box_waves, m);
+        buffer.reserve(boxes, capacity, box_waves * width);
         buffer.counts.level_calls += 1;
         let mut locals = locals;
         // The window of the level's locals (Helmholtz CH8.1d): chunk k is box window.start + k;
@@ -422,19 +439,21 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
             buffer.counts.waves += 3 * m * count;
             buffer.counts.by_child += usize::from(by_child);
             let chunk = &mut locals[(start - window.start) * size..(end - window.start) * size];
-            for v in 0..m {
+            for v in (0..m).step_by(width) {
+                let group = width.min(m - v);
+                let stride = group * box_waves;
                 for frame in 0..3 {
                     let sources = buffer.slots.sources();
-                    let waves = &mut buffer.waves[..count * box_waves];
+                    let waves = &mut buffer.waves[..count * stride];
                     let clock = Instant::now();
-                    self.execution.chunks(waves, box_waves, |b, out, scratch| {
+                    self.execution.chunks(waves, stride, |b, out, scratch| {
                         let source = sources[b] as usize;
-                        let x = &multipoles.chunk(source)[v * planes * n..(v + 1) * planes * n];
+                        let x = &multipoles.chunk(source)[v * planes * n..];
                         let plane = scratch
                             .plane
                             .as_mut()
                             .expect("the exponential M2L's scratch");
-                        outgoing(tables, frame, x, planes, out, plane);
+                        outgoing(tables, frame, &x[..group * planes * n], planes, out, plane);
                     });
                     self.plane_wave_times[level].waves += clock.elapsed();
                     let clock = Instant::now();
@@ -443,7 +462,8 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
                         geometry,
                         frame,
                         v,
-                        waves: &buffer.waves[..count * box_waves],
+                        group,
+                        waves: &buffer.waves[..count * stride],
                         position: buffer.slots.slots(),
                     };
                     plane::merge_and_shift(
@@ -475,7 +495,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
     }
 }
 
-/// The up and down waves of `frame` of one vector's multipole `x` (`planes` planes) into
+/// The up and down waves of `frame` of the columns of multipole `x` (`planes` planes) into
 /// `out`, 2W reals each.
 fn outgoing<T: SimdScalar>(
     tables: &PlaneWaveLevel<T>,
@@ -487,14 +507,86 @@ fn outgoing<T: SimdScalar>(
 ) {
     let n = Layout::new(tables.p()).len();
     let rotated = &mut s.rotated[..planes * n];
-    tables.rotate_multipole(frame, x, planes, rotated);
-    let modes = &mut s.modes[..tables.mode_len()];
-    tables.outgoing_modes(rotated, planes, modes);
-    let (up, down) = out.split_at_mut(tables.wave_len());
-    tables.waves_from_modes(modes, up, down);
+    let group = x.len() / (planes * n);
+    let modes = &mut s.modes[..group * tables.mode_len()];
+    for (column, md) in x
+        .chunks_exact(planes * n)
+        .zip(modes.chunks_exact_mut(tables.mode_len()))
+    {
+        tables.rotate_multipole(frame, column, planes, rotated);
+        tables.outgoing_modes(rotated, planes, md);
+    }
+    if group == 2 {
+        paired_waves(tables, modes, out);
+    } else {
+        let (up, down) = out.split_at_mut(tables.wave_len());
+        tables.waves_from_modes(modes, up, down);
+    }
 }
 
-/// One pass (vector `v`, `frame`) of a chunk of an exponential M2L level call: the arithmetic
+/// Two columns share the trigonometric factors. As in
+/// PlaneWaveLevel::waves_from_modes, accumulate cosine then sine for
+/// each order, independently for the two directions and columns.
+fn paired_waves<T: SimdScalar>(t: &PlaneWaveLevel<T>, modes: &[T], waves: &mut [T]) {
+    let (cos, sin) = (t.cos_table(), t.sin_table());
+    let w = t.wave_len() / 2;
+    let (a, b) = modes.split_at(t.mode_len());
+    for block in t.blocks() {
+        for j in 0..block.len {
+            let mut x = [T::zero(); 8];
+            for m in 0..block.orders {
+                let trig = block.trig + m * block.len + j;
+                let (c, s) = (cos[trig], sin[trig]);
+                let at = 8 * (block.mode_start + m);
+                for (dst, src) in x.as_chunks_mut::<4>().0.iter_mut().zip([a, b]) {
+                    let q = &src[at..at + 8];
+                    for (pair, md) in dst
+                        .as_chunks_mut::<2>()
+                        .0
+                        .iter_mut()
+                        .zip(q.as_chunks::<4>().0)
+                    {
+                        pair[0] = (pair[0] + md[0] * c) + md[2] * s;
+                        pair[1] = (pair[1] + md[1] * c) + md[3] * s;
+                    }
+                }
+            }
+            for (plane, value) in waves.chunks_exact_mut(w).zip(x) {
+                plane[block.start + j] = value;
+            }
+        }
+    }
+}
+
+/// Transposed Fourier sums in ascending azimuth order (CONVENTIONS §3.15).
+/// The halved Yukawa grid uses the single-column fold instead.
+fn paired_sums<T: SimdScalar>(t: &PlaneWaveLevel<T>, waves: &[T], sums: &mut [T]) {
+    let (cos, sin) = (t.cos_table(), t.sin_table());
+    let w = t.wave_len() / 2;
+    for block in t.blocks() {
+        for m in 0..block.orders {
+            let mut g = [[T::zero(); 4]; 2];
+            for j in 0..block.len {
+                let trig = block.trig + m * block.len + j;
+                let (c, s) = (cos[trig], sin[trig]);
+                for (v, x) in g.iter_mut().enumerate() {
+                    let at = 2 * v * w + block.start + j;
+                    let (r, i) = (waves[at], waves[at + w]);
+                    x[0] = x[0] + r * c;
+                    x[1] = x[1] + i * c;
+                    x[2] = x[2] + r * s;
+                    x[3] = x[3] + i * s;
+                }
+            }
+            let at = 4 * (block.mode_start + m);
+            for (out, x) in sums.chunks_exact_mut(t.sum_len()).zip(g) {
+                out[at..at + 4].copy_from_slice(&x);
+            }
+        }
+    }
+}
+
+/// One pass (columns from `v`, `frame`) of a chunk of an exponential M2L level call: the arithmetic
 /// the traversal (`driver::plane`) calls per parent, on `waves`, the up and down waves of
 /// `frame` of the chunk's sources, each at its `position`.
 struct WavePass<'a, T: SimdScalar> {
@@ -502,6 +594,7 @@ struct WavePass<'a, T: SimdScalar> {
     geometry: &'a MergeGeometry,
     frame: usize,
     v: usize,
+    group: usize,
     waves: &'a [T],
     position: &'a [u32],
 }
@@ -547,16 +640,22 @@ impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
         s: &mut PlaneScratch<T>,
     ) {
         let w = self.merge.tables().wave_len();
-        let acc = &mut s.accs[a * w..(a + 1) * w];
+        let span = self.group * w;
+        let acc = &mut s.accs[a * span..(a + 1) * span];
         if first {
             acc.fill(T::zero());
         }
-        let at = (2 * self.position[source as usize] as usize + half) * w;
+        let at = 2 * self.position[source as usize] as usize * span;
         let factors = self
             .merge
             .source_shift(direction, slot as usize)
             .expect("a slot of an accumulator has a shift");
-        shift_add(acc, &self.waves[at..at + w], factors);
+        for (dst, src) in acc
+            .chunks_exact_mut(w)
+            .zip(self.waves[at..].chunks_exact(2 * w))
+        {
+            shift_add(dst, &src[half * w..(half + 1) * w], factors);
+        }
     }
 
     #[inline]
@@ -569,7 +668,7 @@ impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
         (a, first): (usize, bool),
         s: &mut PlaneScratch<T>,
     ) {
-        let w = self.merge.tables().wave_len();
+        let w = self.merge.tables().wave_len() * self.group;
         let incoming = &mut s.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
         let acc = &s.accs[a * w..(a + 1) * w];
         if first {
@@ -581,30 +680,53 @@ impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
 
     #[inline]
     fn gather_end(&self, (direction, half): (Direction, usize), o: usize, s: &mut PlaneScratch<T>) {
-        let w = self.merge.tables().wave_len();
+        let w = self.merge.tables().wave_len() * self.group;
         let incoming = &mut s.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
-        shift(incoming, self.merge.child_shift(direction, o));
+        let factors = self.merge.child_shift(direction, o);
+        for column in incoming.chunks_exact_mut(factors.len()) {
+            shift(column, factors);
+        }
     }
 
     /// Its up and its down waves (those it has) into a local in the frame, added rotated back
-    /// into vector `v`'s local of the box.
+    /// into each column's local of the box.
     #[inline]
     fn convert(&self, o: usize, has: [bool; 2], local: &mut [T], s: &mut PlaneScratch<T>) {
         let tables = self.merge.tables();
         let (w, n) = (tables.wave_len(), Layout::new(tables.p()).len());
         let local_len = tables.local_planes() * n;
-        let frame_local = &mut s.frame[..local_len];
-        frame_local.fill(T::zero());
-        let sums = &mut s.sums[..tables.sum_len()];
-        for (half, &has) in has.iter().enumerate() {
-            if has {
-                let incoming = &s.incoming[(2 * o + half) * w..(2 * o + half + 1) * w];
-                tables.sums_from_waves(incoming, sums);
-                tables.add_local_from_sums(sums, half == 0, frame_local);
+        let frames = &mut s.frame[..self.group * local_len];
+        frames.fill(T::zero());
+        let sums = &mut s.sums[..self.group * tables.sum_len()];
+        for (half, &present) in has.iter().enumerate() {
+            if !present {
+                continue;
+            }
+            let start = (2 * o + half) * self.group * w;
+            let incoming = &s.incoming[start..start + self.group * w];
+            if self.group == 2 && !tables.is_halved() {
+                paired_sums(tables, incoming, sums);
+            } else {
+                for (column, out) in incoming
+                    .chunks_exact(w)
+                    .zip(sums.chunks_exact_mut(tables.sum_len()))
+                {
+                    tables.sums_from_waves(column, out);
+                }
+            }
+            for (sum, frame) in sums
+                .chunks_exact(tables.sum_len())
+                .zip(frames.chunks_exact_mut(local_len))
+            {
+                tables.add_local_from_sums(sum, half == 0, frame);
             }
         }
-        let at = self.v * local_len;
-        tables.add_local_from_frame(self.frame, frame_local, &mut local[at..at + local_len]);
+        for (frame, column) in frames
+            .chunks_exact(local_len)
+            .zip(local[self.v * local_len..].chunks_exact_mut(local_len))
+        {
+            tables.add_local_from_frame(self.frame, frame, column);
+        }
     }
 
     #[inline]
@@ -624,5 +746,34 @@ impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
         };
         *time += now - from;
         now
+    }
+}
+
+#[test]
+fn two_fourier_columns_have_the_single_column_bits() {
+    use tetraleaf_math::Complex;
+    use tetraleaf_tables::helmholtz::plane_wave::Quadrature;
+    let k = Complex::new(1., 0.);
+    let q = Quadrature::new(2. * k, Precision::Iprec2).unwrap();
+    let t = PlaneWaveLevel::<f64>::new(k, 13, &q);
+    let values = |n| (0..n).map(|i| (i as f64).sin()).collect::<Vec<_>>();
+    let modes = values(2 * t.mode_len());
+    let w = t.wave_len();
+    let mut waves = vec![0.; 4 * w];
+    let mut sums = vec![0.; 2 * t.sum_len()];
+    paired_waves(&t, &modes, &mut waves);
+    paired_sums(&t, &waves[..2 * w], &mut sums);
+    let bits = |x: &[f64]| x.iter().map(|y| y.to_bits()).collect::<Vec<_>>();
+    for v in 0..2 {
+        let mut one = vec![0.; 2 * w];
+        let (up, down) = one.split_at_mut(w);
+        t.waves_from_modes(&modes[v * t.mode_len()..(v + 1) * t.mode_len()], up, down);
+        assert_eq!(bits(&one), bits(&waves[2 * v * w..2 * (v + 1) * w]));
+        let mut reference = vec![0.; t.sum_len()];
+        t.sums_from_waves(&waves[v * w..(v + 1) * w], &mut reference);
+        assert_eq!(
+            bits(&reference),
+            bits(&sums[v * t.sum_len()..(v + 1) * t.sum_len()])
+        );
     }
 }

@@ -1424,17 +1424,94 @@ fn rcr_controls() {
     }
 }
 
+const A11: &str = include_str!("../results/m1/A11");
+
 #[test]
-#[ignore = "pending M1.T11"]
 fn m1_vector_translations() {
-    for c in HOSTS {
-        for case in ["v8-w1-500", "v8-w3-100"] {
+    check_vectors(A11, &HOSTS, false);
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_vectors(&fs::read_to_string(results("A11")).unwrap(), &HOSTS, true);
+    }
+}
+
+// Verify each machine's raw half of the matrix before combining the two
+// summaries. The full replay above still requires both sets of raw files.
+#[test]
+#[ignore = "requires local A11 raw exports on a timing host"]
+fn vector_translations_host() {
+    use tetraleaf_simd::Isa;
+    let c = match Isa::detect() {
+        Isa::Avx512 => 40,
+        Isa::Neon => 72,
+        _ => panic!("expected an A11 timing host"),
+    };
+    check_vectors(&fs::read_to_string(results("A11")).unwrap(), &[c], true);
+}
+
+fn check_vectors(data: &str, hosts: &[usize], live: bool) {
+    let mut rows = BTreeMap::new();
+    for line in data.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let [key, n, a, m, b] = fields[..] else {
+            panic!("{line}")
+        };
+        assert_eq!((n, a), (m, b), "{key}");
+        assert!(
+            a.len() == 64
+                && a.bytes()
+                    .all(|x| x.is_ascii_digit() || matches!(x, b'a'..=b'f'))
+                && a.bytes().any(|x| x != b'0'),
+            "{key}"
+        );
+        assert!(
+            rows.insert(key, (n.parse::<usize>().unwrap(), a)).is_none(),
+            "{key}"
+        );
+    }
+    for c in hosts {
+        for (case, points) in [("v8-w1-500", 1_989_437), ("v8-w3-100", 4_031_442)] {
             for eps in EPS {
+                let mut seen = std::collections::BTreeSet::new();
                 for v in 0..8 {
-                    identical(&format!("{case}-{eps}-{c}-{v}"), "single", "batch");
+                    let key = format!("{case}-{eps}-{c}-{v}");
+                    let (words, digest) = rows.remove(key.as_str()).expect(&key);
+                    assert_eq!(words, points * 8, "{key}");
+                    assert!(seen.insert(digest), "repeated vector {key}");
+                    if live {
+                        identical(&key, "single", "batch");
+                        let path = results(&format!("{key}.single"));
+                        output_words(path.clone(), words);
+                        let hash = std::process::Command::new("python3")
+                            .args(["-c", "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())"])
+                            .stdin(fs::File::open(path).unwrap()).output().unwrap();
+                        assert!(hash.status.success());
+                        assert_eq!(
+                            String::from_utf8(hash.stdout).unwrap().trim(),
+                            digest,
+                            "{key}"
+                        );
+                    }
                 }
             }
         }
+    }
+    assert!(rows.is_empty());
+}
+
+#[test]
+fn vector_controls() {
+    let (row, rest) = A11.split_once('\n').unwrap();
+    let f: Vec<_> = row.split_whitespace().collect();
+    for bad in [
+        rest.to_owned(),
+        format!("{row}\n{A11}"),
+        format!("{A11}{}", row.replace(f[0], "extra")),
+        A11.replacen(f[2], "0", 1),
+        A11.replace(f[2], &"0".repeat(64)),
+        A11.replace(f[1], "1"),
+        A11.replace(f[2], rest.split_whitespace().nth(2).unwrap()),
+    ] {
+        assert!(std::panic::catch_unwind(|| check_vectors(&bad, &HOSTS, false)).is_err());
     }
 }
 
