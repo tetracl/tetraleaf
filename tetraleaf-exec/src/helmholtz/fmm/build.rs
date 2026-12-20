@@ -951,6 +951,8 @@ impl HelmholtzFmmBuilder {
         let mut all = sources.clone();
         all.resize(leaves.max(sources.len()), mean);
         let counts = level_counts(plan, &all, targets);
+        // Pool sizing retains the base wave unit rather than the high-degree iprec 3 time-rule
+        // override (helmholtz-ch4-7d.md).
         let waves = levels.costs.plane_wave;
         (0..counts.len().min(work.len()))
             .map(|l| {

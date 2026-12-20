@@ -199,13 +199,18 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
                 .diagonal_costs(Some(DEAR_WAVES_BOX))
                 .m2l_plane_wave_min_degree(0)
         });
+    // Under `NodeTables::Auto` (`PerNode` on multi-rank nodes), only the node leader reports
+    // non-zero `LevelBuild::bytes`; sum across ranks so `built` checks whether any rank built
+    // wave tables on level `l`.
     let built = |fmm: &HelmholtzFmm<'_, f64>, l: usize| {
-        fmm.report()
+        let local = fmm
+            .report()
             .operator()
             .plane_wave_table_build()
             .levels
             .get(l)
-            .is_some_and(|b| b.bytes > 0)
+            .map_or(0, |b| b.bytes as u64);
+        sum(local) > 0
     };
     let (off, output_off) = run(&base, inputs, kind, comm);
     let nlevels = off.nlevels();

@@ -123,6 +123,9 @@ pub(crate) struct MachineConstants {
     pub(crate) yukawa_wx: WxCosts,
     /// The diagonal form's time rule (`diagonal_costs`).
     pub(crate) diagonal: DiagonalCosts,
+    /// High-degree iprec 3 quadratic wave unit in thread-ns (`helmholtz-ch4-7d.md`),
+    /// `None` on unmeasured classes (fall back to `diagonal.plane_wave`).
+    pub(crate) iprec3_plane_wave_unit: Option<f64>,
     /// The cost model per level and kind (`helmholtz_costs`).
     pub(crate) model: HelmholtzCosts,
     /// Yukawa's cost model per level and kind (`helmholtz_costs_for`; Helmholtz CHA.7d4).
@@ -231,6 +234,14 @@ const FORM_CHOICE_NEON: FormChoice = FormChoice::Matrices { evaluations: 1 };
 /// The form choice of the scalar kernel's class: the rules alone (no campaign ran it).
 const FORM_CHOICE_SCALAR: FormChoice = FormChoice::Rules;
 
+/// High-degree iprec 3 wave unit on AVX-512 (thread-ns, zero cubic term;
+/// `tetraleaf-validate/results/helmholtz-ch4-7d.md`).
+pub(crate) const IPREC3_AVX512: f64 = 20550.616248;
+
+/// High-degree iprec 3 wave unit on NEON (thread-ns, zero cubic term;
+/// `tetraleaf-validate/results/helmholtz-ch4-7d.md`).
+pub(crate) const IPREC3_NEON: f64 = 7631.312137;
+
 /// The scalar kernel's class: x86's costs, NEON's Yukawa M2L costs and m* tables, its own
 /// crossovers (measured per pair on the M6 and Kathleen, Helmholtz CH3.2d).
 const SCALAR: MachineConstants = MachineConstants {
@@ -239,6 +250,7 @@ const SCALAR: MachineConstants = MachineConstants {
     yukawa_v: YUKAWA_V_COSTS_X86,
     yukawa_wx: YUKAWA_WX_COSTS_X86,
     diagonal: DIAGONAL_COSTS_X86,
+    iprec3_plane_wave_unit: None,
     model: HELMHOLTZ_COSTS_X86,
     yukawa_model: YUKAWA_COSTS_X86,
     yukawa_m2l: YUKAWA_M2L_COSTS_NEON,
@@ -265,6 +277,7 @@ const NEON: MachineConstants = MachineConstants {
     yukawa_v: YUKAWA_V_COSTS_NEON,
     yukawa_wx: YUKAWA_WX_COSTS_NEON,
     diagonal: DIAGONAL_COSTS_NEON,
+    iprec3_plane_wave_unit: Some(IPREC3_NEON),
     model: HELMHOLTZ_COSTS_NEON,
     yukawa_model: YUKAWA_COSTS_NEON,
     yukawa_m2l: YUKAWA_M2L_COSTS_NEON,
@@ -283,8 +296,12 @@ const NEON: MachineConstants = MachineConstants {
     form_choice: FORM_CHOICE_NEON,
 };
 
-/// CUDA shares NEON's calibration (docs/helmholtz/tasks/group-b.md).
-const CUDA: MachineConstants = NEON;
+/// CUDA shares NEON's calibration (docs/helmholtz/tasks/group-b.md), keeping the base
+/// wave unit until high-degree device waves are calibrated.
+const CUDA: MachineConstants = MachineConstants {
+    iprec3_plane_wave_unit: None,
+    ..NEON
+};
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables
 /// and two-plane crossover; NEON's one-plane crossover.
@@ -294,6 +311,7 @@ const AVX2: MachineConstants = MachineConstants {
     yukawa_v: YUKAWA_V_COSTS_X86,
     yukawa_wx: YUKAWA_WX_COSTS_X86,
     diagonal: DIAGONAL_COSTS_X86,
+    iprec3_plane_wave_unit: None,
     model: HELMHOLTZ_COSTS_AVX2,
     yukawa_model: YUKAWA_COSTS_AVX2,
     yukawa_m2l: YUKAWA_M2L_COSTS_AVX2,
@@ -320,6 +338,7 @@ const AVX512: MachineConstants = MachineConstants {
     yukawa_v: YUKAWA_V_COSTS_X86,
     yukawa_wx: YUKAWA_WX_COSTS_X86,
     diagonal: DIAGONAL_COSTS_X86,
+    iprec3_plane_wave_unit: Some(IPREC3_AVX512),
     model: HELMHOLTZ_COSTS_X86,
     yukawa_model: YUKAWA_COSTS_X86,
     yukawa_m2l: YUKAWA_M2L_COSTS_AVX512,
@@ -377,6 +396,21 @@ mod tests {
             for b in &distinct[i + 1..] {
                 assert_ne!(a, b);
             }
+        }
+    }
+
+    #[test]
+    fn iprec3_plane_wave_unit_by_class() {
+        assert_eq!(
+            MachineClass::Avx512.constants().iprec3_plane_wave_unit,
+            Some(IPREC3_AVX512)
+        );
+        assert_eq!(
+            MachineClass::Neon.constants().iprec3_plane_wave_unit,
+            Some(IPREC3_NEON)
+        );
+        for class in [MachineClass::Scalar, MachineClass::Avx2, MachineClass::Cuda] {
+            assert_eq!(class.constants().iprec3_plane_wave_unit, None, "{class:?}");
         }
     }
 }

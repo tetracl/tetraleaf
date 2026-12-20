@@ -1551,12 +1551,23 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         let (fmm, output) = run(&settings, &inputs, kind, comm);
         let op = fmm.report().operator();
         let nlevels = fmm.nlevels();
-        let built = |op: &tetraleaf_exec::helmholtz::HelmholtzOperator<f64>, l: usize| {
-            op.plane_wave_table_build()
-                .levels
-                .get(l)
-                .is_some_and(|b| b.bytes > 0)
+        // Under `NodeTables::Auto` (`PerNode` on multi-rank nodes), only the node leader
+        // reports non-zero `LevelBuild::bytes`; reduce across ranks so every rank checks
+        // whether the node built wave tables on level `l`.
+        let built = |op: &tetraleaf_exec::helmholtz::HelmholtzOperator<f64>| {
+            let local_bytes: Vec<u64> = (0..nlevels)
+                .map(|l| {
+                    op.plane_wave_table_build()
+                        .levels
+                        .get(l)
+                        .map_or(0, |b| b.bytes as u64)
+                })
+                .collect();
+            let mut max_bytes = vec![0u64; nlevels];
+            comm.all_reduce_into(&local_bytes[..], &mut max_bytes[..], SystemOperation::max());
+            max_bytes.into_iter().map(|b| b > 0).collect::<Vec<_>>()
         };
+        let built_op = built(op);
         // The plan the evaluator runs is the one the tables were sized from: no V rule after the
         // plan runs under a named crossover (`VAfterPlan` reads `VNear::CostModel`'s), and the
         // assigned `Global` locals only move rows, never a pair between ranks' unions.
@@ -1568,7 +1579,7 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
         let waves: Vec<bool> = (0..nlevels)
             .map(|l| op.m2l_on(l) == HelmholtzM2l::PlaneWave)
             .collect();
-        let ok = (0..nlevels).all(|l| built(op, l) == (waves[l] && pairs[l] > 0));
+        let ok = (0..nlevels).all(|l| built_op[l] == (waves[l] && pairs[l] > 0));
         assert!(
             everywhere(ok, comm),
             "{what}: waves' tables on a level without V pairs, or none on one with \
@@ -1621,7 +1632,8 @@ fn check_wave_tables(scenario: &Scenario, comm: &SimpleCommunicator) -> usize {
             everywhere(ok, comm),
             "{what}: the assignment or the waves counted on demand against the hook's"
         );
-        let ok = (0..nlevels).all(|l| hook.m2l_on(l) == op.m2l_on(l) && built(hook, l) == waves[l])
+        let built_hook = built(hook);
+        let ok = (0..nlevels).all(|l| hook.m2l_on(l) == op.m2l_on(l) && built_hook[l] == waves[l])
             && hook.plane_wave_bytes() >= bytes
             && hook.plane_wave_buffer_bytes() >= buffer
             && (here == 0 || hook.plane_wave_bytes() > bytes);

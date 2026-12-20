@@ -1,5 +1,6 @@
 #!/bin/bash
 # Run inside the machine environment on an exclusive node or quiet GH200.
+# Full patch replay (sources.sha256 + trial.patch) targets base commit f0211cab.
 set -euo pipefail
 here=tetraleaf-validate/results/m1/rcr
 c=$1

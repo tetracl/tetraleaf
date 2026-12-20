@@ -483,8 +483,8 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
             .iter()
             .zip(&shared.waves)
             .all(|(&(built, bytes), &actual)| {
-                built == usize::from(bytes > 0)
-                    && actual == (built * usize::from(node.is_leader()), bytes)
+                let leader = usize::from(node.is_leader());
+                built == usize::from(bytes > 0) && actual == (built * leader, bytes * leader)
             })
         && (!family.contains(&HelmholtzM2l::PlaneWave)
             || private.waves.iter().filter(|&&(n, _)| n == 1).count() >= min_levels);

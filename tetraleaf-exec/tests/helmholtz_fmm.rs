@@ -1997,7 +1997,12 @@ fn check_cut_inputs(
             fmm.report().work_cut(),
             fmm.build_timings().cut
         );
-        if export && setting == "Rotation" {
+        if export && matches!(setting, "Rotation" | "the defaults") {
+            let label = if setting == "Rotation" {
+                "check_work_cut-blob"
+            } else {
+                "check_work_cut-blob-defaults"
+            };
             assert!(everywhere(
                 matches!(
                     fmm.report().multipole_routing(),
@@ -2005,14 +2010,14 @@ fn check_cut_inputs(
                 ),
                 comm
             ));
-            save_build("check_work_cut-blob", "routed-cut", &output, comm);
+            save_build(label, "routed-cut", &output, comm);
             if size == 1 {
                 let direct = on.clone().tune(|t| {
                     t.work_cut(false)
                         .multipole_routing(MultipoleRouting::Direct)
                 });
                 let (_, reference) = run(&direct, &inputs, kind, comm);
-                save_build("check_work_cut-blob", "direct", &reference, comm);
+                save_build(label, "direct", &reference, comm);
             }
         }
         let on_model = modelled(&fmm);

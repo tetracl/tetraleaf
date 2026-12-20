@@ -66,6 +66,23 @@ fn comparison_controls() {
     assert!(!historical(
         r#"let url = "https://example.com/2026-01-12";"#
     ));
+    assert!(!historical(r#"let s = "/* took 1.2 ms */";"#));
+    assert!(!historical(r##"let s = r#"// 2026-01-12"#;"##));
+    assert!(historical("let x = 1; // took 1.2 ms"));
+    assert!(historical("let x = 1; // 2026-01-12"));
+    assert!(!historical_lines("/* header\n * took 1.2 ms\n */").is_empty());
+    assert!(historical_lines("let s = \"/*\n2026-01-12\n*/\";").is_empty());
+    // G16: --release on Cascade Lake shifts complex_floor excesses by ~3.8e-18 against opt-level 1.
+    let release_a3 = "\
+w1-100000-leaf2-30+1000i-1e-8 3 1 3.1364865004017036e-8 2.7528548412522494e-8 2.1364865004017037e-8 1.7528548412522495e-8
+w1-100000-leaf2-30+1000i-3e-8 3 1 3.1318876170546365e-8 2.9125537788635742e-8 1.3188761705463652e-9 0.0
+";
+    check_complex_floor(Rows::parse(release_a3));
+    let drifted_a3 = "\
+w1-100000-leaf2-30+1000i-1e-8 3 1 3.136486700025269e-8 2.7528548411681464e-8 2.136486700025269e-8 1.7528548411681464e-8
+w1-100000-leaf2-30+1000i-3e-8 3 1 3.1318876170546365e-8 2.9125537788635742e-8 1.3188761705463652e-9 0.0
+";
+    assert!(std::panic::catch_unwind(|| check_complex_floor(Rows::parse(drifted_a3))).is_err());
     assert!(within_rcr(1., 1.1) && !within_rcr(1., 1.11));
     assert!(wins(128., 1., 2., 2., 1.));
     assert!(wins(256., 4., 1., 1., 2.));
@@ -556,6 +573,7 @@ fn m1_distributed_build() {
     route("check_routing-cube", "tree", 1500);
     route("check_routing-sphere", "tree", 1000);
     route("check_work_cut-blob", "routed-cut", 3000);
+    route("check_work_cut-blob-defaults", "routed-cut", 3000);
 }
 
 fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [f64; 6]) -> bool {
@@ -666,6 +684,9 @@ fn complex_floor_corner() {
 fn check_complex_floor(mut rows: Rows) {
     // The positive excesses published in helmholtz-ch6-1j.md, independent
     // of the input file. floor also recomputes both from the measured norms.
+    // Compare against the reported values within 1e-15 so --release and
+    // opt-level 1 rounding (~3.8e-18 on Cascade Lake) both pass while real
+    // regressions fail.
     for (eps, reported) in [
         (1e-8, [2.136486500025269e-8, 1.7528548411681464e-8]),
         (3e-8, [1.3188761705463652e-9, 0.]),
@@ -676,7 +697,12 @@ fn check_complex_floor(mut rows: Rows) {
         assert_eq!(row[..2], [3., 1.], "{key} retained limit");
         assert!(row[2] > eps, "{key} sample");
         assert_eq!(row[3] > eps, eps == 1e-8, "{key} full");
-        assert_eq!(row[4..], reported, "{key} reported excess");
+        for (actual, expected) in row[4..].iter().zip(reported) {
+            assert!(
+                (actual - expected).abs() <= 1e-15,
+                "{key} reported excess: got {actual:e}, expected {expected:e}"
+            );
+        }
     }
     rows.finish();
 }
@@ -861,9 +887,12 @@ fn check_wave_choice(mut rows: Rows, calibration: &str) {
 
 #[test]
 fn m1_wave_choice() {
-    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/A4");
-    let calibration = fs::read_to_string(file).unwrap();
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1");
+    let calibration = fs::read_to_string(dir.join("A4")).unwrap();
     check_wave_choice(Rows::parse(&calibration), &calibration);
+    let post_t5 = fs::read_to_string(dir.join("A4-post-t5")).unwrap();
+    assert_ne!(post_t5, calibration);
+    check_wave_choice(Rows::parse(&post_t5), &calibration);
     for c in HOSTS {
         wave_operator(c, Rows::parse(&calibration).take(&format!("fit-{c}")));
     }
@@ -1608,11 +1637,7 @@ fn vector_controls() {
     }
 }
 
-fn historical(line: &str) -> bool {
-    let line = line.trim_start();
-    let Some(comment) = line.strip_prefix("//").or_else(|| line.strip_prefix("/*")) else {
-        return false;
-    };
+fn historical_comment(comment: &str) -> bool {
     let digits = comment.replace(|c: char| c.is_ascii_digit(), "0");
     let date = digits.contains("0000-00-00");
     // Keep punctuation significant ("3.15's", "1/s") and skip algebraic s.
@@ -1645,6 +1670,142 @@ fn historical(line: &str) -> bool {
         .any(timing)
 }
 
+/// Extract comment fragments per 1-based line from Rust source text, ignoring string and char
+/// literals while tracking both trailing `//` comments and nested multi-line `/* ... */` blocks.
+fn historical_lines(text: &str) -> Vec<(usize, String)> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        Code,
+        String,
+        RawString(usize),
+        BlockComment(usize),
+    }
+
+    let mut state = State::Code;
+    let mut bad = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        let mut comment = String::new();
+        while i < bytes.len() {
+            match state {
+                State::Code => {
+                    if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                        comment.push_str(&line[i + 2..]);
+                        break;
+                    }
+                    if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                        state = State::BlockComment(1);
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        state = State::String;
+                        i += 1;
+                        continue;
+                    }
+                    // Raw string literal: r"...", r#"..."#, br#"..."#, cr#"..."#
+                    if bytes[i] == b'r'
+                        && (i == 0
+                            || !bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'_'
+                            || ((bytes[i - 1] == b'b' || bytes[i - 1] == b'c')
+                                && (i == 1
+                                    || !bytes[i - 2].is_ascii_alphanumeric()
+                                        && bytes[i - 2] != b'_')))
+                    {
+                        let mut j = i + 1;
+                        while j < bytes.len() && bytes[j] == b'#' {
+                            j += 1;
+                        }
+                        if j < bytes.len() && bytes[j] == b'"' {
+                            state = State::RawString(j - (i + 1));
+                            i = j + 1;
+                            continue;
+                        }
+                    }
+                    // Character or byte literal (not a lifetime like `'a`): `'x'` or `'\...'`
+                    if bytes[i] == b'\'' {
+                        if i + 2 < bytes.len() && bytes[i + 1] == b'\\' {
+                            let mut j = i + 2;
+                            if j < bytes.len() {
+                                j += 1;
+                            }
+                            while j < bytes.len() && bytes[j] != b'\'' {
+                                j += 1;
+                            }
+                            if j < bytes.len() {
+                                i = j + 1;
+                                continue;
+                            }
+                        } else if let Some(ch) = line[i + 1..].chars().next() {
+                            let end = i + 1 + ch.len_utf8();
+                            if end < bytes.len() && bytes[end] == b'\'' && ch != '\'' {
+                                i = end + 1;
+                                continue;
+                            }
+                        }
+                    }
+                    i += 1;
+                }
+                State::String => {
+                    if bytes[i] == b'\\' {
+                        i = (i + 2).min(bytes.len());
+                    } else if bytes[i] == b'"' {
+                        state = State::Code;
+                        i += 1;
+                    } else {
+                        i += 1;
+                    }
+                }
+                State::RawString(hashes) => {
+                    if bytes[i] == b'"'
+                        && i + 1 + hashes <= bytes.len()
+                        && bytes[i + 1..i + 1 + hashes].iter().all(|&b| b == b'#')
+                    {
+                        state = State::Code;
+                        i += 1 + hashes;
+                    } else {
+                        i += 1;
+                    }
+                }
+                State::BlockComment(depth) => {
+                    let start = i;
+                    while i < bytes.len() {
+                        if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+                            comment.push_str(&line[start..i]);
+                            state = State::BlockComment(depth + 1);
+                            i += 2;
+                            break;
+                        }
+                        if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                            comment.push_str(&line[start..i]);
+                            state = if depth == 1 {
+                                State::Code
+                            } else {
+                                State::BlockComment(depth - 1)
+                            };
+                            i += 2;
+                            break;
+                        }
+                        i += 1;
+                    }
+                    if i == bytes.len() && matches!(state, State::BlockComment(_)) {
+                        comment.push_str(&line[start..]);
+                    }
+                }
+            }
+        }
+        if !comment.is_empty() && historical_comment(&comment) {
+            bad.push((index + 1, line.to_owned()));
+        }
+    }
+    bad
+}
+
+fn historical(line: &str) -> bool {
+    !historical_lines(line).is_empty()
+}
+
 #[test]
 fn m1_module_docs() {
     let mut bad = Vec::new();
@@ -1661,8 +1822,8 @@ fn m1_module_docs() {
                 dirs.push(path);
             } else if path.extension().is_some_and(|x| x == "rs") {
                 let text = fs::read_to_string(&path).unwrap();
-                for (i, line) in text.lines().enumerate().filter(|(_, l)| historical(l)) {
-                    bad.push((path.clone(), i + 1, line.to_owned()));
+                for (line_no, line) in historical_lines(&text) {
+                    bad.push((path.clone(), line_no, line));
                 }
             }
         }

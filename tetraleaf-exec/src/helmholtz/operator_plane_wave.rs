@@ -517,77 +517,10 @@ fn outgoing<T: SimdScalar>(
         tables.outgoing_modes(rotated, planes, md);
     }
     if group == 2 {
-        paired_waves(tables, modes, out);
+        tables.waves_from_modes_pair(modes, out);
     } else {
         let (up, down) = out.split_at_mut(tables.wave_len());
         tables.waves_from_modes(modes, up, down);
-    }
-}
-
-/// Two columns share the trigonometric factors. As in
-/// PlaneWaveLevel::waves_from_modes, accumulate cosine then sine for
-/// each order, independently for the two directions and columns.
-fn paired_waves<T: SimdScalar>(t: &PlaneWaveLevel<T>, modes: &[T], waves: &mut [T]) {
-    debug_assert_eq!(modes.len(), 2 * t.mode_len());
-    debug_assert_eq!(waves.len(), 4 * t.wave_len());
-    let (cos, sin) = (t.cos_table(), t.sin_table());
-    let w = t.wave_len() / 2;
-    let (a, b) = modes.split_at(t.mode_len());
-    for block in t.blocks() {
-        for j in 0..block.len {
-            let mut x = [T::zero(); 8];
-            for m in 0..block.orders {
-                let trig = block.trig + m * block.len + j;
-                let (c, s) = (cos[trig], sin[trig]);
-                let at = 8 * (block.mode_start + m);
-                for (dst, src) in x.as_chunks_mut::<4>().0.iter_mut().zip([a, b]) {
-                    let q = &src[at..at + 8];
-                    for (pair, md) in dst
-                        .as_chunks_mut::<2>()
-                        .0
-                        .iter_mut()
-                        .zip(q.as_chunks::<4>().0)
-                    {
-                        pair[0] = (pair[0] + md[0] * c) + md[2] * s;
-                        pair[1] = (pair[1] + md[1] * c) + md[3] * s;
-                    }
-                }
-            }
-            for (plane, value) in waves.chunks_exact_mut(w).zip(x) {
-                plane[block.start + j] = value;
-            }
-        }
-    }
-}
-
-/// Transposed Fourier sums in ascending azimuth order (CONVENTIONS §3.15).
-/// The halved Yukawa grid uses the single-column fold instead.
-fn paired_sums<T: SimdScalar>(t: &PlaneWaveLevel<T>, waves: &[T], sums: &mut [T]) {
-    debug_assert!(!t.is_halved());
-    debug_assert_eq!(waves.len(), 2 * t.wave_len());
-    debug_assert_eq!(sums.len(), 2 * t.sum_len());
-    let (cos, sin) = (t.cos_table(), t.sin_table());
-    let w = t.wave_len() / 2;
-    for block in t.blocks() {
-        for m in 0..block.orders {
-            let mut g = [[T::zero(); 4]; 2];
-            for j in 0..block.len {
-                let trig = block.trig + m * block.len + j;
-                let (c, s) = (cos[trig], sin[trig]);
-                for (v, x) in g.iter_mut().enumerate() {
-                    let at = 2 * v * w + block.start + j;
-                    let (r, i) = (waves[at], waves[at + w]);
-                    x[0] = x[0] + r * c;
-                    x[1] = x[1] + i * c;
-                    x[2] = x[2] + r * s;
-                    x[3] = x[3] + i * s;
-                }
-            }
-            let at = 4 * (block.mode_start + m);
-            for (out, x) in sums.chunks_exact_mut(t.sum_len()).zip(g) {
-                out[at..at + 4].copy_from_slice(&x);
-            }
-        }
     }
 }
 
@@ -710,7 +643,7 @@ impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
             let start = (2 * o + half) * self.group * w;
             let incoming = &s.incoming[start..start + self.group * w];
             if self.group == 2 && !tables.is_halved() {
-                paired_sums(tables, incoming, sums);
+                tables.sums_from_waves_pair(incoming, sums);
             } else {
                 for (column, out) in incoming
                     .chunks_exact(w)
@@ -751,42 +684,5 @@ impl<T: SimdScalar> PlaneKernel<T> for WavePass<'_, T> {
         };
         *time += now - from;
         now
-    }
-}
-
-#[test]
-fn two_fourier_columns_have_the_single_column_bits() {
-    use tetraleaf_math::Complex;
-    use tetraleaf_tables::helmholtz::plane_wave::Quadrature;
-    let k = Complex::new(1., 0.);
-    let q = Quadrature::new(2. * k, Precision::Iprec2).unwrap();
-    let t = PlaneWaveLevel::<f64>::new(k, 13, &q);
-    let values = |n| (0..n).map(|i| (i as f64).sin()).collect::<Vec<_>>();
-    let modes = values(2 * t.mode_len());
-    let w = t.wave_len();
-    let mut waves = vec![0.; 4 * w];
-    let mut sums = vec![0.; 2 * t.sum_len()];
-    #[cfg(debug_assertions)]
-    {
-        use std::panic::{AssertUnwindSafe, catch_unwind};
-        let short_waves = || paired_waves(&t, &modes, &mut vec![0.; 2 * w]);
-        let short_sums = || paired_sums(&t, &waves[..2 * w], &mut vec![0.; t.sum_len()]);
-        assert!(catch_unwind(AssertUnwindSafe(short_waves)).is_err());
-        assert!(catch_unwind(AssertUnwindSafe(short_sums)).is_err());
-    }
-    paired_waves(&t, &modes, &mut waves);
-    paired_sums(&t, &waves[..2 * w], &mut sums);
-    let bits = |x: &[f64]| x.iter().map(|y| y.to_bits()).collect::<Vec<_>>();
-    for v in 0..2 {
-        let mut one = vec![0.; 2 * w];
-        let (up, down) = one.split_at_mut(w);
-        t.waves_from_modes(&modes[v * t.mode_len()..(v + 1) * t.mode_len()], up, down);
-        assert_eq!(bits(&one), bits(&waves[2 * v * w..2 * (v + 1) * w]));
-        let mut reference = vec![0.; t.sum_len()];
-        t.sums_from_waves(&waves[v * w..(v + 1) * w], &mut reference);
-        assert_eq!(
-            bits(&reference),
-            bits(&sums[v * t.sum_len()..(v + 1) * t.sum_len()])
-        );
     }
 }

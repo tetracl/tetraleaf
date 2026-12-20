@@ -944,6 +944,90 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         }
     }
 
+    /// Writes the up and down waves (2W reals each) for two consecutive columns from their
+    /// modes (`2 * mode_len()` values), sharing the trigonometric table reads while keeping the
+    /// exact per-column accumulation order of [`waves_from_modes`](Self::waves_from_modes).
+    /// `waves` holds `4 * wave_len()` reals arranged as column 0 (up, down) followed by column 1
+    /// (up, down), each direction storing W real parts followed by W imaginary parts.
+    ///
+    /// # Panics
+    ///
+    /// If a slice has another length.
+    #[doc(hidden)]
+    pub fn waves_from_modes_pair(&self, modes: &[T], waves: &mut [T]) {
+        assert_eq!(modes.len(), 2 * self.mode_len(), "paired mode length");
+        assert_eq!(waves.len(), 4 * self.wave_len(), "paired wave length");
+        let (cos, sin) = (self.cos_table(), self.sin_table());
+        let w = self.waves;
+        let (a, b) = modes.split_at(self.mode_len());
+        for block in &self.blocks {
+            for j in 0..block.len {
+                let mut x = [T::zero(); 8];
+                for m in 0..block.orders {
+                    let trig = block.trig + m * block.len + j;
+                    let (c, s) = (cos[trig], sin[trig]);
+                    let at = 8 * (block.mode_start + m);
+                    for (dst, src) in x.as_chunks_mut::<4>().0.iter_mut().zip([a, b]) {
+                        let q = &src[at..at + 8];
+                        for (pair, md) in dst
+                            .as_chunks_mut::<2>()
+                            .0
+                            .iter_mut()
+                            .zip(q.as_chunks::<4>().0)
+                        {
+                            pair[0] = (pair[0] + md[0] * c) + md[2] * s;
+                            pair[1] = (pair[1] + md[1] * c) + md[3] * s;
+                        }
+                    }
+                }
+                for (plane, value) in waves.chunks_exact_mut(w).zip(x) {
+                    plane[block.start + j] = value;
+                }
+            }
+        }
+    }
+
+    /// Writes the incoming sums of two consecutive columns (`2 * wave_len()` reals into
+    /// `2 * sum_len()` reals), sharing the trigonometric table reads while keeping the exact
+    /// per-column accumulation order of [`sums_from_waves`](Self::sums_from_waves)
+    /// (CONVENTIONS §3.15). Halved Yukawa grids use [`sums_from_waves`](Self::sums_from_waves).
+    ///
+    /// # Panics
+    ///
+    /// If the level is halved or a slice has another length.
+    #[doc(hidden)]
+    pub fn sums_from_waves_pair(&self, waves: &[T], sums: &mut [T]) {
+        assert!(
+            !self.is_halved(),
+            "halved Yukawa levels use sums_from_waves"
+        );
+        assert_eq!(waves.len(), 2 * self.wave_len(), "paired wave length");
+        assert_eq!(sums.len(), 2 * self.sum_len(), "paired sum length");
+        let (cos, sin) = (self.cos_table(), self.sin_table());
+        let w = self.waves;
+        for block in &self.blocks {
+            for m in 0..block.orders {
+                let mut g = [[T::zero(); 4]; 2];
+                for j in 0..block.len {
+                    let trig = block.trig + m * block.len + j;
+                    let (c, s) = (cos[trig], sin[trig]);
+                    for (v, x) in g.iter_mut().enumerate() {
+                        let at = 2 * v * w + block.start + j;
+                        let (r, i) = (waves[at], waves[at + w]);
+                        x[0] = x[0] + r * c;
+                        x[1] = x[1] + i * c;
+                        x[2] = x[2] + r * s;
+                        x[3] = x[3] + i * s;
+                    }
+                }
+                let at = 4 * (block.mode_start + m);
+                for (out, x) in sums.chunks_exact_mut(self.sum_len()).zip(g) {
+                    out[at..at + 4].copy_from_slice(&x);
+                }
+            }
+        }
+    }
+
     /// Writes the shift factors by `d` (box widths, in the direction's frame) of the up
     /// (`up`) or down waves, e^{∓λₖ d_z + i tₖ (d_x cos αⱼ + d_y sin αⱼ)} per node and
     /// value, formed in f64 and rounded to T, 2W reals. Allocates nothing.
@@ -1219,6 +1303,65 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             multipole_planes,
             local,
             scratch,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::helmholtz::plane_wave::{Precision, Quadrature};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    #[test]
+    fn paired_fourier_matches_single_column_bits() {
+        let k = Complex::new(1.0, 0.0);
+        let q = Quadrature::new(2.0 * k, Precision::Iprec2).unwrap();
+        let t = PlaneWaveLevel::<f64>::new(k, 13, &q);
+        let values = |n| (0..n).map(|i| (i as f64).sin()).collect::<Vec<_>>();
+        let modes = values(2 * t.mode_len());
+        let w = t.wave_len();
+        let mut waves = vec![0.0; 4 * w];
+        let mut sums = vec![0.0; 2 * t.sum_len()];
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                t.waves_from_modes_pair(&modes, &mut vec![0.0; 2 * w])
+            }))
+            .is_err()
+        );
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                t.sums_from_waves_pair(&waves[..2 * w], &mut vec![0.0; t.sum_len()])
+            }))
+            .is_err()
+        );
+        t.waves_from_modes_pair(&modes, &mut waves);
+        t.sums_from_waves_pair(&waves[..2 * w], &mut sums);
+        let bits = |x: &[f64]| x.iter().map(|y| y.to_bits()).collect::<Vec<_>>();
+        for v in 0..2 {
+            let mut one = vec![0.0; 2 * w];
+            let (up, down) = one.split_at_mut(w);
+            t.waves_from_modes(&modes[v * t.mode_len()..(v + 1) * t.mode_len()], up, down);
+            assert_eq!(bits(&one), bits(&waves[2 * v * w..2 * (v + 1) * w]));
+            let mut reference = vec![0.0; t.sum_len()];
+            t.sums_from_waves(&waves[v * w..(v + 1) * w], &mut reference);
+            assert_eq!(
+                bits(&reference),
+                bits(&sums[v * t.sum_len()..(v + 1) * t.sum_len()])
+            );
+        }
+
+        // Halved Yukawa grids are rejected by sums_from_waves_pair (the caller uses sums_from_waves).
+        let ky = Complex::new(0.0, 2.0);
+        let qy = Quadrature::new(2.0 * ky, Precision::Iprec2).unwrap();
+        let ty = PlaneWaveLevel::<f64>::halved(ky, 10, &qy);
+        assert!(ty.is_halved());
+        let wy = ty.wave_len();
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                ty.sums_from_waves_pair(&vec![0.0; 2 * wy], &mut vec![0.0; 2 * ty.sum_len()])
+            }))
+            .is_err()
         );
     }
 }

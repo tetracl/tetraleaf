@@ -1,6 +1,7 @@
 #!/bin/bash
 # From the workspace root in the GH200 environment, after the quiet checks.
 # Supply an unused absolute output directory and one of profile, timing, order.
+# Historical shared.patch targets base commit abe5acc6; export.patch applies on current main.
 set -euo pipefail
 out=$1
 mode=$2
