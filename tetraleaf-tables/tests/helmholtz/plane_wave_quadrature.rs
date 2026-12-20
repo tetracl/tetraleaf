@@ -755,3 +755,28 @@ fn deterministic() {
         );
     }
 }
+
+/// Sparse complex-k gradients require a finer radial rule on domain 212.
+/// Exercise the loaded rule and its Bessel counts across the rectangle.
+#[test]
+fn damped_complex_quadrature() {
+    let precision = Precision::Iprec3;
+    for kappa in nine_points(212) {
+        let q = Quadrature::new(kappa, precision).unwrap();
+        assert_eq!(q.domain(), 212);
+        assert_eq!(q.nodes(), 35);
+        assert!(q.stated_error() <= 1e-13);
+        check_counts(kappa, precision, None);
+    }
+    check_counts(centre(212), precision, Some(4));
+    for domain in [188, 211, 212, 213, 235, 259] {
+        for p in Precision::ALL {
+            if (domain, p) != (212, precision) {
+                let q = Quadrature::new(centre(domain), p).unwrap();
+                let original = &domains(p)[domain - 1];
+                assert_eq!(q.nodes(), original.nodes.len());
+                assert_eq!(q.stated_error(), original.stated_error);
+            }
+        }
+    }
+}

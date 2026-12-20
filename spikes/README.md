@@ -43,6 +43,10 @@ When a task reruns a spike, or changes a product crate that a spike uses in a wa
 cites, rebuild the spikes here first. A spike that no longer builds is fixed in that task or
 recorded as broken in this file, never left silently broken.
 
+The CH6.1j all-target rebuild found a pre-existing build failure in
+`device-arith/src/dipoles.rs`, reproduced on `4b8b4c34`. Both `Real`
+and `DeviceFloat` define `widen`, making the calls ambiguous.
+
 `spikes/truncation/results/*.csv` (`c1.csv`, `c1_curves.csv`, `f64_all.csv`, `multi.csv`) are tracked inputs, the one
 exception to root `AGENTS.md`'s "keep `*.csv` out by hand": `truncation`'s `examples/sweep.rs` resumes from them, and
 `tools/helmholtz/tasks/ch4-3c2-pairs.py` reads `c1_curves.csv` (Helmholtz CHA.9, group I).

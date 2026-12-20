@@ -16,6 +16,13 @@
 //! `tools/fixtures/helmholtz_pw_quadrature.sh` into `hwts_iprec{1,2,3}.txt` beside this
 //! file, which keep the files' notice.
 //!
+//! For the tightest precision class only, the damped complex rectangle
+//! 0.2 ≤ Re κ < 0.4, 2π ≤ Im κ < 3π (domain 212) uses FMM3D's iprec 4
+//! nodes, weights and error to control gradient error. The requested class
+//! remains iprec 3. See tetraleaf-validate/results/helmholtz-ch6-1j.md.
+//! This refinement depends only on the existing table key (κ, precision)
+//! and applies equally to counted and freshly built waves (CONVENTIONS §3.15).
+//!
 //! The nodes are mapped to λ by the type at κ ([`Quadrature::new`], as `hwts3e`):
 //!
 //! - type 1 (the domains with Im κ ≥ π/2), real t: λₖ = √(xₖ² − κ²), weight wₖ xₖ / λₖ;
@@ -259,7 +266,7 @@ impl Domain {
     }
 }
 
-/// FMM3D's quadratures at a precision: all [`DOMAINS`] domains, by index − 1.
+/// The original FMM3D tables before the domain 212 refinement: all [`DOMAINS`] domains, by index − 1.
 pub fn domains(precision: Precision) -> &'static [Domain] {
     &TABLES[precision.index()]
 }
@@ -279,14 +286,27 @@ static TABLES: LazyLock<[Vec<Domain>; 3]> = LazyLock::new(|| {
 ///
 /// On a malformed file: they are generated and checked in, so this is a defect.
 fn parse(text: &str) -> Vec<Domain> {
+    parse_domains(text, 1, DOMAINS)
+}
+
+// Only this rectangle passed the sparse gradient check when refined alone.
+// Keep the unmodified precision tables available for comparison.
+const DAMPED_DOMAIN: usize = 212;
+static DAMPED: LazyLock<Domain> = LazyLock::new(|| {
+    parse_domains(include_str!("hwts_iprec4_212.txt"), DAMPED_DOMAIN, 1)
+        .pop()
+        .expect("one damped domain")
+});
+
+fn parse_domains(text: &str, first: usize, count: usize) -> Vec<Domain> {
     let number = |s: &str| -> f64 { s.parse().unwrap_or_else(|e| panic!("{s:?}: {e}")) };
     let mut lines = text.lines().filter(|l| !l.starts_with('#'));
-    let mut out: Vec<Domain> = Vec::with_capacity(DOMAINS);
+    let mut out: Vec<Domain> = Vec::with_capacity(count);
     while let Some(head) = lines.next() {
         let f: Vec<&str> = head.split_whitespace().collect();
         assert!(f.len() == 9 && f[0] == "domain", "bad header {head:?}");
         let index: usize = f[1].parse().expect("a domain index");
-        assert_eq!(index, out.len() + 1, "domains out of order");
+        assert_eq!(index, out.len() + first, "domains out of order");
         let map = match f[2] {
             "1" => NodeMap::RealT,
             "2" => NodeMap::Contour,
@@ -310,7 +330,7 @@ fn parse(text: &str) -> Vec<Domain> {
             weights,
         });
     }
-    assert_eq!(out.len(), DOMAINS, "domain count");
+    assert_eq!(out.len(), count, "domain count");
     out
 }
 
@@ -362,7 +382,8 @@ impl Quadrature {
         self.kappa
     }
 
-    /// The precision.
+    /// The requested precision class. Domain 212 refines iprec 3 with
+    /// iprec 4 data. [`Self::stated_error`] reports the rule actually used.
     pub fn precision(&self) -> Precision {
         self.precision
     }
@@ -448,7 +469,10 @@ impl QuadratureNodes {
     pub(crate) fn new(kappa: Complex<f64>, precision: Precision, reach: f64) -> Option<Self> {
         assert_reach(reach);
         let domain = domain_of(kappa)?;
-        let table = &domains(precision)[domain - 1];
+        let table = match (precision, domain) {
+            (Precision::Iprec3, DAMPED_DOMAIN) => &*DAMPED,
+            _ => &domains(precision)[domain - 1],
+        };
         let s = table.nodes.len();
         let (mut lambda, mut weight, mut t) = (
             Vec::with_capacity(s),
