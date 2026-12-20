@@ -1668,7 +1668,7 @@ fn check_translations(
 /// (Helmholtz CHA.7d2, `HelmholtzReport::level_costs` with x86's and NEON's): one per level, finite and
 /// non-negative, the same bits on every rank, M2L per box exactly on the levels with the waves or
 /// the diagonal form, and the modelled compute positive.
-fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
+fn check_level_counts(case: &str, scenario: &Scenario, comm: &SimpleCommunicator) {
     let (rank, size) = (comm.rank(), comm.size());
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -1682,7 +1682,13 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
         ("defaults", defaults),
     ] {
         let name = &format!("{}, the level counts under {setting}", scenario.name);
+        // The d2 reference prices gradient work with level calls.
+        let builder = builder.tune(|t| t.pair_calls(false));
         let (fmm, _) = run(&builder, &inputs, kind, comm);
+        assert!(
+            everywhere(fmm.gradients(), comm),
+            "{name}: gradients required"
+        );
         let counts = fmm.report().level_counts();
         let near = fmm.report().near_interactions();
         let far = fmm.report().far_interactions();
@@ -1731,11 +1737,6 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             OperatorKind::P2p,
         ];
         let replicated = [OperatorKind::M2l, OperatorKind::P2l, OperatorKind::L2l];
-        let case = match scenario.layout {
-            Layout::Cube => "cube",
-            Layout::Sphere => "sphere",
-            _ => unreachable!(),
-        };
         let key = format!("check_level_counts-{case}-{setting}");
         if size == 1 {
             cost_model::check(&fmm, &inputs, &key, comm);
@@ -2335,8 +2336,8 @@ fn helmholtz_fmm() {
     let (from, _) = check_translations(&complex_pruning_scenario(), true, 1.0, &comm);
     assert!(from > 2, "complex k's pruned levels: from level {from}");
     // The work counts per level and kind (CHA.7d1): the sphere and a cube.
-    check_level_counts(&sphere_scenario(), &comm);
-    check_level_counts(&scenarios()[1], &comm);
+    check_level_counts("sphere", &sphere_scenario(), &comm);
+    check_level_counts("cube", &scenarios()[1], &comm);
     // The work-weighted cut (CHA.7e2): the cube and blob.
     let recut = check_work_cut(&blob_scenario(), &comm);
     if comm.rank() == 0 {
