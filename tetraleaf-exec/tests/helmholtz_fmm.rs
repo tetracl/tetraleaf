@@ -81,6 +81,8 @@ use tetraleaf_plan::evaluator::EvaluatorError;
 use tetraleaf_plan::exchange::ExchangeError;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 
+#[path = "helmholtz_common/cost_model.rs"]
+mod cost_model;
 #[allow(
     dead_code,
     reason = "shared by the four Helmholtz FMM executables, each using a part"
@@ -1666,7 +1668,7 @@ fn check_translations(
 /// (Helmholtz CHA.7d2, `HelmholtzReport::level_costs` with x86's and NEON's): one per level, finite and
 /// non-negative, the same bits on every rank, M2L per box exactly on the levels with the waves or
 /// the diagonal form, and the modelled compute positive.
-fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
+fn check_level_counts(case: &str, scenario: &Scenario, comm: &SimpleCommunicator) {
     let (rank, size) = (comm.rank(), comm.size());
     let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
@@ -1677,10 +1679,16 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     for (setting, builder) in [
         ("default_builder", default_builder(scenario)),
-        ("the defaults", defaults),
+        ("defaults", defaults),
     ] {
         let name = &format!("{}, the level counts under {setting}", scenario.name);
+        // The d2 reference prices gradient work with level calls.
+        let builder = builder.tune(|t| t.pair_calls(false));
         let (fmm, _) = run(&builder, &inputs, kind, comm);
+        assert!(
+            everywhere(fmm.gradients(), comm),
+            "{name}: gradients required"
+        );
         let counts = fmm.report().level_counts();
         let near = fmm.report().near_interactions();
         let far = fmm.report().far_interactions();
@@ -1729,7 +1737,10 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             OperatorKind::P2p,
         ];
         let replicated = [OperatorKind::M2l, OperatorKind::P2l, OperatorKind::L2l];
-        if size > 1 {
+        let key = format!("check_level_counts-{case}-{setting}");
+        if size == 1 {
+            cost_model::check(&fmm, &inputs, &key, comm);
+        } else {
             let (sources, _) = union_points(&inputs.sources, comm);
             let (targets, _) = union_points(&inputs.targets, comm);
             let charges = inputs
@@ -1744,6 +1755,7 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             };
             let one = SimpleCommunicator::self_comm();
             let (reference, _) = run(&builder.clone().threads(1), &union_inputs, kind, &one);
+            cost_model::check(&reference, &union_inputs, &key, comm);
             let reference = reference.report().level_counts();
             let mut wrong = Vec::new();
             for (level, want) in reference.iter().enumerate() {
@@ -2150,6 +2162,16 @@ fn helmholtz_fmm() {
         "MPI provides {provided:?}, below Funneled"
     );
     let comm = universe.world();
+    // Only the one-rank subprocess started by m1_cost_model requests
+    // this filter. Setting M1_RESULTS alone still runs the full suite.
+    if comm.size() == 1
+        && let Some(dir) = std::env::var_os("TETRALEAF_A1_ONLY")
+    {
+        assert_eq!(std::env::var_os("M1_RESULTS"), Some(dir));
+        check_level_counts("sphere", &sphere_scenario(), &comm);
+        check_level_counts("cube", &scenarios()[1], &comm);
+        return;
+    }
     let start = Instant::now();
     // At opt-level 0 (`tetraleaf_unoptimized`) the scenarios marked `debug: false` are left to
     // the optimised runs (CI's and Kathleen's at opt-level 1), each named.
@@ -2324,8 +2346,8 @@ fn helmholtz_fmm() {
     let (from, _) = check_translations(&complex_pruning_scenario(), true, 1.0, &comm);
     assert!(from > 2, "complex k's pruned levels: from level {from}");
     // The work counts per level and kind (CHA.7d1): the sphere and a cube.
-    check_level_counts(&sphere_scenario(), &comm);
-    check_level_counts(&scenarios()[1], &comm);
+    check_level_counts("sphere", &sphere_scenario(), &comm);
+    check_level_counts("cube", &scenarios()[1], &comm);
     // The work-weighted cut (CHA.7e2): the cube and blob.
     let recut = check_work_cut(&blob_scenario(), &comm);
     if comm.rank() == 0 {
