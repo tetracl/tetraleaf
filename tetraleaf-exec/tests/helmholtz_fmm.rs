@@ -2162,6 +2162,16 @@ fn helmholtz_fmm() {
         "MPI provides {provided:?}, below Funneled"
     );
     let comm = universe.world();
+    // Only the one-rank subprocess started by m1_cost_model requests
+    // this filter. Setting M1_RESULTS alone still runs the full suite.
+    if comm.size() == 1
+        && let Some(dir) = std::env::var_os("TETRALEAF_A1_ONLY")
+    {
+        assert_eq!(std::env::var_os("M1_RESULTS"), Some(dir));
+        check_level_counts("sphere", &sphere_scenario(), &comm);
+        check_level_counts("cube", &scenarios()[1], &comm);
+        return;
+    }
     let start = Instant::now();
     // At opt-level 0 (`tetraleaf_unoptimized`) the scenarios marked `debug: false` are left to
     // the optimised runs (CI's and Kathleen's at opt-level 1), each named.

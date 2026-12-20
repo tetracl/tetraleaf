@@ -249,19 +249,33 @@ fn fitted_thresholds() {
     }
 }
 
-// A1 has no timing input. For a standalone test, run the existing MPI
-// executable at one rank. Cargo selects the binary for this checkout and
-// profile. Never guess a hashed executable name or reuse stale observations.
-// When the harness supplies a directory, it must already be complete.
-fn cost_observations() -> PathBuf {
-    if let Some(dir) = std::env::var_os("M1_RESULTS") {
-        return PathBuf::from(dir);
+struct Observations {
+    dir: PathBuf,
+    temporary: bool,
+}
+
+impl Drop for Observations {
+    fn drop(&mut self) {
+        if self.temporary {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
     }
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+// A1 needs no timing input. Without a supplied directory, run only the
+// four check_level_counts builds in a separate one-rank process. Use
+// Cargo's per-target test area, never a stale executable or observation.
+fn cost_observations() -> Observations {
+    if let Some(dir) = std::env::var_os("M1_RESULTS") {
+        return Observations {
+            dir: dir.into(),
+            temporary: false,
+        };
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .unwrap()
-        .to_owned();
-    let dir = root.join("target").join(format!(
+        .unwrap();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
         "a1-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
@@ -269,9 +283,13 @@ fn cost_observations() -> PathBuf {
             .unwrap()
             .as_nanos()
     ));
-    fs::create_dir_all(dir.parent().unwrap()).unwrap();
     fs::create_dir(&dir).unwrap();
-    let status = std::process::Command::new(env!("CARGO"))
+    let files = Observations {
+        dir,
+        temporary: true,
+    };
+    let mut cargo = std::process::Command::new(env!("CARGO"));
+    cargo
         .current_dir(root)
         .args([
             "test",
@@ -281,11 +299,20 @@ fn cost_observations() -> PathBuf {
             "--test",
             "helmholtz_fmm",
         ])
-        .env("M1_RESULTS", &dir)
-        .status()
-        .unwrap();
+        .env("M1_RESULTS", &files.dir)
+        .env("TETRALEAF_A1_ONLY", &files.dir);
+    if !cfg!(debug_assertions) {
+        cargo.arg("--release");
+    }
+    if std::env::var_os("RUST_MIN_STACK").is_none() {
+        cargo.env("RUST_MIN_STACK", "8388608");
+    }
+    if cfg!(target_os = "macos") && std::env::var_os("HWLOC_COMPONENTS").is_none() {
+        cargo.env("HWLOC_COMPONENTS", "-darwin");
+    }
+    let status = cargo.status().unwrap();
     assert!(status.success(), "helmholtz_fmm failed: {status}");
-    dir
+    files
 }
 
 #[test]
@@ -361,6 +388,16 @@ fn m1_cost_model() {
         676. * (3.56835 + 0.228665 * 26.) + 10.4363 * 26. * 26.
     );
     assert_eq!(neon.m2l_box, 676. * (14.8668 * 26.));
+    let mixed = LevelWork {
+        m2l: LevelM2l::Diagonal { share: 0.5 },
+        ..level(17644)
+    };
+    let price = helmholtz_costs(Neon).level_costs(&[mixed], true)[0];
+    let diagonal = 100. * (3.56835 + 0.228665 * 10.) + 10.4363 * 10. * 10.;
+    assert_eq!(
+        price.alpha[M2l as usize],
+        0.5 * diagonal + 0.5 * (2.53958 * 10. * 10. * 10.)
+    );
     for (boxes, extra) in [(17643, 0.), (17644, 10.4363)] {
         let cost = helmholtz_costs(Neon).level_costs(&[level(boxes)], true)[0];
         assert_eq!(
@@ -369,12 +406,12 @@ fn m1_cost_model() {
         );
     }
     fitted_thresholds();
-    let dir = cost_observations();
+    let files = cost_observations();
     for (case, points) in [("cube", 1500), ("sphere", 1000)] {
         for settings in ["default_builder", "defaults"] {
             let key = format!("check_level_counts-{case}-{settings}");
             let read = |side| {
-                fs::read(dir.join(format!("{key}.{side}")))
+                fs::read(files.dir.join(format!("{key}.{side}")))
                     .unwrap_or_else(|e| panic!("{key}.{side}: {e}"))
             };
             let plan = read("plan");
@@ -402,9 +439,6 @@ fn m1_cost_model() {
                 price.is_finite() && price >= 0.
             }));
         }
-    }
-    if std::env::var_os("M1_RESULTS").is_none() {
-        fs::remove_dir_all(dir).unwrap();
     }
 }
 
