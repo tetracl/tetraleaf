@@ -49,6 +49,7 @@ for a decision when the code cannot do what the design states.
 1. Run the `full` check. Fix until it passes.
 2. Push, and open a draft pull request, `gh pr create --draft`, titled
    `<task id>: <what changed>`. Its description includes `Closes #<issue>`,
+   the coding agent (`Codex`, `Claude` or `agy`) before the summary sections,
    acceptance rows covered, checks run, deviations from the plan, anything
    the maintainer must look at, and these four summary sections as exact
    level-2 Markdown headings, in this order:
@@ -68,9 +69,8 @@ for a decision when the code cannot do what the design states.
    - `None.` is a valid section body; do not leave a section empty.
    - Each section body is at most 600 characters, counted after trimming.
    - Numbers in `What was achieved` come only from checks or runs that ran.
-3. Record the coding agent in the pull request description. Run the
-   review skill in task mode. Follow Additional review rounds in
-   `AGENTS.md`.
+3. Unless the plan marks the task trivial, run the review skill in task
+   mode. Follow Additional review rounds in `AGENTS.md`.
 4. When checks and review are complete: update the four summary sections if
    review fixes changed what they say, run `gh pr ready <n>`, and tell the
    maintainer it is ready, with what to look at first.
