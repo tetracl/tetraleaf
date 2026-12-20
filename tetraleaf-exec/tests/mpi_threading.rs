@@ -11,6 +11,9 @@ use mpi::traits::*;
 use tetraleaf_exec::fmm::{FmmBuilder, FmmError};
 use tetraleaf_exec::threading::REQUIRED_MPI_THREADING;
 
+#[path = "ranks_common/laplace.rs"]
+mod laplace;
+
 #[test]
 fn threads_need_funneled_mpi() {
     let (universe, provided) = mpi::initialize_with_threading(Threading::Single)
@@ -49,7 +52,7 @@ fn threads_need_funneled_mpi() {
     }
 
     // One thread needs no more than Single.
-    if comm.size() == 1 {
+    if comm.size() == 1 || std::env::var_os("M1_LAPLACE").is_some() {
         let mut fmm = FmmBuilder::<f64>::new(4)
             .threads(1)
             .build(&points, &points, &comm)
@@ -63,6 +66,15 @@ fn threads_need_funneled_mpi() {
         let output = fmm.evaluate(&charges).expect("the FMM evaluates");
         assert_eq!(output.potential.len(), points.len());
         assert!(output.potential.iter().all(|v| v.is_finite()));
+        laplace::record(
+            "mpi_threading",
+            &comm,
+            &output
+                .potential
+                .iter()
+                .map(|x| x.to_bits())
+                .collect::<Vec<_>>(),
+        );
     }
     eprintln!(
         "rank {}: MPI at {provided:?}: threads(2) and threads(8) give MpiThreading, \

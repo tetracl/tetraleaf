@@ -322,6 +322,13 @@ fn check<T: Stored + SimdScalar + Equivalence + Default>(
     let start = Instant::now();
     let (large, resolved) = evaluate(&builder, workload, &mine, &[large_overlapped], world);
     let large = large[0].all();
+    if std::env::var_os("M1_LAPLACE").is_some() {
+        let words: Vec<_> = large
+            .iter()
+            .map(|&x| RealScalar::to_f64(x).to_bits())
+            .collect();
+        laplace::record("invariance", world, &words);
+    }
     assert_eq!(
         resolved, strategy,
         "rank {rank}: {what}: the strategy as named"
@@ -412,6 +419,9 @@ fn check<T: Stored + SimdScalar + Equivalence + Default>(
         CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
+
+#[path = "ranks_common/laplace.rs"]
+mod laplace;
 
 #[test]
 fn rank_count_invariance() {
