@@ -1223,9 +1223,15 @@ fn wins(winner: f64, build128: f64, eval128: f64, build256: f64, eval256: f64) -
 }
 
 #[test]
-#[ignore = "pending M1.T8"]
 fn m1_host_leaves() {
-    let mut rows = Rows::read("A8");
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/A8");
+    check_host_leaves(Rows::parse(&fs::read_to_string(file).unwrap()));
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_host_leaves(Rows::read("A8"));
+    }
+}
+
+fn check_host_leaves(mut rows: Rows) {
     let mut check = |key: String| {
         let [winner, a, b, c, d] = rows.take(&key);
         assert!(wins(winner, a, b, c, d), "{key}");
