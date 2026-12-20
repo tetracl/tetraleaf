@@ -30,6 +30,9 @@ fn comparison_controls() {
     assert!(floor(1., [3., 1., 2., 3., 1., 2.]));
     assert!(!floor(1., [3., 1., 2., 3., 1., 1.]));
     assert!(!floor(1., [4., 0., 1., 2., 0., 0.]));
+    assert!(!floor(1., [4., 1., 1., 2., 0., 1.]));
+    assert!(!floor(1., [4., 1., 2., 1., 1., 0.]));
+    assert!(!floor(1., [3., 1., 2., 3., 0., 2.]));
     let mut row = [3., 41., 41., 1., 1., 100., 0., 1., 1., 2., 1.];
     assert!(priced(40, [10_000., 0.], row));
     row[10] = 0.;
@@ -465,18 +468,143 @@ fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [
         && full_excess == (full - eps).max(0.)
 }
 
+// CONVENTIONS §3.15. At z = 1 the angular average is exact.
+// Isolate the retained radial error on the stress case's levels 6 and 7.
 #[test]
-#[ignore = "pending M1.T3"]
-fn m1_complex_floor() {
-    let mut rows = Rows::read("A3");
-    for eps in [1e-8, 3e-8] {
-        // Relative gradient norms against the direct sum, 1000 and all targets.
-        assert!(floor(
-            eps,
-            rows.take(&format!("w1-100000-leaf2-30+1000i-{eps:e}"))
-        ));
+fn complex_floor_axial_gradient() {
+    use tetraleaf_math::Complex;
+    use tetraleaf_ref::helmholtz::p2p::direct_sum;
+    use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+
+    let kappa = Complex::new(0.46875339592216536, 15.625113197405512);
+    for (k, domain, interval) in [
+        (kappa, 259, 3.895e-5..3.905e-5),
+        (kappa * 0.5, 212, 5.575e-10..5.585e-10),
+    ] {
+        let q = Quadrature::new(k, Precision::Iprec3).unwrap();
+        assert_eq!(q.domain(), domain);
+        let axial: Complex<f64> = q
+            .lambda()
+            .iter()
+            .zip(q.weights())
+            .map(|(&l, &w)| -l * w * (-l).exp())
+            .sum();
+        let zero = Complex::default();
+        let mut gradient = [[zero; 3]];
+        direct_sum(
+            k,
+            &[[0.; 3]],
+            &[Complex::new(1., 0.)],
+            &[[0., 0., 1.]],
+            &mut [zero],
+            Some(&mut gradient),
+        );
+        let exact = gradient[0][2];
+        let relative = (axial - exact).norm() / exact.norm();
+        // Rounding intervals of the reported three significant digits.
+        assert!(interval.contains(&relative), "{domain}: {relative:e}");
+    }
+}
+
+// The large-λ tail of the rejected domain 212 refinement increases the
+// corner error even as the axial derivative improves (CONVENTIONS §3.15).
+#[test]
+fn complex_floor_corner() {
+    use tetraleaf_math::{Complex, Layout};
+    use tetraleaf_ref::{
+        Frame,
+        helmholtz::{Level, Workspace, leaf, p2p::direct_sum},
+    };
+    use tetraleaf_tables::{
+        geometry::m2l_offsets,
+        helmholtz::plane_wave::{Precision, Quadrature, pair::PlaneWaveLevel},
+    };
+
+    let k = Complex::new(0.15, 1.25 * std::f64::consts::PI);
+    let level = Level::new(k, 1.);
+    let q = Quadrature::new(k * 2., Precision::Iprec3).unwrap();
+    assert_eq!(q.domain(), 212);
+    let offset = m2l_offsets().iter().position(|&d| d == [0, 0, 2]).unwrap();
+    let source = [[1.; 3]];
+    let target = [[1., 1., 3.]];
+    let charge = [Complex::new(1., 0.)];
+    let mut exact = [Complex::default()];
+    direct_sum(k, &source, &charge, &target, &mut exact, None);
+    // Bound the retained errors with room for platform rounding. At p=32
+    // the rejected rule exceeds the bound by more than a factor of 14.
+    for (p, limit) in [(28, 9.795e-4), (32, 4e-5), (35, 1.585e-6)] {
+        let mut ws = Workspace::new(p);
+        let mut m = vec![0.; 2 * Layout::new(p).len()];
+        let mut l = vec![0.; m.len()];
+        leaf::p2m(
+            p,
+            &level,
+            &Frame::new([0.; 3], 1.),
+            &source,
+            &charge,
+            &mut ws,
+            &mut m,
+        );
+        let waves = PlaneWaveLevel::new(k, p, &q);
+        waves.m2l_of_offset(offset, &m, 2, &mut l, &mut waves.scratch());
+        let mut value = [Complex::default()];
+        leaf::l2p(
+            p,
+            &level,
+            &Frame::new([0., 0., 4.], 1.),
+            &l,
+            &target,
+            &mut ws,
+            &mut value,
+            None,
+        );
+        let error = (value[0] - exact[0]).norm() / exact[0].norm();
+        assert!(error < limit, "p={p}: {error:e}");
+    }
+}
+
+fn check_complex_floor(mut rows: Rows) {
+    // The positive excesses published in helmholtz-ch6-1j.md, independent
+    // of the input file. floor also recomputes both from the measured norms.
+    for (eps, reported) in [
+        (1e-8, [2.136486500025269e-8, 1.7528548411681464e-8]),
+        (3e-8, [1.3188761705463652e-9, 0.]),
+    ] {
+        let key = format!("w1-100000-leaf2-30+1000i-{eps:e}");
+        let row = rows.take(&key);
+        assert!(floor(eps, row), "{key} {row:?}");
+        assert_eq!(row[..2], [3., 1.], "{key} retained limit");
+        assert!(row[2] > eps, "{key} sample");
+        assert_eq!(row[3] > eps, eps == 1e-8, "{key} full");
+        assert_eq!(row[4..], reported, "{key} reported excess");
     }
     rows.finish();
+}
+
+#[test]
+fn m1_complex_floor() {
+    use tetraleaf_math::Complex;
+    use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+
+    // Check the active level-7 quadrature against the measured wave count.
+    let kappa = Complex::new(0.23437669796108268, 7.812556598702756);
+    let q = Quadrature::new(kappa, Precision::Iprec3).unwrap();
+    assert_eq!((q.domain(), q.nodes(), q.wave_count()), (212, 26, 2327));
+
+    // Require the AVX-512 observations at runtime even in ordinary CI.
+    // External measurements are an additional independent comparison.
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/A3");
+    check_complex_floor(Rows::parse(&fs::read_to_string(file).unwrap()));
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_complex_floor(Rows::read("A3"));
+    }
+}
+
+#[test]
+#[ignore = "AVX-512 gate requires fresh M1_RESULTS from the complex_floor example"]
+fn complex_floor_live() {
+    // The explicit verification command must fail even if the variable is omitted.
+    check_complex_floor(Rows::read("A3"));
 }
 
 // CH4.3b2a: price at the resolving degree, including the residual RCR
