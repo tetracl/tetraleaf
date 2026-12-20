@@ -2870,11 +2870,22 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT") {
         use std::io::Write;
         let export = || -> std::io::Result<()> {
-            let path = std::path::PathBuf::from(prefix);
-            let file = std::fs::File::create_new(path.with_extension(format!("bits-{rank}")))?;
-            let mut writer = std::io::BufWriter::new(file);
-            let n = block.len();
-            let gradient = output.gradient.as_ref().expect("A5 requires gradients");
+            let Some(gradient) = output
+                .gradient
+                .as_ref()
+                .filter(|_| output.is_complex() && output.vectors() == 1)
+            else {
+                return Err(std::io::Error::other(
+                    "A5 requires one complex output vector with gradients",
+                ));
+            };
+            let create = |kind| {
+                let mut path = prefix.clone();
+                path.push(format!(".{kind}-{rank}"));
+                std::fs::File::create_new(path)
+            };
+            let mut writer = std::io::BufWriter::new(create("bits")?);
+            let n = output.ntargets();
             for i in 0..n {
                 for j in [i, i + n] {
                     for value in std::iter::once(&output.potential[j]).chain(&gradient[j]) {
@@ -2883,19 +2894,18 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
                 }
             }
             writer.flush()?;
-            let mut counts =
-                std::fs::File::create_new(path.with_extension(format!("counts-{rank}")))?;
+            let mut counts = create("counts")?;
             for l in &fmm.report().plane_wave_table_build().levels {
                 writeln!(counts, "{} {} {}", l.built, l.reused, l.bytes)?;
             }
             Ok(())
         };
+        let local = export();
+        if let Err(e) = &local {
+            eprintln!("rank {rank}: A5 export failed: {e}");
+        }
         let mut success = false;
-        comm.all_reduce_into(
-            &export().is_ok(),
-            &mut success,
-            SystemOperation::logical_and(),
-        );
+        comm.all_reduce_into(&local.is_ok(), &mut success, SystemOperation::logical_and());
         assert!(success, "A5 export failed");
     }
     let mut leaves = 0usize;

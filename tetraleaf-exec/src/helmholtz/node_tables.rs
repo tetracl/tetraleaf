@@ -261,6 +261,9 @@ pub(super) fn same_waves(
         k_root.re.to_bits(),
         k_root.im.to_bits(),
         u64::from(halved && k_root.re == 0.),
+        u64::from(precisions.is_some()),
+        degrees.len() as u64,
+        precisions.map_or(0, <[_]>::len) as u64,
     ];
     if let Some(precisions) = precisions {
         for (&degree, &precision) in degrees.iter().zip(precisions) {

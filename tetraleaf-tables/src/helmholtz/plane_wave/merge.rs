@@ -436,6 +436,11 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     ) -> Self {
         let geometry = MergeGeometry::new();
         let offsets = ShiftOffsets::new(&geometry);
+        assert_eq!(precisions.len(), degrees.len(), "one precision per level");
+        assert!(
+            precisions.iter().take(2).all(Option::is_none),
+            "no V list on levels 0 and 1"
+        );
         let mut counts = parts.counts.into_iter();
         let mut nodes = parts.nodes.into_iter();
         let mut angles = parts.angles.into_iter();
@@ -690,6 +695,24 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     /// The levels of the tree.
     pub fn nlevels(&self) -> usize {
         self.levels.len()
+    }
+
+    /// The numerical tables and shifts allocated on this rank, excluding
+    /// the local indices (CONVENTIONS §3.15).
+    pub fn bytes_on_rank(&self) -> usize {
+        self.levels
+            .iter()
+            .flatten()
+            .map(|l| {
+                l.tables.bytes_on_rank()
+                    + l.source_shifts
+                        .0
+                        .iter()
+                        .chain(&l.child_shifts.0)
+                        .map(SharedValues::bytes_on_rank)
+                        .sum::<usize>()
+            })
+            .sum()
     }
 
     /// The bytes of every level's tables and shifts.
@@ -951,4 +974,26 @@ pub fn add<T: RealScalar>(v: &mut [T], a: &[T]) {
     for (x, &y) in v.iter_mut().zip(a) {
         *x = *x + y;
     }
+}
+
+#[test]
+fn shared_wave_layout_requires_one_precision_per_level() {
+    let read = |precisions: &[Option<Precision>]| {
+        PlaneWaveM2l::<f64>::from_shared(
+            Complex::new(1., 0.),
+            &[0, 0],
+            precisions,
+            false,
+            None,
+            WaveParts {
+                counts: vec![],
+                nodes: vec![],
+                angles: vec![],
+                values: vec![],
+            },
+        )
+    };
+    assert_eq!(read(&[None, None]).nlevels(), 2);
+    assert!(std::panic::catch_unwind(|| read(&[None])).is_err());
+    assert!(std::panic::catch_unwind(|| read(&[Some(Precision::Iprec1), None])).is_err());
 }

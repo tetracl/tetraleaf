@@ -2785,6 +2785,15 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         &self.plane_wave_times
     }
 
+    /// Numerical wave table bytes allocated on this rank, excluding indices,
+    /// scratch, evaluation buffers and any separate store entries (CONVENTIONS §3.15).
+    pub fn plane_wave_table_bytes_on_rank(&self) -> usize {
+        self.kernel
+            .plane_waves
+            .as_ref()
+            .map_or(0, PlaneWaveM2l::bytes_on_rank)
+    }
+
     /// The bytes the exponential M2L holds: its tables, the level call's buffers (the waves,
     /// a position per box and the chunk's sources) and every scratch set's buffers (0 unless
     /// a level has waves, under [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`], and a V
@@ -2901,10 +2910,12 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
             || TableBuild {
                 levels: vec![Default::default(); degrees.len()],
-                store_bytes: store.map(TableStore::bytes),
+                store_bytes: None,
             },
             |m2l| m2l.build_report().clone(),
         );
+        // Even a reader has a local store, which can hold other operators.
+        kernel.plane_wave_report.store_bytes = store.map(TableStore::bytes);
         // No level with waves: nothing to hold.
         kernel.plane_waves = kernel
             .plane_waves

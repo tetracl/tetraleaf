@@ -855,23 +855,48 @@ fn ownership(ranks: usize, row: [f64; 6]) -> bool {
         && chosen_copies == if fallback == 1. { ranks as f64 } else { 1. }
 }
 
+const A5: &str = include_str!("../results/m1/A5");
+const A5_BITS: &str = include_str!("../results/m1/A5-bits");
+
+#[test]
+fn node_waves_controls() {
+    let rejects = |rows: &str, bits: &str| {
+        assert!(std::panic::catch_unwind(|| check_node_waves(rows, bits, false)).is_err());
+    };
+    check_node_waves(A5, A5_BITS, false);
+    let (first, rest) = A5_BITS.split_once('\n').unwrap();
+    let fields: Vec<_> = first.split_whitespace().collect();
+    let (key, count, digest) = (fields[0], fields[1], fields[2]);
+    rejects(A5, rest);
+    rejects(A5, &format!("{A5_BITS}{first}\n"));
+    rejects(A5, &format!("{A5_BITS}{}\n", first.replace(key, "extra")));
+    rejects(A5, &format!("{key} {count} {digest}\n{rest}"));
+    rejects(A5, &A5_BITS.replacen(count, "8", 1));
+    rejects(A5, &A5_BITS.replacen(count, "8", 2));
+    rejects(A5, &A5_BITS.replacen(digest, &"0".repeat(64), 1));
+    // Equal sides with an invalid digest, or one inconsistent with the other layouts.
+    for bad in ["a".repeat(63), "z".repeat(64), "0".repeat(64)] {
+        rejects(A5, &A5_BITS.replacen(digest, &bad, 2));
+    }
+    rejects(&A5.replace("fallback-40 0", "fallback-40 1"), A5_BITS);
+    for bad in [" 2 0 1 ", " 1 0 2 ", " 1 1 1 ", " 1 0 nan "] {
+        rejects(&A5.replacen(" 1 0 1 ", bad, 1), A5_BITS);
+    }
+}
+
 #[test]
 fn m1_node_waves() {
-    let live = std::env::var_os("M1_RESULTS").is_some();
-    let read = |file: &str| {
-        let path = if live {
-            results(file)
-        } else {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("results/m1")
-                .join(file)
-        };
-        fs::read_to_string(path).unwrap()
-    };
+    check_node_waves(A5, A5_BITS, false);
+    if std::env::var_os("M1_RESULTS").is_some() {
+        let read = |file: &str| fs::read_to_string(results(file)).unwrap();
+        check_node_waves(&read("A5"), &read("A5-bits"), true);
+    }
+}
+
+fn check_node_waves(costs: &str, records: &str, live: bool) {
     // As for A13, CI checks saved lengths and independent digests. A live
     // replay must also supply every word in original point order.
     let mut bits = BTreeMap::new();
-    let records = read("A5-bits");
     for line in records.lines() {
         let fields: Vec<_> = line.split_whitespace().collect();
         let [key, n, a, m, b] = fields[..] else {
@@ -887,7 +912,7 @@ fn m1_node_waves() {
             "{key}"
         );
     }
-    let mut rows = Rows::parse(&read("A5"));
+    let mut rows = Rows::parse(costs);
     for c in HOSTS {
         let [policy] = rows.take(&format!("fallback-{c}"));
         assert_eq!(policy, 0., "share eligible levels");
@@ -910,6 +935,10 @@ fn m1_node_waves() {
                         valid_words(&private, words) && same(&private, &output("shared")),
                         "{key}"
                     );
+                    if ranks != 1 {
+                        let reference = results(&format!("{case}-500-1x{c}.private"));
+                        assert!(same(&private, &fs::read(reference).unwrap()), "{key}");
+                    }
                 }
                 let row = rows.take(&key);
                 assert!(row[3] == policy && ownership(ranks, row), "{key}");

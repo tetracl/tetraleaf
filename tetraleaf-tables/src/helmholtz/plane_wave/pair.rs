@@ -732,6 +732,25 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         &self.frames[frame - 1]
     }
 
+    pub(super) fn bytes_on_rank(&self) -> usize {
+        self.lambda.bytes_on_rank()
+            + self.t.bytes_on_rank()
+            + self.alpha_cos.bytes_on_rank()
+            + self.alpha_sin.bytes_on_rank()
+            + [
+                &self.cos,
+                &self.sin,
+                &self.out_re,
+                &self.out_im,
+                &self.in_re,
+                &self.in_im,
+            ]
+            .into_iter()
+            .chain(&self.frames)
+            .map(SharedValues::bytes_on_rank)
+            .sum::<usize>()
+    }
+
     /// The bytes of the tables: the nodes and the α angles in f64, the cos, sin, factor
     /// and frame tables in T.
     pub fn bytes(&self) -> usize {

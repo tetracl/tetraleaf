@@ -18,7 +18,7 @@ def require(ok, context):
 
 
 def trial(prefix, c, r, eps, n, kind):
-    path = prefix.with_suffix(".md")
+    path = Path(f"{prefix}.md")
     data = tables(path)
     text = path.read_text()
     require("Settings named: --settings defaults" in text and "Density: random" in text
@@ -66,14 +66,14 @@ def compare(root, c, r, case, eps, n):
         builds = [0] * int(row["levels"])
         with (root / f"{key}.{side}").open("wb") as out:
             for rank in range(r):
-                records = prefix.with_suffix(f".counts-{rank}").read_text().splitlines()
+                records = Path(f"{prefix}.counts-{rank}").read_text().splitlines()
                 require(len(records) == int(row["levels"]), prefix)
                 for i, record in enumerate(records):
                     built, reused, size = map(int, record.split())
                     builds[i] += built
                     require(size >= 0 and built == int(i in waves and (side == "private" or rank == 0))
                             and reused == 0 and (size > 0) == (i in waves), (prefix, rank, i))
-                block = prefix.with_suffix(f".bits-{rank}").read_bytes()
+                block = Path(f"{prefix}.bits-{rank}").read_bytes()
                 require(len(block) == 64 * (n // r + int(rank < n % r)), (prefix, rank))
                 out.write(block)
                 digest.update(block)

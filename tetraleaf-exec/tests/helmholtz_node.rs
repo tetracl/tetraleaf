@@ -173,6 +173,9 @@ struct Run {
     rcr_block_levels: usize,
     /// Wave constructions and logical bytes per level.
     waves: Vec<(usize, usize)>,
+    wave_on_rank: usize,
+    wave_store: Option<usize>,
+    wave_reused: usize,
     /// The shared ancestors' locals as built (Helmholtz CH8.6b).
     global: GlobalLocalsReport,
 }
@@ -296,6 +299,9 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
             .iter()
             .map(|l| l.reused as u64)
             .sum(),
+        wave_on_rank: op.plane_wave_table_bytes_on_rank(),
+        wave_store: op.plane_wave_table_build().store_bytes,
+        wave_reused: op.plane_wave_table_build().reused(),
         waves: op
             .plane_wave_table_build()
             .levels
@@ -469,7 +475,9 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         check_fill(&shared, &leader, &private, node)
     });
     // Every rank reads the same levels. Only the leader constructs the node's copy.
-    let waves = private.waves.len() == shared.waves.len()
+    let waves = shared.wave_on_rank == private.wave_on_rank * usize::from(node.is_leader())
+        && (private.wave_on_rank > 0) == private.waves.iter().any(|&(_, bytes)| bytes > 0)
+        && private.waves.len() == shared.waves.len()
         && private
             .waves
             .iter()
@@ -1289,18 +1297,46 @@ fn helmholtz_node() {
         &node,
         &comm,
     );
+    let waves = builder(&yukawa)
+        .m2l(HelmholtzM2l::PlaneWave)
+        .max_points_per_leaf(8)
+        .tune(|t| t.wave_halving(true));
     check_case::<f32>(
         "Yukawa, halved waves with an empty rank",
         &yukawa,
-        builder(&yukawa)
-            .m2l(HelmholtzM2l::PlaneWave)
-            .max_points_per_leaf(8)
-            .tune(|t| t.wave_halving(true)),
+        waves.clone(),
         &[HelmholtzM2l::PlaneWave],
-        1,
+        2,
         &node,
         &comm,
     );
+    let inputs = Inputs::new(&yukawa, 1, &comm);
+    let run = |b| run_at::<f32>(&b, &inputs, yukawa.charges, &comm);
+    let shared = waves.clone().tune(|t| t.node_tables(NodeTables::PerNode));
+    let stored = shared.clone().table_store(TableStores::unbounded());
+    let first = run(stored.clone());
+    let second = run(stored);
+    let builds: usize = first.waves.iter().map(|l| l.0).sum();
+    let ok = first.wave_store.is_some()
+        && second.wave_store.is_some()
+        && (builds > 0) == node.is_leader()
+        && second.wave_reused == builds
+        && second.waves.iter().all(|l| l.0 == 0)
+        && first.bits == second.bits;
+    assert!(
+        everywhere(ok, &comm),
+        "per-rank store report and leader reuse"
+    );
+
+    // With different local Yukawa layouts the whole node keeps private waves.
+    let mixed = |b: HelmholtzFmmBuilder| run(b.tune(|t| t.wave_halving(node.is_leader())));
+    let private = mixed(waves);
+    let fallback = mixed(shared);
+    let ok = private.bits == fallback.bits
+        && private.waves == fallback.waves
+        && private.wave_on_rank == fallback.wave_on_rank;
+    assert!(everywhere(ok, &comm), "incompatible wave layouts");
+
     for m2l in [Dense, Batched] {
         let name = format!("Yukawa cube, {m2l:?}");
         check_case::<f64>(
