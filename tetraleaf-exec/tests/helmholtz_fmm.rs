@@ -963,6 +963,52 @@ fn check_build_timings(
     }
 }
 
+// For A2 keep the rank concatenation fixed, including the order of sources
+// inside each leaf. The ordinary checks also exercise the cyclic distribution.
+fn contiguous(scenario: &Scenario, comm: &SimpleCommunicator) -> Inputs {
+    let mut all = Inputs::new(scenario, 1, &SimpleCommunicator::self_comm());
+    let (r, p) = (comm.rank() as usize, comm.size() as usize);
+    let n = all.sources.len();
+    assert_eq!(n, all.targets.len());
+    let range = r * n / p..(r + 1) * n / p;
+    let (re, im) = all.charges.pop().unwrap();
+    Inputs {
+        sources: all.sources[range.clone()].to_vec(),
+        targets: all.targets[range.clone()].to_vec(),
+        charges: vec![(re[range.clone()].to_vec(), im[range].to_vec())],
+    }
+}
+
+// CONVENTIONS §3.15. Concatenate each complex plane separately.
+fn save_build(case: &str, route: &str, output: &Output<f64>, comm: &SimpleCommunicator) {
+    let gradients = output.gradient.as_ref().unwrap().as_flattened();
+    let mut bytes = Vec::new();
+    for values in [&output.potential[..], gradients] {
+        for plane in values.chunks_exact(values.len() / 2) {
+            for value in union(plane, comm).0 {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+    }
+    let dir = std::path::PathBuf::from(std::env::var_os("M1_RESULTS").unwrap());
+    let file = dir.join(format!("{case}.{route}-{}", comm.size()));
+    let written = comm.rank() != 0 || std::fs::write(&file, bytes).is_ok();
+    assert!(everywhere(written, comm), "writing {file:?}");
+}
+
+fn distributed_build(comm: &SimpleCommunicator) {
+    for (case, scenario) in [
+        ("check_routing-cube", scenarios()[1].clone()),
+        ("check_routing-sphere", sphere_scenario()),
+    ] {
+        let inputs = contiguous(&scenario, comm);
+        check_routing_inputs(&scenario, inputs, Some(case), comm);
+    }
+    let blob = blob_scenario();
+    let moved = check_cut_inputs(&blob, contiguous(&blob, comm), true, comm);
+    assert!(comm.size() == 1 || moved);
+}
+
 /// The points per leaf of `check_routing`: at `default_builder`'s 32 the cube's 1,500 points leave
 /// no box with three readers on 4 ranks, so the narrow tree would forward nothing.
 const ROUTING_LEAF_POINTS: usize = 8;
@@ -976,8 +1022,16 @@ const ROUTING_LEAF_POINTS: usize = 8;
 /// the one-rank FMM's; at 4 to 8 ranks the narrow tree forwards some box (printed at every rank
 /// count). A fan-out of 1 fails the build on every rank. On every rank or none.
 fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
+    check_routing_inputs(scenario, Inputs::new(scenario, 1, comm), None, comm)
+}
+
+fn check_routing_inputs(
+    scenario: &Scenario,
+    inputs: Inputs,
+    case: Option<&str>,
+    comm: &SimpleCommunicator,
+) {
     let (rank, size) = (comm.rank(), comm.size());
-    let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
     let name = &format!("{}, the multipole routing", scenario.name);
     let narrow = MultipoleRouting::Tree { fan_out: 2 };
@@ -1034,6 +1088,13 @@ fn check_routing(scenario: &Scenario, comm: &SimpleCommunicator) {
             }
         }
         lines.push(format!("{routing:?}: {forwarded} chunks forwarded"));
+        if let Some(case) = case {
+            if routing == narrow {
+                save_build(case, "tree", &output, comm);
+            } else if size == 1 && routing == MultipoleRouting::Direct {
+                save_build(case, "direct", &output, comm);
+            }
+        }
         outputs.push(output);
     }
     for (output, routing) in outputs[1..].iter().zip(["the default", "Direct"]) {
@@ -1862,8 +1923,16 @@ fn check_level_counts(case: &str, scenario: &Scenario, comm: &SimpleCommunicator
 /// this small tree can outweigh the gain. Returns whether some setting moved blocks. On every rank
 /// or none.
 fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
+    check_cut_inputs(scenario, Inputs::new(scenario, 1, comm), false, comm)
+}
+
+fn check_cut_inputs(
+    scenario: &Scenario,
+    inputs: Inputs,
+    export: bool,
+    comm: &SimpleCommunicator,
+) -> bool {
     let (rank, size) = (comm.rank(), comm.size());
-    let inputs = Inputs::new(scenario, 1, comm);
     let kind = scenario.charges;
     let k = Wavenumber::new(scenario.k.0, scenario.k.1).unwrap();
     let defaults = HelmholtzFmmBuilder::new(k, scenario.degrees.clone())
@@ -1926,6 +1995,24 @@ fn check_work_cut(scenario: &Scenario, comm: &SimpleCommunicator) -> bool {
             fmm.report().work_cut(),
             fmm.build_timings().cut
         );
+        if export && setting == "Rotation" {
+            assert!(everywhere(
+                matches!(
+                    fmm.report().multipole_routing(),
+                    MultipoleRouting::Tree { .. }
+                ),
+                comm
+            ));
+            save_build("check_work_cut-blob", "routed-cut", &output, comm);
+            if size == 1 {
+                let direct = on.clone().tune(|t| {
+                    t.work_cut(false)
+                        .multipole_routing(MultipoleRouting::Direct)
+                });
+                let (_, reference) = run(&direct, &inputs, kind, comm);
+                save_build("check_work_cut-blob", "direct", &reference, comm);
+            }
+        }
         let on_model = modelled(&fmm);
         // The counts by block (the cut's): per level the leaf kinds' sum over the blocks is the
         // rank's, the others' at most it (the `Global` boxes' rows left out).
@@ -2162,6 +2249,11 @@ fn helmholtz_fmm() {
         "MPI provides {provided:?}, below Funneled"
     );
     let comm = universe.world();
+    if let Some(dir) = std::env::var_os("TETRALEAF_A2_ONLY") {
+        assert_eq!(std::env::var_os("M1_RESULTS"), Some(dir));
+        distributed_build(&comm);
+        return;
+    }
     // Only the one-rank subprocess started by m1_cost_model requests
     // this filter. Setting M1_RESULTS alone still runs the full suite.
     if comm.size() == 1

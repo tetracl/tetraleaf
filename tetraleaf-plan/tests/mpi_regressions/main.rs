@@ -97,7 +97,7 @@ fn distributed_tree_regressions() {
             .collect()
     };
     let graded: Vec<[f64; 3]> = cloud.iter().chain(blob.iter()).copied().collect();
-    let cases = [
+    let mut cases = vec![
         (
             "unsorted unequal populations",
             cloud.clone(),
@@ -177,6 +177,20 @@ fn distributed_tree_regressions() {
             8,
         ),
     ];
+    // With many ranks the replicated top can carry every level-2
+    // multipole of the clouds above. Split two opposite octants, with
+    // four occupied leaves in all. Once the top requires more than four
+    // readers, their far pairs exercise the ordinary multipole exchange
+    // and its omission of levels 0..3 under the zero-level rule.
+    if (comm.size() as usize).div_ceil(TOP_READER_FRACTION) > 4 {
+        cases.push((
+            "sparse level-2 readers",
+            vec![[0.125; 3], [0.375; 3]],
+            vec![[0.625; 3], [0.875; 3]],
+            2,
+            1,
+        ));
+    }
     // The chunks the narrow forwarding tree forwarded over every scenario, summed over the
     // ranks (Phase 5S T8s).
     let mut tree_forwarded = 0usize;

@@ -1,6 +1,6 @@
 //! M1 acceptance. The harness writes one whitespace table per criterion in M1_RESULTS.
 //! A line is the complete case key followed by the columns destructured at its use.
-//! MPI scenarios export observations separately. This executable never starts MPI.
+//! MPI scenarios export observations separately. Only child processes initialise MPI.
 
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -262,10 +262,10 @@ impl Drop for Observations {
     }
 }
 
-// A1 needs no timing input. Without a supplied directory, run only the
-// four check_level_counts builds in a separate one-rank process. Use
-// Cargo's per-target test area, never a stale executable or observation.
-fn cost_observations() -> Observations {
+// A1 and A2 run the selected scenarios live unless replaying an explicit
+// export. Cargo selects the current executable. A2 preserves rank order
+// across launches and needs MPI loopback sockets and an external timeout.
+fn observations(id: &str, ranks: &[usize]) -> Observations {
     if let Some(dir) = std::env::var_os("M1_RESULTS") {
         return Observations {
             dir: dir.into(),
@@ -276,7 +276,7 @@ fn cost_observations() -> Observations {
         .parent()
         .unwrap();
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "a1-{}-{}",
+        "{id}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -288,30 +288,42 @@ fn cost_observations() -> Observations {
         dir,
         temporary: true,
     };
-    let mut cargo = std::process::Command::new(env!("CARGO"));
-    cargo
-        .current_dir(root)
-        .args([
-            "test",
-            "--locked",
-            "-p",
-            "tetraleaf-exec",
-            "--test",
-            "helmholtz_fmm",
-        ])
-        .env("M1_RESULTS", &files.dir)
-        .env("TETRALEAF_A1_ONLY", &files.dir);
-    if !cfg!(debug_assertions) {
-        cargo.arg("--release");
+    for &n in ranks {
+        let mut cargo = std::process::Command::new(env!("CARGO"));
+        cargo
+            .current_dir(root)
+            .args([
+                "test",
+                "--locked",
+                "-p",
+                "tetraleaf-exec",
+                "--test",
+                "helmholtz_fmm",
+            ])
+            .env("M1_RESULTS", &files.dir)
+            .env(format!("TETRALEAF_{id}_ONLY"), &files.dir);
+        if n > 1 {
+            let flags = if cfg!(target_os = "macos") {
+                "--mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 --host localhost:6 --map-by slot --bind-to none"
+            } else {
+                "--oversubscribe"
+            };
+            cargo.arg("--config").arg(format!(
+                "target.'cfg(unix)'.runner='timeout 900 mpirun {flags} -n {n}'"
+            ));
+        }
+        if !cfg!(debug_assertions) {
+            cargo.arg("--release");
+        }
+        if std::env::var_os("RUST_MIN_STACK").is_none() {
+            cargo.env("RUST_MIN_STACK", "8388608");
+        }
+        if cfg!(target_os = "macos") && std::env::var_os("HWLOC_COMPONENTS").is_none() {
+            cargo.env("HWLOC_COMPONENTS", "-darwin");
+        }
+        let status = cargo.status().unwrap();
+        assert!(status.success(), "helmholtz_fmm failed: {status}");
     }
-    if std::env::var_os("RUST_MIN_STACK").is_none() {
-        cargo.env("RUST_MIN_STACK", "8388608");
-    }
-    if cfg!(target_os = "macos") && std::env::var_os("HWLOC_COMPONENTS").is_none() {
-        cargo.env("HWLOC_COMPONENTS", "-darwin");
-    }
-    let status = cargo.status().unwrap();
-    assert!(status.success(), "helmholtz_fmm failed: {status}");
     files
 }
 
@@ -406,7 +418,7 @@ fn m1_cost_model() {
         );
     }
     fitted_thresholds();
-    let files = cost_observations();
+    let files = observations("A1", &[1]);
     for (case, points) in [("cube", 1500), ("sphere", 1000)] {
         for settings in ["default_builder", "defaults"] {
             let key = format!("check_level_counts-{case}-{settings}");
@@ -442,17 +454,37 @@ fn m1_cost_model() {
     }
 }
 
+fn output_words(path: PathBuf, count: usize) -> Vec<u8> {
+    let bytes = fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    assert_eq!(bytes.len(), count * size_of::<f64>(), "{path:?}");
+    assert!(
+        bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .all(|&x| f64::from_le_bytes(x).is_finite()),
+        "{path:?}"
+    );
+    bytes
+}
+
 #[test]
-#[ignore = "pending M1.T2"]
 fn m1_distributed_build() {
-    let route = |scenario: &str, path: &str| {
+    let files = observations("A2", &[1, 2, 4]);
+    let route = |scenario: &str, path: &str, n: usize| {
+        // Real and imaginary parts of the potential and gradient triple.
+        let read = |side: &str| output_words(files.dir.join(format!("{scenario}.{side}")), n * 8);
+        let reference = read("direct-1");
         for ranks in [1, 2, 4] {
-            identical(scenario, "direct-1", &format!("{path}-{ranks}"));
+            assert!(
+                same(&reference, &read(&format!("{path}-{ranks}"))),
+                "{scenario} at {ranks}"
+            );
         }
     };
-    route("check_routing-cube", "tree");
-    route("check_routing-sphere", "tree");
-    route("check_work_cut-blob", "routed-cut");
+    route("check_routing-cube", "tree", 1500);
+    route("check_routing-sphere", "tree", 1000);
+    route("check_work_cut-blob", "routed-cut", 3000);
 }
 
 fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [f64; 6]) -> bool {
@@ -797,16 +829,43 @@ fn laplace(mut check: impl FnMut(&str)) {
     }
 }
 
+// Ordinary CI replays the saved comparisons from the two machines and
+// the Mac. An explicit replay (including the gate) always requires raw
+// outputs on both sides. Never fall back on a missing file within a run.
+// A13.txt preserves the word count and SHA-256 of each side independently.
 #[test]
-#[ignore = "pending M1.T2"]
 fn m1_laplace_bits() {
-    let compare = |key: &str| identical(key, "main", "branch");
-    laplace(compare);
-    for suite in ["mpi_exec", "mpi_threading", "invariance"] {
-        for ranks in [1, 2, 4, 8] {
-            compare(&format!("{suite}-{ranks}"));
-        }
+    let mut saved = BTreeMap::new();
+    for row in include_str!("m1/A13.txt").lines() {
+        let fields: Vec<_> = row.split_whitespace().collect();
+        let [key, a, main, b, branch] = fields[..] else {
+            panic!("invalid A13 row {row}");
+        };
+        assert!(main.len() == 64 && main.bytes().all(|x| x.is_ascii_hexdigit()));
+        assert_eq!(main, branch, "{key}");
+        assert_eq!(a, b, "{key}");
+        assert!(saved.insert(key, a.parse::<usize>().unwrap()).is_none());
     }
+    let live = std::env::var_os("M1_RESULTS").is_some();
+    let mut compare = |key: &str, expected: usize| {
+        assert_eq!(saved.remove(key), Some(expected), "{key}");
+        if live {
+            let read = |side| output_words(results(&format!("{key}.{side}")), expected);
+            assert!(same(&read("main"), &read("branch")), "{key}");
+        }
+    };
+    // One potential and three gradient components for every target.
+    laplace(|key| compare(key, 4_000_000));
+    // MPI exports include one length word per evaluation and rank. Counts
+    // for the full opt-level 1 suite, including all empty slices. The
+    // threading check exports 200 potentials per rank. Invariance exports
+    // 14 full fields of 10,000 points, each with its gradient.
+    for (ranks, exec) in [(1, 221626), (2, 308754), (4, 310176), (8, 311212)] {
+        compare(&format!("mpi_exec-{ranks}"), exec);
+        compare(&format!("mpi_threading-{ranks}"), 201 * ranks);
+        compare(&format!("invariance-{ranks}"), 560_000 + 14 * ranks);
+    }
+    assert!(saved.is_empty());
 }
 
 fn spread([a, b, c, d, e, f, g, h, i, j]: [f64; 10]) -> bool {
@@ -825,9 +884,12 @@ fn throughput([actual, spike]: [f64; 2]) -> bool {
 }
 
 #[test]
-#[ignore = "pending M1.T2"]
 fn m1_laplace_spread() {
-    let mut rows = Rows::read("A14");
+    let mut rows = if std::env::var_os("M1_RESULTS").is_some() {
+        Rows::read("A14")
+    } else {
+        Rows::parse(include_str!("m1/A14.txt"))
+    };
     laplace(|key| assert!(d9(&mut rows, key), "{key}"));
     for c in HOSTS {
         for kind in ["f32-pot", "f32-grad", "f64-pot", "f64-grad"] {

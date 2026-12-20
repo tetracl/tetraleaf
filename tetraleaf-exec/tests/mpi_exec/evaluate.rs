@@ -95,6 +95,9 @@ pub fn check_one_rank<T: Stored + SimdScalar + Equivalence + Default>(
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
+#[path = "../ranks_common/laplace.rs"]
+mod laplace;
+
 /// Builds the FMM of `builder` at one thread and evaluates `charges`, then builds it
 /// again at each count of `threads` and checks the threaded evaluation
 /// (`check_threaded`) against the one-thread output (C3.5). Returns the one-thread FMM
@@ -142,6 +145,7 @@ pub fn evaluate_threaded<'o, T: Stored + SimdScalar + Equivalence + Default>(
         tally,
     );
     let reference = output_bits(&output);
+    laplace::record("mpi_exec", comm, &reference);
     check_batched(
         &builder,
         (sources, targets),
