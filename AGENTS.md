@@ -313,6 +313,7 @@ requests the maintainer merges.
 - Compare device choices on x86 and Arm hosts when changing machine selection (#417).
 - Check SIMD intrinsics in generated code after moving closures across target-feature boundaries (CH4.9d).
 - For a D9 miss after a pure code move, diagnose placement with separate builds using `RUSTFLAGS="-C llvm-args=-align-loops=64"` (CHA.7c).
+- On macOS a runner may inherit a missing or unresponsive Rex agent socket. In a session authorised for SSH, try `sock="$(launchctl getenv SSH_AUTH_SOCK)" && test -S "$sock" && SSH_AUTH_SOCK="$sock" ssh <alias>`. The socket check guards the path. Verify login with SSH (#441).
 
 ## Conventions on GitHub
 
