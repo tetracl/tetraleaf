@@ -571,7 +571,7 @@ impl Plan {
             // Joined into buffers of the calling thread, not into a range's (a pool thread's,
             // from another allocator arena and on a node of two sockets possibly the other's
             // memory): the plan's arrays are allocated where the serial build allocates them
-            // (Helmholtz CH4.0k; D9 read 2–8 % slower evaluations with the first range's).
+            // (Helmholtz CH4.0k).
             let mut joined = PartialLevel::new();
             for piece in pieces {
                 let (piece, ghosts, pairs, left_out) = piece?;

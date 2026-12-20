@@ -786,7 +786,8 @@ pub fn helmholtz_costs_for(machine: impl Into<Machine>, kind: WavenumberKind) ->
 /// sums it (at one thread the wall time). Fitted on one-level builds at one thread by
 /// `tools/helmholtz/ch4-7b1b-fit.py`; every input is known before the tables are built (the
 /// planned degrees, precisions and classes), so that a form's build can be weighed against its
-/// evaluation (CH4.7b2). Fixed constants, never timed in a build; no default reads them.
+/// evaluation (CH4.7b2). The default machine rule uses these fixed costs when weighing
+/// Batched for non-Yukawa `Auto` levels. The builder does not time the tables to choose a form.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TableBuildCosts {
     /// RCR's M2L tables and stored blocks on a level: c₀ + c₂ q² + c₃ q³, [c₀, c₂, c₃].
@@ -891,9 +892,9 @@ pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
     ],
 };
 
-/// The load factor λ of x86's builds (Helmholtz CH4.7b2a): a part built in the FMM at full threads
-/// over its one-thread [`TableBuildCosts`]. Take the median across families after applying
-/// the level duration threshold in `tetraleaf-validate/results/helmholtz-ch4-7b1b.md` §4.
+/// The x86 build load factor λ (Helmholtz CH4.7b2a) compares a part's build cost at full
+/// threads in the FMM with its one-thread [`TableBuildCosts`]. It is the median across families
+/// after applying the level duration threshold in `tetraleaf-validate/results/helmholtz-ch4-7b1b.md` §4.
 pub const BUILD_LOAD_X86: f64 = 1.37;
 
 /// The load factor λ of NEON's builds (Helmholtz CH4.7b2a; as [`BUILD_LOAD_X86`], 23 levels,

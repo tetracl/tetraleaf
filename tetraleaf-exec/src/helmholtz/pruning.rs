@@ -46,10 +46,9 @@
 //! L2P are skipped (their expansions are read by nothing), their X sources' P2L and their M2L are
 //! empty (separation at least w_l), and a leaf's M2P, whose W sources lie on the next level at least
 //! w_{l+1} away, runs unless that level is pruned too (`HelmholtzOperator::skips`). The builder's
-//! `HelmholtzTuning::pruning_spacing` turns the clause on (the default since Helmholtz group D, D-3:
-//! within ε on CH2.3c's 1,128 cases and trees of 2 and 4 points per leaf but one, W1 with 2 points per
-//! leaf at κD = 1000 and the constant density, whose miss is the same bits with the clause off and with
-//! pruning off; the evaluation 0.797× at 10⁶, W3 at κD = 1000 and 10⁻⁸ 0.339×) or off.
+//! `HelmholtzTuning::pruning_spacing` enables the clause by default (Helmholtz group D, D-3).
+//! The W1 constant-density case at κD = 1000 with two points per leaf misses ε with the same
+//! bits even with pruning disabled (`tetraleaf-validate/results/helmholtz-group-d.md`).
 //!
 //! θ_D is [`DEFAULT_PRUNING_THRESHOLD`] by default since Helmholtz CH2.3c, which calibrated it on
 //! the FMM's errors (tetraleaf-validate/results/helmholtz-ch2-3c.md): [`Pruning::default`] is

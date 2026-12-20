@@ -380,8 +380,8 @@ pub struct DegreeRule {
     /// the plateau. The default has [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d2).
     pub yukawa: Option<YukawaTerm>,
     /// How complex k's degrees read the damping (Helmholtz CH5.1b, [`ComplexDegrees`]):
-    /// [`ComplexDegrees::RealPart`] (the degrees at Re(k) a) unless named; the default has
-    /// `Scaled(`[`CH5_4B_COMPLEX`]`)` (Helmholtz CH5.4b2).
+    /// The default uses [`ComplexDegrees::Scaled`] with [`CH2_3H_COMPLEX`], the field-norm
+    /// term without a ramp. [`ComplexDegrees::RealPart`] uses the degrees at Re(k) a.
     /// [`ComplexDegrees::Larger`] and [`ComplexDegrees::Tightened`] read the rule's Yukawa
     /// term at κ = Im k, and without one take Re(k) a; [`ComplexDegrees::Scaled`] carries its own
     /// term.
@@ -425,7 +425,8 @@ pub enum PotentialDegrees {
 /// [`ComplexTerm`], which the waves' quadrature then reads too. Real k (ε_l = ε) and Yukawa (its
 /// own term) are the same under every choice.
 ///
-/// The default is the builder's, [`DegreeRule::CALIBRATED`]'s `Scaled(`[`CH5_4B_COMPLEX`]`)`.
+/// The builder and [`DegreeRule::CALIBRATED`] default to [`ComplexDegrees::Scaled`] with
+/// [`CH2_3H_COMPLEX`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ComplexDegrees {
     /// p(Re(k) a, ε): the damping not read (the superseded rules', as [`DegreeRule::CH2_3D2`]).
@@ -445,8 +446,7 @@ pub enum ComplexDegrees {
 }
 
 impl Default for ComplexDegrees {
-    /// `Scaled(`[`CH2_3H_COMPLEX`]`)`, the complex term of [`DegreeRule::CALIBRATED`] (Helmholtz CH2.3h;
-    /// `CH5_4B_COMPLEX` before).
+    /// The complex term of [`DegreeRule::CALIBRATED`] (Helmholtz CH2.3h).
     fn default() -> Self {
         Self::Scaled(CH2_3H_COMPLEX)
     }
@@ -568,8 +568,8 @@ pub const CH2_3D2_YUKAWA: YukawaTerm = YukawaTerm {
 
 /// CH5.1b's complex-k term: [`CH5_4B_COMPLEX`] without its field-norm part, c = 12, c₂ = 0.10,
 /// F = 100 ([`DegreeRule::CH5_1B`], `ComplexDegrees::Scaled`; Helmholtz CH5.1b,
-/// `tetraleaf-validate/results/helmholtz-ch5-1b.md`). A superseded rule's term, kept for the
-/// records' runs; its ramp is the default's. The ramp's shape: W1@16's levels need about 10× in
+/// `tetraleaf-validate/results/helmholtz-ch5-1b.md`). This comparison term retains the ramp
+/// omitted by [`CH2_3H_COMPLEX`]. Its shape follows the W1@16 levels, which need about 10× in
 /// ε at Im kD ≈ 1–3 and about 100× from Im kD ≈ 10, not growing with Im k, so c = 12 puts
 /// c Im(k) a₀ ≈ 10 at Im kD = 1 and at the cap F = 100 near Im kD = 10; c₂ is Yukawa's. The
 /// waves read the term's ε_l too (clamped at min(ε, 10⁻⁸)).
@@ -771,8 +771,7 @@ impl DegreeRule {
     /// - one degree of margin on the branch (Helmholtz CH4.8b, `helmholtz-ch4-8b.md`);
     /// - on Yukawa the plateau with [`CH2_3D2_YUKAWA`] (Helmholtz CH2.3d2, `helmholtz-ch2-3d2.md`);
     /// - on complex k the rule at the tolerance of [`CH2_3H_COMPLEX`] (`ComplexDegrees::Scaled`: the
-    ///   field-norm part of CH5.4b2's term alone, Helmholtz CH2.3h, `helmholtz-group-d.md`; CH5.4b2's
-    ///   [`CH5_4B_COMPLEX`] before);
+    ///   field-norm part of CH5.4b2's term alone, Helmholtz CH2.3h, `helmholtz-group-d.md`);
     /// - without gradients no term ([`PotentialDegrees::Plateau`]: Yukawa on the plateau at ε, complex k
     ///   at Re(k) a and ε; Helmholtz CH2.3h);
     /// - on trees sparser than the term's calibration its scale raised by [`CH2_3K_SPARSE`] where the tree is

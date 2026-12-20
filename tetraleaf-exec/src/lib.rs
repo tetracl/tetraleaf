@@ -10,7 +10,7 @@
 //! host drivers and point pipeline, and the user-facing FMM objects. It is generic over f32
 //! and f64 ([`RealScalar`] and `tetraleaf_simd::SimdScalar`). With the `gpu` feature it also
 //! has a device path for both families: the same FMMs with their operators on a device of
-//! `tetraleaf-kernels` (the Helmholtz family's in f64).
+//! `tetraleaf-kernels`.
 //!
 //! ## Conventions
 //!
@@ -167,7 +167,7 @@
 //! None is on by default, and [`Backend::Host`](fmm::Backend::Host) stays the default
 //! backend, so the host path builds and runs exactly as without the features. The Helmholtz
 //! family's device path (f32 on Metal and CUDA, f64 on CUDA) is documented in
-//! `helmholtz::device`. The `device` module documents Laplace's
+//! `helmholtz::device`. The `device` module covers these aspects of Laplace evaluation.
 //!
 //! - **residency**: views, geometry and tables uploaded once per `Fmm`, the points
 //!   once per build, the charges once and the output once per evaluation; nothing is

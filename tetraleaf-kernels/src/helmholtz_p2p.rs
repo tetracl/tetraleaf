@@ -1,6 +1,6 @@
 //! The device P2P of the Helmholtz family (Helmholtz CH7.2b1): the near field of one level
 //! for complex k (the complex path, real or complex charges) and for Yukawa (k = iκ, the
-//! real path), potential and optionally gradient, in f64, on the GPU layouts of [`P2pLayout`]
+//! real path), potential and optionally gradient, in f32 or f64, on the GPU layouts of [`P2pLayout`]
 //! (CONVENTIONS §3.13, "Device kernels", and §3.15; docs/design/helmholtz-fmm-proposal.md
 //! §5.7, §6.5; the host kernel's formulation, docs/design/simd-p2p.md §4.12).
 //!
@@ -279,7 +279,7 @@ fn helmholtz_tiled_kernel<F: Float + LaunchArg>(
     }
     let zero = F::new(0.0f32);
     let one = F::new(1.0f32);
-    // k̂ rounded once to F (the identity in f64, the one precision of these kernels).
+    // k̂ rounded once to F (exact in f64).
     let k_re = F::cast_from(k_re);
     let k_im = F::cast_from(k_im);
     let nk = -k_im;
@@ -561,7 +561,7 @@ fn helmholtz_dipole_tiled_kernel<F: Float + LaunchArg>(
     let one = F::new(1.0f32);
     let two = F::new(2.0f32);
     let three = F::new(3.0f32);
-    // k̂ rounded once to F (the identity in f64, the one precision of these kernels).
+    // k̂ rounded once to F (exact in f64).
     let k_re = F::cast_from(k_re);
     let k_im = F::cast_from(k_im);
     let nk = -k_im;

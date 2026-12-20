@@ -79,8 +79,7 @@
 //! the order-0 column E⁰_{n′0} = (−1)^{n′} √(2n′ + 1) ŝ_{n′}, about √(2l + 1) times the start
 //! value, which can overflow where the start column does not; the recursions carry that into
 //! the stored entries (Helmholtz CH2.3b). The recursion's builders panic on a non-finite start
-//! value or, for (S
-//! R), a non-finite stored entry. [`m2l_in_range`] checks this condition
+//! value or, for (S|R), a non-finite stored entry. [`m2l_in_range`] checks this condition
 //! before [`CoaxialTable::m2l`] builds the table.
 //! f32 is checked at p ≤ 8 only (§3.15 reserves it).
 //!

@@ -218,23 +218,14 @@ const WORK_PER_THREAD_AVX2: Option<f64> = None;
 /// NEON retains the points cap after planning (Helmholtz CH4.7b2d1).
 const WORK_PER_THREAD_NEON: Option<f64> = None;
 
-/// The form choice on AVX-512 (Helmholtz CH4.7b2b; group C's campaign, `results/helmholtz-group-c.md`
-/// §8): the build weighed on Batched's levels at one evaluation, the one candidate that passed the
-/// adoption rule (the final binary: geometric mean 0.636 of `Rules`' build plus one evaluation over the
-/// flagged runs and CH4.5 §3.4's six rows, the large cases at most 1.025×, every moved case within ε);
-/// `Build` failed the large cases (1.040: its moves of the diagonal form), `BuildDecided` gained
-/// nothing (1.011).
+/// On AVX-512, price the build and one evaluation on Batched's levels. This keeps the
+/// diagonal rule intact (Helmholtz CH4.7b2b, `tetraleaf-validate/results/helmholtz-group-c.md` §8).
 const FORM_CHOICE_AVX512: FormChoice = FormChoice::Matrices { evaluations: 1 };
 
-/// The form choice on AVX2 (Helmholtz CH4.7b2b; group C's campaign §8): `Matrices { 1 }`, as on
-/// AVX-512 (`--p2p avx2` on Kathleen, the final binary: geometric mean 0.574, the large cases at most
-/// 1.002×).
+/// On AVX2, price Batched as on AVX-512 (Helmholtz CH4.7b2b, group C §8).
 const FORM_CHOICE_AVX2: FormChoice = FormChoice::Matrices { evaluations: 1 };
 
-/// The form choice on NEON (Helmholtz CH4.7b2b; group C's campaign §8, locust): `Matrices { 1 }`
-/// (geometric mean 0.699 of `Rules`' over the flagged runs and the six rows, the large cases at most
-/// 1.014×, every moved case within ε; `Build` failed the large cases at 1.104×, `BuildDecided`
-/// gained nothing).
+/// On NEON, price Batched as on AVX-512 (Helmholtz CH4.7b2b, group C §8).
 const FORM_CHOICE_NEON: FormChoice = FormChoice::Matrices { evaluations: 1 };
 
 /// The form choice of the scalar kernel's class: the rules alone (no campaign ran it).

@@ -1315,11 +1315,10 @@ impl LevelShape {
 /// tetraleaf-validate/results/helmholtz-ch4-0m.md). A level of one block (level 2 of a full tree
 /// holds 64 boxes) runs Batched's level call on at most [`M2L_BLOCK_TARGETS`] /
 /// [`M2L_MIN_BLOCK_TARGETS`] = 8 narrowed blocks, each reading its tables for a fraction of
-/// [`LevelShape::batched_columns`]' columns, while Rotation runs on every thread: forced Batched
-/// ran 2.1–31× Rotation's on every 64-box level of CH6.2h's matrix on Kathleen (AVX-512, 1 × 40)
-/// and 2.8–60× on locust (NEON, 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md §1). The
-/// term reads no thread count (proposal §2, constraint 9), so such a level runs Rotation on every
-/// machine class, also at one thread, where its one full block may beat Rotation's.
+/// [`LevelShape::batched_columns`]' columns. Rotation can use every thread
+/// (`tetraleaf-validate/results/helmholtz-group-f.md` §1). To keep the choice independent
+/// of thread count (proposal §2, constraint 9), the rule excludes Batched on these levels
+/// even at one thread, where a single full block may be faster.
 pub const AUTO_BATCHED_MIN_TARGETS: u64 = M2L_BLOCK_TARGETS as u64 + 1;
 
 /// m*, the fewest columns per table read at which [`HelmholtzM2l::Auto`] runs Batched on a

@@ -45,7 +45,7 @@
 //! The diagonal Q̄ₘᵐ falls like sinᵐ θ. Where it falls below τ (2⁻⁹⁰⁰ in f64, 2⁻¹⁰⁰ in f32) the
 //! lane's column is set to zero, and so are the later columns, whose diagonals are smaller: no
 //! operand of the recurrence is then subnormal on that account (subnormal operands are slow on
-//! x86; CH4.9a1 measured f32 at p = 41–45 up to 1.75× f64's time there). Near the pole
+//! x86, Helmholtz CH4.9a1). Near the pole
 //! P̄ₙᵐ / P̄ₘᵐ → √C(n + m, 2m), at most about 2⁴¹ for n ≤ 64, so with the normalisation a
 //! zeroed column held values below about τ 2⁴³: 2⁻⁸⁵⁷ in f64 and 2⁻⁵⁷ in f32, far below the unit
 //! roundoff of either. In f32 the ratio, and with it the bound, grows to about 2⁶⁸ at n = 100

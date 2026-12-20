@@ -162,8 +162,8 @@
 //!
 //! [`helmholtz_plane_wave::m2l`] runs one level call of the Helmholtz family's merge and shift
 //! on one level's tables of `tetraleaf_tables::helmholtz::plane_wave`, over CH7.5a's lists, in
-//! four launches as [`plane_wave::m2l`], f64 only; each step equals a host `mul_add` replica of
-//! its order bit for bit and the tables' steps to rounding.
+//! four launches as [`plane_wave::m2l`] in f32 or f64. Each step matches a host `mul_add`
+//! replica of its order bit for bit and the tables' steps to rounding.
 //!
 //! ## Tests on each backend
 //!

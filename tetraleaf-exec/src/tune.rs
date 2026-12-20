@@ -70,8 +70,8 @@
 //! `Auto` resolves by this rule (or the tuned strategy), and the host tables are built for
 //! that strategy, so that the host fallback of M2M, L2L and M2L agrees with the device. With
 //! M2L on the host fallback, `Auto` resolves by the host rule, so that every kind on the
-//! host still gives the host path's bits. The host path's `Auto` (`Dense` to p = 8) does
-//! not change.
+//! host still gives the host path's bits. Host `Auto` selects `PlaneWave` from p = 7
+//! in f64 and p = 8 in f32, and `Batched` below those degrees.
 //!
 //! # When tuning runs (§10.4)
 //!
@@ -173,12 +173,12 @@ pub const STATIC_F64_DENSE_MAX_P: usize = 11;
 
 /// The degrees at which the static rule takes `PlaneWave` (merge and shift) in f64 on CUDA:
 /// p = 6 to 20, the plane-wave quadratures' largest degree (Helmholtz CH7.5e, module
-/// documentation, "CUDA").
+/// documentation, "The static rule").
 pub const CUDA_PLANE_WAVE_F64: RangeInclusive<usize> = 6..=20;
 
 /// The degrees at which the static rule takes `PlaneWave` (merge and shift) in f32 on CUDA:
 /// p = 6 to 10, the largest degree measured in f32 (Helmholtz CH7.5e, module documentation,
-/// "CUDA").
+/// "The static rule").
 pub const CUDA_PLANE_WAVE_F32: RangeInclusive<usize> = 6..=10;
 
 /// Level calls with fewer pairs keep the static rule.
@@ -729,7 +729,7 @@ pub fn static_strategy(backend: BackendKind, precision: Precision, p: usize) -> 
         Precision::F64 => CUDA_PLANE_WAVE_F64,
     };
     match (backend, precision) {
-        // Measured on the H100 (module documentation, "CUDA").
+        // See the CUDA ranges in the module documentation, "The static rule".
         (BackendKind::Cuda, _) if plane_wave.contains(&p) => M2lStrategy::PlaneWave,
         (BackendKind::Cuda, _) | (_, Precision::F32) => M2lStrategy::Dense,
         (_, Precision::F64) if p <= STATIC_F64_DENSE_MAX_P => M2lStrategy::Dense,
@@ -833,8 +833,7 @@ pub fn static_p2p(info: &DeviceInfo) -> P2pLayout {
 /// `GemmLayout::shared_for` where it fits (Phase 6 T7); the default layout and the
 /// shared-memory one with the other gather (Phase 6 T7); the library where it applies;
 /// with `budget_tunable`, except on CUDA, the static choice with a chunk budget of
-/// [`SMALL_SCRATCH_BYTES`]. Box-major throughout (module documentation, "The
-/// coefficient-major layout").
+/// [`SMALL_SCRATCH_BYTES`]. Box-major throughout (module documentation, "What is chosen").
 pub fn gemm_candidates(
     info: &DeviceInfo,
     precision: Precision,

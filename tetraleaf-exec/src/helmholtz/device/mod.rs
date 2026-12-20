@@ -139,7 +139,7 @@
 //! from zero, k ascending) added by the reduction: the host's locals to rounding, not bit for bit.
 //! At attach, per such level with a V pair and n ≤ 441 (the GEMM's largest order; a larger level runs
 //! on the host): the tables (Batched's split planes, Dense's [A_r; A_i] split; −A_i stored, so two
-//! planes hold 1.5× Batched's bytes), the view and its plan under Laplace's static rule for f64
+//! planes hold 1.5× Batched's bytes), the view and its plan under Laplace's static rule for the working precision
 //! (`tune::static_layout`, `static_gather`, the hand-written GEMM, `default_scratch_bytes`), one chunk
 //! scratch for all such levels (the largest plan's). Per level call, on the device's stores: the GEMM's
 //! launches (three per chunk, two with the fused gather; `HelmholtzDeviceCounters::matrix_launches`). Each local value has one
@@ -219,8 +219,7 @@
 //! waves' `plane_wave_launches`). On several ranks the exchanges' transfers besides ("Several
 //! ranks"). A level call on the host instead moves its regions (above), counted by data kind in
 //! `HelmholtzDeviceCounters::evaluation_traffic` (`FallbackMultipoles`, `FallbackLocals`,
-//! `FallbackTargetOutput`). Before CH7.8 each leaf call and translation moved its regions, up to
-//! 14.5 GB up and 7.7 GB down per evaluation on CH7.6's largest rows.
+//! `FallbackTargetOutput`).
 //!
 //! # Several ranks (Helmholtz CH7.8)
 //!
@@ -568,7 +567,7 @@ struct Stores<T: DeviceScalar> {
     translations: Translations<T>,
 }
 
-/// The Helmholtz device operator in f64 ([module documentation](self)).
+/// The Helmholtz device operator ([module documentation](self)).
 struct HelmholtzDevice<T: DeviceScalar> {
     host: HelmholtzOperator<T>,
     link: Link,
@@ -613,8 +612,8 @@ struct HelmholtzDevice<T: DeviceScalar> {
 }
 
 impl<T: DeviceScalar> HelmholtzDevice<T> {
-    /// The device operator of `host` on `device`, P2P, P2M, L2P, M2P and P2L on the device
-    /// unless `host_fallback` names them, its stores not yet allocated.
+    /// Places each kind in `ON_DEVICE`, including M2M, L2L and M2L, on the device unless
+    /// `host_fallback` names it. Stores are allocated later.
     fn new(
         host: HelmholtzOperator<T>,
         device: Device,

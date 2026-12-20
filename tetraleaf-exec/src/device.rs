@@ -136,9 +136,9 @@
 //! device from the integer indices, and the harmonics by the recursion of `tetraleaf-math`
 //! (CONVENTIONS §3.5, §3.13), so the output agrees with the host path within the FMM
 //! bounds, not bit for bit (contraction, device-path.md §9.2). The layout is fixed at
-//! build ([`DeviceReport::leaf_layout`]): by default the cube layout of 64 units with tiles
-//! of 32 points on Metal and CUDA (device-path.md §6.3;
-//! [`FmmBuilder::device_leaf_layout`](crate::fmm::FmmBuilder::device_leaf_layout)).
+//! build ([`DeviceReport::leaf_layout`]). The default cube has up to 64 units on Metal and
+//! 32 on CUDA. Tiles hold up to 32 points subject to the shared-memory and unit limits
+//! ([`FmmBuilder::device_leaf_layout`](crate::fmm::FmmBuilder::device_leaf_layout), device-path.md §6.3).
 //! `host_fallback` with any of the four kinds restores its host operator.
 //!
 //! # M2M and L2L on the device (T8)
@@ -585,15 +585,17 @@
 //!
 //! # Example
 //!
-//! The FMM of the crate example on CUDA, which with every kind on the host fallback gives
-//! the host path's output bit for bit:
+//! A CUDA build with every operator on host fallback reproduces the host field values
+//! bit for bit. The two evaluations have independent stage timings.
 //!
 //! ```no_run
-//! use tetraleaf_exec::fmm::{Backend, FmmBuilder};
+//! use mpi::traits::Communicator;
+//! use tetraleaf_exec::fmm::{Backend, FmmBuilder, OperatorKind};
 //!
 //! let universe = mpi::initialize().expect("MPI initialises once");
 //! let comm = universe.world();
-//! let points: Vec<[f64; 3]> = (0..10_000)
+//! let n = if comm.rank() == 0 { 10_000 } else { 0 };
+//! let points: Vec<[f64; 3]> = (0..n)
 //!     .map(|i| {
 //!         let t = i as f64;
 //!         [(0.37 * t).sin(), (0.71 * t).cos(), (0.13 * t).sin()]
@@ -606,9 +608,15 @@
 //! let mut device = builder
 //!     .clone()
 //!     .backend(Backend::Cuda)
+//!     .host_fallback(OperatorKind::ALL)
 //!     .build(&points, &points, &comm)
 //!     .expect("CUDA is compiled in and has a device");
-//! assert_eq!(host.evaluate(&charges).unwrap(), device.evaluate(&charges).unwrap());
+//! let expected = host.evaluate(&charges).unwrap();
+//! let actual = device.evaluate(&charges).unwrap();
+//! let bits = |values: &[f64]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+//! assert_eq!(bits(&expected.potential), bits(&actual.potential));
+//! assert_eq!(bits(expected.gradient.as_ref().unwrap().as_flattened()),
+//!            bits(actual.gradient.as_ref().unwrap().as_flattened()));
 //! let report = device.device_report().expect("a device backend");
 //! let counters = device.device_counters().expect("a device backend");
 //! println!("{report}\nlast evaluation: {:?}", counters.evaluation);

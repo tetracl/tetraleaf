@@ -1,7 +1,7 @@
 //! The device RCR translations of the Helmholtz family (Helmholtz CH7.1a): M2M, L2L and
 //! Rotation's M2L, each a level call that rotates an expansion so that its shift lies on +z,
 //! applies the coaxial step and rotates back, for complex k (the complex path, real or complex
-//! charges) and Yukawa (k = iκ, the real path), in f64 (CONVENTIONS §3.15, "Rotations",
+//! charges) and Yukawa (k = iκ, the real path), in f32 or f64 (CONVENTIONS §3.15, "Rotations",
 //! "Coaxial translations", "Yukawa's real form"; docs/design/helmholtz-fmm-proposal.md §5.2,
 //! §5.3 Rotation and §6.5, "Rotation and coaxial kernels").
 //!

@@ -19,7 +19,7 @@
 //!
 //! When `same_waves` confirms a common layout, the leader builds the exponential M2L
 //! tables for levels with V pairs. Three typed windows hold node values, angles and
-//! scalars. Ranks reconstruct block offsets from the leader’s counts. If layouts differ,
+//! scalars. Ranks reconstruct block offsets from the leader's counts. If layouts differ,
 //! each rank builds its own tables.
 //!
 //! # The parallel fill

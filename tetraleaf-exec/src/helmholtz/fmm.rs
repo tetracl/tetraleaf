@@ -948,13 +948,11 @@ impl HelmholtzFmmBuilder {
     /// [`HelmholtzM2l::Auto`], the exponential M2L's at the level's resolving degree
     /// (`HelmholtzTuning::diagonal_costs`), so with named degrees the default takes no
     /// level either. The output is deterministic, and on P ranks the one-rank FMM's bit for bit
-    /// where every level runs the same M2L: the form's scratch budget is per node over the ranks
-    /// per node (`HelmholtzTuning::diagonal_budget`), so where it binds the levels that
-    /// take the form depend on the ranks per node (under [`NodeTables::PerNode`] through the
-    /// sources' signatures alone, the conversions counted once per node; Helmholtz CH8.0c1). Under
-    /// the default the
-    /// levels also depend on the machine class of the costs, as Batched's crossover and the near
-    /// rules' do.
+    /// where every level runs the same M2L. The node budget (`HelmholtzTuning::diagonal_budget`)
+    /// counts shared conversions and shared source signatures once per node. Private scratch
+    /// and any private signatures must fit each rank's share of the node budget. Changing
+    /// the ranks per node can therefore change which levels use the diagonal form. The default
+    /// also depends on the machine class, as do Batched's crossover and the near rules.
     ///
     /// # Panics
     ///
@@ -970,17 +968,9 @@ impl HelmholtzFmmBuilder {
         self
     }
 
-    /// Whether the diagonal form's source signatures are formed once per node: under
-    /// [`NodeTables::PerNode`] (the resolved `node_tables`, Helmholtz CH8.0d) with level calls (not
-    /// `HelmholtzTuning::pair_calls`) on the host backend, unless
-    /// `HelmholtzTuning::signatures_per_rank`. With a device backend every rank forms its
-    /// own (Helmholtz CH7.4b).
-    /// the device's diagonal level calls hold no collective over the node, and the host-fallback
-    /// ones form theirs per rank too, the outputs the per-node signatures' bits.
-    /// The backend whose machine class chooses the class-read constants (Helmholtz CH7.9;
-    /// `helmholtz::machine`): the FMM's backend, but the host's where every kind runs on the host
-    /// fallback (`host_fallback` naming all of `OperatorKind::ALL`), so that such a build makes the
-    /// host FMM's choices and gives its output bit for bit on every host ISA.
+    /// The backend used for machine-class selection (Helmholtz CH7.9). Falling back to the
+    /// host for every operator forces the host class so the output matches the host FMM bit
+    /// for bit. Otherwise an explicit tuning override takes precedence over the FMM backend.
     pub(super) fn machine_backend(&self) -> Backend {
         let every_kind_on_the_host = OperatorKind::ALL
             .iter()
@@ -992,6 +982,9 @@ impl HelmholtzFmmBuilder {
         }
     }
 
+    /// Host level calls with [`NodeTables::PerNode`] share the diagonal form's source
+    /// signatures unless `HelmholtzTuning::signatures_per_rank` is set. Pair calls and
+    /// device backends use private signatures, including levels that fall back to the host.
     pub(super) fn signatures_per_node(&self, node_tables: NodeTables) -> bool {
         node_tables == NodeTables::PerNode
             && !self.tuning.pair_calls
@@ -1055,11 +1048,11 @@ impl HelmholtzFmmBuilder {
     /// Laplace's), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
     /// `HelmholtzTuning::pair_calls` with a device ([`HelmholtzFmmError::DevicePairCalls`]),
-    /// agreed on every rank in step 1. P2P (Helmholtz CH7.2c), the leaf operators P2M, L2P,
-    /// M2P and P2L (CH7.3d) and the translations M2M, L2L and M2L (CH7.1b; M2L on the levels
-    /// whose M2L is Rotation's, the others' on the host per level) run on the device; with every
-    /// kind on the host ([`host_fallback`](Self::host_fallback)) the output is the host path's
-    /// bit for bit (the machine class then the host's too).
+    /// agreed on every rank in step 1. The device supports P2P, the leaf operators, M2M,
+    /// L2L and M2L. M2L can use Rotation, Dense, Batched, diagonal or exponential translation
+    /// within the device limits. Classes and unsupported levels run on the host. Selecting
+    /// every kind in [`host_fallback`](Self::host_fallback) gives the host path's output bit
+    /// for bit and selects the host machine class.
     pub fn backend(mut self, backend: Backend) -> Self {
         self.backend = backend;
         self
@@ -3426,8 +3419,8 @@ where
     /// one timing wrapper around the evaluator's operator (Helmholtz CHA.7c). Always on: two reads of the
     /// host clock per call (`mode` [`KindTiming::Synchronous`], which on the host adds no
     /// sync), no value changed. A call with an empty view, or one the operator returns from at
-    /// once (a pruned level, an M2L left out), is neither timed nor counted; every kind runs on
-    /// the host. Zero before the first evaluation.
+    /// once (a pruned level, an M2L left out), is neither timed nor counted. See
+    /// [`placement`](Self::placement) for where each kind runs. Zero before the first evaluation.
     pub fn kind_timings(&self) -> KindTimings {
         self.evaluator.operator().kinds.timings
     }
@@ -3438,10 +3431,9 @@ where
         self.max_points_per_leaf
     }
 
-    /// With a device backend (Helmholtz CH7.2a), where `kind` runs; [`Placement::Host`] on the
-    /// host. M2L's [`Placement::Device`] holds on the levels whose M2L is Rotation's and whose
-    /// degree the device's kernels take; its other levels run on the host (Helmholtz CH7.1b), as
-    /// a level of M2M or L2L above the kernels' degree.
+    /// Returns the placement of `kind` on this backend. On the host every kind reports
+    /// [`Placement::Host`]. With [`Placement::Device`], individual levels can still fall back
+    /// to the host, including Classes M2L and translations above a kernel's degree limit.
     pub fn placement(&self, kind: OperatorKind) -> Placement {
         self.evaluator.operator().inner.placement(kind)
     }

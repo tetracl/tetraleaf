@@ -595,7 +595,7 @@ impl<T: DeviceFloat> HelmholtzPlaneWaveScratch<T> {
     }
 }
 
-/// The checks every step makes: the owners, f64, the plan's tables, the scratch, the layout.
+/// Checks owners, device precision support, tables, scratch and layout for each step.
 /// Returns the capacity and units.
 fn check_step<T: DeviceFloat>(
     device: &Device,

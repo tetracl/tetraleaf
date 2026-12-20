@@ -14,7 +14,8 @@
 //!   `direct_sum` in f64 on the charges, and on the charges rounded to f32 for the f32
 //!   runs.
 //! - [`sweep`] runs [`fmm_accuracy::run`] for every degree of a precision, with the
-//!   default strategy (`Auto`: `Dense` for p ≤ 8, `Rotation` above).
+//!   default strategy. On the host `Auto` selects `PlaneWave` from p = 7 in f64 and
+//!   p = 8 in f32, and `Batched` below those degrees.
 //! - [`smallest_p`] and [`worst`] read the calibration off the sweeps; [`floor`] is the
 //!   smallest error a sweep reaches, the f32 rounding floor.
 //! - [`leaf_study`] runs one degree at several refinement targets on the same problem.

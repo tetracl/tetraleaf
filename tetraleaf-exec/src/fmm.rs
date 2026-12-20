@@ -1058,7 +1058,7 @@ impl<T> FmmBuilder<T> {
     /// Sets the multiply–add mode of the batched M2L ([`M2lStrategy::Batched`] on the
     /// host; Phase 6 T2, docs/design/optimisation.md §2.3): [`MulAdd::Separate`] gives
     /// every local the chain of `Dense`, so the output is `Dense`'s bit for bit;
-    /// [`MulAdd::Fused`] forms each step with one fma, 1.1–1.6× faster on the kernel and
+    /// [`MulAdd::Fused`] forms each step with one fma. Its result is
     /// within n u per element of `Dense` (n = (p + 1)²), deterministic and the same on
     /// every thread count, rank count and ISA. Unset, [`default_m2l_mul_add`] of p (Phase
     /// 6 T11): fused from p = [`FUSED_MUL_ADD_MIN_P`]. Every other strategy, and the
@@ -1340,9 +1340,8 @@ impl<T> FmmBuilder<T> {
     /// bucket) resolve as with the rule off, otherwise within the device path's bounds. The plan is then built
     /// once, on the octree's box index, from the points per leaf and box counted where the
     /// points are (one all-to-all-v and the counts' exchange up the tree), with the near rule
-    /// in the same build. On by default since Helmholtz CH4.0g (group G): on a sphere's surface
-    /// the evaluation 0.62–0.83× and the build 0.51–0.60× the rule off's, the cube's plan and
-    /// evaluation the same (tetraleaf-validate/results/helmholtz-group-g.md). Off, every box has
+    /// in the same build. The rule is on by default (Helmholtz CH4.0g,
+    /// `tetraleaf-validate/results/helmholtz-group-g.md`). With it off, every box has
     /// its rows. Every rank must pass the same setting.
     pub fn empty_boxes(mut self, on: bool) -> Self {
         self.empty_boxes = on;

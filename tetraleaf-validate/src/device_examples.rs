@@ -30,8 +30,7 @@ pub fn time(device: &mut Device, mut run: impl FnMut(&mut Device)) -> f64 {
 
 /// Keeps the device busy for half a second (zeroing a buffer of 2²² f32, 16 launches per
 /// sync), so that the first timed launch does not meet a GPU clocked down while the host
-/// built its tables or its FMM (the first row was 10–30 times slower than the same shape
-/// later without it).
+/// built its tables or its FMM.
 pub fn warm_up(device: &mut Device) {
     let mut buffer = device.alloc::<f32>(1 << 22).unwrap();
     let start = Instant::now();

@@ -30,12 +30,10 @@
 //!
 //! ## Dispatch
 //!
-//! - On aarch64 NEON is part of the base architecture, so [`Isa::Neon`] needs no
-//!   detection. On x86_64, `is_x86_feature_detected!` for `avx2` and `fma` decides
-//!   [`Isa::Avx2`].
-//!   AVX-512F, AVX2 and FMA are detected (docs/design/optimisation.md §5.3), else AVX2, else
-//!   FMM on a fully loaded node; docs/design/optimisation.md §5.3), else AVX2; else
-//!   scalar.
+//! - [`Isa::detect`] selects [`Isa::Neon`] on aarch64. On x86_64 it selects
+//!   [`Isa::Avx512`] when AVX-512F, AVX2 and FMA are available, then [`Isa::Avx2`]
+//!   if AVX2 and FMA alone are available. The fallback is [`Isa::Scalar`]
+//!   (docs/design/optimisation.md §5.3).
 //! - [`P2pKernel::new`] fails with [`IsaUnavailable`] for an ISA the machine cannot
 //!   run, so a kernel always holds an available ISA. [`P2pKernel::detect`] uses
 //!   [`Isa::detect`]. Every ISA is selectable explicitly, for tests and benchmarks.

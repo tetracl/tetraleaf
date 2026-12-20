@@ -823,9 +823,9 @@ impl HelmholtzFmmBuilder {
     /// rank's ISA, and its build agreed (one all-reduce, on every rank whatever the threads).
     /// Under a work cap (Helmholtz CH4.7b2d1) it serves the steps before the operator's settings
     /// and stays where [`work_pool`](Self::work_pool) asks the same count: a pool built after the
-    /// plan starts its threads on the node that holds the build's memory (Kathleen, one rank of 40
-    /// threads over two sockets: 41 busy threads on 21 cores, the evaluation 1.2–1.3× slower until
-    /// the scheduler spreads them; `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`).
+    /// plan can start its threads on the NUMA node holding the build's memory, leaving other
+    /// cores idle until the scheduler spreads the threads across sockets
+    /// (`tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`).
     ///
     /// # Collective operation
     pub(super) fn agreed_pool<C: CommunicatorCollectives>(
@@ -850,9 +850,8 @@ impl HelmholtzFmmBuilder {
     /// seconds per thread over the ranks and none where any rank has none (constraint 9), as are
     /// W and the pools' counts, so that every rank builds or keeps a pool alike. The points cap's
     /// pool stays where its count lies within [`POOL_KEEP_SHARE`] of the work cap's on every rank:
-    /// a new pool's threads start near the build's memory (on Kathleen one rank's 40 threads
-    /// rebuilt at 40 ran 1.2–1.3× slower, and W1 at kD = 50 went from 39 to 40), so a near count
-    /// is not worth one.
+    /// starting new threads near the build's memory can concentrate work on one socket for
+    /// little change in thread count.
     ///
     /// # Collective operation
     ///

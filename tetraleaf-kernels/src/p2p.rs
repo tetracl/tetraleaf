@@ -1,5 +1,5 @@
 //! The device P2P (Phase 4 T6, C4.2): the Laplace near field of one level, potential
-//! and optionally gradient, f32 and f64, in three layouts of one formulation
+//! and optionally gradient, f32 and f64, in the `Cube` and `Plane` layouts
 //! (docs/design/device-path.md §6.2; CONVENTIONS §3.13, "Device kernels").
 //!
 //! # What it computes

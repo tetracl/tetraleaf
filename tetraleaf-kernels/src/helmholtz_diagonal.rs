@@ -1,6 +1,6 @@
 //! The device kernels of the diagonal form of the Helmholtz M2L (Helmholtz CH7.4a): S → F of
 //! expansions into signatures, the pair step over a level's targets and F → R of accumulators into
-//! locals, in f64 (CONVENTIONS §3.15, "Signatures"; docs/design/helmholtz-fmm-proposal.md §5.4,
+//! locals, in f32 or f64 (CONVENTIONS §3.15, "Signatures"; docs/design/helmholtz-fmm-proposal.md §5.4,
 //! §6.5 "Diagonal M2L" and "Transforms", §6.7; decision D10: the transform as a GEMM).
 //!
 //! # What the calls compute

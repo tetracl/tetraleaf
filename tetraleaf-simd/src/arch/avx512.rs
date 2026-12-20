@@ -453,10 +453,8 @@ impl super::diagonal::ComplexSimd<f64> for Avx512 {
 
 /// Target vectors per P2P block in f32 (optimisation.md §5.2): 32 vector registers hold
 /// two vectors' 2 × 7 accumulators and coordinates with room for the inverse square
-/// root's chains. Measured on one core of Kathleen's Xeon Gold 6248 (`p2p_kernels --quick`,
-/// the geometric means of the gathered W1 cells, Kathleen job 604543): K = 2 against
-/// K = 1 and 4 within 5 %, best or tied in both precisions and outputs (f64 φ, ∇φ 1.62
-/// Gpairs/s against 1.56 at K = 1; tetraleaf-validate/results/phase6-avx512.md).
+/// root's chains. For the comparison of block sizes on gathered W1 cells see
+/// `tetraleaf-validate/results/phase6-avx512.md`.
 pub(crate) const K_F32: usize = 2;
 /// Target vectors per P2P block in f64 (as [`K_F32`]).
 pub(crate) const K_F64: usize = 2;
