@@ -155,8 +155,10 @@ cargo test --locked -p tetraleaf-validate --test m1 complex_floor -- --include-i
 The [A3 summary](m1/A3) stores the case key, level 7 radial iprec,
 limitation flag, sample error, full error and their respective positive
 excesses. The reader checks both subtractions at f64 precision.
-Without an external results directory the test replays the saved
-measurements in ordinary CI. The command above also runs
+The named test always reads the saved AVX-512 input file at runtime,
+checks the level 7 wave count and compares both pairs of excesses
+with the values printed above. It also checks the external rows
+whenever `M1_RESULTS` is set. The command above also runs
 `complex_floor_live`, which requires the external file and checks the
 two excesses at each ε against the report exactly. The axial and
 corner tests always evaluate the current rule against the direct sum.
