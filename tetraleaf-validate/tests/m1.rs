@@ -856,21 +856,75 @@ fn ownership(ranks: usize, row: [f64; 6]) -> bool {
 }
 
 #[test]
-#[ignore = "pending M1.T5"]
 fn m1_node_waves() {
-    let mut rows = Rows::read("A5");
+    let live = std::env::var_os("M1_RESULTS").is_some();
+    let read = |file: &str| {
+        let path = if live {
+            results(file)
+        } else {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("results/m1")
+                .join(file)
+        };
+        fs::read_to_string(path).unwrap()
+    };
+    // As for A13, CI checks saved lengths and independent digests. A live
+    // replay must also supply every word in original point order.
+    let mut bits = BTreeMap::new();
+    let records = read("A5-bits");
+    for line in records.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let [key, n, a, m, b] = fields[..] else {
+            panic!("{line}")
+        };
+        assert_eq!((n, a), (m, b), "{key}");
+        assert!(
+            a.len() == 64 && a.bytes().all(|x| x.is_ascii_hexdigit()),
+            "{key}"
+        );
+        assert!(
+            bits.insert(key, (n.parse::<usize>().unwrap(), a)).is_none(),
+            "{key}"
+        );
+    }
+    let mut rows = Rows::parse(&read("A5"));
     for c in HOSTS {
         let [policy] = rows.take(&format!("fallback-{c}"));
+        assert_eq!(policy, 0., "share eligible levels");
+        let mut one_rank = BTreeMap::new();
         for ranks in [1, 2, 4, c] {
             for case in ["w3-1000000-1e-8", "w1-1e-6", "w1-1e-8"] {
                 let key = format!("{case}-500-{ranks}x{}", c / ranks);
-                identical(&key, "private", "shared");
+                let words = 8 * if case.starts_with("w3") {
+                    1_000_000
+                } else {
+                    1_989_437
+                };
+                let (count, digest) = bits.remove(key.as_str()).expect(&key);
+                assert_eq!(count, words, "{key}");
+                assert_eq!(*one_rank.entry(case).or_insert(digest), digest, "{key}");
+                if live {
+                    let output = |side| fs::read(results(&format!("{key}.{side}"))).unwrap();
+                    let private = output("private");
+                    assert!(
+                        valid_words(&private, words) && same(&private, &output("shared")),
+                        "{key}"
+                    );
+                }
                 let row = rows.take(&key);
                 assert!(row[3] == policy && ownership(ranks, row), "{key}");
             }
         }
     }
     rows.finish();
+    assert!(bits.is_empty());
+}
+
+#[test]
+#[ignore = "live A5 requires both machines' raw outputs"]
+fn node_waves_live() {
+    assert!(std::env::var_os("M1_RESULTS").is_some());
+    m1_node_waves();
 }
 
 #[test]

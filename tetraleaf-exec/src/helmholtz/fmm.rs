@@ -165,7 +165,8 @@
 //! the M2L coaxial tables and the stored M2L y-blocks) are one copy per node too (Helmholtz CH8.0c3),
 //! built by the node's ranks each a share of their parts; the `block_budget` then bounds the node's
 //! one copy of the stored M2L blocks (the same levels as per rank: it was never divided). The
-//! exponential M2L's tables (a few MB a level) stay per rank.
+//! exponential M2L's numerical tables are built by the leader and shared per node.
+//! The block indices, scratch and wave buffers stay per rank.
 //! Dropping the [`HelmholtzFmm`] is then collective over the node, on the thread that calls MPI,
 //! and must come before the MPI universe's drop (`MPI_Finalize` with it alive aborts the process).
 //!

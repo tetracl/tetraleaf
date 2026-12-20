@@ -17,6 +17,10 @@
 //! conversions (by degree and power scale), and every rank makes its levels from them
 //! (`DiagonalM2l::from_shared`, `Conversions::from_shared`), with the φ step's plans its own.
 //!
+//! The exponential M2L uses the leader fill for all levels with V pairs.
+//! Its node values, angles and scalar tables occupy three typed windows.
+//! Each rank recovers the block offsets from the leader's counts.
+//!
 //! # The parallel fill
 //!
 //! Since Helmholtz CH8.0c2b the diagonal form's tables are built by every rank of the node, each a
@@ -76,7 +80,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mpi::collective::SystemOperation;
-use mpi::traits::CommunicatorCollectives;
+use mpi::traits::{Communicator, CommunicatorCollectives, Equivalence, Root};
 use tetraleaf_math::{Complex, RealScalar};
 use tetraleaf_node::{Node, Plain, SharedRead};
 use tetraleaf_simd::SimdScalar;
@@ -84,6 +88,8 @@ use tetraleaf_tables::helmholtz::batched::BatchedM2l;
 use tetraleaf_tables::helmholtz::classes::ClassM2l;
 use tetraleaf_tables::helmholtz::dense::DenseM2l;
 use tetraleaf_tables::helmholtz::diagonal::{Conversions, DiagonalM2l};
+use tetraleaf_tables::helmholtz::plane_wave::Precision;
+use tetraleaf_tables::helmholtz::plane_wave::merge::{PlaneWaveM2l, WaveParts};
 use tetraleaf_tables::helmholtz::shared::{SharedValues, ValuesHolder};
 use tetraleaf_tables::helmholtz::store::{LevelBuild, TableBuild, TableStore};
 use tetraleaf_tables::helmholtz::{HelmholtzTables, TableChoice};
@@ -91,7 +97,7 @@ use tetraleaf_tables::parts::Parts;
 
 use super::operator::diagonal::{self, ChosenLevel, DiagonalLevel, DiagonalSettings};
 
-/// Where the matrix M2L families' tables (Dense, Batched, Classes; Helmholtz CH8.0b), the diagonal
+/// Where the exponential and matrix M2L families' tables (Dense, Batched, Classes; Helmholtz CH8.0b), the diagonal
 /// form's (Helmholtz CH8.0c1) and the RCR tables (Helmholtz CH8.0c3) live
 /// (`HelmholtzTuning::node_tables`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -230,6 +236,114 @@ pub(super) fn per_node<T: SimdScalar, F: Family<T>>(
         |table| table.report().clone(),
     );
     F::from_shared(k_root, degrees, values, report)
+}
+
+/// Broadcast the leader's variable length index data before allocating a window.
+fn broadcast<E: Equivalence + Clone + Default>(node: &Node, mut data: Vec<E>) -> Vec<E> {
+    let leader = node.communicator().process_at_rank(0);
+    let mut n = data.len();
+    leader.broadcast_into(&mut n);
+    data.resize(n, E::default());
+    leader.broadcast_into(&mut data[..]);
+    data
+}
+
+/// Only compatible settings can share. Compare every rank to the leader
+/// including ranks without selected levels, before constructing any window.
+pub(super) fn same_waves(
+    node: &Node,
+    k_root: Complex<f64>,
+    degrees: &[usize],
+    precisions: Option<&[Option<Precision>]>,
+    halved: bool,
+) -> bool {
+    let mut key = vec![
+        k_root.re.to_bits(),
+        k_root.im.to_bits(),
+        u64::from(halved && k_root.re == 0.),
+    ];
+    if let Some(precisions) = precisions {
+        for (&degree, &precision) in degrees.iter().zip(precisions) {
+            key.extend([degree as u64, precision.map_or(0, Precision::iprec) as u64]);
+        }
+    }
+    let reference = broadcast(
+        node,
+        if node.is_leader() {
+            key.clone()
+        } else {
+            vec![]
+        },
+    );
+    let mut same = false;
+    node.communicator().all_reduce_into(
+        &(reference == key),
+        &mut same,
+        SystemOperation::logical_and(),
+    );
+    same
+}
+
+/// As for matrix families, the leader builds once. Here the actual quadrature
+/// determines the lengths. Broadcast those lengths from the very slices we
+/// copy, so no rank has to recompute the quadrature to size its windows.
+pub(super) fn waves_per_node<T: SimdScalar>(
+    node: &Node,
+    k_root: Complex<f64>,
+    degrees: &[usize],
+    precisions: &[Option<Precision>],
+    halved: bool,
+    build: impl FnOnce() -> PlaneWaveM2l<T>,
+) -> PlaneWaveM2l<T> {
+    let leader = node.is_leader().then(build);
+    let parts = leader.as_ref().map(PlaneWaveM2l::parts);
+    let counts = broadcast(
+        node,
+        parts.as_ref().map(|p| p.counts.clone()).unwrap_or_default(),
+    );
+    let mut lengths = Vec::new();
+    if let Some(p) = &parts {
+        lengths.extend(p.nodes.iter().map(|v| v.len()));
+        lengths.extend(p.angles.iter().map(|v| v.len()));
+        lengths.extend(p.values.iter().map(|v| v.len()));
+    }
+    let lengths = broadcast(node, lengths);
+    let n = 2 * precisions.iter().flatten().count();
+    let valid = parts
+        .as_ref()
+        .is_none_or(|p| p.nodes.len() == n && p.angles.len() == n);
+    let mut all = false;
+    node.communicator()
+        .all_reduce_into(&valid, &mut all, SystemOperation::logical_and());
+    assert!(all, "wave parts differ from selected levels");
+    let nodes = complex_shared(
+        node,
+        &lengths[..n],
+        parts.as_ref().map(|p| move |i: usize| p.nodes[i]),
+    );
+    let angles = real_shared(
+        node,
+        &lengths[n..2 * n],
+        parts.as_ref().map(|p| move |i: usize| p.angles[i]),
+    );
+    let values = real_shared(
+        node,
+        &lengths[2 * n..],
+        parts.as_ref().map(|p| move |i: usize| p.values[i]),
+    );
+    PlaneWaveM2l::from_shared(
+        k_root,
+        degrees,
+        precisions,
+        halved,
+        leader,
+        WaveParts {
+            counts,
+            nodes: nodes.into_iter().flatten().collect(),
+            angles: angles.into_iter().flatten().collect(),
+            values: values.into_iter().flatten().collect(),
+        },
+    )
 }
 
 /// Checks that every rank of the node has the same lengths per level: one all-reduce of the

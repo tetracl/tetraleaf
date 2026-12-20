@@ -115,6 +115,14 @@ run() {
     shift 4
     local r=${split%x*} t=${split#*x}
     local md=$out/$stage/$n.md err=$out/$stage/$n.err
+    # A5 compares the private-wave baseline and the candidate with every
+    # other family shared. Export full outputs on the forced waves trial.
+    if [[ $stage == ranks && ${M1_WAVES:-0} == 1 ]]; then
+        set -- "$@" --node-tables node
+        if [[ $n == *-off-* ]]; then
+            local -x M1_WAVE_EXPORT=$out/$stage/$n
+        fi
+    fi
     local pre=()
     [ "$prefix" != - ] && read -r -a pre <<< "$prefix"
     # Word splitting of the launcher is intended.

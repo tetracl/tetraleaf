@@ -2069,14 +2069,14 @@ impl<T: SimdScalar> HelmholtzOperator<T, Unbuilt> {
         operator
     }
 
-    /// As [`build_tables`](Self::build_tables), with the tables of the matrix M2L families (Dense,
+    /// As [`build_tables`](Self::build_tables), with the tables of the exponential and matrix M2L families (Dense,
     /// Batched, Classes; Helmholtz CH8.0b), of the diagonal form (its transfer functions and
     /// conversions; Helmholtz CH8.0c1) and the RCR tables (Helmholtz CH8.0c3) one copy per node
     /// (`NodeTables::PerNode`): `node`'s leader builds them (the diagonal form's every rank of the
     /// node a share, Helmholtz CH8.0c2b, unless
     /// [`with_diagonal_tables_by_leader`](Self::with_diagonal_tables_by_leader); the RCR tables every
     /// rank of the node a share, with no leader's fill), in one window of MPI's shared memory per
-    /// family (two for the diagonal form), and every rank of the node reads them.
+    /// family (two for the diagonal form, three for the exponential), and every rank of the node reads them.
     /// The tables are the private build's bit for bit, so is every output. Collective over `node`: every rank of the node calls it with the same settings. The operator's drop is then
     /// collective over the node too (it frees the windows), on the thread that calls MPI; drop it
     /// before the MPI universe (with the operator alive, `MPI_Finalize` aborts the process). A
@@ -2861,18 +2861,42 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         // degrees, the RCR tables at them and the other families' levels read `precisions`.
         let (built, left_out) = kernel.split_waves(precisions.as_deref());
         kernel.waves_left_out = left_out;
-        kernel.plane_waves = built.as_ref().map(|precisions| {
-            let counted = kernel.counted_quadratures(k_root, precisions);
-            PlaneWaveM2l::build(
+        // Check the selection before any rank can skip a wave collective.
+        // A rank-local Yukawa halving override can require a different layout.
+        let wave_node = node.filter(|node| {
+            node_tables::same_waves(
+                node,
                 k_root,
                 &degrees,
-                precisions,
-                RHO_MAX,
-                &counted,
+                built.as_deref(),
                 kernel.wave_halving,
-                &parts,
-                store,
             )
+        });
+        kernel.plane_waves = built.as_ref().map(|precisions| {
+            let build = || {
+                let counted = kernel.counted_quadratures(k_root, precisions);
+                PlaneWaveM2l::build(
+                    k_root,
+                    &degrees,
+                    precisions,
+                    RHO_MAX,
+                    &counted,
+                    kernel.wave_halving,
+                    &parts,
+                    store,
+                )
+            };
+            match wave_node {
+                Some(node) => node_tables::waves_per_node(
+                    node,
+                    k_root,
+                    &degrees,
+                    precisions,
+                    kernel.wave_halving,
+                    build,
+                ),
+                None => build(),
+            }
         });
         kernel.plane_wave_report = kernel.plane_waves.as_ref().map_or_else(
             || TableBuild {
@@ -4051,7 +4075,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// and the level's bytes; nothing on the other levels (a level with waves but no V pair takes
     /// none, Helmholtz CH8.5); and the store's bytes after this build (the first of the
     /// tables'; inside the operator's store build, before its eviction). Of the last choice of the
-    /// tables; this rank's.
+    /// tables. With shared waves only the leader reports builds and store hits.
+    /// The level bytes include shared values on every rank.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         &self.kernel.plane_wave_report
     }

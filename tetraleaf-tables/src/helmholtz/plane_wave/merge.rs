@@ -98,8 +98,9 @@ use std::time::{Duration, Instant};
 use tetraleaf_math::{Complex, RealScalar};
 
 use super::super::bits;
+use super::super::shared::SharedValues;
 use super::super::store::{LevelBuild, PartKey, Stored, TableBuild, TableStore};
-use super::pair::{LevelLayout, PlaneWaveLevel};
+use super::pair::{LevelLayout, PlaneWaveLevel, owned};
 use super::quadrature::{Precision, Quadrature, QuadratureNodes, RHO_MAX, assert_reach, domain_of};
 use crate::parts::{Parts, Serial};
 use crate::plane_wave::geometry::{self, CHILDREN, Direction, MergeGeometry, SLOTS};
@@ -218,18 +219,20 @@ fn level_k_hat(k_root: Complex<f64>, level: usize) -> Complex<f64> {
 /// in parts keeps each part's table as computed (Helmholtz CH4.0j). Its `Debug` lists every
 /// table's values in order, as one `Vec` of them all.
 #[derive(Clone)]
-struct Shifts<T>(Vec<Vec<T>>);
+struct Shifts<T: 'static>(Vec<SharedValues<T>>);
 
 impl<T> Shifts<T> {
     /// The reals of every table.
     fn values(&self) -> usize {
-        self.0.iter().map(Vec::len).sum()
+        self.0.iter().map(|v| v.len()).sum()
     }
 }
 
 impl<T: core::fmt::Debug> core::fmt::Debug for Shifts<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_list().entries(self.0.iter().flatten()).finish()
+        f.debug_list()
+            .entries(self.0.iter().flat_map(|v| v.iter()))
+            .finish()
     }
 }
 
@@ -306,7 +309,7 @@ impl<T: RealScalar> MergeLevel<T> {
     /// slot has that direction.
     pub fn source_shift(&self, direction: Direction, slot: usize) -> Option<&[T]> {
         let index = self.source_index[direction.index()][slot];
-        (index != u16::MAX).then(|| self.source_shifts.0[index as usize].as_slice())
+        (index != u16::MAX).then(|| &self.source_shifts.0[index as usize][..])
     }
 
     /// The distinct source shifts.
@@ -366,7 +369,139 @@ impl<T: RealScalar + core::fmt::Debug> core::fmt::Debug for PlaneWaveM2l<T> {
     }
 }
 
+/// Numerical parts of the selected levels in level order (CONVENTIONS §3.15).
+/// The leader lends slices. All ranks receive the same ranges in typed windows.
+/// Only the block counts and the geometry are local indexing data.
+#[doc(hidden)]
+pub struct WaveParts<N, A, V> {
+    /// Full angular count and retained order count for each node.
+    pub counts: Vec<usize>,
+    /// λ and t.
+    pub nodes: Vec<N>,
+    /// Cosine and sine of each angle.
+    pub angles: Vec<A>,
+    /// Trigonometric, conversion, rotation and shift tables.
+    pub values: Vec<V>,
+}
+
 impl<T: RealScalar> PlaneWaveM2l<T> {
+    /// Borrow each numerical part without packing a second copy on the leader.
+    #[doc(hidden)]
+    pub fn parts(&self) -> WaveParts<&[Complex<f64>], &[f64], &[T]> {
+        let mut parts = WaveParts {
+            counts: vec![],
+            nodes: vec![],
+            angles: vec![],
+            values: vec![],
+        };
+        for level in self.levels.iter().flatten() {
+            let t = &level.tables;
+            parts
+                .counts
+                .extend(t.blocks().iter().flat_map(|b| [b.full, b.orders]));
+            parts.nodes.extend(t.node_values());
+            parts.angles.extend(t.angles());
+            let (or, oi) = t.outgoing_factors();
+            let (ir, ii) = t.incoming_factors();
+            parts.values.extend([
+                t.cos_table(),
+                t.sin_table(),
+                or,
+                oi,
+                ir,
+                ii,
+                t.frame_blocks(1),
+                t.frame_blocks(2),
+            ]);
+            for shifts in [&level.source_shifts, &level.child_shifts] {
+                parts.values.extend(shifts.0.iter().map(|v| &v[..]));
+            }
+        }
+        parts
+    }
+
+    /// Recreate the local indices over the leader's shared parts. Only the
+    /// leader reports construction or store hits. Every rank sees the level bytes.
+    ///
+    /// # Panics
+    /// If the parts do not have the layout of the selected levels.
+    #[doc(hidden)]
+    pub fn from_shared(
+        k_root: Complex<f64>,
+        degrees: &[usize],
+        precisions: &[Option<Precision>],
+        halved: bool,
+        leader: Option<Self>,
+        parts: WaveParts<SharedValues<Complex<f64>>, SharedValues<f64>, SharedValues<T>>,
+    ) -> Self {
+        let geometry = MergeGeometry::new();
+        let offsets = ShiftOffsets::new(&geometry);
+        let mut counts = parts.counts.into_iter();
+        let mut nodes = parts.nodes.into_iter();
+        let mut angles = parts.angles.into_iter();
+        let mut values = parts.values.into_iter();
+        let (mut report, handed) = leader.map_or_else(
+            || {
+                (
+                    TableBuild {
+                        levels: vec![LevelBuild::default(); degrees.len()],
+                        store_bytes: None,
+                    },
+                    vec![false; degrees.len()],
+                )
+            },
+            |built| (built.report, built.handed),
+        );
+        let levels = precisions
+            .iter()
+            .enumerate()
+            .map(|(l, &precision)| {
+                let precision = precision?;
+                let k = level_k_hat(k_root, l);
+                // Recover the block offsets without repeating the Bessel counts.
+                let q = QuadratureNodes::new(k * 2., precision, RHO_MAX)?;
+                let sizes = (0..q.len())
+                    .map(|_| (counts.next().unwrap(), counts.next().unwrap() - 1))
+                    .collect();
+                let q = q.with_counts(sizes);
+                let layout = LevelLayout::of_quadrature(k, degrees[l], &q, halved);
+                let tables = layout.assemble(
+                    std::array::from_fn(|_| nodes.next().unwrap()),
+                    std::array::from_fn(|_| angles.next().unwrap()),
+                    std::array::from_fn(|_| values.next().unwrap()),
+                    std::array::from_fn(|_| values.next().unwrap()),
+                );
+                let mut shifts = |n| {
+                    Shifts(
+                        (0..n)
+                            .map(|_| {
+                                let part = values.next().unwrap();
+                                assert_eq!(part.len(), tables.wave_len());
+                                part
+                            })
+                            .collect(),
+                    )
+                };
+                let level = MergeLevel {
+                    precision,
+                    source_shifts: shifts(offsets.sources.len()),
+                    child_shifts: shifts(offsets.children.len()),
+                    source_index: offsets.source_index.clone(),
+                    tables,
+                };
+                report.levels[l].bytes = level.bytes();
+                Some(Arc::new(level))
+            })
+            .collect();
+        assert_eq!(counts.len() + nodes.len() + angles.len() + values.len(), 0);
+        Self {
+            levels,
+            geometry,
+            report,
+            handed,
+        }
+    }
+
     /// The levels of a tree with k̂₀ = k r₀ and degrees p_l, level l with the quadrature of
     /// `precisions[l]` where it is `Some` and κ_l lies in the tables, none elsewhere
     /// ([`select`] gives the rule's precisions), every level's α counts for the lateral reach
@@ -760,7 +895,7 @@ fn build_levels<T: RealScalar>(
     for (&(l, _), (_, t)) in shift_parts.iter().zip(&shifts) {
         seconds[l] += *t;
     }
-    let mut shifts = shifts.into_iter().map(|(f, _)| f);
+    let mut shifts = shifts.into_iter().map(|(f, _)| owned(f));
     let sources = offsets.sources.len();
     tables
         .into_iter()

@@ -2864,6 +2864,40 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     let family_tables = family_tables(&fmm, comm);
     let errors = errors(&output, problem, &block, oracle, comm);
     let checksum = reduce_checksum(checksum(&output, block.start), comm);
+    // A5, after timing. Group C runs a single node and one complex vector.
+    // Interleave each point's two potentials and six gradient components so
+    // concatenating contiguous blocks in rank order restores the input order.
+    if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT") {
+        use std::io::Write;
+        let export = || -> std::io::Result<()> {
+            let path = std::path::PathBuf::from(prefix);
+            let file = std::fs::File::create_new(path.with_extension(format!("bits-{rank}")))?;
+            let mut writer = std::io::BufWriter::new(file);
+            let n = block.len();
+            let gradient = output.gradient.as_ref().expect("A5 requires gradients");
+            for i in 0..n {
+                for j in [i, i + n] {
+                    for value in std::iter::once(&output.potential[j]).chain(&gradient[j]) {
+                        writer.write_all(&value.to_le_bytes())?;
+                    }
+                }
+            }
+            writer.flush()?;
+            let mut counts =
+                std::fs::File::create_new(path.with_extension(format!("counts-{rank}")))?;
+            for l in &fmm.report().plane_wave_table_build().levels {
+                writeln!(counts, "{} {} {}", l.built, l.reused, l.bytes)?;
+            }
+            Ok(())
+        };
+        let mut success = false;
+        comm.all_reduce_into(
+            &export().is_ok(),
+            &mut success,
+            SystemOperation::logical_and(),
+        );
+        assert!(success, "A5 export failed");
+    }
     let mut leaves = 0usize;
     comm.all_reduce_into(&fmm.report().nleaves(), &mut leaves, SystemOperation::sum());
     let local: Vec<usize> = fmm

@@ -171,6 +171,8 @@ struct Run {
     rcr_built: u64,
     rcr_reused: u64,
     rcr_block_levels: usize,
+    /// Wave constructions and logical bytes per level.
+    waves: Vec<(usize, usize)>,
     /// The shared ancestors' locals as built (Helmholtz CH8.6b).
     global: GlobalLocalsReport,
 }
@@ -294,6 +296,12 @@ fn run_at<T: SimdScalar + Equivalence + Default>(
             .iter()
             .map(|l| l.reused as u64)
             .sum(),
+        waves: op
+            .plane_wave_table_build()
+            .levels
+            .iter()
+            .map(|l| (l.built, l.bytes))
+            .collect(),
         rcr_bytes: op.tables().bytes(),
         rcr_on_rank: op.tables().bytes_on_rank(),
         rcr_built: op.table_build().built() as u64,
@@ -460,6 +468,24 @@ fn check_case<T: SimdScalar + Equivalence + Default>(
         );
         check_fill(&shared, &leader, &private, node)
     });
+    // Every rank reads the same levels. Only the leader constructs the node's copy.
+    let waves = private.waves.len() == shared.waves.len()
+        && private
+            .waves
+            .iter()
+            .zip(&shared.waves)
+            .all(|(&(built, bytes), &actual)| {
+                built == usize::from(bytes > 0)
+                    && actual == (built * usize::from(node.is_leader()), bytes)
+            })
+        && (!family.contains(&HelmholtzM2l::PlaneWave)
+            || private.waves.iter().filter(|&&(n, _)| n == 1).count() >= min_levels);
+    assert!(
+        everywhere(waves, comm),
+        "{name}: private {:?}, shared {:?}",
+        private.waves,
+        shared.waves
+    );
     let ok = ran
         && bits
         && levels
@@ -1258,6 +1284,18 @@ fn helmholtz_node() {
         "sphere kD = 30, the library's Auto (the waves)",
         &sphere,
         default_builder(&sphere),
+        &[HelmholtzM2l::PlaneWave],
+        1,
+        &node,
+        &comm,
+    );
+    check_case::<f32>(
+        "Yukawa, halved waves with an empty rank",
+        &yukawa,
+        builder(&yukawa)
+            .m2l(HelmholtzM2l::PlaneWave)
+            .max_points_per_leaf(8)
+            .tune(|t| t.wave_halving(true)),
         &[HelmholtzM2l::PlaneWave],
         1,
         &node,
