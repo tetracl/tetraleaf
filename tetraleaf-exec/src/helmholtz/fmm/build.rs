@@ -982,15 +982,27 @@ impl HelmholtzFmmBuilder {
         &self,
         coordinates: &[f64],
         domain: &Domain,
-        max_points_per_leaf: usize,
+        agreed: &Agreed,
         comm: &'o C,
     ) -> (Vec<MortonKey>, Tree<'o, C>) {
         let leaf_level = min_leaf_level(&self.k, domain, self.tuning.c_leaf);
         let options = OctreeOptions::new()
             .with_max_level(self.max_level)
-            .with_max_fine_keys(max_points_per_leaf)
+            .with_max_fine_keys(agreed.max_points_per_leaf)
             .with_ghost_children(true)
             .with_min_leaf_level(leaf_level);
+        // The pool only sees triples and domain bounds. Construct the
+        // communicator-owning tree here, after the indexed collection.
+        #[cfg(feature = "gpu")]
+        if agreed.device.is_some()
+            && comm.size() == 1
+            && coordinates.len() >= 3 * pipeline::LOAD_GRAIN
+            && let Some(pool) = agreed.pool.as_deref()
+        {
+            let keys = pooled_keys(coordinates, domain, pool);
+            let octree = Octree::new(&keys, options, comm);
+            return (keys, Tree { leaf_level, octree });
+        }
         let (keys, octree) = pipeline::octree(coordinates, domain, options, comm);
         (keys, Tree { leaf_level, octree })
     }
@@ -2393,5 +2405,52 @@ impl HelmholtzFmmBuilder {
             v_free,
             planned: (planned_degrees, planned_m2l),
         })
+    }
+}
+
+#[cfg(any(test, feature = "gpu"))]
+/// CONVENTIONS §3.12. The scalar conversion of `points_to_morton` on consecutive triples.
+/// Indexed collection keeps the source/target boundary and input order.
+fn pooled_keys(coordinates: &[f64], domain: &Domain, pool: &ThreadPool) -> Vec<MortonKey> {
+    let bounds = domain.physical_box();
+    pool.install(|| {
+        coordinates
+            .as_chunks::<3>()
+            .0
+            .par_iter()
+            .with_min_len(pipeline::LOAD_GRAIN)
+            .map(|&point| {
+                morton::from_physical_point(
+                    point,
+                    &bounds,
+                    tetraleaf_octree::constants::DEEPEST_LEVEL as usize,
+                )
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn pooled_point_order() {
+    use rlst::SliceArray;
+    use tetraleaf_octree::{PhysicalBox, points_to_morton};
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(3)
+        .build()
+        .unwrap();
+    let domain = Domain::new(&PhysicalBox::new([-1., -1., -1., 1., 1., 1.])).unwrap();
+    for n in [0, 1, 4 * pipeline::LOAD_GRAIN + 1] {
+        let coords: Vec<_> = (0..n)
+            .flat_map(|i| [i as f64 / n as f64, -0.0, (i % 7) as f64 / 8.])
+            .collect();
+        let points = SliceArray::from_shape(&coords, [3, n]);
+        assert_eq!(
+            pooled_keys(&coords, &domain, &pool),
+            points_to_morton(
+                &points,
+                tetraleaf_octree::constants::DEEPEST_LEVEL as usize,
+                &domain.physical_box()
+            )
+        );
     }
 }

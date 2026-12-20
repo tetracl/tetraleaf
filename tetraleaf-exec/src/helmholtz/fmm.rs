@@ -1227,7 +1227,7 @@ impl HelmholtzFmmBuilder {
         timings.domain = lap(&mut clock);
 
         // Step 4: the octree with the leaf rule.
-        let (keys, tree) = self.tree(&coordinates, &domain, agreed.max_points_per_leaf, comm);
+        let (keys, tree) = self.tree(&coordinates, &domain, &agreed, comm);
         timings.octree = lap(&mut clock);
 
         // Step 7 before the points move (Helmholtz CHA.7e1, the steps Laplace's build runs,

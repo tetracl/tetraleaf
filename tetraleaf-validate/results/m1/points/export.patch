@@ -1,0 +1,40 @@
+--- a/tetraleaf-exec/src/helmholtz/fmm.rs
++++ b/tetraleaf-exec/src/helmholtz/fmm.rs
+@@ -1294,2 +1294,37 @@
+         )?;
++        // Observation only, after both routes, before any evaluator work.
++        if let Some(dir) = std::env::var_os("M1_POINT_ORDER") {
++            use std::io::{BufWriter, Write};
++            assert_eq!(comm.size(), 1);
++            assert!(agreed.device.is_some());
++            let side = match self.threads {
++                1 if agreed.pool.is_none() => "serial",
++                72 if agreed.pool.is_some() => "cuda-1x72",
++                _ => panic!("unexpected point pipeline"),
++            };
++            let path = std::path::PathBuf::from(dir).join(side);
++            let mut out = BufWriter::new(std::fs::File::create_new(path).unwrap());
++            for (input, route, coordinates) in [
++                (sources, &points.sources, &owned.0),
++                (targets, &points.targets, &owned.1),
++            ] {
++                assert_eq!(input.len(), route.origins().len());
++                assert_eq!(coordinates.len(), 3 * input.len());
++                let mut i = 0;
++                for (leaf, &count) in route.counts().iter().enumerate() {
++                    for _ in 0..count {
++                        let (rank, position) = route.origins()[i];
++                        assert_eq!(rank, 0);
++                        for j in 0..3 {
++                            assert_eq!(coordinates[3*i+j].to_bits(), input[position as usize][j].to_bits());
++                        }
++                        out.write_all(&plan.index().leaves().key(leaf).to_le_bytes()).unwrap();
++                        out.write_all(&u64::from(position).to_le_bytes()).unwrap();
++                        i += 1;
++                    }
++                }
++                assert_eq!(i, input.len());
++            }
++            out.flush().unwrap();
++        }
+         timings.routes = lap(&mut clock);

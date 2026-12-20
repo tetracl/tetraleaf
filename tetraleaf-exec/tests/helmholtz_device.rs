@@ -1670,6 +1670,28 @@ fn helmholtz_device() {
     ];
     // The f32 device path (Helmholtz CH7.7) on every backend run, Metal's only checks.
     for &backend in &backends {
+        if comm.size() == 1 {
+            // More than two LOAD_GRAIN chunks in total. default_builder disables thread caps.
+            let mut scenario = scenarios().swap_remove(1);
+            scenario.n = (4097, Some(4096));
+            let inputs = Inputs::new(&scenario, 1, &comm);
+            let evaluate = |threads| {
+                let b = default_builder(&scenario).backend(backend).threads(threads);
+                let (actual_threads, output) = match backend {
+                    Backend::Metal => {
+                        let (fmm, out) = run_in::<f32>(&b, &inputs, scenario.charges, &comm);
+                        (fmm.report().threads(), out)
+                    }
+                    _ => {
+                        let (fmm, out) = run(&b, &inputs, scenario.charges, &comm);
+                        (fmm.report().threads(), out)
+                    }
+                };
+                assert_eq!(actual_threads, threads);
+                output
+            };
+            assert_same("pooled Morton keys", &evaluate(2), &evaluate(1), &comm);
+        }
         let mut host_calls = 0;
         for (scenario, builder) in f32_cases() {
             // The kD = 100 cases in optimised builds only (the f64 checks' rule).
