@@ -1,10 +1,11 @@
 """Generate A6 and A6-bits in a fresh copy of the Slurm drift job directory."""
+import argparse
 import hashlib
 from math import isfinite
 from pathlib import Path
+import re
 import runpy
 from statistics import median
-import sys
 
 tools = Path(__file__).resolve().parents[4] / "tools/helmholtz"
 group = runpy.run_path(str(tools / "tasks/group-c-tables.py"))
@@ -34,8 +35,11 @@ def trial(path, eps, layout, mode, side):
     # Identify the controls from the command line as well as the filenames.
     log = path.with_suffix(".err").read_text()
     command, = [line for line in log.splitlines() if line.startswith("# mpirun ")]
+    binary = command.split(" --levels ")[0].split()[-1]
+    pool = re.search(r"/target/drift-[0-9]+/target/release/examples/helmholtz_accuracy$", binary)
+    require(binary.endswith("/target/release/examples/helmholtz_accuracy"), path)
     require("FAILED:" not in log and ("--interleave=all" in command) == ("interleave" in mode)
-            and ("/target/drift-" in command) == (side == "pool"), path)
+            and bool(pool) == (side == "pool"), path)
     if layout == "2x20":
         require(all(f"rank {i} bound to socket {i}[" in log for i in (0, 1)), path)
     suffix = "4 --diagonal off" if mode.endswith("eval4") else "2 --diagonal off,off,off,off"
@@ -45,9 +49,12 @@ def trial(path, eps, layout, mode, side):
 
 def assemble(root, check):
     bits, timings = [], []
+    production = (root / "control-only").is_file()
+    require(not production or not (root / "pool").exists(), root)
+    sides = ("control",) if production else ("control", "pool")
     for eps in ("1e-6", "1e-8"):
         reference = checksum = None
-        for side in ("control", "pool"):
+        for side in sides:
             folder = root / side
             require(len(list((folder / "drift").glob("*.md"))) == 24, folder)
             require(len(list(folder.glob("*.bits-*"))) == 24, folder)
@@ -90,4 +97,8 @@ def assemble(root, check):
 
 
 if __name__ == "__main__":
-    assemble(Path(sys.argv[1]), sys.argv[2:] == ["--check"])
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    assemble(args.directory, args.check)

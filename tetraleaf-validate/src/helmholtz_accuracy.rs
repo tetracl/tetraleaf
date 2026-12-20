@@ -2870,10 +2870,16 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     // The drift scenario repeats a setting in one process. Number its
     // outputs in call order on every rank, starting at one.
     let drift = || {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static BUILD: AtomicUsize = AtomicUsize::new(1);
+        use std::{collections::BTreeMap, ffi::OsString, sync::Mutex};
+        static BUILDS: Mutex<BTreeMap<OsString, usize>> = Mutex::new(BTreeMap::new());
         let mut prefix = std::env::var_os("M1_DRIFT_EXPORT")?;
-        prefix.push(format!(".{}", BUILD.fetch_add(1, Ordering::Relaxed)));
+        if prefix.is_empty() || !matches!(case.degrees, Degrees::Tolerance(_)) {
+            return None;
+        }
+        let mut builds = BUILDS.lock().unwrap();
+        let build = builds.entry(prefix.clone()).or_default();
+        *build += 1;
+        prefix.push(format!(".{build}"));
         Some(prefix)
     };
     if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT").or_else(drift) {

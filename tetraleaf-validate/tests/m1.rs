@@ -998,7 +998,11 @@ fn check_drift(data: &str, bits: &str, live: bool) {
     for eps in EPS {
         let mut reference = None;
         let mut first: Option<Vec<u8>> = None;
+        let mut production = None;
         for side in ["control", "pool"] {
+            if live && side == "pool" && results("control-only").is_file() {
+                break;
+            }
             let key = |mode| format!("{side}-{eps}-{mode}");
             let [share, eval] = rows.take(&key("1x40-eval4"));
             assert!(share > 0. && share < 1. && eval > 0.);
@@ -1012,10 +1016,12 @@ fn check_drift(data: &str, bits: &str, live: bool) {
             let sockets = drift("2x20-off4");
             drift("1x40-interleave-off4");
             if side == "control" {
-                // The recommendation for repeated builds needs a faster
-                // fourth evaluation and less slowdown with socket binding.
-                assert!(sockets.0 < single.0 && sockets.1 < single.1, "{eps}");
+                production = Some(sockets);
             }
+            // Socket binding with production initialization beats both
+            // single-rank variants on fourth evaluation and drift ratio.
+            let bound = production.unwrap();
+            assert!(bound.0 < single.0 && bound.1 < single.1, "{side} {eps}");
 
             for ranks in [1, 2] {
                 for build in 1..=4 {
@@ -1071,6 +1077,16 @@ fn drift_controls() {
         &A6.replace(socket, "control-1e-6-2x20-off4 0.5 1 1 1 100"),
         A6_BITS,
     );
+    let pool = A6
+        .lines()
+        .find(|r| r.starts_with("pool-1e-6-1x40-off4 "))
+        .unwrap();
+    for faster in ["1 1 1 1", "3 2 2 2"] {
+        reject(
+            &A6.replace(pool, &format!("pool-1e-6-1x40-off4 0.5 {faster}")),
+            A6_BITS,
+        );
+    }
     let cols: Vec<_> = row.split_whitespace().collect();
     for bad in ["0", "1.1", "NaN"] {
         reject(&A6.replacen(cols[1], bad, 1), A6_BITS);

@@ -98,3 +98,10 @@ and separate four-build launches for full output export. The
 both tables. With `M1_RESULTS`, the test also verifies the summaries
 against the raw files, checks each rank's extent and finite values,
 and compares complete point-ordered outputs byte for byte.
+
+For a fresh production replay after later changes to the patched files,
+append `--control-only` to the launcher command inside the Slurm step.
+Keep the resulting `control-only` marker with the fresh outputs. This
+runs and verifies the full production matrix without applying the retired
+experiment to a different revision. The test always checks the archived
+paired comparison too. A missing pool directory alone cannot select this mode.

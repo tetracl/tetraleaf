@@ -2,19 +2,27 @@
 # Run from the workspace root via tools/kathleen/jobs/run.sbatch.
 set -euo pipefail
 here=tetraleaf-validate/results/m1/drift
-# The zero-context patch belongs to this version of the stores only.
-sha256sum -c "$here/sources.sha256"
 unset M1_DRIFT_EXPORT M1_WAVE_EXPORT DRY_RUN CARGO_TARGET_DIR
 out=${TETRALEAF_KATHLEEN_ROOT:?}/logs/drift-${SLURM_JOB_ID:?}
 mkdir "$out"
 uptime
 test "$(env -u OMP_NUM_THREADS nproc)" = 40
 command -v numastat numactl
-trial=$PWD/target/drift-$SLURM_JOB_ID
-mkdir -p "$trial"
-cp -R Cargo.toml Cargo.lock rust-toolchain.toml tetraleaf-* "$trial/"
-(cd "$trial" && patch -p1 < "$here/pool.patch")
-for side in control pool; do
+sides=(control)
+if [[ $# == 0 ]]; then
+    # The zero-context patch belongs to this version of the stores only.
+    sha256sum -c "$here/sources.sha256"
+    trial=$PWD/target/drift-$SLURM_JOB_ID
+    mkdir -p "$trial"
+    cp -R Cargo.toml Cargo.lock rust-toolchain.toml tetraleaf-* "$trial/"
+    (cd "$trial" && patch -p1 < "$here/pool.patch")
+    sides+=(pool)
+elif [[ $# == 1 && $1 == --control-only ]]; then
+    touch "$out/control-only"
+else
+    exit 2
+fi
+for side in "${sides[@]}"; do
     src=$PWD
     if [[ $side == pool ]]; then src=$trial; fi
     (cd "$src" && cargo build --locked --release -p tetraleaf-validate --example helmholtz_accuracy)
