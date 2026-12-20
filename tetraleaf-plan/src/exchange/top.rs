@@ -18,11 +18,11 @@ use super::{
 use crate::{plan::Plan, store::LevelBuffers};
 
 /// The readers' fraction K of the replicated top: a top-tree box read by at least
-/// max(2, ⌈P/K⌉) other ranks is replicated (`docs/design/scale-out.md` §4.3, signed off).
+/// max(2, ⌈P/K⌉) other ranks is replicated (`docs/design/scale-out.md` §4.3).
 pub const TOP_READER_FRACTION: usize = 16;
 
-/// The most boxes the replicated top holds, R_max (`docs/design/scale-out.md` §4.3,
-/// signed off): beyond it the threshold rises, the most read boxes first.
+/// The most boxes the replicated top holds, R_max (`docs/design/scale-out.md` §4.3).
+/// Above this count the threshold rises, the most read boxes first.
 pub const TOP_MAX_BOXES: usize = 4096;
 
 /// The cap of the replicated top R ([`TopExchange::with_cap`]): at most `boxes` boxes and,

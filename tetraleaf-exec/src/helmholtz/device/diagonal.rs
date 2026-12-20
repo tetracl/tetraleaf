@@ -266,7 +266,7 @@ impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// of the slots in batches, per chunk of targets the pairs and F → R, the RCR pairs on
     /// `helmholtz_rcr`, then the RCR pairs the device does not take, on the host. Under the
     /// measurement setting `kind_sync` the S → F launches are timed between two syncs (Helmholtz
-    /// CH7.8; review 2026-12-16, A33: the φ step's share of the call). False, and nothing done,
+    /// CH7.8). False, and nothing done,
     /// where the level's M2L runs on the host.
     pub(super) fn diagonal_on_device(&mut self, level: usize) -> bool {
         let Stores {
@@ -396,7 +396,7 @@ impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// downloaded into the expansions' mirror, `HelmholtzTables::m2l` per pair in row order
     /// (serial), the locals uploaded; counted as a host M2L call (`host_calls`).
     fn diagonal_host_rcr(&mut self, level: usize) {
-        // A host M2L level call with work (review 2026-12-16, B44: `host_calls`).
+        // A host M2L level call with work counts towards `host_calls`.
         self.host_calls[OperatorKind::M2l as usize] += 1;
         self.fetch(Expansion::Multipoles, level);
         self.fetch(Expansion::Locals, level);

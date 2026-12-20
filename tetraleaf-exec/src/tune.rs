@@ -2,7 +2,7 @@
 //! which GEMM per level and which P2P layout a device [`Fmm`](crate::fmm::Fmm) runs,
 //! timed at build on the `Fmm`'s own levels, chosen once and kept in a cache file in a
 //! directory the caller passes ([`FmmBuilder::tuning_cache`]). The design is
-//! docs/design/device-path.md §10, signed off on 2026-10-03; its sections are cited as §x.
+//! docs/design/device-path.md §10. Section numbers below refer to that design.
 //!
 //! # What is chosen ([`Decision`])
 //!
@@ -28,22 +28,10 @@
 //! registered, never timed and never chosen, whatever a test hook offers or claims
 //! (docs/phase4/README.md, "M2L strategies").
 //!
-//! **The coefficient-major layout** (README decision 12, deferred from T9 to T12): the
-//! gathered inputs and products laid out with each coefficient's values across the batch
-//! contiguous (`tetraleaf_kernels::translate::Orientation::CoefficientMajor`), the GEMM
-//! spike's orientation, is **not a candidate** (README decision 13, signed off on
-//! 2026-10-04): it was faster than nothing the tuner could choose instead. Measured on the M3 Max, Metal f32:
-//! - with `m2l_kernels --orientation` (the C3.2 cube and the Plummer sphere, p = 3–16,
-//!   every V level): the hand-written kernel 1.09–1.49× *slower* coefficient-major; the
-//!   library 2–14% faster than the box-major library, but 1.1–1.8× slower than the
-//!   box-major hand-written kernel on every level;
-//! - as a registered candidate of every library decision in the autotune tables (the
-//!   cube and the Plummer sphere at p = 8): on M2M and L2L 1.23–1.26× slower than the
-//!   box-major library (the choice), on M2L 1.6–1.8× slower than the hand-written kernel.
-//!
-//! The layout stays an option of `tetraleaf_kernels::translate::PlanSettings` (its
-//! hand-written products are those of the box-major layout bit for bit, tested), for a
-//! later device to measure; adding it back to the candidates bumps
+//! `tetraleaf_kernels::translate::Orientation::CoefficientMajor` stores each
+//! coefficient's batch contiguously. It is available through
+//! `tetraleaf_kernels::translate::PlanSettings` for explicit comparisons and excluded
+//! from tuning (Phase 4 README, decision 13). Changing the candidates requires a new
 //! [`CANDIDATE_SET_VERSION`].
 //!
 //! # The static rule ([`static_strategy`], [`static_gemm`], [`static_p2p`])
@@ -53,7 +41,7 @@
 //! "Strategy selection", applies:
 //! - on CUDA (Helmholtz CH7.5e, below): `PlaneWave` on merge and shift at f64 p = 6 to 20
 //!   ([`CUDA_PLANE_WAVE_F64`]) and f32 p = 6 to 10 ([`CUDA_PLANE_WAVE_F32`]), `Dense` at the
-//!   others (at every p under Phase 4S decision 9, signed off on 2026-10-07, before it); where
+//!   other degrees. Where
 //!   it gives `PlaneWave` the strategy decision is not tuned and no cached strategy
 //!   overrides it (the tuner has no plane-wave candidate); M2M and L2L, and `Dense`'s M2L,
 //!   with the hand-written GEMM (the library is never registered on CUDA, F28);
@@ -61,7 +49,7 @@
 //!   where CMMA applies (f32, p ≥ 8, a GPU, the probe and the guard passed) and the
 //!   hand-written GEMM otherwise; M2L with the hand-written GEMM (decided after T9,
 //!   `DeviceGemm::Auto`);
-//! - f64 off CUDA (no backend since Helmholtz CHA.19 removed the CPU runtime; Metal refuses
+//! - The provisional f64 fallback outside CUDA (unreachable on Metal, which refuses
 //!   f64): `Dense` for p ≤ [`STATIC_F64_DENSE_MAX_P`] = 11 and `Rotation` from p = 12; the
 //!   hand-written GEMM;
 //! - the P2P layout of `P2pLayout::default_for`, the device's default chunk budget,
@@ -72,33 +60,11 @@
 //!   separate gather. Every layout and gather gives the same bits, so this rule changes no
 //!   output.
 //!
-//! **CUDA** (Phase 4S T7, device-path.md §18.2): on the H100 the dense M2L under the CUDA
-//! defaults was faster than rotation at every p measured, per level (the whole M2L stage,
-//! `rotation_kernels`: rotation/dense 1.06–3.3 in f64 for p = 4 to 20, 1.27–3.7 in f32
-//! for p = 2 to 10) and end to end (`tetraleaf-bench`, the uniform cube at N = 10⁵ and 10⁶:
-//! 1.05–1.90 in f64, 1.15–1.56 in f32). Without a table cache a dense build at p ≥ 12
-//! computes the 316 dense tables on the host first (1.8 s at p = 12, 8.7 s at p = 16, 29 s
-//! at p = 20 on the M3 Max), which the rule accepts: an FMM is built once and evaluated
-//! many times.
-//!
-//! Since Helmholtz CH7.5e (tetraleaf-validate/results/helmholtz-ch7-5e.md, signed off
-//! 2026-12-16 as recommended) `Auto` takes `PlaneWave` on merge and shift (Helmholtz CH7.5a–c) where it won
-//! on the H100: `layout_sweep --part auto`, `Auto` as before against `PlaneWave` with
-//! `Auto`'s near pairs, the cube and the Plummer sphere at N = 10⁴ to 10⁷, three launches,
-//! the evaluation 0.37–0.93× at f64 p = 6 to 20 and 0.66–0.93× at f32 p = 6 to 10 at
-//! N ≥ 10⁶ and at most 1.00× (the median of the launches) at N = 10⁴ and 10⁵, with errors within 1.07× `Dense`'s; at p = 4
-//! `Dense` held (1.07× in f64, a tie in f32). f32 above p = 10 was not measured and keeps
-//! `Dense`. The near pairs do not move: under `Auto` the near rule's cost model is the host
-//! rule's whatever the device resolves to.
-//!
-//! Off CUDA the f64 boundary stays **provisional** (device-path.md
-//! §10.5; neither times f64 on a GPU). T10 measured the Metal f32 rotation at
-//! 0.7–3.0% of f32 peak (1.8–3.0% for p = 4–16), below every break-even efficiency of the
-//! spike's f64 model (13.2%, 5.4% and 3.8% of f64 peak at p = 8, 12 and 16 on an A100 or
-//! H100, central); if a CUDA f64 rotation reached the same share of its peak, dense would
-//! win to p = 16 at least, and the boundary would move up. Keeping the boundary at
-//! p = 12, provisional, was signed off with README decision 13; moving it is a separate
-//! decision.
+//! The CUDA ranges follow `layout_sweep --part auto`
+//! (`tetraleaf-validate/results/helmholtz-ch7-5e.md`, device-path.md §18.2). The rule
+//! targets repeated evaluations. Without a table cache a dense build at p ≥ 12 first
+//! computes 316 tables on the host. The near rule under `Auto` always uses the host
+//! cost model, independently of the device strategy.
 //!
 //! The rule changes the device path's `M2lStrategy::Auto` only: with M2L on the device,
 //! `Auto` resolves by this rule (or the tuned strategy), and the host tables are built for
@@ -201,8 +167,7 @@ pub const MIN_BATCH: Duration = Duration::from_millis(10);
 pub const BATCHES: usize = 5;
 
 /// The largest degree at which the static rule takes `Dense` in f64 off CUDA
-/// (device-path.md §10.5, provisional; no backend since Helmholtz CHA.19 removed the CPU
-/// runtime, and Metal refuses f64); on CUDA it takes `Dense` outside
+/// (device-path.md §10.5, provisional). Metal rejects f64. CUDA uses `Dense` outside
 /// [`CUDA_PLANE_WAVE_F64`].
 pub const STATIC_F64_DENSE_MAX_P: usize = 11;
 
@@ -756,8 +721,8 @@ impl TuningHook {
 /// The static strategy of the device path for `Auto` on `backend` (module documentation,
 /// "The static rule"): on CUDA `PlaneWave` (merge and shift) at the degrees of
 /// [`CUDA_PLANE_WAVE_F64`] (6 to 20) and [`CUDA_PLANE_WAVE_F32`] (6 to 10) and `Dense` at the
-/// others (Helmholtz CH7.5e); on Metal `Dense` in f32, and in f64 (no backend since Helmholtz
-/// CHA.19) `Dense` for p ≤ 11 and `Rotation` from p = 12.
+/// other degrees (Helmholtz CH7.5e). Metal uses `Dense` in f32 and rejects f64.
+/// The generic non-CUDA f64 rule returns `Dense` for p ≤ 11 and `Rotation` above.
 pub fn static_strategy(backend: BackendKind, precision: Precision, p: usize) -> M2lStrategy {
     let plane_wave = match precision {
         Precision::F32 => CUDA_PLANE_WAVE_F32,
@@ -923,9 +888,7 @@ pub fn gemm_candidates(
             ..GemmChoice::library(precision)
         });
     }
-    // On CUDA a smaller budget only adds chunks, and each chunk a pass of the reduction
-    // over every row: 128 MB was 1.4–1.9× slower than 2 GB on the largest M2L level call
-    // (Phase 4S T7).
+    // Smaller budgets add CUDA chunks and hence more launches and loads (Phase 4S T7).
     if budget_tunable && info.backend != BackendKind::Cuda {
         out.push(GemmChoice {
             budget: SMALL_SCRATCH_BYTES,
@@ -986,9 +949,7 @@ pub fn p2p_candidates(info: &DeviceInfo) -> Vec<P2pLayout> {
                 out.push(P2pLayout::Plane { planes });
             }
         }
-        // Measured on the H100 (Phase 4S T7): 128 units were 1.07–1.15× slower than 64
-        // on every problem, so they are left out; two planes per cube came within 1–4% of
-        // the default's 32 units.
+        // CUDA excludes the 128-unit layout (Phase 4S T7).
         BackendKind::Cuda => {
             out.push(P2pLayout::Cube { units: 64 });
             for planes in [2, 4] {
@@ -1867,7 +1828,7 @@ mod tests {
             }
         }
         // Helmholtz CH7.5e: PlaneWave on CUDA at f64 p = 6 to 20 and f32 p = 6 to 10, Dense
-        // at the others (Phase 4S decision 9 before it).
+        // at the others.
         for (precision, from, to) in [(Precision::F32, 6, 10), (Precision::F64, 6, 20)] {
             for p in 0..=24 {
                 let want = if (from..=to).contains(&p) {

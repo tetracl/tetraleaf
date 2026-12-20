@@ -201,7 +201,7 @@ fn library_candidates_follow_the_rule() {
     let settings = |n, policy| {
         PlanSettings::new(
             n,
-            // Tiles of 4 columns (the CPU layout's of these figures until Helmholtz CHA.19).
+            // Tiles of 4 columns.
             GemmLayout::Cube {
                 rows: 1,
                 columns: 1,

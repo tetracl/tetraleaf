@@ -1,7 +1,7 @@
 //! The kernel-agnostic half of plane-wave M2L on the device, shared by Laplace's
 //! [`plane_wave`](super) and the Helmholtz family's
-//! [`helmholtz_plane_wave`](crate::helmholtz_plane_wave) (Helmholtz CHA.19a; review
-//! 2026-12-16, L16): the validated lists of a level call ([`WaveLists`]), the scratch
+//! [`helmholtz_plane_wave`](crate::helmholtz_plane_wave). It provides the validated lists
+//! of a level call ([`WaveLists`]), the scratch
 //! ([`WaveScratch`]), and the merge and gather steps, which read only those, the source and
 //! child shifts and the block length.
 //!

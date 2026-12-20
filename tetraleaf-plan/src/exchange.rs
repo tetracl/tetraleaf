@@ -127,8 +127,7 @@
 //!
 //! # The forwarding tree
 //!
-//! Under [`MultipoleRouting::Tree`] (the default; Phase 5S T8s, S8;
-//! `tetraleaf-validate/results/phase5s-t8s.md` §1, signed off on 2026-10-14) a box with more than
+//! Under [`MultipoleRouting::Tree`] (the default, Phase 5S T8s report §1, S8) a box with more than
 //! `fan_out` readers is sent along a tree of its readers fixed at build, the others direct:
 //!
 //! - **The rule.** Per owner and level, the readers of the owner's tree boxes, ordered by

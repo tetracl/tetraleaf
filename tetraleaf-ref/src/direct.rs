@@ -6,7 +6,7 @@
 //! (−1)ᵐ rule, and the products are formed in real arithmetic. Only the outputs with
 //! 0 ≤ i ≤ j are formed; the others follow from the (−1)ᵐ rule, which every operator
 //! preserves. This is the oracle for the rotation-based translations and for the
-//! operator tables of later phases, so the sums are written for clarity, not speed.
+//! operator tables.
 //!
 //! All three take the degree `p` first, then the [`Frame`] of the input and of the
 //! output expansion, the workspace, the input and the output coefficients. Input and

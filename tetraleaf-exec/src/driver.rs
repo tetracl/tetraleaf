@@ -13,10 +13,8 @@
 //! documentation, "Batched execution and order", "The batched M2L", "Threads" and
 //! "Scratch", describes it for Laplace.
 //!
-//! [`LaplaceOperator`](crate::operator::LaplaceOperator) is the first kernel. It ignores
-//! the level, reads its one p at run time (as before CH2.0), and its outputs are bit for
-//! bit those of the code before the drivers moved here. The Helmholtz-family operators
-//! read their per-level degree and tables from the level.
+//! [`LaplaceOperator`](crate::operator::LaplaceOperator) uses a single runtime degree
+//! for all levels. Helmholtz operators look up the degree and tables by level.
 
 use core::fmt;
 use core::ops::Range;

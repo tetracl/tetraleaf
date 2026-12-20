@@ -6,8 +6,7 @@
 //! box holds m expansions, the multipoles of `planes` planes of n values and the locals of
 //! two, and each offset's split planes (A_r, A_i) are applied by two or four calls of the
 //! column kernel. The imaginary planes are reached by the same column offsets on the slices
-//! shifted by n, so one pair of column lists serves every call. `driver.rs` and Laplace's
-//! paths are not changed (the user, 2026-11-02; docs/helmholtz/tasks/CH3.2c.md). Yukawa
+//! shifted by n, so one pair of column lists serves every call (`docs/helmholtz/tasks/CH3.2c.md`). Yukawa
 //! (Helmholtz CH2.1d1) has one real plane in and out: each offset's one matrix by one call.
 
 use tetraleaf_math::Layout;

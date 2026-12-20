@@ -92,10 +92,9 @@
 //!
 //! # The device path
 //!
-//! [`HelmholtzFmmBuilder::backend`] (Helmholtz CH7.2a; feature `gpu`) runs the operators
-//! through the device operator of `helmholtz::device` (feature `gpu`), f64 only, on CUDA: each
-//! kind on the device where its kernel exists, every other kind by the host
-//! operator on the same data (the fallback per level and kind). By default P2P, the leaf
+//! [`HelmholtzFmmBuilder::backend`] selects the device path (`helmholtz::device`, feature
+//! `gpu`). CUDA supports f32 and f64, Metal supports f32. The host operator handles
+//! unsupported kinds and levels on the same data. By default P2P, the leaf
 //! operators P2M, L2P, M2P and P2L, M2M, L2L, and the M2L of RCR's, the matrix levels' (Batched
 //! and Dense; Classes' stays on the host), the diagonal form's and the exponential M2L's levels
 //! run on the device (each within its kernels' degree limit, the host operator above it),
@@ -120,12 +119,11 @@
 //!   columns, then the moment's), and each leaf's chunk takes its charges and then its moments in
 //!   the leaf's units d̂ = d / r_s, one rounding in f64 and one to T, as Laplace's charge load
 //!   (the `densities` module, "Dipoles"); the ghost exchange moves the chunks as they are.
-//! - **Operators.** Only P2M, P2L and P2P change, each adding the dipole terms after the charge
-//!   terms of a source leaf: P2M and P2L by the reference's dipole operators, P2P by
-//!   `tetraleaf-simd`'s dipole kernels since Helmholtz CH9.0c2a (the reference's under
-//!   `P2pChoice::Reference`; [`operator`](super::operator#dipoles)); the translations, M2L, M2P, L2P, the plan, the
-//!   exchanges of expansions and the output pass are those of charges. The guarantees hold: the
-//!   same bits at every thread count, and on P ranks the one-rank FMM's over the union.
+//! - **Operators.** P2M, P2L and P2P add dipole terms after the charges of each source
+//!   leaf. The host uses `LeafDipoles` for P2M and P2L and `tetraleaf-simd` for P2P,
+//!   with reference paths for all three ([`operator`](super::operator#dipoles)).
+//!   Translations, M2P, L2P, the plan, expansion exchanges and output pass are the same
+//!   as for charges. The result is invariant across threads and rank partitions.
 //! - **Charges unchanged.** With [`SourceType::Charges`], the default, nothing changes:
 //!   `evaluate_sources` of `HelmholtzSources::charges(c)` is `evaluate(&[c])` bit for bit.
 //! - **One set.** Dipoles carry one set of strengths; with more than one vector `build` returns
@@ -138,45 +136,32 @@
 //!
 //! # Tables per node
 //!
-//! Under `HelmholtzTuning::node_tables``(`[`NodeTables::PerNode`]`)` (Helmholtz CH8.0b;
-//! `docs/design/node-tables.md`) the matrix M2L families' tables (Dense, Batched, Classes) are one
-//! copy per node: step 7 splits the communicator by node, the node's first rank builds each family
-//! and every rank of the node reads it from a window of MPI's shared memory
-//! ([`HelmholtzOperator::build_tables_on_node`]). The values are the private build's, so the output
-//! is bit for bit the one of [`NodeTables::PerRank`] with the same levels. The dense budget then
-//! counts the node's one copy: a rank's budget is the smaller of
-//! [`dense_budget`](HelmholtzFmmBuilder::dense_budget) and
-//! `HelmholtzTuning::dense_node_budget`, not divided by the ranks per node,
-//! so the levels no longer depend on them (the user, 2026-12-09, at CH8.0b's plan). The diagonal
-//! form's tables (each level's transfer functions and conversions) are one copy per node too
-//! (Helmholtz CH8.0c1), built by the node's ranks each a share (Helmholtz CH8.0c2b; the leader alone
-//! under the doc-hidden measurement setting `diagonal_tables_by_leader`), and a level's conversions
-//! are counted once per node in the form's scratch check, against the `HelmholtzTuning::diagonal_budget` undivided, the rest
-//! of its scratch against the rank's share (the user, 2026-12-09, at CH8.0c1's plan: "Once per node
-//! (Recommended)"). The diagonal form's source signatures are formed once per node too (Helmholtz
-//! CH8.0c2a; `docs/design/node-tables.md` §7): each source with a diagonal pair on the node is
-//! formed by one rank that holds it, assigned at build on the final plan, into a buffer every rank
-//! of the node reads, and a level's conversions and the node's signatures count together against the
-//! `diagonal_budget` undivided, the rank's own scratch against its share; every level call of a
-//! level with the form is then collective over the node (two barriers). With a device backend the
-//! signatures are each rank's instead (Helmholtz CH7.4b: no diagonal level call is a collective then).
-//! The waves and RCR budgets
-//! bound each rank's own buffers and stay divided. The RCR tables (M2M, L2L, the octant y-blocks,
-//! the M2L coaxial tables and the stored M2L y-blocks) are one copy per node too (Helmholtz CH8.0c3),
-//! built by the node's ranks each a share of their parts; the `block_budget` then bounds the node's
-//! one copy of the stored M2L blocks (the same levels as per rank: it was never divided). The
-//! exponential M2L's numerical tables are built by the leader and shared per node.
-//! The block indices, scratch and wave buffers stay per rank.
-//! Dropping the [`HelmholtzFmm`] is then collective over the node, on the thread that calls MPI,
-//! and must come before the MPI universe's drop (`MPI_Finalize` with it alive aborts the process).
+//! All ranks agree on the largest number of ranks on any node in step 1. The default
+//! [`NodeTables::Auto`] selects [`NodeTables::PerNode`] everywhere if that number exceeds
+//! one and [`NodeTables::PerRank`] otherwise (`tetraleaf-validate/results/helmholtz-ch8-0d.md`).
 //!
-//! The default is [`NodeTables::Auto`] (Helmholtz CH8.0d; the user, 2026-12-10, at its sign-off):
-//! `PerNode` where a node holds more than one rank (the largest number of ranks on one node, agreed
-//! in step 1, above 1), `PerRank` otherwise, the same on every rank. At 40 × 1 on Kathleen the node
-//! then holds 0.35–0.52× the memory of private copies and evaluates W1 at kD = 100 and 500 in 0.58×
-//! and 0.70× the time; at one rank per node `PerNode` held 1–2 % more than `PerRank`
-//! (`tetraleaf-validate/results/helmholtz-ch8-0d.md`). So by default, on more than one rank per
-//! node, the drop above is collective.
+//! With [`NodeTables::PerNode`], [`HelmholtzOperator::build_tables_on_node`] uses MPI shared
+//! windows. For the same level choices the shared and private builds give identical bits
+//! (`docs/design/node-tables.md`). The budgets reflect which data the ranks share.
+//!
+//! - The node leader builds Dense, Batched and Classes. One copy must fit the smaller of
+//!   [`dense_budget`](HelmholtzFmmBuilder::dense_budget) and `HelmholtzTuning::dense_node_budget`.
+//! - Ranks split the RCR table build. The node's stored M2L blocks count once against
+//!   `block_budget`. Each rank keeps its own work buffers.
+//! - The leader builds the exponential M2L tables for levels with V pairs when the node
+//!   agrees on their layout. Otherwise ranks build privately. Block indices, wave buffers
+//!   and scratch stay local to each rank.
+//! - Ranks split the diagonal transfer and conversion tables unless `diagonal_tables_by_leader`
+//!   selects a leader build. Shared conversions and source signatures count once against
+//!   `HelmholtzTuning::diagonal_budget`. Each rank's scratch must fit its own share.
+//!
+//! For host level calls the final plan assigns each required diagonal source signature to one
+//! rank holding the source. All ranks on the node read the result, so each such level call
+//! requires two node barriers (`docs/design/node-tables.md` §7). Pair calls, `signatures_per_rank`
+//! and device backends use private signatures, including device calls that fall back to the host.
+//!
+//! Drop the shared [`HelmholtzFmm`] collectively on the node from the MPI thread before dropping
+//! the MPI universe. Finalising MPI with live windows aborts the process.
 //!
 //! # Determinism
 //!
@@ -989,14 +974,13 @@ impl HelmholtzFmmBuilder {
     /// [`NodeTables::PerNode`] (the resolved `node_tables`, Helmholtz CH8.0d) with level calls (not
     /// `HelmholtzTuning::pair_calls`) on the host backend, unless
     /// `HelmholtzTuning::signatures_per_rank`. With a device backend every rank forms its
-    /// own (Helmholtz CH7.4b; the user at CH7.4a, 2026-12-15: "Per rank on device (Recommended)"):
+    /// own (Helmholtz CH7.4b).
     /// the device's diagonal level calls hold no collective over the node, and the host-fallback
     /// ones form theirs per rank too, the outputs the per-node signatures' bits.
     /// The backend whose machine class chooses the class-read constants (Helmholtz CH7.9;
     /// `helmholtz::machine`): the FMM's backend, but the host's where every kind runs on the host
     /// fallback (`host_fallback` naming all of `OperatorKind::ALL`), so that such a build makes the
-    /// host FMM's choices and gives its output bit for bit on every host ISA (the group B fix: on
-    /// x86 CUDA's class, NEON's table, chose other M2L forms than the host's).
+    /// host FMM's choices and gives its output bit for bit on every host ISA.
     pub(super) fn machine_backend(&self) -> Backend {
         let every_kind_on_the_host = OperatorKind::ALL
             .iter()
@@ -1065,8 +1049,8 @@ impl HelmholtzFmmBuilder {
 
     /// Where the operators run (Helmholtz CH7.2a; default [`Backend::Host`]): the host path,
     /// or the device path of `helmholtz::device` on CUDA ([`Backend::Cuda`]) and Metal
-    /// ([`Backend::Metal`]), behind their features: f64 and f32 on CUDA, f32 on Metal (Helmholtz
-    /// CH7.7; f64 only on CUDA before it), f32 within [`F32_MIN_TOLERANCE`] as on the host.
+    /// ([`Backend::Metal`]), behind their features. CUDA supports f64 and f32, Metal supports
+    /// f32. The host's [`F32_MIN_TOLERANCE`] applies to both (Helmholtz CH7.7).
     /// [`build`](Self::build) refuses f64 on Metal (`SettingsError::PrecisionUnsupported`, as
     /// Laplace's), a backend not compiled in or without a device
     /// (`SettingsError::BackendNotCompiled`, `SettingsError::NoDevice`) and
@@ -1532,7 +1516,7 @@ impl HelmholtzFmmBuilder {
 /// oracle and test settings, the H8 settings and the switches of signed-off rules, each at the
 /// library's default unless set. Reached through [`HelmholtzFmmBuilder::tune`] and
 /// [`HelmholtzFmmBuilder::tuning`]; hidden from the documentation, as the builder shows the user's
-/// settings alone. Its consumers outside this crate (Helmholtz CHA.5g; review 2026-12-16, P23):
+/// settings alone. Its consumers outside this crate include
 /// tetraleaf-validate's harness (`helmholtz_accuracy`, `helmholtz_boxes`) and `spikes/census`;
 /// `doc(hidden)` is a convention for them, not a boundary, and no feature guards it.
 #[doc(hidden)]

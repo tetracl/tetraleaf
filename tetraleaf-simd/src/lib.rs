@@ -9,26 +9,12 @@
 //! [docs/design/simd-p2p.md][design] (Phase 3S), and for the matrix kernel
 //! docs/design/optimisation.md §2.3 and §2.11 (Phase 6).
 //!
-//! **Status.** Phase 3S T5: [`P2pKernel::evaluate`] runs the vector P2P kernel on
-//! NEON and AVX2 + FMA, and the reference's loop on the scalar path. Each ISA has its
-//! vector layer and the inverse square root of the kernel, which
-//! [`rsqrt::rsqrt_slice`] exposes for tests and reports. Phase 6 T2:
-//! [`MatrixKernel::accumulate_columns`] on every ISA, in the [`MulAdd`] modes. Phase 6
-//! T5: [`P2pKernel::evaluate_many`], P2P of several charge vectors at once. Phase 6 T6:
-//! [`Isa::Avx512`], every kernel on AVX-512F, selectable but not yet the default. Phase 6 T8:
-//! [`P2pKernel::evaluate_dipoles`], P2P of point dipoles. Phase 6 T13: [`WaveKernel`], the
-//! plane-wave M2L's loops on every ISA, bit for bit the scalar path's. Helmholtz CH2.4a: the
-//! exponential of the Yukawa P2P on every ISA, bit for bit the scalar path's, which
-//! [`exp::exp_slice`] exposes for tests and reports. Helmholtz CH2.4b:
-//! [`P2pKernel::evaluate_yukawa`], the Yukawa P2P e^{−κr}/r, on the loop skeleton that
-//! [`P2pKernel::evaluate`] runs. Helmholtz CH3.4a: the sine and cosine of the Helmholtz
-//! P2P on every ISA, bit for bit the scalar path's, which [`sincos::sincos_slice`] exposes
-//! for tests and reports. Helmholtz CH3.4b: [`P2pKernel::evaluate_helmholtz`], the Helmholtz
-//! P2P e^{ikr}/r for real and complex k with real and complex charges
-//! ([`HelmholtzCharges`]), on the same skeleton with two output planes. Helmholtz CH9.0c1:
-//! [`P2pKernel::evaluate_helmholtz_dipoles`] and [`P2pKernel::evaluate_yukawa_dipoles`], the
-//! Helmholtz family's dipole P2P ([`HelmholtzMoments`]), on the same skeleton with a moment's
-//! components as its charge planes.
+//! [`P2pKernel`] evaluates charges, several charge vectors and dipoles. Laplace, Yukawa
+//! and Helmholtz use the same target-lane loop. Helmholtz uses two output planes for
+//! real or complex charges ([`HelmholtzCharges`]) and moments ([`HelmholtzMoments`]).
+//! [`MatrixKernel::accumulate_columns`] supports each [`MulAdd`] mode on every ISA.
+//! The wave loops, exponential, sine and cosine match their scalar paths bit for bit.
+//! Tests can call [`rsqrt::rsqrt_slice`], [`exp::exp_slice`] and [`sincos::sincos_slice`] directly.
 //!
 //! ## Instruction sets
 //!
@@ -47,8 +33,7 @@
 //! - On aarch64 NEON is part of the base architecture, so [`Isa::Neon`] needs no
 //!   detection. On x86_64, `is_x86_feature_detected!` for `avx2` and `fma` decides
 //!   [`Isa::Avx2`].
-//! - [`Isa::detect`] picks the default ISA: NEON on aarch64; on x86_64 AVX-512 where
-//!   AVX-512F, AVX2 and FMA are detected (since Phase 6 T11, from measurements inside the
+//!   AVX-512F, AVX2 and FMA are detected (docs/design/optimisation.md §5.3), else AVX2, else
 //!   FMM on a fully loaded node; docs/design/optimisation.md §5.3), else AVX2; else
 //!   scalar.
 //! - [`P2pKernel::new`] fails with [`IsaUnavailable`] for an ISA the machine cannot
@@ -62,7 +47,7 @@
 //!
 //! Targets in lanes (design §4.1): each lane holds one target, a block holds K vectors
 //! of targets, and each source is broadcast to every lane and visited in input order.
-//! The loop order, the inverse square root and K are those signed off in Phase 3S T2
+//! The loop order, inverse square root and K follow Phase 3S T2
 //! (spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation"), and for AVX-512 those of Phase 6
 //! T6 (docs/design/optimisation.md §5.2):
 //!
@@ -230,11 +215,7 @@
 //!   on x86_64 Linux (installed with `rustup target add`).
 //! - On an Apple silicon Mac with Rosetta 2, `cargo test -p tetraleaf-simd --target
 //!   x86_64-apple-darwin` should run the x86_64 build, for a quick check before CI.
-//!   This is unconfirmed: the development machine had no Rosetta 2 when the crate was
-//!   created, nor in Phase 3S T4, and the binary failed with "Bad CPU type in
-//!   executable", so the AVX2 path runs only on the x86_64 CI runner. Rosetta also
-//!   emulates the estimate instructions, so accuracy contracts count only from real
-//!   x86_64 hardware.
+//!   Rosetta emulates the estimate instructions. Verify their accuracy on x86_64 hardware.
 //!
 //! ## Toolchain
 //!

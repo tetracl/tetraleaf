@@ -20,7 +20,7 @@
 //! the leaves' integer coordinates ([`LeafCoordinates`]), as `geometry::relative_frame`
 //! of `tetraleaf-exec` forms them, bit for bit.
 //!
-//! **Formulation** (signed off with T3, spikes/device-arith/REPORT.md,
+//! **Formulation** (T3, spikes/device-arith/REPORT.md,
 //! "Recommendation"; every layout, backend and precision):
 //!
 //! - ŷₖ = `fma(r̂, u_s,k, ĉₖ)`, an explicit fma, never inline in the subtraction (r̂ u_s

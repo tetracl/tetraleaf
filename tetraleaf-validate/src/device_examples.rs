@@ -1,13 +1,9 @@
-//! The helpers that the device examples share (feature `gpu`; Helmholtz CHA.4, review
-//! 2026-11-25, K9): the timing of a device call ([`time`]), the warm-up before the first
+//! Shared helpers for the device examples (feature `gpu`) cover the timing of a
+//! device call ([`time`]), the warm-up before the first
 //! timed launch ([`warm_up`]), the relative L2 difference of two outputs ([`relative_l2`])
 //! and the throughputs of the GEMM spike that `m2l_kernels` and `translation_kernels`
 //! compare against ([`SPIKE_DEVICE`], [`SPIKE_DEGREES`], [`SPIKE_COLUMNS`],
 //! [`SPIKE_HAND`], [`SPIKE_LIBRARY`]).
-//!
-//! They were copies in the examples `m2l_kernels`, `rotation_kernels`, `gemm_variants`,
-//! `translation_kernels` and `leaf_kernels`, moved here unchanged: every example times and
-//! measures as before.
 
 use std::time::Instant;
 

@@ -28,7 +28,7 @@
 //! M2L, P2L and M2P calls are empty, the M2M calls into them and the L2L calls out of them are skipped, and their multipoles and
 //! locals stay zero (`HelmholtzOperator::with_pruned_levels`); the plan is unchanged.
 //!
-//! The second clause (Helmholtz CH2.3g; review 2026-12-03, A15): the ratio above is 1 at the
+//! The second clause (Helmholtz CH2.3g) accounts for the ratio above being 1 at the
 //! coarsest occupied leaf level for every κ, so where κ w_leaf is large a far field that carries
 //! nothing is computed (W3 at 10⁶, κD = 1000: the errors at P2P's floor at every ε). A target's
 //! nearest sources lie about the points' spacing s away, so its field is at least about the kernel
@@ -56,8 +56,7 @@
 //! `Threshold(DEFAULT_PRUNING_THRESHOLD)`, so Yukawa with a tolerance prunes by default, and so
 //! does complex k since Helmholtz CH5.1a (at the same θ_D, calibrated on Yukawa; CH5.1a's report,
 //! tetraleaf-validate/results/helmholtz-ch5-1a.md, measures it on complex k); real k and named
-//! degrees prune nothing. [`Pruning::Off`] gives the FMM before CH2.3c on Yukawa and before CH5.1a
-//! on complex k.
+//! degrees prune nothing. [`Pruning::Off`] keeps every level for Yukawa and complex k.
 //!
 //! ```
 //! use tetraleaf_exec::geometry::Domain;

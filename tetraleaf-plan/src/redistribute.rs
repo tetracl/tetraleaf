@@ -30,10 +30,9 @@
 //!
 //! # Paths (Helmholtz CHA.22, CHA.22a)
 //!
-//! A call has four parts: the **copy** (as before CHA.22a, of the caller's values into a
-//! send buffer; now the allocation of the receive scratch), the **pack** (the caller's
-//! values into the send buffer, grouped by destination rank), the **exchange** along the routes, and the
-//! **unpack** (what arrived into the received order, or for `backward` into the caller's).
+//! A call has four parts. The **copy** allocates receive scratch, the **pack** groups the caller's
+//! values in the send buffer by destination rank, the **exchange** follows the routes, and the
+//! **unpack** restores received order (caller's order for `backward`).
 //! The pack and the unpack are each one pass between two slices, a gather by an index array
 //! of the permutation (Helmholtz CHA.22a): into the send buffer from the caller's slice, and
 //! out of a receive scratch into the caller's. A rank leaves out the parts it does not need:
@@ -51,9 +50,9 @@
 //!   order are received into the caller's slice, without a scratch.
 //!
 //! The values are the full path's bit for bit (a reorder moves values, it computes none).
-//! [`with_full_paths`](Redistribution::with_full_paths) runs every part on every rank, as
-//! before CHA.22: a copy into the send buffer and the reorders in place by the
-//! permutations' cycles; the trusted path and the measurement's baseline;
+//! [`with_full_paths`](Redistribution::with_full_paths) runs every part on every rank,
+//! copying into the send buffer and reordering in place by permutation cycles.
+//! This is the trusted path and measurement baseline.
 //! [`forward_into_timed`](Redistribution::forward_into_timed) and
 //! [`backward_into_timed`](Redistribution::backward_into_timed) give each part's time
 //! (`examples/redistribution_cost.rs`).
@@ -893,9 +892,7 @@ fn bucket(of: &[u32], nbuckets: usize) -> (Vec<usize>, Vec<u32>) {
 
 /// Chunk j of `to` from chunk `from_chunks[j]` of `from`, chunks of `per_item` values, for
 /// every chunk of `to` (Helmholtz CHA.22). The widths 1 to 4 move each chunk as an array,
-/// one move rather than a copy of a slice of runtime length (a `memcpy` call per chunk:
-/// Kathleen's N = 10⁶ at one value per item read 8.7–9.0 ms gathered by slices against the
-/// in-place cycles' 6.1–6.8, job 693688).
+/// avoiding a runtime-length `memcpy` per chunk (CHA.22, job 693688).
 fn gather_chunks<T: Copy>(
     from: &[T],
     to: &mut [T],

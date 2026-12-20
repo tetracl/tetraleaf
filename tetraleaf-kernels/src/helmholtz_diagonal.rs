@@ -2084,7 +2084,7 @@ mod tests {
     /// The GEMM on CUDA against a host `mul_add` loop with k ascending, bit for bit, at sides
     /// 1, 2 and 4 (8 and 16 in the kernel tests), over shapes around the tiles' edges, with
     /// offsets and leading dimensions larger than the shapes, several entries in one launch,
-    /// and C's other values untouched. On the CPU runtime until Helmholtz CHA.19 removed it.
+    /// and C's other values untouched.
     #[cfg(feature = "cuda")]
     #[test]
     #[ignore = "CUDA: run by hand on locust"]

@@ -5,15 +5,12 @@
 //! [`HelmholtzFmmBuilder::build`](crate::helmholtz::HelmholtzFmmBuilder::build) derives from them: per V
 //! pair ([`v_crossover`]), after the plan ([`v_after_plan_crossover`], Helmholtz CH4.3b2b), per
 //! box on a raised level ([`raised_crossover`], CH4.3b2d; [`yukawa_raised_crossover`],
-//! CH2.1d3c2) and for the W and X pairs ([`wx_crossovers`]). Moved out of the `fmm` module at
-//! Helmholtz CHA.7a1 (review 2026-12-03, C12), unchanged, and beside Laplace's cost model at
-//! CHA.7d1 (review 2026-12-03, L10); every public item is re-exported from
-//! [`helmholtz::fmm`](crate::helmholtz::fmm) and [`helmholtz`](crate::helmholtz).
+//! CH2.1d3c2) and for the W and X pairs ([`wx_crossovers`]).
 //!
-//! Since Helmholtz CHA.7d2 also the cost model of a rank's compute per level and kind
-//! ([`HelmholtzCosts`], [`LevelCosts`]; review 2026-12-03, L10), and since CHA.7e2 the weights of
-//! the work-weighted cut by it ([`block_weights`]). Since Helmholtz CH9.0c2b dipole sources scale
-//! the P2P, P2M and P2L prices of all three ([`DipolePrices`]).
+//! [`HelmholtzCosts`] prices a rank's work by level and operator kind ([`LevelCosts`]).
+//! [`block_weights`] uses those prices to partition the tree. [`DipolePrices`] scales P2P,
+//! P2M and P2L in both near rules and the work model. The public items are re-exported
+//! through [`helmholtz`](crate::helmholtz).
 
 use tetraleaf_octree::{MortonKey, morton};
 use tetraleaf_plan::plan::Plan;
@@ -75,9 +72,9 @@ pub const V_COSTS_NEON: VCosts = VCosts {
 /// The cost model of the W and X pairs' near rule for one machine class (Helmholtz CH4.0d3,
 /// [`WxNear::CostModel`]), in thread-nanoseconds: an M2P per target point and a P2L per
 /// source point, each a + b (p + 1)² at the degree p of the finer leaf's level, complex
-/// charges with gradients in f64 (the P2P per interaction is [`VCosts::p2p`], CH4.0d2's: the
-/// calibration of these constants measured 6.9 and 16.6 ns, so the crossovers lie 6 % and 18 %
-/// above its own P2P's on x86 and NEON; the rule's gain was measured with them). The fits
+/// charges with gradients in f64. The rule uses [`VCosts::p2p`] per interaction (CH4.0d2),
+/// putting the crossovers 6% and 18% above those from the separate W/X calibration on
+/// x86 and NEON respectively. The fits
 /// overestimate M2P at p = 11, a level of few rows (about 1.9×; the report's §2).
 ///
 /// [`WxNear::CostModel`]: crate::helmholtz::WxNear::CostModel
@@ -98,7 +95,7 @@ pub const WX_COSTS_X86: WxCosts = WxCosts {
 
 /// [`WxCosts`] of NEON (measured on a Neoverse-V2 node, one rank × 72 threads, P2L at p = 7,
 /// 15 and 32, M2P also at 11: tetraleaf-validate/results/helmholtz-ch4-0d3.md; the fitted M2P
-/// constant term, −87 ns, set to 0; other NEON machines take them unmeasured).
+/// constant term is clipped to zero). Other NEON machines use the same fit.
 pub const WX_COSTS_NEON: WxCosts = WxCosts {
     m2p: [0.0, 20.2],
     p2l: [129.0, 5.67],
@@ -126,8 +123,7 @@ pub fn wx_crossovers(costs: &WxCosts, v_costs: &VCosts, p: usize) -> [f64; 2] {
 
 /// The share of the P2P's time per interaction without gradients on the complex path
 /// ([`VCosts::p2p_potential_share`] of [`V_COSTS_X86`] and [`V_COSTS_NEON`]): the P2P kernel's
-/// potential over its potential and gradient (Helmholtz CH3.4b, Laplace's AVX-512 f64 0.40
-/// against 0.60 ns).
+/// potential over its potential and gradient (Helmholtz CH3.4b, Laplace AVX-512 f64).
 pub const V_P2P_POTENTIAL_SHARE: f64 = 0.67;
 
 /// The [`VCosts`] of the machine class of `isa` (NEON's for NEON, x86's for AVX-512, AVX2 and the
@@ -173,9 +169,8 @@ pub const YUKAWA_WX_COSTS_X86: WxCosts = WxCosts {
 };
 
 /// [`WxCosts`] of Yukawa's path on NEON (Helmholtz CH2.1d3c1; one rank × 72 threads; the fitted
-/// M2P constant term, −47 ns, set to 0, as [`WX_COSTS_NEON`]'s; other NEON machines take them
-/// unmeasured), as
-/// [`YUKAWA_WX_COSTS_X86`].
+/// negative M2P intercept clipped to zero as for [`WX_COSTS_NEON`]). Other NEON machines
+/// use the same fit. See [`YUKAWA_WX_COSTS_X86`] for the model.
 pub const YUKAWA_WX_COSTS_NEON: WxCosts = WxCosts {
     m2p: [0.0, 15.0],
     p2l: [75.0, 4.7],
@@ -227,9 +222,7 @@ pub fn v_crossover(costs: &VCosts, m2l: HelmholtzM2l, p: usize, gradients: bool)
 /// lists `shape` (Helmholtz CH4.3b2b, CH4.3b2d; [`VAfterPlan::RaisedLevels`]): the waves' cost
 /// per box with a V row from the time rule's `diagonal` costs over the level's pairs, their mean
 /// per pair (0 on a level without pairs), over the P2P's per interaction from `v`, with or
-/// without gradients. A function of its arguments alone (constraint 9). The diagonal form's and
-/// RCR's prices of CH4.3b2b's `VAfterPlan` levels taken from the waves went with them at
-/// Helmholtz CHA.5b.
+/// without gradients. A function of its arguments alone (constraint 9).
 ///
 /// [`VAfterPlan::RaisedLevels`]: crate::helmholtz::VAfterPlan::RaisedLevels
 pub fn v_after_plan_crossover(
@@ -313,7 +306,7 @@ fn per_box_crossover(v: &VCosts, per_box: f64, shape: LeafVShape, gradients: boo
 /// One machine class's constants of the cost model per level and kind (Helmholtz CHA.7d2), in
 /// nanoseconds per counted unit at one rank per core, with q = p + 1 at the level's degree.
 ///
-/// The model of a rank's compute (review 2026-12-03, L10; docs/design/scale-out.md §6.1, Laplace's
+/// The model of a rank's compute (docs/design/scale-out.md §6.1, Laplace's
 /// [`CostModel`](crate::cost::CostModel) per level) is Σ_l Σ_k α_{l,k} c_{l,k} over the counts of
 /// [`level_counts`](crate::cost::level_counts), with constants α_{l,k} ([`LevelCosts`],
 /// [`level_costs`](Self::level_costs)) that follow the degrees and the M2L of each level
@@ -899,9 +892,8 @@ pub const TABLE_BUILD_COSTS_NEON: TableBuildCosts = TableBuildCosts {
 };
 
 /// The load factor λ of x86's builds (Helmholtz CH4.7b2a): a part built in the FMM at full threads
-/// over its one-thread [`TableBuildCosts`], the median over CH4.7b1b's FMM levels above 0.5 ms, the
-/// families pooled (18 levels on AVX-512 and AVX2, 1.02–1.71; `tetraleaf-validate/results/
-/// helmholtz-ch4-7b1b.md` §4).
+/// over its one-thread [`TableBuildCosts`]. Take the median across families after applying
+/// the level duration threshold in `tetraleaf-validate/results/helmholtz-ch4-7b1b.md` §4.
 pub const BUILD_LOAD_X86: f64 = 1.37;
 
 /// The load factor λ of NEON's builds (Helmholtz CH4.7b2a; as [`BUILD_LOAD_X86`], 23 levels,

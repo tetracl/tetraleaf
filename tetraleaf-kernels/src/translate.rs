@@ -67,8 +67,8 @@
 //! as `acc = fma(A_ik, X_kj, acc)` for k = 0, 1, …, n − 1 in turn, and stored once. The
 //! explicit `fma` pins the rounding on every backend (spikes/device-arith/REPORT.md,
 //! "Recommendation", rule 4), so the product equals a host loop
-//! `acc = x_k.mul_add(a_ik, acc)` in the same order, bit for bit (rule 6, measured by T3
-//! on Metal and the CPU runtime, which Helmholtz CHA.19 removed; CUDA holds it too). It differs from `MatrixSet::apply`, which adds each
+//! `acc = x_k.mul_add(a_ik, acc)` in the same order, bit for bit on Metal and CUDA
+//! (rule 6). It differs from `MatrixSet::apply`, which adds each
 //! unfused product into the output directly, by rounding only (≤ n u_T relative to the
 //! terms; device-path.md §9.2). Accumulating in the GEMM from a gathered copy of the
 //! output (β = 1) is rejected by the design (§6.4).

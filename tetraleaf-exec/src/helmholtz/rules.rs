@@ -1,4 +1,4 @@
-//! The Helmholtz family's constants and rule functions (Helmholtz CHA.5e; review 2026-12-03, P14):
+//! The Helmholtz family's constants and rule functions include
 //! the leaf rule of proposal §3.7 ([`D11_C_LEAF`], [`min_leaf_level`]), defined here, and the
 //! constants and rules of the submodules that define them, re-exported: the degree rules
 //! ([`degree()`], [`s7_degree`], the rules' terms), the builder's defaults and node budgets, the

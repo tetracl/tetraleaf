@@ -42,9 +42,8 @@
 //!
 //! # `unsafe`
 //!
-//! The crate's one `unsafe` module is `window` (root `CLAUDE.md`, "Working rules"), the FFI of MPI's
-//! shared windows through rsmpi's `mpi::ffi`, which has no safe window API in rsmpi 0.8.2 (the
-//! user's permission of 2026-10-10; `docs/design/node-m2l.md` §6). Every public function is safe.
+//! The only `unsafe` module, `window`, wraps MPI shared windows through `mpi::ffi`.
+//! rsmpi 0.8.2 has no safe window API (`docs/design/node-m2l.md` §6). Every public function is safe.
 
 mod window;
 

@@ -109,7 +109,7 @@
 //! ## The two FMMs
 //!
 //! The two user-facing FMMs share the plan, the drivers and the point pipeline, but their
-//! facades have different shapes (review 2026-12-06, P17):
+//! facades have different shapes.
 //!
 //! - **Laplace**: [`FmmBuilder<T>`](fmm::FmmBuilder) is generic in the scalar from
 //!   [`FmmBuilder::new`](fmm::FmmBuilder::new), and [`Fmm`](fmm::Fmm) has several evaluation
@@ -166,8 +166,8 @@
 //!
 //! None is on by default, and [`Backend::Host`](fmm::Backend::Host) stays the default
 //! backend, so the host path builds and runs exactly as without the features. The Helmholtz
-//! family's device path (f64 only, on CUDA) is documented in `helmholtz::device`; the feature
-//! `cpu` (the CubeCL CPU runtime) went with Helmholtz CHA.19. The `device` module documents Laplace's:
+//! family's device path (f32 on Metal and CUDA, f64 on CUDA) is documented in
+//! `helmholtz::device`. The `device` module documents Laplace's
 //!
 //! - **residency**: views, geometry and tables uploaded once per `Fmm`, the points
 //!   once per build, the charges once and the output once per evaluation; nothing is

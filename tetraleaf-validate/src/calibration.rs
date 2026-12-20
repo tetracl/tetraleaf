@@ -250,8 +250,7 @@ pub struct LeafSizeChoice {
     pub chosen: usize,
 }
 
-/// The leaf-size rule of Phase 3S T7 (docs/phase3s/T7-benchmarks.md, "Leaf-size
-/// default"), fixed before the study ran.
+/// The leaf-size rule of Phase 3S T7 (`T7-benchmarks.md`, "Leaf-size default").
 ///
 /// `times[i][c]` is the one-thread evaluation time at refinement target `sizes[i]` in
 /// configuration c (the cube and the Plummer sphere, p = 3 and 8, f32 and f64), and

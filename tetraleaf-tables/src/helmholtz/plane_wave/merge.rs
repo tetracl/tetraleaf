@@ -56,13 +56,13 @@
 //! degree study).
 //!
 //! Below 10⁻⁶ the level's degree is raised (Helmholtz CH6.1f, the resolving degree,
-//! `tetraleaf-validate/results/helmholtz-ch6-1f.md` §3; signed off 2026-11-09): on the pair chain
+//! `tetraleaf-validate/results/helmholtz-ch6-1f.md` §3). On the pair chain
 //! FMM3D's tables fail only on the plateau's degrees (p = 20 at 10⁻⁷, 24 at 10⁻⁸), whose
 //! multipoles' tails their waves do not resolve, and hold from a raised degree. iprec 2's
 //! own error, though (its stated error reaches 10⁻⁷), lies above Rotation's on the FMM's
 //! trees at 10⁻⁷ whatever the degree (Helmholtz CH6.1g: 1.25–6.6× on the tests' trees at
 //! degrees 24 and 32, where the pair chain's worst-case charges hid it), so the band below
-//! 10⁻⁶ takes iprec 3 (signed off 2026-11-11: "iprec 3 at max(p,28)"), at a degree that
+//! 10⁻⁶ takes iprec 3 at a degree that
 //! resolves its tail on the pair chain (p + 8: 0.02–0.93× RCR's error at 10⁻⁷, 0.01–0.17× at
 //! 10⁻⁸). A level with a quadrature runs at p_w = max(p_l, d) ([`plane_wave_degree`], d the
 //! [`resolving_degree`]):

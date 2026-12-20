@@ -1,4 +1,4 @@
-//! The scalar's precision, decided in one place (review 2026-12-14, C17; review 2026-12-06, C9).
+//! Scalar precision dispatch for the FMM.
 //!
 //! `T: SimdScalar` is f32 or f64 (tetraleaf-simd seals the trait), but a generic function cannot
 //! name `T`'s concrete type. Where a step needs it (a table store per precision, a node window of

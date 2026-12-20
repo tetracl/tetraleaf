@@ -6,7 +6,7 @@
 //! `#[inline(always)]` and cannot carry the features themselves, so each intrinsic call
 //! is an `unsafe` block; they inline into the entry points, which have them.
 //!
-//! **Inverse square root** (signed off in Phase 3S T2, spikes/p2p-simd/SPIKE_REPORT.md,
+//! **Inverse square root** (spikes/p2p-simd/SPIKE_REPORT.md,
 //! "Recommendation", item 2, and "Inverse square root, AVX2"): the estimate `vrsqrtps`,
 //! whose relative error |e₀| is at most 1.5 · 2⁻¹² (Intel Intrinsics Guide), and one
 //! polynomial correction. With y the estimate and r = 1 − x y², the exact correction
@@ -26,9 +26,8 @@
 //!   back is exact. The truncation error is about c₆ |r|⁶ ≤ 3.5e-20; y² is exact (y has
 //!   24 significant bits), so the derived bound is 1.50 u₆₄.
 //!
-//! These bounds are derived, not measured: nothing could be run on x86_64 hardware
-//! when they were chosen. The tests of `tests/rsqrt` measure them on the x86_64 leg of
-//! the `run-tests-simd` CI job. At x = 0 the estimate is +∞ and r is NaN, which the
+//! The `tests/rsqrt` suite checks these bounds on the x86_64 leg of the
+//! `run-tests-simd` CI job. At x = 0 the estimate is +∞ and r is NaN, which the
 //! mask clears. `vrsqrtps` is not architecturally defined, so results may differ
 //! between Intel and AMD CPUs in the last bits (design §5.5).
 
@@ -444,7 +443,7 @@ impl super::diagonal::ComplexSimd<f64> for Avx2 {
     }
 }
 
-/// Target vectors per P2P block in f32 (signed off in Phase 3S T2,
+/// Target vectors per P2P block in f32 (Phase 3S T2,
 /// spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 3).
 pub(crate) const K_F32: usize = 1;
 /// Target vectors per P2P block in f64 (as [`K_F32`]).
@@ -469,15 +468,12 @@ pub(crate) const HELMHOLTZ_K: usize = 1;
 /// Vectors per group of the Helmholtz P2P of several charge vectors
 /// (`arch::p2p::p2p_shared_many` with `arch::p2p::Helmholtz`; Helmholtz CH9.2b), potential only:
 /// the pair's shared values (ρ, θ, sin θ, cos θ, E) once per source and target vector for the
-/// group, two accumulators per vector. Measured by `p2p_blocks` on Kathleen (AVX2, AVX-512) and
-/// locust (NEON) at 64 and 1,728 sources, groups (4, 2), (8, 4) and (8, 8) without and with
-/// gradients, one launch each: 8 the fastest on every ISA, precision and kind but where only the
-/// gradients' setting differed (8,4 against 8,8 without gradients, the same code)
-/// (tetraleaf-validate/results/helmholtz-ch9-2.md §2).
+/// group, two accumulators per vector. See `p2p_blocks` at 64 and 1,728 sources
+/// (`tetraleaf-validate/results/helmholtz-ch9-2.md` §2).
 pub(crate) const HELMHOLTZ_VG: usize = 8;
 /// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
-/// accumulators per vector, so a group spills, and still 1.46–2.56× faster per pair than groups
-/// of 2 (as [`HELMHOLTZ_VG`]; differences far above code placement's ±5–13 %).
+/// accumulators per vector. Keeping the same group size as [`HELMHOLTZ_VG`] trades
+/// register spills for reuse of the shared pair values.
 pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 8;
 /// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`
 /// with `arch::p2p::Yukawa`; Helmholtz CH9.2b), potential only: ρ and e once per source and
@@ -487,18 +483,13 @@ pub(crate) const YUKAWA_VG: usize = 8;
 /// [`HELMHOLTZ_VG_GRADIENT`]).
 pub(crate) const YUKAWA_VG_GRADIENT: usize = 8;
 /// Target vectors per block of the P2P of several charge vectors (`arch::p2p::p2p_many_body`;
-/// Phase 6 T5), potential only: measured on one core of Kathleen's Xeon Gold 6248 (64
-/// sources and targets, m = 8 and 32, Kathleen job 604422), 1 target vector with groups of
-/// 8 vectors ran 3.9× (f32) and 4.4× (f64) faster per vector than m calls of the
-/// single-vector kernel, against 3.4× and 4.5× with 2 and 8 (but slower in absolute time),
-/// 2.8× and 2.9× with 1 and 4, and 1.8× and 1.6× with 1 and 2.
+/// Phase 6 T5), potential only. One target vector shares distances across eight charge
+/// vectors (Xeon Gold 6248, 64 sources and targets, m = 8 and 32, job 604422).
 pub(crate) const MANY_K: usize = 1;
 /// Vectors per group of the P2P of several charge vectors, potential only (as [`MANY_K`]).
 pub(crate) const MANY_VG: usize = 8;
-/// Target vectors per block with gradients: 1 target vector with groups of 4 vectors
-/// measured 1.5× (f32) and 1.9× (f64) faster per vector, against 1.4× with groups of 2
-/// and 1.0× with 1 (16 accumulators per group in 16 vector registers spill, but less than
-/// the shared work saves).
+/// Target vectors per block with gradients. Four charge vectors need 16 accumulators,
+/// so the group spills on AVX2 but shares distance work across all four vectors.
 pub(crate) const MANY_K_GRADIENT: usize = 1;
 /// Vectors per group with gradients (as [`MANY_K_GRADIENT`]).
 pub(crate) const MANY_VG_GRADIENT: usize = 4;

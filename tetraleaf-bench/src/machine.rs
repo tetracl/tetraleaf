@@ -216,7 +216,7 @@ pub fn utc(seconds: u64) -> (String, String) {
     )
 }
 
-/// The proleptic Gregorian date of the day `days` after 1970-01-01 (H. Hinnant's
+/// The proleptic Gregorian date `days` days after the Unix epoch (H. Hinnant's
 /// `civil_from_days`).
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;

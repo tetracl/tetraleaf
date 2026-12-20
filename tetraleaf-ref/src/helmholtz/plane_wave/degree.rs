@@ -56,7 +56,7 @@
 //! against the kernel: [`Quadrature::kernel_error`] then measures the degree's own
 //! truncation as well). [`Quadrature::shortfall`] says where it stops short of ε on the
 //! samples. Everything is f64 and a function of κ, ε and p only (proposal §2, constraint
-//! 9). The rule is slower than [`generate`](super::generate), seconds per κ in release.
+//! 9). Use [`generate`](super::generate) for the kernel-based rule.
 
 use core::f64::consts::{SQRT_2, TAU};
 

@@ -116,7 +116,7 @@ impl<T: DeviceScalar> DeviceOperator<T> {
         Ok(operator)
     }
 
-    /// The host phase of [`new`](Self::new) (review 2026-12-06, C2): the plan's columns, the
+    /// The host phase of [`new`](Self::new) prepares the plan's columns, the
     /// tables (the host's, or built or loaded into `held`), the placement, the GEMM choices,
     /// the plans' sizes, the exchanges' columns and the memory check, before anything is
     /// allocated on `device` (only its info, precisions and memory are read).

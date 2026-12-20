@@ -1,6 +1,5 @@
-//! Helpers the kernel modules share: a slot's degree and the multiplication by a power of i
-//! (review 2026-12-16, L17; the f64 check went at Helmholtz CH7.7, the kernels call
-//! `Device::require`). The relative frames of leaves are `frame`'s.
+//! Shared helpers for slot degrees and multiplication by powers of i. Kernels check
+//! precision with `Device::require` and obtain relative leaf frames from `frame`.
 
 use cubecl::prelude::*;
 

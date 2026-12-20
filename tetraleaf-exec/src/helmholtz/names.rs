@@ -1,8 +1,5 @@
-//! The words of the Helmholtz setting enums (Helmholtz CHA.5d): `FromStr` for each setting the
-//! harness names on a command line, and `Display` for those that had none. Every `FromStr` parses
-//! the type's `Display` form, so `s.to_string().parse()` gives `s` back, and the harness's words
-//! (review 2026-12-03, P15: the setting enums were parsed by hand in each example). The `Display`
-//! impls that predate this module stay beside their types (`fmm.rs`).
+//! Command-line names for Helmholtz settings. Each `FromStr` accepts both the harness
+//! spelling and the type's `Display` form, so `s.to_string().parse()` recovers `s`.
 //!
 //! A new setting enum gets its `Display` and `FromStr` here. The types of other crates or of
 //! Laplace's paths (`MultipoleBuffers`, `MultipoleRouting`, `PlaneWaveSplit`, `SourceType`,

@@ -1,10 +1,8 @@
-//! The degree p_l of each level of a Helmholtz FMM (Helmholtz CH3.1a, calibrated in CH3.3,
-//! its high-frequency branch refitted in CH4.3c2 and on the worst density in CH4.3c3, one degree
-//! added to it in CH4.8b; docs/design/helmholtz-fmm-proposal.md §3.5; spike S7,
-//! `spikes/truncation/SPIKE_REPORT.md` §3 and §8, question 1, signed off on 2026-10-29;
+//! Per-level Helmholtz degree p_l (docs/design/helmholtz-fmm-proposal.md §3.5).
+//! The calibration references include spike S7 (`spikes/truncation/SPIKE_REPORT.md` §3 and §8) and
 //! `tetraleaf-validate/results/helmholtz-ch3-3.md`,
 //! `tetraleaf-validate/results/helmholtz-ch4-3c2.md`, `tetraleaf-validate/results/helmholtz-ch4-3c3.md`,
-//! `tetraleaf-validate/results/helmholtz-ch4-8a.md`, `tetraleaf-validate/results/helmholtz-ch4-8b.md`).
+//! `tetraleaf-validate/results/helmholtz-ch4-8a.md`, `tetraleaf-validate/results/helmholtz-ch4-8b.md`.
 //!
 //! The degrees are a setting of the FMM, [`Degrees`]: by default a rule at a tolerance ε,
 //! or degrees named per level, which tests and the calibration use. The rule is
@@ -27,7 +25,7 @@
 //! 108 and 216 on W1 and the cube (CH4.3c2), and with W1's constant density at x = 6.8–216
 //! (CH4.3c3); the rule is at least every measured degree.
 //! That is the range the rule is measured on, D1's 10⁻⁸ ≤ ε ≤ 10⁻³
-//! (Helmholtz CH4.0c, review 2026-11-12 M6); outside it the rule is an extrapolation. Below
+//! (Helmholtz CH4.0c). Outside it the rule is an extrapolation. Below
 //! 10⁻⁸ the constant density on W1 at kD = 100 misses ε in ℓ2, 1.5× at 10⁻⁹ and 3.4× at
 //! 10⁻¹⁰, all from level 2 on the high-frequency branch (CH4.0b, report §4), although the
 //! plateau alone was scanned to 10⁻¹⁰.
@@ -39,7 +37,7 @@
 //! about ε/10 at 10⁻³ and 10⁻⁶ and ε/30 to ε/100 at 10⁻⁸ on W1.
 //!
 //! S7's closed form, [`s7_degree`], max(⌈6 log₁₀(1/ε)⌉ − 2, ⌈x + (ln 1/ε)^{2/3} x^{1/3}⌉),
-//! was the default before CH3.3. It is the per-pair worst case (the worst of the 316
+//! gives the per-pair worst case (the worst of the 316
 //! offsets and three placements, potential and gradient, per-pair relative ℓ2 norm, margin
 //! ε/2). As a formula it lies at or above the calibrated rule (CH3.3's report compared them
 //! for 10⁻¹⁸ ≤ ε ≤ 10⁻¹, the tests for 10⁻¹⁰ ≤ ε ≤ 10⁻³ and x ≤ 304), a comparison of two
@@ -47,67 +45,31 @@
 //! at low frequency (34 against 15 at ε = 10⁻⁶), where the full FMM's errors lay 10³ to 10⁶
 //! below ε (CH3.1c).
 //!
-//! The high-frequency branch is CH4.3c3's refit ([`DegreeRule::CH4_3C3`], before the
-//! margin): the shape x + e(ε) x^{1/3} + d of CH3.3's, the excess e(ε) given a term linear in L and a constant
-//! beside C (ln 1/ε)^{2/3} (CH4.3c2), fitted as the least total excess that covers every
-//! measured degree: CH3.3's level scans, CH4.3c2's at x = 27–216 (W1 at kD = 250 and 500, the
-//! cube at kD = 250, 500 and 1000, random charges) and CH4.3c3's with W1's constant density at
-//! x = 6.8–216 (kD = 250, 500 and 1000), whose boxes' errors add coherently, so that the worst
-//! density is among the points. It is capped by x + 0.82 (ln 1/ε)^{2/3} x^{1/3}, CH3.3's
-//! branch ([`DegreeRule::CH3_3`]) with the least coefficient that admits a covering fit: the
-//! constant density needs one degree above CH3.3's rule at x = 13.5 and 10⁻⁸. CH4.3c2's rule
-//! ([`DegreeRule::CH4_3C2`], the random-charge fit raised by 2 by hand, capped by CH3.3's
-//! branch) missed four of the constant density's degrees by one (x = 216 at 10⁻³ and 10⁻⁷,
-//! x = 13.5 at 10⁻⁸) and over-resolved others by up to 2. Against it the refit is 0–2 degrees
-//! lower at x ≤ 150, but one higher at x = 8–21 and ε ≤ 2 · 10⁻⁷ (x = 13.5 at 10⁻⁸ among them),
-//! and −1 to +2 beyond x = 150. Spike S7's per-pair worst
-//! case and the FMM's errors under it are CH4.3c3's report's. Beyond x = 216 it is an
-//! extrapolation. The excess is taken at least 0 (outside the measured range, above about
-//! ε = 2 · 10⁻³).
+//! The high-frequency branch fits x + e(ε) x^{1/3} + d to the level scans for random charges
+//! and constant density (CH3.3, CH4.3c2 and CH4.3c3). The fit minimises total excess subject
+//! to covering every measured degree. The cap uses the smallest coefficient that permits
+//! such a fit. Constant density at x = 13.5 and ε = 10⁻⁸ constrains it. The excess e is
+//! clamped at zero for loose tolerances. Values beyond x = 216 are extrapolations.
 //!
-//! The margin (Helmholtz CH4.8b, signed off at CH4.8a on #260, 2026-11-24): the branch above,
-//! [`DegreeRule::CH4_3C3`], the default until CH4.8b, left W2 with the constant density (a dense
-//! polar cap against a face of the root cube, its boxes' errors adding coherently over many levels)
-//! outside ε in ℓ2 at kD = 500 (∇φ 1.28 ε at 10⁻³, 1.03 ε at 10⁻⁴) and its worst box above 100 ε
-//! (101–166 ε at 10⁻⁶ to 10⁻⁸), the level scans having been made one level at a time on W1's
-//! sphere. One degree more on every level of the branch (CH4.8a's `h1`) brought W2 within 0.48 ε
-//! and 76.3 ε at all six ε at about 1.02× the time; CH4.8b verified it over W1–W3 with the
-//! constant density at kD = 10–500 and over CH4.4a's random charges. The plateau is unchanged:
-//! where the branch with its margin lies below it, the degree is the plateau's. As measured in
-//! CH4.8a `h1` was the branch with d = 3 and no cap; it differs from the margin after the cap
-//! only at isolated points where the cap binds (within x = 7.1–13.5 and ε ≤ 2 · 10⁻⁷; on the
-//! tests' grid four points, x = 8.7–11.3), by one degree, below the waves' resolving degree p_w
-//! there; at the levels of CH4.8a's trees the two never differ.
+//! Errors on the dense polar cap of W2 can add coherently across levels. The rule adds one
+//! degree to the capped branch before taking the maximum with the plateau (CH4.8b). Adding
+//! it before the cap instead can lose a degree where the cap binds at x = 7.1–13.5 and
+//! ε ≤ 2 · 10⁻⁷ (CH4.8a, `h1`).
 //!
-//! Complex k took Re(k) a until Helmholtz CH5.1b ([`DegreeRule::CH2_3D2`]), provisionally: S7
-//! found η = Im k / Re k = 0.1 within 10 degrees of real k. CH5.1b
-//! (`tetraleaf-validate/results/helmholtz-ch5-1b.md`) found the constant density's ∇φ outside ε
-//! under damping on every tree and machine class (up to 49.8 ε and a 3,310 ε box), from the fine
-//! low-frequency levels' degrees (k a ≲ 16), which need 10–100× in ε from Im kD ≈ 10 on, a need
-//! that does not grow with Im k. CH5.1b's default (signed off at CH5.1b, [`DegreeRule::CH5_1B`]
-//! since CH5.4b2) takes every complex-k level at the rule p(Re(k) a, ε_l) at the tolerance of its own complex-k
-//! term [`CH5_1B_COMPLEX`] (c = 12, c₂ = 0.10, F = 100; [`ComplexTerm`], [`ComplexDegrees::Scaled`]),
-//! which the waves' quadrature reads too: 0 of 1,980 runs outside target on AVX-512, AVX2 and NEON.
-//! [`ComplexDegrees`] keeps the alternatives CH5.1b measured: the rule's Yukawa term read at
-//! κ = Im k (`Larger`, `Tightened`), both short of target.
-//! The H5 gate found the term's linear ramp short of the need between its fit points Im kD 3 and 10
-//! (W1's constant density at 500 + 7i, ∇φ at 10⁻⁵: 1.10 ε on AVX-512, 1.29 ε on NEON; review
-//! 2026-12-06, M28). Helmholtz CH5.4a adds an opt-in field-norm part to [`ComplexTerm`]
-//! ([`FieldNorm`]: the scale at least min(e^{s Im(k) a₀}, n |k| a₀), the model's need
-//! min(e^{Im kD}, |k|D/2)). Helmholtz CH5.4b2 makes the model's constants the default's
-//! ([`CH5_4B_COMPLEX`], [`FieldNorm::MODEL`]: S = max(ramp, min(e^{Im kD}, |k|D/2))), together with the
-//! diagonal form's classes at the same ε_l (`DiagonalTolerance::Level`, the builder's default since
-//! CH5.4b2); CH5.1b's rule stays as [`DegreeRule::CH5_1B`]. Helmholtz CH2.3h (group D,
-//! `tetraleaf-validate/results/helmholtz-group-d.md`) drops CH5.1b's ramp ([`CH2_3H_COMPLEX`], the field-norm
-//! part alone; review 2026-12-08, A23): within target on CH5.4b2's ends and CH5.1b's grid on every class;
-//! CH5.4b2's rule stays as [`DegreeRule::CH5_4B`].
+//! For complex k, fine levels need tighter tolerances under damping. The calibrated rule
+//! uses [`CH2_3H_COMPLEX`] with [`FieldNorm::MODEL`]. The scale is at least one and follows
+//! min(e^{Im kD}, |k|D/2), so it can track exponential growth between the calibration points
+//! Im kD = 3 and 10. The degree uses p(Re(k) a, ε_l). The wave quadrature and the builder's
+//! diagonal class selection (`DiagonalTolerance::Level`) also read ε_l. See
+//! `tetraleaf-validate/results/helmholtz-ch5-1b.md` and
+//! `tetraleaf-validate/results/helmholtz-group-d.md` for the calibration and comparisons.
 //!
-//! The outputs asked (Helmholtz CH2.3h; review 2026-12-03, A17): Yukawa's term and complex k's serve ∇φ
+//! Yukawa's term and complex k's serve ∇φ
 //! (CH2.3f1: on the plateau φ stays within ε and the bound on CH2.3d2's worst trees), so a build without
 //! gradients drops both ([`PotentialDegrees::Plateau`], [`DegreeRule::for_outputs`]): Yukawa on the
 //! plateau at ε, complex k at Re(k) a and ε. Without gradients φ stays within 0.19 ε (§9.1's samples) and
 //! 16.4 ε (worst box) on CH2.3d2's worst trees, CH2.1b's cases, CH5.4b2's ends and CH5.1b's grid on AVX-512,
-//! AVX2 and NEON, the evaluation 0.867× the terms' on W1 and W3 at 10⁶.
+//! AVX2 and NEON.
 //!
 //! Trees sparser than the calibration's (Helmholtz CH2.3i, docs/helmholtz/tasks/CH2.3i.md): Yukawa's term
 //! was fitted on trees of 16 points per leaf and more (mean points per occupied leaf n̄ ≥ 3.33), whose
@@ -122,7 +84,7 @@
 //! g_c = 6, between a surface's 4 and a volume's 8).
 //!
 //! Yukawa (k = iκ) has Re(k) a = 0, so a rule without a Yukawa term puts it on the plateau on
-//! every level ([`DegreeRule::CH4_8B`], the default until Helmholtz CH2.3d2). That
+//! every level ([`DegreeRule::CH4_8B`]). That
 //! misses on the constant density (CH2.1b, CH2.1c: W1's ∇φ up to 2.84 ε at N = 10⁵ with 16 points
 //! per leaf): the plateau was calibrated where the constant density's field is the coherent sum
 //! over the whole domain, and under damping it is the sum over a ball of radius about 1/κ, so a
@@ -130,20 +92,18 @@
 //! level scans of Helmholtz CH2.3d1 (`tetraleaf-validate/results/helmholtz-ch2-3d1.md`; 1,763
 //! points over six trees, κD 10⁻²–10³) show it: on W1 with 16-point leaves the deepest level needs
 //! +2, +3, +5, +8 over the plateau at 10⁻⁶ as κD grows 10, 30, 100, 300, while random charges stay
-//! within +1 everywhere. [`DegreeRule::CH2_3D1`] adds the [`YukawaTerm`]: on Yukawa the plateau
-//! at ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5, c₂ = 0.15, which covers every scanned
-//! degree but the plateau's own two at c κ a₀ ≤ 1. Helmholtz CH2.3d2
-//! (`tetraleaf-validate/results/helmholtz-ch2-3d2.md`: W2 at a fixed N, its cap refined 100×, the
-//! box measure, a large named domain) lowered c₂ to 0.10 ([`CH2_3D2_YUKAWA`]: the worst box of W1's
-//! constant density with 16-point leaves, 103.5–122 ε at κD = 300–500, 10⁻⁸, lay on a level the
-//! damping had loosened) and made the term the default, so [`Degrees::resolve`] reads the domain's
-//! circumradius a₀ on Yukawa; [`degree`], which has no domain, stays the default at x = Re(k) a, the plateau on
-//! Yukawa.
+//! within +1 everywhere. The calibrated [`YukawaTerm`] evaluates the plateau at
+//! ε min(1, exp(c₂ κ a) / max(1, c κ a₀)), c = 0.5 and c₂ = 0.10 ([`CH2_3D2_YUKAWA`]).
+//! The damping coefficient limits how far the rule relaxes the tolerance on the worst
+//! boxes of W1 with constant density (`tetraleaf-validate/results/helmholtz-ch2-3d2.md`).
+//! [`Degrees::resolve`] reads the domain circumradius a₀. The domain-free [`degree`]
+//! uses the plateau at the requested tolerance for Yukawa.
 //!
 //! Levels 0 and 1 get degree 0 under the rule: no V list lies above level 2, no X list
 //! reaches a box on them and no W list holds one, so nothing reads their expansions; their
 //! multipoles are only formed by M2M and their locals only passed down by L2L, as zeros.
-//! The degrees depend on k, the domain and ε only (proposal §2, constraint 9).
+//! For fixed settings these choices depend on global inputs, independently of the partition
+//! (proposal §2, constraint 9).
 //!
 //! ```
 //! use tetraleaf_exec::geometry::Domain;
@@ -515,7 +475,7 @@ impl ComplexDegrees {
 /// studies found the constant density's ∇φ needing about the same tightening at every Im kD from 10
 /// to 300 on W1, where Yukawa's scale grows with Im k. The ramp is linear in Im kD where the need is
 /// exponential up to a cap that grows with |k|D, so alone it misses ε in a window (Im kD ≈ 5–9 at
-/// Re kD ≥ 300; review 2026-12-06, M28); the field-norm part follows the need,
+/// Re kD ≥ 300). The field-norm part follows the need,
 /// [`FieldNorm`]'s model. ε_l ≤ ε, ε_l = ε at Im k = 0, and ε_l is ε times a factor of k and the
 /// radii, so the degree never falls as ε falls; a field-norm part only lowers ε_l.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -533,7 +493,7 @@ pub struct ComplexTerm {
 
 impl ComplexTerm {
     /// The term without CH5.1b's ramp (its cap F = 1, so the ramp's part of the scale is 1): with a
-    /// [`FieldNorm`] the scale is the field-norm part alone (Helmholtz CH2.3h, review 2026-12-08, A23),
+    /// [`FieldNorm`] the scale is the field-norm part alone (Helmholtz CH2.3h),
     /// without one ε_l = ε min(1, exp(c₂ Im(k) a)) = ε.
     pub const fn without_ramp(self) -> Self {
         Self { cap: 1.0, ..self }
@@ -556,7 +516,7 @@ impl ComplexTerm {
 }
 
 /// The field-norm part of a complex-k term (Helmholtz CH5.4a, docs/helmholtz/tasks/CH5.4a.md):
-/// min(exp(s Im(k) a₀), n |k| a₀). The model (review 2026-12-06, M28; proposal §3.5): for the unit
+/// min(exp(s Im(k) a₀), n |k| a₀). In the model (proposal §3.5), for a unit
 /// density on a sphere of radius R = D/2 the mean normal ∇φ at the surface is e^{2ix}/2 −
 /// sin x e^{ix}/x at x = kR, about 1/2 for real k and about e^{−Im kD}/2 plus a floor 1/(|k|D) under
 /// damping, so an unchanged absolute truncation error needs ε tightened by about min(e^{Im kD},
@@ -618,7 +578,7 @@ pub const CH5_1B_COMPLEX: ComplexTerm = ComplexTerm {
     ..CH5_4B_COMPLEX
 };
 
-/// CH5.4b2's complex-k term, the default's until Helmholtz CH2.3h ([`DegreeRule::CH5_4B`], `ComplexDegrees::Scaled`;
+/// Complex-k term of [`DegreeRule::CH5_4B`] (`ComplexDegrees::Scaled`,
 /// Helmholtz CH5.4a, CH5.4b1 and CH5.4b2, `tetraleaf-validate/results/helmholtz-ch5-4b1.md` and
 /// `helmholtz-ch5-4b2.md`): [`CH5_1B_COMPLEX`]'s
 /// ramp with the model's field-norm part [`FieldNorm::MODEL`] (s = 2/√3, n = 1/√3), so the scale is
@@ -634,7 +594,7 @@ pub const CH5_4B_COMPLEX: ComplexTerm = ComplexTerm {
     norm: Some(FieldNorm::MODEL),
 };
 
-/// The default's complex-k term since Helmholtz CH2.3h (review 2026-12-08, A23;
+/// The calibrated complex-k term (Helmholtz CH2.3h,
 /// `tetraleaf-validate/results/helmholtz-group-d.md`, docs/helmholtz/tasks/group-d.md, D-2): [`CH5_4B_COMPLEX`]
 /// without CH5.1b's ramp ([`ComplexTerm::without_ramp`]), so the scale is the model's field-norm part
 /// alone, min(e^{Im kD}, |k|D/2) at least 1, where the ramp tightened 10.4× at Im kD ≈ 1 against a
@@ -781,7 +741,7 @@ impl TreeShape {
     }
 }
 
-/// The default's factor on sparse trees until Helmholtz CH2.3k ([`DegreeRule::CH2_3I`]; Helmholtz CH2.3i,
+/// Sparse-tree factor of [`DegreeRule::CH2_3I`] (Helmholtz CH2.3i,
 /// `tetraleaf-validate/results/helmholtz-ch2-3i.md`): n_c = 3.3, the least n̄ of the term's calibration
 /// trees (W3 at 10⁵ with 16 points per leaf, 3.33), and β = 2.5, which puts W1 at 10⁵ with 2 points per
 /// leaf (n̄ = 1.31) at a factor of 10.1, where the measured need on the constant density at κD = 1000 was
@@ -803,7 +763,7 @@ pub const CH2_3K_SPARSE: SparseLeaves = SparseLeaves {
 
 impl DegreeRule {
     /// The default rule, calibrated in the full FMM (module documentation), every field a literal
-    /// (Helmholtz CHA.5a; review 2026-12-08, P18):
+    /// (Helmholtz CHA.5a).
     /// - the plateau γ = 0.30, α = 0.25, β = 2.60 (Helmholtz CH3.3,
     ///   `tetraleaf-validate/results/helmholtz-ch3-3.md`);
     /// - the high-frequency branch C = 2.00, a = −0.55, b = −4.66, d = 2, capped by

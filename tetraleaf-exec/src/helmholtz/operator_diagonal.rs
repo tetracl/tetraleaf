@@ -59,11 +59,10 @@
 //! ([`with_diagonal_sources`]); without them, and for the slots of a level's boxes, the first
 //! level call of the largest level grows the buffer once.
 //!
-//! The levels depend on the budget per rank, the node's over the ranks per node, as the dense
-//! tables' did before Helmholtz CH8.0b (under `NodeTables::PerNode` the conversions' part no
-//! longer does, CH8.0c1, nor the signatures', CH8.0c2a): where the budget binds, a level may take
-//! the diagonal form at one rank per node and not at many, so the output on P ranks is the
-//! one-rank FMM's bit for bit where the levels taken agree (always, where no level falls back).
+//! Each rank's scratch must fit its share of the node budget. Shared conversions and
+//! shared source signatures count once against the full node budget. When scratch space
+//! is tight, increasing the ranks per node can therefore change the selected levels.
+//! For the same levels the P-rank result matches the one-rank result bit for bit.
 //!
 //! The pair body ([`PairOperator`](tetraleaf_plan::operator::PairOperator)) takes a diagonal
 //! offset by S → F of the source, the pair and F → R of the pair alone: the level call to
@@ -507,9 +506,8 @@ pub enum WaveLevelChoice {
 /// ([`diagonal_beats_plane_waves`] at `p_w`), and then the cheaper of the form and RCR
 /// ([`diagonal_beats_rcr`], a tie to RCR). RCR never competes with the waves alone: at the
 /// resolving degree on sparse W1 levels RCR's constant (fitted at the degrees given)
-/// under-predicts RCR: where a rule of three took RCR it ran 1.07–1.52× the waves on three levels
-/// and won on four, 0.47 s lost against 0.11 s gained (tetraleaf-validate/results/helmholtz-ch4-3b2a.md). A function of its arguments alone
-/// (constraint 9).
+/// under-predicts RCR (`tetraleaf-validate/results/helmholtz-ch4-3b2a.md`). The choice depends
+/// only on its arguments (constraint 9).
 pub fn wave_level_choice(
     costs: &DiagonalCosts,
     p_w: usize,

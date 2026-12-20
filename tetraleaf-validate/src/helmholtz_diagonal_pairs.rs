@@ -54,8 +54,8 @@
 //!   asks: ε_l ≥ ε / 100);
 //! - [`Set::W1`]: the FMM's levels on CH5.1a's damped W1 grid, Re kD ∈ [`W1_RE`] × Im kD ∈ [`W1_IM`], the
 //!   domain the unit cube (a₀ = √3/2), levels l ≥ 2 with k a_l = Re kD √3 / 2^{l+1} ≥ [`MIN_KA`], D1's six
-//!   ε, the degrees `DegreeRule::CH5_1B.degree_for` (CH5.1b's complex-k term, the default's when the set
-//!   was made; named since Helmholtz CH5.4b2 changed the default, so that CH5.1c1's units repeat).
+//!   ε, the degrees `DegreeRule::CH5_1B.degree_for` to reproduce CH5.1c1's units independently
+//!   of the builder's default.
 //!
 //! In both a level is kept only where the default pruning (θ_D = [`DEFAULT_PRUNING_THRESHOLD`]) keeps it
 //! at ε with its leaves one level below, the least pruning any tree gives it ([`pruned`]); the

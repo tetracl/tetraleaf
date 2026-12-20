@@ -1,5 +1,5 @@
-//! One copy per node of the matrix M2L families' tables (Helmholtz CH8.0b), of the diagonal form's
-//! (Helmholtz CH8.0c1) and of the RCR tables (Helmholtz CH8.0c3; `docs/design/node-tables.md`).
+//! Node sharing for matrix, diagonal, RCR and exponential M2L tables
+//! (`docs/design/node-tables.md`).
 //!
 //! Under [`NodeTables::PerNode`] each family with chosen levels (Dense, Batched, Classes) is built once
 //! per node: the node's leader (its rank 0, `tetraleaf_node::Node`) builds the family as under
@@ -12,14 +12,15 @@
 //!
 //! The diagonal form's tables (Helmholtz CH8.0c1, [`diagonal_per_node`]) the same way: every rank
 //! chooses the levels and their classes alike (`diagonal::choose`, from agreed inputs), the node's
-//! ranks build the chosen levels (each a share since CH8.0c2b, "The parallel fill"), one window of
+//! ranks split the chosen levels' work ("The parallel fill"), one window of
 //! complex values holds every level's classes' transfer functions and one of real values the distinct
 //! conversions (by degree and power scale), and every rank makes its levels from them
 //! (`DiagonalM2l::from_shared`, `Conversions::from_shared`), with the φ step's plans its own.
 //!
-//! The exponential M2L uses the leader fill for all levels with V pairs.
-//! Its node values, angles and scalar tables occupy three typed windows.
-//! Each rank recovers the block offsets from the leader's counts.
+//! When `same_waves` confirms a common layout, the leader builds the exponential M2L
+//! tables for levels with V pairs. Three typed windows hold node values, angles and
+//! scalars. Ranks reconstruct block offsets from the leader’s counts. If layouts differ,
+//! each rank builds its own tables.
 //!
 //! # The parallel fill
 //!

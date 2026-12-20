@@ -1,5 +1,4 @@
-//! The entry points of every vector ISA, written once (Helmholtz CHA.12; review 2026-11-19,
-//! L5): [`isa_entries`] generates, in the module of an ISA, every `#[target_feature]` entry
+//! [`isa_entries`] generates, in the module of each vector ISA, every `#[target_feature]` entry
 //! point of the crate's kernels for that ISA's token and features.
 //!
 //! Each entry point is `#[inline(never)]`, so that the dispatch in `arch/mod.rs` stays one call

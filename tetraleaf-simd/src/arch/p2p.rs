@@ -1,7 +1,7 @@
 //! The P2P kernel body, written once over the vector layer [`Simd`]
 //! (docs/design/simd-p2p.md §4.1, §4.2 and §4.5).
 //!
-//! **Loop order: targets in lanes** (signed off in Phase 3S T2,
+//! **Targets in lanes** (Phase 3S T2,
 //! spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 1). Each lane holds one
 //! target; a block holds K vectors of W targets. For each block the body loads the
 //! targets, the potentials and, with gradients, the gradients into registers, then
@@ -1160,14 +1160,11 @@ fn block_many<T: SimdScalar, S: Simd<T>, const KB: usize, const VG: usize, const
     }
 }
 
-/// [`block_many`] on AVX-512, its set-up in loops, not closures through
-/// `core::array::from_fn`, which LLVM kept out of line there, every load an intrinsic called
-/// (Helmholtz CHA.24; crate CLAUDE.md, "Inlining check"): the loops 0.09–0.27× of a call faster
-/// at 64 sources, 0.55–1.34× at 8. The source loop and the stores are [`block_many`]'s, operation for
-/// operation (the same bits; `src/arch/tests.rs` checks every K and group). Elsewhere
-/// `block_many` keeps its closures: NEON calls nothing out of line and the loops cost its
-/// source loops 14–18 % with gradients, AVX2's 2–4.5 % at 1,728 sources (CHA.24's runs,
-/// tetraleaf-validate/results/helmholtz-cha-24.md); a copy keeps their code `main`'s.
+/// AVX-512 variant of [`block_many`]. Explicit setup loops keep the loads inlined
+/// across the target-feature boundary. Other ISAs use `core::array::from_fn`.
+/// The source loop and stores use the same operations in the same order. `src/arch/tests.rs`
+/// checks every K and group for bit identity. See the inlining check in `NOTES.md` and
+/// `tetraleaf-validate/results/helmholtz-cha-24.md`.
 #[inline(always)]
 #[expect(
     clippy::too_many_arguments,

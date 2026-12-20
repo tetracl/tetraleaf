@@ -5,7 +5,7 @@
 //! by parents or by child over the pool. The arithmetic is the kernel's ([`PlaneKernel`], a
 //! type parameter fixed at compile time, so no dispatch is added below the level call).
 //!
-//! Per parent, as both operators ran it before CHA.6a: its computed children (those with a V
+//! For each parent, its computed children (those with a V
 //! row) name the sources of their V pairs by slot (the parent's 216 slots, `slot_of`); per
 //! direction of the frame (up, then down) every accumulator whose mask holds a child served
 //! sums its slots present in ascending order, from zero ([`PlaneKernel::merge_source`],

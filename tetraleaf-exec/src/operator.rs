@@ -226,12 +226,8 @@
 //! scratch buffer, the order of the near list and one kernel call per (target leaf,
 //! source leaf) pair stay those of Phase 3. Every kernel adds each target's sources in
 //! input order into the output (chunk invariance), so the per-pair and batched paths
-//! agree bit for bit for every choice. One call per target leaf over its whole gathered
-//! near field gives the same bits too, but was measured in Phase 3S T6 at 1–6% faster on
-//! the leaf stage (NEON, the uniform level-4 tree of C3.2 at p = 3 and 8, f32 and f64,
-//! with and without gradients; above 5% only for f32 with gradients at p = 3, in one of
-//! two runs), short of the 5% that would justify its buffer and copy, so calls stay per
-//! source leaf.
+//! agree bit for bit for every choice. Calling once per source leaf avoids a separate
+//! gather buffer and copy for the whole near field (Phase 3S T6).
 //!
 //! Reproducibility (docs/design/simd-p2p.md §5.5): for one machine, ISA and build the
 //! output is bit-identical from run to run, for every thread count and between the

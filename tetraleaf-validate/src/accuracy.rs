@@ -59,8 +59,7 @@
 //! [`sweep_sources`] (Phase 6 T8, C6.4) runs the same chains for point dipoles, or a
 //! charge and a dipole at every source (CONVENTIONS §3.7, "Dipole sources"), with moments
 //! uniform in [−1, 1)³: the single-translation prediction of the dipole FMM, against which
-//! the C3.2 gate for each source type is set (docs/phase6/T8-dipoles.md, signed off on
-//! 2026-10-17).
+//! the C3.2 gate for each source type is set (docs/phase6/T8-dipoles.md).
 //!
 //! # Error measure
 //!

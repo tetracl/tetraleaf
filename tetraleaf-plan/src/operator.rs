@@ -93,8 +93,7 @@
 //! That is 5 + nlevels + 2D events per evaluation, on every rank, also when a movement
 //! moves nothing: D is the same on every rank (from the replicated partition map), and on
 //! one rank D is 0 and every index list is empty (no ghost leaf, no box received, no box
-//! of the replicated top), so an operator handles one and several ranks alike. Phase 5's
-//! `ReceivedCoarse` went with the coarse gather (Phase 5S T5). Under the assigned `Global`
+//! of the replicated top), so an operator handles one and several ranks alike. Under the assigned `Global`
 //! locals (a plan rule Laplace never sets) two more per level of
 //! `Plan::global_local_levels`, max(0, D − 2) levels; the overlapped evaluation refuses that
 //! rule.

@@ -13,9 +13,7 @@
 //! §3.4): with S the own keys and the shared ancestors (the ancestors of this rank's
 //! coarse blocks, `Global`), S, every same-level neighbour of a key of S and the children
 //! of the interior ones, each with the octree's kind (a top-tree key that is not a shared
-//! ancestor is a ghost of its owner). H does not grow at fixed N/P. Phase 5S T4 also held
-//! T, every coarse block and every ancestor of one, for the coarse gather and the global
-//! pass that T5 replaced by the owned top tree; the replicated top
+//! ancestor is a ghost of its owner). H does not grow at fixed N/P. The replicated top
 //! ([`TopExchange`](super::exchange::TopExchange)) needs no slot outside H either, since
 //! no row names a key outside H.
 //!

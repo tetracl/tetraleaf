@@ -1,7 +1,5 @@
-//! The values a matrix M2L family's level holds, owned or held for the table by its caller
-//! (Helmholtz CH8.0b; `docs/design/node-tables.md` §5), and since Helmholtz CH8.0c1 the diagonal
-//! form's tables' too, since Helmholtz CH8.0c3 each part of the RCR tables
-//! ([`HelmholtzTables`](super::HelmholtzTables), "Held values").
+//! Owned and caller-held values for matrix, diagonal, RCR and plane-wave tables
+//! (`docs/design/node-tables.md` §5, [`HelmholtzTables`](super::HelmholtzTables), "Held values").
 //!
 //! [`DenseM2l`](super::dense::DenseM2l), [`BatchedM2l`](super::batched::BatchedM2l) and
 //! [`ClassM2l`](super::classes::ClassM2l) hold each level's matrices, the diagonal form's
@@ -9,8 +7,8 @@
 //! [`Conversions`](super::diagonal::Conversions) their Legendre and φ tables, as [`SharedValues`]: an
 //! `Arc<Vec<T>>` (what their builds make, shared with the [`TableStore`](super::store::TableStore)), or
 //! a caller's [`ValuesHolder`], which hands out the same values from memory this crate does not own: in
-//! tetraleaf-exec a range of a window of MPI's shared memory that one rank of a node filled and every
-//! rank of the node reads (`tetraleaf-node`). This crate stays free of MPI: it sees the holder only
+//! tetraleaf-exec this can be a shared MPI window filled by a leader or by cooperating
+//! ranks (`tetraleaf-node`). This crate stays free of MPI and sees the holder only
 //! through the trait.
 //!
 //! A table made by a family's `from_shared` reads its values through `Deref` exactly as a built table

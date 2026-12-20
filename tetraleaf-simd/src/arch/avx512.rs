@@ -473,23 +473,18 @@ pub(crate) const YUKAWA_K: usize = 1;
 /// Target vectors per block of the Helmholtz P2P (`arch::p2p::p2p_skeleton` with
 /// `arch::p2p::Helmholtz`; Helmholtz CH3.4b), both precisions, every charge kind and damping,
 /// potential only and with gradients: one, as `YUKAWA_K` (the sine and cosine's and the
-/// exponential's constants take most of the registers), measured on Kathleen against two
-/// (Helmholtz CH3.4b, `spikes/p2p-simd`'s `helmholtz`; the report
-/// `tetraleaf-validate/results/helmholtz-ch3-4b.md` §5.3): two give 0.97–1.00 of one's pairs per
-/// second (geometric means).
+/// exponential's constants take most of the registers). See `spikes/p2p-simd`'s
+/// `helmholtz` and `tetraleaf-validate/results/helmholtz-ch3-4b.md` §5.3.
 pub(crate) const HELMHOLTZ_K: usize = 1;
 /// Vectors per group of the Helmholtz P2P of several charge vectors
 /// (`arch::p2p::p2p_shared_many` with `arch::p2p::Helmholtz`; Helmholtz CH9.2b), potential only:
 /// the pair's shared values (ρ, θ, sin θ, cos θ, E) once per source and target vector for the
-/// group, two accumulators per vector. Measured by `p2p_blocks` on Kathleen (AVX2, AVX-512) and
-/// locust (NEON) at 64 and 1,728 sources, groups (4, 2), (8, 4) and (8, 8) without and with
-/// gradients, one launch each: 8 the fastest on every ISA, precision and kind but where only the
-/// gradients' setting differed (8,4 against 8,8 without gradients, the same code)
-/// (tetraleaf-validate/results/helmholtz-ch9-2.md §2).
+/// group, two accumulators per vector. See `p2p_blocks` at 64 and 1,728 sources
+/// (`tetraleaf-validate/results/helmholtz-ch9-2.md` §2).
 pub(crate) const HELMHOLTZ_VG: usize = 8;
 /// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
-/// accumulators per vector, so a group spills, and still 1.46–2.56× faster per pair than groups
-/// of 2 (as [`HELMHOLTZ_VG`]; differences far above code placement's ±5–13 %).
+/// accumulators per vector. Keeping the same group size as [`HELMHOLTZ_VG`] trades
+/// register spills for reuse of the shared pair values.
 pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 8;
 /// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`
 /// with `arch::p2p::Yukawa`; Helmholtz CH9.2b), potential only: ρ and e once per source and
@@ -510,9 +505,7 @@ pub(crate) const MANY_K_GRADIENT: usize = 1;
 pub(crate) const MANY_VG_GRADIENT: usize = 4;
 /// Row vectors per block of the column-accumulation kernel in f32 (`arch::matrix`): 32
 /// vector registers hold 4 × 4 accumulators (f32: 64 rows; f64: 32 rows), 4 of A and the
-/// broadcast. Measured inside the FMM on one core of Kathleen (the N = 10⁶ cube,
-/// `Batched`, Kathleen job 604543): R = 4 against 2 took the downward pass from 2.90 to
-/// 2.50 s at f64 p = 8 and from 1.35 to 1.21 s at f32 p = 8, and left p = 6 within 6 %.
+/// broadcast (Phase 6 T6, `Batched`, N = 10⁶ cube, job 604543).
 pub(crate) const MATRIX_ROWS_F32: usize = 4;
 /// Row vectors per block of the column-accumulation kernel in f64 (as
 /// [`MATRIX_ROWS_F32`]).

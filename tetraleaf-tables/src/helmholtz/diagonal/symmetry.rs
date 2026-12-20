@@ -1,5 +1,5 @@
 //! The reflection classes of `tetraleaf_ref::helmholtz::diagonal` as elements of the cube's group
-//! (review 2026-11-19, C5; Helmholtz CH4.1b).
+//! (Helmholtz CH4.1b).
 //!
 //! The diagonal form groups the 316 M2L offsets into 34 classes under the 16 symmetries that
 //! flip x, y and z and swap x and y (`tetraleaf_ref::helmholtz::diagonal::{classes, Symmetry}`,

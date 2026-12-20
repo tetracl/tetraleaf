@@ -2,8 +2,7 @@
 //! CH2.1d3c2): the decision per V pair or per (parent, source) ([`v_rule`], [`v_group`]),
 //! the leaves and V entries of the raised levels before the plan ([`leaf_v_shapes`]), every
 //! computed box's V rows before the plan ([`predicted_v_shapes`], Helmholtz CH2.1d3c3) and the
-//! operator's buffer sizes from a plan ([`PlanBuffers`]). Crate-private; moved out of the `fmm`
-//! module at Helmholtz CHA.7a1 (review 2026-12-03, C12), unchanged.
+//! operator's buffer sizes from a plan ([`PlanBuffers`]).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};

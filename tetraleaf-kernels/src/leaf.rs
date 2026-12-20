@@ -89,8 +89,7 @@
 //! | --- | --- | --- | --- |
 //! | [`Cube`](LeafLayout::Cube) | Metal (64 units), CUDA (32 units) | one cube of U units per box; unit c owns the coefficient slots c, c + U, …; the points in tiles of P: each of the first P units computes the harmonics of one point of the tile into shared memory (P (p + 1)² values and P charges), `sync_cube`, then each owner adds q_j conj(X(u_j)) for the tile's points in point order | one cube of U units per target leaf, unit u owning the targets u, u + U, …; each entry's coefficients staged once in shared memory ((p + 1)² values), `sync_cube` around each |
 //!
-//! The layout adds every output's contributions in the plan's order (the CPU runtime's
-//! layout, which kept the same order, went with the runtime at Helmholtz CHA.19). P, U and p are
+//! The layout adds each output's contributions in plan order. P, U and p are
 //! comptime, so each (layout, operator, p, precision, gradients) is one compiled kernel.
 //! A row without entries, or a leaf without points, adds nothing; a call without entries
 //! launches nothing.

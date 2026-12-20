@@ -57,8 +57,7 @@
 //!
 //! A lane with r² = 0 has ρ = r = θ = 0, s = 0, c = 1 and E = 1 and adds zeros: a pair whose
 //! points coincide adds nothing. The sine, cosine and exponential are CubeCL's (`sin`, `cos`,
-//! `exp`), adopted by CH7.2b1's rule (the pair terms within the contract below on the CPU
-//! runtime, since removed, and CUDA over the whole domain; the record `docs/helmholtz/tasks/CH7.2b1.md`).
+//! `exp`). See `docs/helmholtz/tasks/CH7.2b1.md` for the pair error checks.
 //!
 //! Each target's accumulators are loaded from the output, updated term by term in the order
 //! above and stored once per target block: splitting a row into calls at any leaf boundary

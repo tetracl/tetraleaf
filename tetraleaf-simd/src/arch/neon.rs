@@ -7,12 +7,9 @@
 //! `#[inline(always)]` and cannot list it, so each intrinsic call is an `unsafe`
 //! block; the entry points list it, and the dispatch calls them in `unsafe`.
 //!
-//! **Inverse square root** (signed off in Phase 3S T2, spikes/p2p-simd/SPIKE_REPORT.md,
-//! "Recommendation", item 2): `sqrt` then a division, FSQRT and FDIV, in both
-//! precisions, not the estimate FRSQRTE with Newton steps. FSQRT and FDIV run on the
-//! divider beside the four FP pipes, which the rest of the P2P kernel keeps busy, so
-//! inside the kernel this route was faster than every estimate route that meets the
-//! contract, by 19–53% on the Apple M3 Max. Both operations are correctly rounded, so
+//! **Inverse square root** (spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 2).
+//! FSQRT followed by FDIV in both precisions uses the divider alongside the FP pipes
+//! that the rest of P2P keeps busy. Both operations are correctly rounded, so
 //! the error is at most (1 + u)^(3/2) (1 + u) − 1 ≈ 1.5 u_T relative, everywhere in the
 //! domain; the spike measured 1.50 u₃₂ (every f32 in [1, 4)) and 1.50 u₆₄ (10⁷ samples),
 //! and the tests of `tests/rsqrt` measure it again. At x = 0 it gives +∞, which the
@@ -369,7 +366,7 @@ impl super::diagonal::ComplexSimd<f64> for Neon {
     }
 }
 
-/// Target vectors per P2P block in f32 (signed off in Phase 3S T2,
+/// Target vectors per P2P block in f32 (Phase 3S T2,
 /// spikes/p2p-simd/SPIKE_REPORT.md, "Recommendation", item 3).
 pub(crate) const K_F32: usize = 2;
 /// Target vectors per P2P block in f64 (as [`K_F32`]).
@@ -381,31 +378,24 @@ pub(crate) const K_F64: usize = 4;
 pub(crate) const DIPOLE_K: usize = 2;
 /// Target vectors per block of the Yukawa P2P (`arch::p2p::p2p_skeleton` with
 /// `arch::p2p::Yukawa`; Helmholtz CH2.4b), both precisions, potential only and with
-/// gradients: measured on the M3 Max (Helmholtz CH2.4b, `spikes/p2p-simd`'s `yukawa
-/// --quick`): K = 1 against K = 2, 0.95 against 0.79 Gpairs/s in f32 and 0.34 against 0.26
-/// in f64 with gradients (K = 2 spills: the exponential's constants, 19 in f64, take most
-/// of the 32 registers), within ±4 % for the potential only.
+/// gradients. Two target vectors spill because the exponential's constants (19 in f64)
+/// take most of the 32 registers (`spikes/p2p-simd`, `yukawa --quick`).
 pub(crate) const YUKAWA_K: usize = 1;
 /// Target vectors per block of the Helmholtz P2P (`arch::p2p::p2p_skeleton` with
 /// `arch::p2p::Helmholtz`; Helmholtz CH3.4b), both precisions, every charge kind and damping,
 /// potential only and with gradients: one, as `YUKAWA_K` (the sine and cosine's and the
-/// exponential's constants take most of the registers), measured on the M6 against two
-/// (Helmholtz CH3.4b, `spikes/p2p-simd`'s `helmholtz`; the report
-/// `tetraleaf-validate/results/helmholtz-ch3-4b.md` §5.3): two are up to 1.19× slower with
-/// gradients and equal without.
+/// exponential's constants take most of the registers). See `spikes/p2p-simd`'s
+/// `helmholtz` and `tetraleaf-validate/results/helmholtz-ch3-4b.md` §5.3.
 pub(crate) const HELMHOLTZ_K: usize = 1;
 /// Vectors per group of the Helmholtz P2P of several charge vectors
 /// (`arch::p2p::p2p_shared_many` with `arch::p2p::Helmholtz`; Helmholtz CH9.2b), potential only:
 /// the pair's shared values (ρ, θ, sin θ, cos θ, E) once per source and target vector for the
-/// group, two accumulators per vector. Measured by `p2p_blocks` on Kathleen (AVX2, AVX-512) and
-/// locust (NEON) at 64 and 1,728 sources, groups (4, 2), (8, 4) and (8, 8) without and with
-/// gradients, one launch each: 8 the fastest on every ISA, precision and kind but where only the
-/// gradients' setting differed (8,4 against 8,8 without gradients, the same code)
-/// (tetraleaf-validate/results/helmholtz-ch9-2.md §2).
+/// group, two accumulators per vector. See `p2p_blocks` at 64 and 1,728 sources
+/// (`tetraleaf-validate/results/helmholtz-ch9-2.md` §2).
 pub(crate) const HELMHOLTZ_VG: usize = 8;
 /// Vectors per group of the Helmholtz P2P of several charge vectors with gradients: eight
-/// accumulators per vector, so a group spills, and still 1.46–2.56× faster per pair than groups
-/// of 2 (as [`HELMHOLTZ_VG`]; differences far above code placement's ±5–13 %).
+/// accumulators per vector. Keeping the same group size as [`HELMHOLTZ_VG`] trades
+/// register spills for reuse of the shared pair values.
 pub(crate) const HELMHOLTZ_VG_GRADIENT: usize = 8;
 /// Vectors per group of the Yukawa P2P of several charge columns (`arch::p2p::p2p_shared_many`
 /// with `arch::p2p::Yukawa`; Helmholtz CH9.2b), potential only: ρ and e once per source and
@@ -415,17 +405,13 @@ pub(crate) const YUKAWA_VG: usize = 8;
 /// [`HELMHOLTZ_VG_GRADIENT`]).
 pub(crate) const YUKAWA_VG_GRADIENT: usize = 8;
 /// Target vectors per block of the P2P of several charge vectors (`arch::p2p::p2p_many_body`;
-/// Phase 6 T5), potential only: measured on the M3 Max (64 sources and targets, m = 8 and
-/// 32), 2 target vectors with groups of 8 vectors ran 4.6× (f32) and 4.1× (f64) faster per
-/// vector than m calls of the single-vector kernel, against 4.4× and 4.0× with 1 and 8,
-/// and 3.1× and 2.8× with 2 and 4.
+/// Phase 6 T5), potential only. Two target vectors share distance work across groups
+/// of eight charge vectors (64 sources and targets, m = 8 and 32).
 pub(crate) const MANY_K: usize = 2;
 /// Vectors per group of the P2P of several charge vectors, potential only (as [`MANY_K`]).
 pub(crate) const MANY_VG: usize = 8;
-/// Target vectors per block with gradients: 1 target vector with groups of 4 vectors
-/// measured 1.8× (f32) and 1.9× (f64) faster per vector, against 1.2× with 2 and 2 and
-/// 1.4–1.5× with 1 and 2 (16 accumulators per group; 8 vectors would not fit the 32
-/// registers).
+/// Target vectors per block with gradients. One target vector and four charge vectors
+/// need 16 accumulators. Eight charge vectors would leave no registers for temporaries.
 pub(crate) const MANY_K_GRADIENT: usize = 1;
 /// Vectors per group with gradients (as [`MANY_K_GRADIENT`]).
 pub(crate) const MANY_VG_GRADIENT: usize = 4;
