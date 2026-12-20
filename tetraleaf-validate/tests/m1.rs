@@ -229,19 +229,20 @@ fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [
         && full_excess == (full - eps).max(0.)
 }
 
-// CONVENTIONS §3.15. At u = (0,0,1) the angular average is exact
-// for any count. Check the radial part of the reported limitation
-// directly against a unit charge, independently of the saved FMM rows.
+// CONVENTIONS §3.15. At z = 1 the angular average is exact.
+// Isolate the retained radial error on the stress case's levels 6 and 7.
 #[test]
 fn complex_floor_axial_gradient() {
     use tetraleaf_math::Complex;
     use tetraleaf_ref::helmholtz::p2p::direct_sum;
     use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
 
-    // Twice the measured level-6 k_hat on the W1 bounding cube.
     let kappa = Complex::new(0.46875339592216536, 15.625113197405512);
-    let radial_error = |kappa, domain| {
-        let q = Quadrature::new(kappa, Precision::Iprec3).unwrap();
+    for (k, domain, interval) in [
+        (kappa, 259, 3.895e-5..3.905e-5),
+        (kappa * 0.5, 212, 5.575e-10..5.585e-10),
+    ] {
+        let q = Quadrature::new(k, Precision::Iprec3).unwrap();
         assert_eq!(q.domain(), domain);
         let axial: Complex<f64> = q
             .lambda()
@@ -252,7 +253,7 @@ fn complex_floor_axial_gradient() {
         let zero = Complex::default();
         let mut gradient = [[zero; 3]];
         direct_sum(
-            kappa,
+            k,
             &[[0.; 3]],
             &[Complex::new(1., 0.)],
             &[[0., 0., 1.]],
@@ -260,46 +261,99 @@ fn complex_floor_axial_gradient() {
             Some(&mut gradient),
         );
         let exact = gradient[0][2];
-        (axial - exact).norm() / exact.norm()
+        let relative = (axial - exact).norm() / exact.norm();
+        // Rounding intervals of the reported three significant digits.
+        assert!(interval.contains(&relative), "{domain}: {relative:e}");
+    }
+}
+
+// The large-λ tail of the rejected domain 212 refinement increases the
+// corner error even as the axial derivative improves (CONVENTIONS §3.15).
+#[test]
+fn complex_floor_corner() {
+    use tetraleaf_math::{Complex, Layout};
+    use tetraleaf_ref::{
+        Frame,
+        helmholtz::{Level, Workspace, leaf, p2p::direct_sum},
     };
-    let relative = radial_error(kappa, 259);
-    // The rounding interval of the report's three significant digits.
-    assert!((3.895e-5..3.905e-5).contains(&relative), "{relative:e}");
-    // The original level-7 rule misses this bound (5.58e-10).
-    assert!(radial_error(kappa * 0.5, 212) < 1e-12);
+    use tetraleaf_tables::{
+        geometry::m2l_offsets,
+        helmholtz::plane_wave::{Precision, Quadrature, pair::PlaneWaveLevel},
+    };
+
+    let k = Complex::new(0.15, 1.25 * std::f64::consts::PI);
+    let level = Level::new(k, 1.);
+    let q = Quadrature::new(k * 2., Precision::Iprec3).unwrap();
+    assert_eq!(q.domain(), 212);
+    let offset = m2l_offsets().iter().position(|&d| d == [0, 0, 2]).unwrap();
+    let source = [[1.; 3]];
+    let target = [[1., 1., 3.]];
+    let charge = [Complex::new(1., 0.)];
+    let mut exact = [Complex::default()];
+    direct_sum(k, &source, &charge, &target, &mut exact, None);
+    // Upper ends of the original relative errors rounded to three figures.
+    for (p, limit) in [(28, 9.795e-4), (32, 3.825e-5), (35, 1.585e-6)] {
+        let mut ws = Workspace::new(p);
+        let mut m = vec![0.; 2 * Layout::new(p).len()];
+        let mut l = vec![0.; m.len()];
+        leaf::p2m(
+            p,
+            &level,
+            &Frame::new([0.; 3], 1.),
+            &source,
+            &charge,
+            &mut ws,
+            &mut m,
+        );
+        let waves = PlaneWaveLevel::new(k, p, &q);
+        waves.m2l_of_offset(offset, &m, 2, &mut l, &mut waves.scratch());
+        let mut value = [Complex::default()];
+        leaf::l2p(
+            p,
+            &level,
+            &Frame::new([0., 0., 4.], 1.),
+            &l,
+            &target,
+            &mut ws,
+            &mut value,
+            None,
+        );
+        let error = (value[0] - exact[0]).norm() / exact[0].norm();
+        assert!(error < limit, "p={p}: {error:e}");
+    }
+}
+
+fn check_complex_floor(mut rows: Rows) -> [[f64; 2]; 2] {
+    let excesses = [1e-8, 3e-8].map(|eps| {
+        let key = format!("w1-100000-leaf2-30+1000i-{eps:e}");
+        let row = rows.take(&key);
+        assert!(floor(eps, row), "{key} {row:?}");
+        assert_eq!(row[..2], [3., 1.], "{key} retained limit");
+        assert!(row[2] > eps, "{key} sample");
+        assert_eq!(row[3] > eps, eps == 1e-8, "{key} full");
+        [row[4], row[5]]
+    });
+    rows.finish();
+    excesses
 }
 
 #[test]
 fn m1_complex_floor() {
-    // Ordinary runs replay the measured AVX-512 summary. The gate must
-    // supply fresh, complete observations when M1_RESULTS is set.
-    let mut before = Rows::parse(include_str!("../results/m1/A3-before"));
-    let mut reported = Rows::parse(include_str!("../results/m1/A3"));
-    let mut live = std::env::var_os("M1_RESULTS").map(|_| Rows::read("A3"));
-    for eps in [1e-8, 3e-8] {
-        let key = format!("w1-100000-leaf2-30+1000i-{eps:e}");
-        let baseline = before.take(&key);
-        assert!(floor(eps, baseline), "{key} baseline");
-        assert_eq!(baseline[..2], [3., 1.], "{key} original limit");
-        assert!(baseline[2] > eps, "{key} original sample");
-        assert_eq!(baseline[3] > eps, eps == 1e-8, "{key} original full");
+    // The reported excess must equal the difference of the measured
+    // gradient norm and ε, clipped at zero, independently for each norm.
+    let reported = check_complex_floor(Rows::parse(include_str!("../results/m1/A3")));
+    if std::env::var_os("M1_RESULTS").is_some() {
+        assert_eq!(check_complex_floor(Rows::read("A3")), reported);
+    }
+}
 
-        let check = |row: [f64; 6]| {
-            assert!(floor(eps, row), "{key} {row:?}");
-            assert_eq!(row[..2], [4., 0.], "{key} refinement");
-            assert!(row[2] <= eps, "{key} sample");
-            assert!(row[3] <= eps, "{key} full");
-        };
-        check(reported.take(&key));
-        if let Some(rows) = &mut live {
-            check(rows.take(&key));
-        }
-    }
-    before.finish();
-    reported.finish();
-    if let Some(rows) = live {
-        rows.finish();
-    }
+#[test]
+#[ignore = "AVX-512 gate requires fresh M1_RESULTS from the complex_floor example"]
+fn complex_floor_live() {
+    // The explicit gate command must fail even if the variable is omitted.
+    let live = check_complex_floor(Rows::read("A3"));
+    let reported = check_complex_floor(Rows::parse(include_str!("../results/m1/A3")));
+    assert_eq!(live, reported);
 }
 
 // CH4.3b2a: price at the resolving degree, including the residual RCR

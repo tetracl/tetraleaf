@@ -1,8 +1,7 @@
 //! `tetraleaf-tables`' quadratures of the Helmholtz exponential M2L (Helmholtz CH6.1a)
 //! against FMM3D's own files, at the centre and the corners of every domain of iprec 1–3:
 //! the nodes and weights bit for bit the spike's parse of FMM3D's files and the node maps
-//! the same to rounding (including the iprec 4 refinement of 3/212, CH6.1j).
-//! Compare the wave and mode counts Σ Nₖ, Σ (2Fₖ + 1) against FMM3D's `hnumphys` and
+//! the same to rounding; the wave and mode counts Σ Nₖ, Σ (2Fₖ + 1) against FMM3D's `hnumphys` and
 //! `hnumfour`; the kernel's error on the region with each set of counts, against the
 //! stated error. Prints a Markdown summary (docs/helmholtz/tasks/CH6.1a.md).
 //!
@@ -10,13 +9,13 @@
 //! cargo run --release -p tetraleaf-spike-pw-quadrature --example counts -- <FMM3D src/Helmholtz>
 //! ```
 
-use rayon::prelude::*;
 use tetraleaf_spike_pw_quadrature::C;
 use tetraleaf_spike_pw_quadrature::fmm3d::{self, Tables};
 use tetraleaf_spike_pw_quadrature::quadrature::Quadrature as SpikeQuadrature;
 use tetraleaf_spike_pw_quadrature::region::Grid;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{DOMAINS, domains};
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+use rayon::prelude::*;
 
 /// One (domain, κ) row.
 struct Row {
@@ -50,13 +49,6 @@ fn main() {
                 assert_eq!(mine.nodes, theirs.xs, "nodes of iprec {p}, domain {d}");
                 assert_eq!(mine.weights, theirs.ws, "weights of iprec {p}, domain {d}");
                 assert_eq!(mine.stated_error, theirs.stated_error);
-                // Above, check all original files. Below, compare the mapped
-                // nodes and counts with the source of the active rule.
-                let active = if (p, d) == (3, 212) {
-                    &fmm3d_tables.precisions[4][&d]
-                } else {
-                    theirs
-                };
                 let (lo, hi) = fmm3d::rectangle(d);
                 let hi = C::new(hi.re * (1.0 - 1e-9), hi.im * (1.0 - 1e-9));
                 [
@@ -69,8 +61,7 @@ fn main() {
                 .into_iter()
                 .map(|kappa| {
                     let q = Quadrature::new(kappa, precision).expect("in the tables");
-                    assert_eq!(q.stated_error(), active.stated_error);
-                    let f = SpikeQuadrature::from_fmm3d(active, kappa);
+                    let f = SpikeQuadrature::from_fmm3d(theirs, kappa);
                     // The node maps to rounding (the two order their operations
                     // differently).
                     let close = |a: &[C], b: &[C]| {

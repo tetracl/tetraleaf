@@ -1,15 +1,15 @@
 # Sparse complex-wavenumber gradients
 
-Use FMM3D's iprec 4 radial rule on domain 212 for requests in the
-tightest class. This changes level 7 of the stress case. Both gradient
-norms now meet both tolerances. Refining level 6 as well would lose
-the full-target pass at 3e-8. The result concerns this workload and
-the current degrees. It does not establish a general accuracy range.
+Retain iprec 3 and report the limit at the current degrees. Raising the
+radial precision everywhere misses the full gradient at 3e-8. Raising
+it on level 7 alone passes both A3 cases but turns a full-gradient
+pass at 1e-7 into a miss on the same tree. Tighter angular counts
+alone leave the original miss. These trials support neither a general
+replacement nor a change to the public precision classes.
 
-The [original excesses](m1/A3-before) at 1e-8 were
-2.136486500025269e-8 on the sample and 1.7528548411681464e-8 over
-all targets. At 3e-8 the sample excess was 1.3188761705463652e-9
-and the full excess was zero. All four [new excesses](m1/A3) are zero.
+The [measured excesses](m1/A3) at 1e-8 are 2.136486500025269e-8
+on the sample and 1.7528548411681464e-8 over all targets. At 3e-8
+the sample excess is 1.3188761705463652e-9 and the full excess is zero.
 
 ## Measurement
 
@@ -23,13 +23,15 @@ The sample and all columns are relative gradient ℓ₂ errors divided by ε,
 independently over the 1,000 seeded targets and all 100,000. The worst box
 uses the largest pointwise gradient error divided by the all-target
 reference RMS and ε, on level 8. Beyond |kD| = 500 it is diagnostic.
+“Original” denotes the retained defaults. A level named alone uses
+iprec 4 there and iprec 3 on the other wave levels.
 
 | ε | rule | sample | all | worst | cell | boxes above ε |
 | --- | --- | ---: | ---: | ---: | --- | ---: |
 | 1e-8 | original | 3.13649 | 2.75285 | 52.91 | 126,183,243 | 26120 |
 | 3e-8 | original | 1.04396 | 0.93015 | 33.84 | 255,128,128 | 7940 |
-| 1e-8 | **level 7 only** | 0.20927 | 0.32669 | 44.96 | 255,128,128 | 462 |
-| 3e-8 | **level 7 only** | 0.07296 | 0.64308 | 102.82 | 243,93,85 | 93 |
+| 1e-8 | level 7 only | 0.20927 | 0.32669 | 44.96 | 255,128,128 | 462 |
+| 3e-8 | level 7 only | 0.07296 | 0.64308 | 102.82 | 243,93,85 | 93 |
 | 1e-8 | level 6 only | 3.15117 | 2.79444 | 73.91 | 247,171,119 | 25822 |
 | 3e-8 | level 6 only | 1.04865 | 1.61644 | 208.82 | 248,172,124 | 8078 |
 | 1e-8 | all iprec 4 | 0.01958 | 0.52831 | 75.04 | 248,172,124 | 108 |
@@ -87,19 +89,53 @@ at all three levels (72, 73, 68 nodes, no shortfall). It also missed
 the full gradient at 3e-8. Keeping level 8 at iprec 3 and raising 6–7
 alone reproduced the all-level iprec 4 errors at both tolerances.
 
-## Scope and cost
+## Why the level 7 refinement is unsafe at the current degrees
 
-On domain 212 (0.2 ≤ Re κ < 0.4 and 2π ≤ Im κ < 3π), a request
-for class 3 now uses 35 nodes in place of 26. The existing Bessel
-rule uses their stated error of 9.76e-14. For the measured level 7
-this gives 4078 waves per direction, up 75%. The relative axial
-derivative error falls from 5.58e-10 to below 1e-12. The selection
-uses only κ and requested class, including for explicit class 3
-requests. No workload, tree level or rank enters the rule.
+On domain 212 (0.2 ≤ Re κ < 0.4 and 2π ≤ Im κ < 3π), the trial
+substituted 35 nodes for 26 on requests for class 3. The CH6.1a
+Bessel bound used the new stated error of 9.76e-14. On level 7
+the wave count grew 75% and the relative axial derivative error
+fell from 5.58e-10 to below 1e-12. At 3e-8 the worst box rose from
+33.84ε to 102.82ε. At 1e-7 the level's degree is only 32.
 
-The planner still reports class 3 and uses the existing unit cost
-with the new count. There is no new precision class or cost fit.
-The worst box at 3e-8 reaches 102.82ε despite the full-norm pass.
+| ε | rule | sample | all | worst | cell | boxes above ε |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| 1e-7 | original | 0.32064 | 0.34488 | 24.90 | 157,167,245 | 1742 |
+| 1e-7 | level 7 only | 0.05505 | 1.45115 | 248.64 | 243,93,85 | 201 |
+
+A unit source at (1,1,1) and target (1,1,3) in half-width units
+isolate truncation. Use the centre of domain 212, offset (0,0,2)
+in box widths, P2M, one exponential M2L and L2P. Relative potential
+errors against the direct sum on Arm in release mode follow.
+
+| degree | original | refined | RCR |
+| ---: | ---: | ---: | ---: |
+| 28 | 9.790e-4 | 3.617e-3 | 4.270e-3 |
+| 32 | 3.825e-5 | 5.773e-4 | 1.231e-3 |
+| 35 | 1.580e-6 | 9.545e-5 | 4.860e-4 |
+
+Moving both points 1% inwards towards their own box centres still
+gives 7.80e-7 versus 5.01e-5 at degree 35. Agreement with RCR alone
+can mislead. On AVX-512, the seeded complex charges of
+[`pair_error`](../../tetraleaf-tables/tests/helmholtz/plane_wave_pair.rs)
+at level 2 and the same κ and offset give smaller absolute differences
+from RCR for the refinement at all three degrees. At 35 the maximum
+in box widths fell from 2.71e-8 to 2.08e-8.
+
+As a separate check inside the box range, use W1 and W3 at 100,000
+points, the default leaf size, the same charges, and ε in 1e-5, 1e-6,
+1e-7 and 1e-8. Both rules passed both gradient norms throughout.
+At ε = 1e-8 the ratios (sample, all, worst) were
+
+| workload | kD | original | domain 212 refined |
+| --- | --- | --- | --- |
+| W1 | 1.2 + 32i | 0.000994, 0.00115, 0.0302 | 0.000740, 0.000882, 0.0231 |
+| W3 | 1.2 + 32i | 0.000570, 0.000214, 0.0114 | 0.000914, 0.000532, 0.0410 |
+| W1 | 5 + 128i | 0.0120, 0.00978, 0.647 | 0.0118, 0.0177, 1.607 |
+| W3 | 5 + 128i | 0.000711, 0.000868, 0.106 | 0.000711, 0.000868, 0.106 |
+
+The last case did not use waves on level 4. The other cases show
+why a finer radial rule needs a fresh degree study before adoption.
 
 ## Reproduce
 
@@ -113,28 +149,30 @@ rows go to standard output. The controls go to standard error.
 export M1_RESULTS="$PWD/target/m1"
 mkdir -p "$M1_RESULTS"
 cargo run --locked -p tetraleaf-validate --example complex_floor > "$M1_RESULTS/A3" &&
-cargo test --locked -p tetraleaf-validate --test m1 complex_floor
+cargo test --locked -p tetraleaf-validate --test m1 complex_floor -- --include-ignored
 ```
 
 The [A3 summary](m1/A3) stores the case key, level 7 radial iprec,
 limitation flag, sample error, full error and their respective positive
 excesses. The reader checks both subtractions at f64 precision.
 Without an external results directory the test replays the saved
-measurements. The separate axial test always evaluates the current
-quadrature against the direct sum.
+measurements in ordinary CI. The command above also runs
+`complex_floor_live`, which requires the external file and checks the
+two excesses at each ε against the report exactly. The axial and
+corner tests always evaluate the current rule against the direct sum.
 
 To repeat the quadrature trials, use disposable source copies and keep
 the degrees and planner unchanged. Read the errors from the diagnostics.
 In a scratch copy of the example omit the final `if !rcr && near`
-block that verifies and exports the adopted rule. In
-`QuadratureNodes::new` restore the original lookup
-`let table = &domains(precision)[domain - 1];` before each trial.
-The [extractor](../../tools/fixtures/helmholtz_pw_quadrature.sh)
-with the pinned source directory followed by `--damped` regenerates
-the adopted subset.
+block that verifies and exports the retained rule. For the other
+controls, vary the tolerance list, workload, kD and leaf setting
+(`None` for default) as above. Use `complex_floor_corner` for the
+single source and `pair_error` with k̂₀ = 0.6 + 5πi, two planes and
+the single offset for the seeded comparison.
 
-- For the full iprec 4 trial, remove the extractor's domain filter
-  in a scratch copy and run with `--damped` to a separate file.
+- For the full iprec 4 trial, use the pinned source and a scratch
+  copy of the [extractor](../../tools/fixtures/helmholtz_pw_quadrature.sh)
+  with its loop restricted to `p=4`. Keep the NIST notice.
   In `tetraleaf-tables/src/helmholtz/plane_wave/quadrature.rs`,
   point the third `include_str!` at that extracted table. For a subset,
   parse it separately and in `QuadratureNodes::new` take that table's

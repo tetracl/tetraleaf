@@ -102,10 +102,16 @@ fn main() {
             assert_eq!(class, Precision::Iprec3);
             let q = Quadrature::new(Complex::new(re, im) * 2., class).unwrap();
             assert_eq!(q.domain(), 212);
-            assert_eq!(q.nodes(), 35);
-            assert!(q.stated_error() <= 1e-13);
+            assert_eq!(q.nodes(), 26);
+            assert!(q.stated_error() <= 1e-10);
             assert_eq!(q.wave_count(), row.plane_wave_waves[7]);
-            println!("w1-100000-leaf2-30+1000i-{eps:e} 4 0 {sample:e} {full:e} 0 0");
+            let iprec = class.iprec();
+            let limited = u8::from(sample > eps || full > eps);
+            let sample_excess = (sample - eps).max(0.);
+            let full_excess = (full - eps).max(0.);
+            println!(
+                "w1-100000-leaf2-30+1000i-{eps:e} {iprec} {limited} {sample:e} {full:e} {sample_excess:e} {full_excess:e}"
+            );
         }
     }
 }
