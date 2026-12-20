@@ -6,7 +6,7 @@ c=$1
 out=$2
 mkdir "$out"
 unset ONE_CORE LANES BATCH HOT_PAIR M1_WAVE_EXPORT M1_DRIFT_EXPORT CARGO_TARGET_DIR
-export CARGO_BUILD_JOBS=16
+export CARGO_BUILD_JOBS=16 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 sha256sum -c "$here/sources.sha256"
 mkdir -p "$PWD/target"
 trial=$(mktemp -d "$PWD/target/rcr-$c.XXXXXXXX")

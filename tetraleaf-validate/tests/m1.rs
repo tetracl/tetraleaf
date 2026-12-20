@@ -1353,7 +1353,8 @@ fn check_rcr(mut rows: Rows, bits: &str, live: bool) {
         assert_eq!(n.parse::<usize>().unwrap(), 8 * 1_989_437, "{key}");
         assert!(
             a.len() == 64
-                && a.bytes().all(|v| v.is_ascii_hexdigit())
+                && a.bytes()
+                    .all(|v| v.is_ascii_digit() || matches!(v, b'a'..=b'f'))
                 && a.bytes().any(|v| v != b'0')
         );
         assert!(records.insert(key, a).is_none(), "{key}");
@@ -1404,9 +1405,18 @@ fn rcr_controls() {
         errors,
         &format!("{bits}{}", row.replace(fields[0], "extra")),
     );
+    rejects(errors, &format!("{}\n{rest}", fields[..4].join(" ")));
+    rejects(errors, &bits.replacen(fields[1], "8", 1));
     rejects(errors, &bits.replace(fields[1], "8"));
     rejects(errors, &bits.replacen(fields[2], &"a".repeat(64), 1));
-    rejects(errors, &bits.replace(fields[2], &"z".repeat(64)));
+    for bad in [
+        "a".repeat(63),
+        "0".repeat(64),
+        "z".repeat(64),
+        "A".repeat(64),
+    ] {
+        rejects(errors, &bits.replace(fields[2], &bad));
+    }
     for row in errors.lines() {
         let key = row.split_whitespace().next().unwrap();
         rejects(&errors.replace(row, &format!("{key} 1 1.11")), bits);

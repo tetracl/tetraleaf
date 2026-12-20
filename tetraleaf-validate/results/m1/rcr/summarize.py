@@ -18,7 +18,10 @@ def fields(path, tag):
 def check(folder, c, out, errors, bits):
     key = f"w1-500-L2-p131-{c}"
     measurements = {}
-    reference = None
+    base = folder / "base.bits-0"
+    if base.stat().st_size != 8 * 8 * 1989437:
+        raise ValueError(base)
+    reference = hashlib.sha256(base.read_bytes()).hexdigest()
     digests = []
     pair = [list(struct.iter_unpack("<Q", (folder / (mode + ".bin")).read_bytes()))
             for mode in ("ordered", "lanes")]
@@ -38,9 +41,8 @@ def check(folder, c, out, errors, bits):
             raise ValueError(run)
         data = folder / (run + ".bits-0")
         digest = hashlib.sha256(data.read_bytes()).hexdigest()
-        if data.stat().st_size != 8 * 8 * 1989437 or (reference and digest != reference):
+        if digest != reference or data.stat().st_size != base.stat().st_size:
             raise ValueError(data)
-        reference = digest
         measurements[run] = float(level[10])
         if not math.isfinite(measurements[run]) or measurements[run] <= 0:
             raise ValueError(level)

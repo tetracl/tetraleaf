@@ -97,6 +97,11 @@ The grouped reduction changes bits and would require coordinating
 all equivalent implementations. It is excluded from A10 and from the
 library. In the AVX-512 machine's generic build, the four-lane loop
 in `apply_y` uses packed `mulpd` and `addpd` on XMM registers.
+These are 128-bit operations. Counting a multiply and an add separately,
+the two return cosine planes cost 4 × 775,390 operations out of
+16 × 1,533,356 for both y rotations and the complex shift (12.6%,
+excluding z rotations). Forward, sine and coaxial reductions were
+unchanged. This test cannot establish a gain for a full SIMD rewrite.
 The Arm build uses NEON `fmul` and `fadd` on pairs of doubles.
 
 ## Reproduction
