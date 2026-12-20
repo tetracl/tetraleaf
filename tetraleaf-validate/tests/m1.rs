@@ -855,22 +855,105 @@ fn ownership(ranks: usize, row: [f64; 6]) -> bool {
         && chosen_copies == if fallback == 1. { ranks as f64 } else { 1. }
 }
 
+const A5: &str = include_str!("../results/m1/A5");
+const A5_BITS: &str = include_str!("../results/m1/A5-bits");
+
 #[test]
-#[ignore = "pending M1.T5"]
+fn node_waves_controls() {
+    let rejects = |rows: &str, bits: &str| {
+        assert!(std::panic::catch_unwind(|| check_node_waves(rows, bits, false)).is_err());
+    };
+    check_node_waves(A5, A5_BITS, false);
+    let (first, rest) = A5_BITS.split_once('\n').unwrap();
+    let fields: Vec<_> = first.split_whitespace().collect();
+    let (key, count, digest) = (fields[0], fields[1], fields[2]);
+    rejects(A5, rest);
+    rejects(A5, &format!("{A5_BITS}{first}\n"));
+    rejects(A5, &format!("{A5_BITS}{}\n", first.replace(key, "extra")));
+    rejects(A5, &format!("{key} {count} {digest}\n{rest}"));
+    rejects(A5, &A5_BITS.replacen(count, "8", 1));
+    rejects(A5, &A5_BITS.replacen(count, "8", 2));
+    rejects(A5, &A5_BITS.replacen(digest, &"0".repeat(64), 1));
+    // Equal sides with an invalid digest, or one inconsistent with the other layouts.
+    for bad in ["a".repeat(63), "z".repeat(64), "0".repeat(64)] {
+        rejects(A5, &A5_BITS.replacen(digest, &bad, 2));
+    }
+    rejects(&A5.replace("fallback-40 0", "fallback-40 1"), A5_BITS);
+    for bad in [" 2 0 1 ", " 1 0 2 ", " 1 1 1 ", " 1 0 nan "] {
+        rejects(&A5.replacen(" 1 0 1 ", bad, 1), A5_BITS);
+    }
+}
+
+#[test]
 fn m1_node_waves() {
-    let mut rows = Rows::read("A5");
+    check_node_waves(A5, A5_BITS, false);
+    if std::env::var_os("M1_RESULTS").is_some() {
+        let read = |file: &str| fs::read_to_string(results(file)).unwrap();
+        check_node_waves(&read("A5"), &read("A5-bits"), true);
+    }
+}
+
+fn check_node_waves(costs: &str, records: &str, live: bool) {
+    // As for A13, CI checks saved lengths and independent digests. A live
+    // replay must also supply every word in original point order.
+    let mut bits = BTreeMap::new();
+    for line in records.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let [key, n, a, m, b] = fields[..] else {
+            panic!("{line}")
+        };
+        assert_eq!((n, a), (m, b), "{key}");
+        assert!(
+            a.len() == 64 && a.bytes().all(|x| x.is_ascii_hexdigit()),
+            "{key}"
+        );
+        assert!(
+            bits.insert(key, (n.parse::<usize>().unwrap(), a)).is_none(),
+            "{key}"
+        );
+    }
+    let mut rows = Rows::parse(costs);
     for c in HOSTS {
         let [policy] = rows.take(&format!("fallback-{c}"));
+        assert_eq!(policy, 0., "share eligible levels");
+        let mut one_rank = BTreeMap::new();
         for ranks in [1, 2, 4, c] {
             for case in ["w3-1000000-1e-8", "w1-1e-6", "w1-1e-8"] {
                 let key = format!("{case}-500-{ranks}x{}", c / ranks);
-                identical(&key, "private", "shared");
+                let words = 8 * if case.starts_with("w3") {
+                    1_000_000
+                } else {
+                    1_989_437
+                };
+                let (count, digest) = bits.remove(key.as_str()).expect(&key);
+                assert_eq!(count, words, "{key}");
+                assert_eq!(*one_rank.entry(case).or_insert(digest), digest, "{key}");
+                if live {
+                    let output = |side| fs::read(results(&format!("{key}.{side}"))).unwrap();
+                    let private = output("private");
+                    assert!(
+                        valid_words(&private, words) && same(&private, &output("shared")),
+                        "{key}"
+                    );
+                    if ranks != 1 {
+                        let reference = results(&format!("{case}-500-1x{c}.private"));
+                        assert!(same(&private, &fs::read(reference).unwrap()), "{key}");
+                    }
+                }
                 let row = rows.take(&key);
                 assert!(row[3] == policy && ownership(ranks, row), "{key}");
             }
         }
     }
     rows.finish();
+    assert!(bits.is_empty());
+}
+
+#[test]
+#[ignore = "live A5 requires both machines' raw outputs"]
+fn node_waves_live() {
+    assert!(std::env::var_os("M1_RESULTS").is_some());
+    m1_node_waves();
 }
 
 #[test]

@@ -100,6 +100,7 @@ use tetraleaf_ref::helmholtz::Level;
 use super::quadrature::Quadrature;
 use crate::geometry::{M2L_OFFSET_COUNT, m2l_offsets};
 use crate::helmholtz::classes::rotation_blocks;
+use crate::helmholtz::shared::SharedValues;
 use crate::plane_wave::geometry::Direction;
 use crate::symmetry::SignedPermutation;
 
@@ -154,27 +155,27 @@ pub struct NodeBlock {
 pub struct PlaneWaveLevel<T: RealScalar> {
     k_hat: C,
     p: usize,
-    lambda: Vec<C>,
-    t: Vec<C>,
+    lambda: SharedValues<C>,
+    t: SharedValues<C>,
     blocks: Vec<NodeBlock>,
     /// The wave values W = Σₖ Nₖ.
     waves: usize,
     /// The orders Σₖ (Fₖ' + 1).
     orders: usize,
     /// cos αⱼ and sin αⱼ per wave value, in f64, for the shift factors.
-    alpha_cos: Vec<f64>,
-    alpha_sin: Vec<f64>,
+    alpha_cos: SharedValues<f64>,
+    alpha_sin: SharedValues<f64>,
     /// cos mαⱼ and sin mαⱼ per node, order and value ([`NodeBlock::trig`]).
-    cos: Vec<T>,
-    sin: Vec<T>,
+    cos: SharedValues<T>,
+    sin: SharedValues<T>,
     /// 2π e^β (wₖ/Nₖ) Pₖ(n, m), real and imaginary parts ([`NodeBlock::factor`]).
-    out_re: Vec<T>,
-    out_im: Vec<T>,
+    out_re: SharedValues<T>,
+    out_im: SharedValues<T>,
     /// 4π e^β (−1)ⁿ Pₖ(n, m).
-    in_re: Vec<T>,
-    in_im: Vec<T>,
+    in_re: SharedValues<T>,
+    in_im: SharedValues<T>,
     /// Oⁿ(Q) of frames 1 and 2, per degree row-major at Σ_{i<n} (2i + 1)².
-    frames: [Vec<T>; 2],
+    frames: [SharedValues<T>; 2],
     /// Whether some node keeps half its values (Helmholtz CH2.1d3d).
     halved: bool,
 }
@@ -538,11 +539,43 @@ impl<'a> LevelLayout<'a> {
             alpha_cos.len() == self.waves && cos.len() == self.trig && out_re.len() == self.factor,
             "the nodes' parts before the frames"
         );
+        let nodes = [self.nodes.lambda.to_vec(), self.nodes.t.to_vec()].map(owned);
+        self.assemble(
+            nodes,
+            [alpha_cos, alpha_sin].map(owned),
+            [cos, sin, out_re, out_im, in_re, in_im].map(owned),
+            frames.map(owned),
+        )
+    }
+
+    pub(super) fn assemble<T: RealScalar>(
+        self,
+        [lambda, t]: [SharedValues<C>; 2],
+        [alpha_cos, alpha_sin]: [SharedValues<f64>; 2],
+        [cos, sin, out_re, out_im, in_re, in_im]: [SharedValues<T>; 6],
+        frames: [SharedValues<T>; 2],
+    ) -> PlaneWaveLevel<T> {
+        assert_eq!(lambda.len(), self.blocks.len());
+        assert_eq!(t.len(), self.blocks.len());
+        assert_eq!(alpha_cos.len(), self.waves);
+        assert_eq!(alpha_sin.len(), self.waves);
+        assert_eq!(cos.len(), self.trig);
+        assert_eq!(sin.len(), self.trig);
+        assert!(
+            [&out_re, &out_im, &in_re, &in_im]
+                .iter()
+                .all(|v| v.len() == self.factor)
+        );
+        assert!(
+            frames
+                .iter()
+                .all(|v| v.len() == tetraleaf_math::rotation::blocks_len(self.p))
+        );
         PlaneWaveLevel {
             k_hat: self.k_hat,
             p: self.p,
-            lambda: self.nodes.lambda.to_vec(),
-            t: self.nodes.t.to_vec(),
+            lambda,
+            t,
             blocks: self.blocks,
             waves: self.waves,
             orders: self.orders,
@@ -560,7 +593,19 @@ impl<'a> LevelLayout<'a> {
     }
 }
 
+pub(super) fn owned<T>(values: Vec<T>) -> SharedValues<T> {
+    SharedValues::owned(std::sync::Arc::new(values))
+}
+
 impl<T: RealScalar> PlaneWaveLevel<T> {
+    pub(super) fn node_values(&self) -> [&[C]; 2] {
+        [&self.lambda, &self.t]
+    }
+
+    pub(super) fn angles(&self) -> [&[f64]; 2] {
+        [&self.alpha_cos, &self.alpha_sin]
+    }
+
     /// The tables of the level with k̂ = k r_l (the [module documentation](self)) at degree
     /// p, with CH6.1a's quadrature of κ = 2k̂.
     ///
@@ -687,6 +732,25 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         &self.frames[frame - 1]
     }
 
+    pub(super) fn bytes_on_rank(&self) -> usize {
+        self.lambda.bytes_on_rank()
+            + self.t.bytes_on_rank()
+            + self.alpha_cos.bytes_on_rank()
+            + self.alpha_sin.bytes_on_rank()
+            + [
+                &self.cos,
+                &self.sin,
+                &self.out_re,
+                &self.out_im,
+                &self.in_re,
+                &self.in_im,
+            ]
+            .into_iter()
+            .chain(&self.frames)
+            .map(SharedValues::bytes_on_rank)
+            .sum::<usize>()
+    }
+
     /// The bytes of the tables: the nodes and the α angles in f64, the cos, sin, factor
     /// and frame tables in T.
     pub fn bytes(&self) -> usize {
@@ -698,7 +762,7 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             + self.out_im.len()
             + self.in_re.len()
             + self.in_im.len()
-            + self.frames.iter().map(Vec::len).sum::<usize>();
+            + self.frames.iter().map(|v| v.len()).sum::<usize>();
         f64s * size_of::<f64>() + ts * size_of::<T>()
     }
 
@@ -736,7 +800,7 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             out[..planes * len].copy_from_slice(multipole);
             return;
         }
-        let blocks = &self.frames[frame - 1];
+        let blocks = self.frame_blocks(frame);
         for plane in 0..planes {
             let (x, y) = (&multipole[plane * len..], &mut out[plane * len..]);
             let mut at = 0;
@@ -776,7 +840,7 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             }
             return;
         }
-        let blocks = &self.frames[frame - 1];
+        let blocks = self.frame_blocks(frame);
         for plane in 0..planes {
             let (x, y) = (&local[plane * len..], &mut out[plane * len..]);
             let mut at = 0;
@@ -813,13 +877,15 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         let (re, im) = (&multipole[..len], &multipole[len.min(multipole.len())..]);
         let im_of = |i: usize| if planes == 2 { im[i] } else { T::zero() };
         let layout = Layout::new(self.p);
+        // Resolve shared windows once per pass, outside the coefficient loops.
+        let (out_re, out_im) = self.outgoing_factors();
         for b in &self.blocks {
             let mut f = b.factor;
             for m in 0..b.orders {
                 // [even A, odd A, even B, odd B], (re, im) each.
                 let mut acc = [T::zero(); 8];
                 for n in m..=self.p {
-                    let (fr, fi) = (self.out_re[f], self.out_im[f]);
+                    let (fr, fi) = (out_re[f], out_im[f]);
                     f += 1;
                     let parity = 2 * ((n - m) % 2);
                     let i = layout.idx(n, m as isize);
@@ -856,15 +922,13 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         assert_eq!(modes.len(), self.mode_len(), "mode length");
         let w = self.waves;
         assert!(up.len() == 2 * w && down.len() == 2 * w, "wave lengths");
+        let (cos, sin) = (self.cos_table(), self.sin_table());
         for b in &self.blocks {
             for j in 0..b.len {
                 // (re, im) of the up and of the down wave.
                 let mut x = [[T::zero(); 2]; 2];
                 for m in 0..b.orders {
-                    let (c, s) = (
-                        self.cos[b.trig + m * b.len + j],
-                        self.sin[b.trig + m * b.len + j],
-                    );
+                    let (c, s) = (cos[b.trig + m * b.len + j], sin[b.trig + m * b.len + j]);
                     let md = &modes[8 * (b.mode_start + m)..8 * (b.mode_start + m + 1)];
                     for (x, md) in x.iter_mut().zip(md.as_chunks::<4>().0) {
                         x[0] = x[0] + (md[0] * c);
@@ -891,10 +955,12 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         let w = self.waves;
         assert_eq!(out.len(), 2 * w, "factor length");
         let sign = if up { -1.0 } else { 1.0 };
+        let [lambda, t] = self.node_values();
+        let [alpha_cos, alpha_sin] = self.angles();
         for (k, b) in self.blocks.iter().enumerate() {
             for j in b.start..b.start + b.len {
-                let lateral = d[0] * self.alpha_cos[j] + d[1] * self.alpha_sin[j];
-                let e = (self.lambda[k] * (sign * d[2]) + C::i() * self.t[k] * lateral).exp();
+                let lateral = d[0] * alpha_cos[j] + d[1] * alpha_sin[j];
+                let e = (lambda[k] * (sign * d[2]) + C::i() * t[k] * lateral).exp();
                 out[j] = T::from_f64(e.re);
                 out[w + j] = T::from_f64(e.im);
             }
@@ -913,14 +979,12 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         let w = self.waves;
         assert_eq!(waves.len(), 2 * w, "wave length");
         assert_eq!(sums.len(), self.sum_len(), "sum length");
+        let (cos, sin) = (self.cos_table(), self.sin_table());
         for b in &self.blocks {
             for m in 0..b.orders {
                 let mut g = [T::zero(); 4];
                 for j in 0..b.len {
-                    let (c, s) = (
-                        self.cos[b.trig + m * b.len + j],
-                        self.sin[b.trig + m * b.len + j],
-                    );
+                    let (c, s) = (cos[b.trig + m * b.len + j], sin[b.trig + m * b.len + j]);
                     let (vr, vi) = (waves[b.start + j], waves[w + b.start + j]);
                     g[0] = g[0] + (vr * c);
                     g[1] = g[1] + (vi * c);
@@ -960,12 +1024,13 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
             return;
         }
         let (re, im) = local.split_at_mut(len);
+        let (in_re, in_im) = self.incoming_factors();
         for b in &self.blocks {
             let mut f = b.factor;
             for m in 0..b.orders {
                 let g = &sums[4 * (b.mode_start + m)..4 * (b.mode_start + m + 1)];
                 for n in m..=self.p {
-                    let (mut qr, mut qi) = (self.in_re[f], self.in_im[f]);
+                    let (mut qr, mut qi) = (in_re[f], in_im[f]);
                     f += 1;
                     if !up && (n - m) % 2 == 1 {
                         (qr, qi) = (-qr, -qi);
@@ -987,12 +1052,13 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
     /// the real parts of its complex terms, in the same order.
     fn add_real_local_from_sums(&self, sums: &[T], up: bool, re: &mut [T]) {
         let layout = Layout::new(self.p);
+        let (in_re, in_im) = self.incoming_factors();
         for b in &self.blocks {
             let mut f = b.factor;
             for m in 0..b.orders {
                 let g = &sums[4 * (b.mode_start + m)..4 * (b.mode_start + m + 1)];
                 for n in m..=self.p {
-                    let (mut qr, mut qi) = (self.in_re[f], self.in_im[f]);
+                    let (mut qr, mut qi) = (in_re[f], in_im[f]);
                     f += 1;
                     if !up && (n - m) % 2 == 1 {
                         (qr, qi) = (-qr, -qi);
@@ -1055,10 +1121,12 @@ impl<T: RealScalar> PlaneWaveLevel<T> {
         assert_eq!(waves.len(), 2 * w, "wave length");
         let sign = if up { -1.0 } else { 1.0 };
         let mut sum = C::new(0.0, 0.0);
+        let [lambda, t] = self.node_values();
+        let [alpha_cos, alpha_sin] = self.angles();
         for (k, b) in self.blocks.iter().enumerate() {
             for j in b.start..b.start + b.len {
-                let lateral = u[0] * self.alpha_cos[j] + u[1] * self.alpha_sin[j];
-                let e = (self.lambda[k] * (sign * u[2]) + C::i() * self.t[k] * lateral).exp();
+                let lateral = u[0] * alpha_cos[j] + u[1] * alpha_sin[j];
+                let e = (lambda[k] * (sign * u[2]) + C::i() * t[k] * lateral).exp();
                 let term = C::new(waves[j].to_f64(), waves[w + j].to_f64()) * e;
                 // A halved node: the value at αⱼ + π is the conjugate (Helmholtz CH2.1d3d).
                 sum += if b.len < b.full {

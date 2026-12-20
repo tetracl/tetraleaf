@@ -2864,6 +2864,50 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     let family_tables = family_tables(&fmm, comm);
     let errors = errors(&output, problem, &block, oracle, comm);
     let checksum = reduce_checksum(checksum(&output, block.start), comm);
+    // A5, after timing. Group C runs a single node and one complex vector.
+    // Interleave each point's two potentials and six gradient components so
+    // concatenating contiguous blocks in rank order restores the input order.
+    if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT") {
+        use std::io::Write;
+        let export = || -> std::io::Result<()> {
+            let Some(gradient) = output
+                .gradient
+                .as_ref()
+                .filter(|_| output.is_complex() && output.vectors() == 1)
+            else {
+                return Err(std::io::Error::other(
+                    "A5 requires one complex output vector with gradients",
+                ));
+            };
+            let create = |kind| {
+                let mut path = prefix.clone();
+                path.push(format!(".{kind}-{rank}"));
+                std::fs::File::create_new(path)
+            };
+            let mut writer = std::io::BufWriter::new(create("bits")?);
+            let n = output.ntargets();
+            for i in 0..n {
+                for j in [i, i + n] {
+                    for value in std::iter::once(&output.potential[j]).chain(&gradient[j]) {
+                        writer.write_all(&value.to_le_bytes())?;
+                    }
+                }
+            }
+            writer.flush()?;
+            let mut counts = create("counts")?;
+            for l in &fmm.report().plane_wave_table_build().levels {
+                writeln!(counts, "{} {} {}", l.built, l.reused, l.bytes)?;
+            }
+            Ok(())
+        };
+        let local = export();
+        if let Err(e) = &local {
+            eprintln!("rank {rank}: A5 export failed: {e}");
+        }
+        let mut success = false;
+        comm.all_reduce_into(&local.is_ok(), &mut success, SystemOperation::logical_and());
+        assert!(success, "A5 export failed");
+    }
     let mut leaves = 0usize;
     comm.all_reduce_into(&fmm.report().nleaves(), &mut leaves, SystemOperation::sum());
     let local: Vec<usize> = fmm
