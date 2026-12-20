@@ -76,9 +76,14 @@ in step 3 in every prompt. In particular, agy's plan mode and sandbox
 limit tool use but do not guarantee that every write, network request
 or delegation is blocked. Reject any pass that violates the brief.
 
+Start the agy prompt with plain text such as `Read-only review.`
+Keep slash expansion at its default. The installed agy client warns
+that disabling it makes `--mode plan` ineffective. Stop on any warning
+that the selected mode is inactive.
+
 ```sh
 agy --model gemini-4-neon-high --effort high --mode plan --sandbox \
-  --disable-slash-commands --print "$prompt"
+  --print "$prompt"
 claude --safe-mode --model "$claude_neon_id" --effort high \
   --permission-mode plan --permission-prompts none --tools "Read,Glob,Grep" \
   --add-dir "$input_dir" --no-session-persistence --print "$prompt"
