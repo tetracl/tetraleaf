@@ -3592,7 +3592,7 @@ fn diagonal_model<T: SimdScalar + Equivalence + Default, C: CommunicatorCollecti
                 classes.len() as f64,
                 seconds(costs.diagonal_level(p, &shape, &classes)),
                 seconds(costs.rcr_level(p, &shape)),
-                seconds(costs.plane_wave_level(p_w, &shape)),
+                seconds(op.modelled_wave_costs(l, p_w).plane_wave_level(p_w, &shape)),
             ]
         })
         .collect()

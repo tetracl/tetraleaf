@@ -30,14 +30,26 @@ fn comparison_controls() {
     assert!(floor(1., [3., 1., 2., 3., 1., 2.]));
     assert!(!floor(1., [3., 1., 2., 3., 1., 1.]));
     assert!(!floor(1., [4., 0., 1., 2., 0., 0.]));
-    let mut row = [3., 41., 41., 1., 1., 100., 0., 1., 1., 2., 1.];
+    assert!(!floor(1., [4., 1., 1., 2., 0., 1.]));
+    assert!(!floor(1., [4., 1., 2., 1., 1., 0.]));
+    assert!(!floor(1., [3., 1., 2., 3., 0., 2.]));
+    let mut row = [
+        3., 41., 41., 1., 1., 100., 0., 1., 1., 2., 1., 0.000441, 0.000271,
+    ];
     assert!(priced(40, [10_000., 0.], row));
+    for i in [8, 9, 11, 12] {
+        let mut bad = row;
+        bad[i] = 0.;
+        assert!(!priced(40, [10_000., 0.], bad));
+    }
     row[10] = 0.;
     assert!(!priced(40, [10_000., 0.], row));
     row[2] = 40.;
     row[10] = 1.;
     assert!(!priced(40, [10_000., 0.], row));
-    let residual = [3., 41., 41., 1., 1., 0., 1., 1., 1., 2., 2.];
+    let residual = [
+        3., 41., 41., 1., 1., 0., 1., 1., 1., 2., 2., 0.004410, 0.000061,
+    ];
     assert!(priced(40, [100_000., 0.], residual));
     assert!(ownership(4, [1., 2., 1., 1., 4., 2.]));
     assert!(!ownership(4, [1., 2., 1., 1., 4., 1.]));
@@ -527,29 +539,168 @@ fn floor(eps: f64, [iprec, limited, sample, full, sample_excess, full_excess]: [
         && full_excess == (full - eps).max(0.)
 }
 
+// CONVENTIONS §3.15. At z = 1 the angular average is exact.
+// Isolate the retained radial error on the stress case's levels 6 and 7.
 #[test]
-#[ignore = "pending M1.T3"]
-fn m1_complex_floor() {
-    let mut rows = Rows::read("A3");
-    for eps in [1e-8, 3e-8] {
-        // Relative gradient norms against the direct sum, 1000 and all targets.
-        assert!(floor(
-            eps,
-            rows.take(&format!("w1-100000-leaf2-30+1000i-{eps:e}"))
-        ));
+fn complex_floor_axial_gradient() {
+    use tetraleaf_math::Complex;
+    use tetraleaf_ref::helmholtz::p2p::direct_sum;
+    use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+
+    let kappa = Complex::new(0.46875339592216536, 15.625113197405512);
+    for (k, domain, interval) in [
+        (kappa, 259, 3.895e-5..3.905e-5),
+        (kappa * 0.5, 212, 5.575e-10..5.585e-10),
+    ] {
+        let q = Quadrature::new(k, Precision::Iprec3).unwrap();
+        assert_eq!(q.domain(), domain);
+        let axial: Complex<f64> = q
+            .lambda()
+            .iter()
+            .zip(q.weights())
+            .map(|(&l, &w)| -l * w * (-l).exp())
+            .sum();
+        let zero = Complex::default();
+        let mut gradient = [[zero; 3]];
+        direct_sum(
+            k,
+            &[[0.; 3]],
+            &[Complex::new(1., 0.)],
+            &[[0., 0., 1.]],
+            &mut [zero],
+            Some(&mut gradient),
+        );
+        let exact = gradient[0][2];
+        let relative = (axial - exact).norm() / exact.norm();
+        // Rounding intervals of the reported three significant digits.
+        assert!(interval.contains(&relative), "{domain}: {relative:e}");
+    }
+}
+
+// The large-λ tail of the rejected domain 212 refinement increases the
+// corner error even as the axial derivative improves (CONVENTIONS §3.15).
+#[test]
+fn complex_floor_corner() {
+    use tetraleaf_math::{Complex, Layout};
+    use tetraleaf_ref::{
+        Frame,
+        helmholtz::{Level, Workspace, leaf, p2p::direct_sum},
+    };
+    use tetraleaf_tables::{
+        geometry::m2l_offsets,
+        helmholtz::plane_wave::{Precision, Quadrature, pair::PlaneWaveLevel},
+    };
+
+    let k = Complex::new(0.15, 1.25 * std::f64::consts::PI);
+    let level = Level::new(k, 1.);
+    let q = Quadrature::new(k * 2., Precision::Iprec3).unwrap();
+    assert_eq!(q.domain(), 212);
+    let offset = m2l_offsets().iter().position(|&d| d == [0, 0, 2]).unwrap();
+    let source = [[1.; 3]];
+    let target = [[1., 1., 3.]];
+    let charge = [Complex::new(1., 0.)];
+    let mut exact = [Complex::default()];
+    direct_sum(k, &source, &charge, &target, &mut exact, None);
+    // Bound the retained errors with room for platform rounding. At p=32
+    // the rejected rule exceeds the bound by more than a factor of 14.
+    for (p, limit) in [(28, 9.795e-4), (32, 4e-5), (35, 1.585e-6)] {
+        let mut ws = Workspace::new(p);
+        let mut m = vec![0.; 2 * Layout::new(p).len()];
+        let mut l = vec![0.; m.len()];
+        leaf::p2m(
+            p,
+            &level,
+            &Frame::new([0.; 3], 1.),
+            &source,
+            &charge,
+            &mut ws,
+            &mut m,
+        );
+        let waves = PlaneWaveLevel::new(k, p, &q);
+        waves.m2l_of_offset(offset, &m, 2, &mut l, &mut waves.scratch());
+        let mut value = [Complex::default()];
+        leaf::l2p(
+            p,
+            &level,
+            &Frame::new([0., 0., 4.], 1.),
+            &l,
+            &target,
+            &mut ws,
+            &mut value,
+            None,
+        );
+        let error = (value[0] - exact[0]).norm() / exact[0].norm();
+        assert!(error < limit, "p={p}: {error:e}");
+    }
+}
+
+fn check_complex_floor(mut rows: Rows) {
+    // The positive excesses published in helmholtz-ch6-1j.md, independent
+    // of the input file. floor also recomputes both from the measured norms.
+    for (eps, reported) in [
+        (1e-8, [2.136486500025269e-8, 1.7528548411681464e-8]),
+        (3e-8, [1.3188761705463652e-9, 0.]),
+    ] {
+        let key = format!("w1-100000-leaf2-30+1000i-{eps:e}");
+        let row = rows.take(&key);
+        assert!(floor(eps, row), "{key} {row:?}");
+        assert_eq!(row[..2], [3., 1.], "{key} retained limit");
+        assert!(row[2] > eps, "{key} sample");
+        assert_eq!(row[3] > eps, eps == 1e-8, "{key} full");
+        assert_eq!(row[4..], reported, "{key} reported excess");
     }
     rows.finish();
 }
 
+#[test]
+fn m1_complex_floor() {
+    use tetraleaf_math::Complex;
+    use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
+
+    // Check the active level-7 quadrature against the measured wave count.
+    let kappa = Complex::new(0.23437669796108268, 7.812556598702756);
+    let q = Quadrature::new(kappa, Precision::Iprec3).unwrap();
+    assert_eq!((q.domain(), q.nodes(), q.wave_count()), (212, 26, 2327));
+
+    // Require the AVX-512 observations at runtime even in ordinary CI.
+    // External measurements are an additional independent comparison.
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/A3");
+    check_complex_floor(Rows::parse(&fs::read_to_string(file).unwrap()));
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_complex_floor(Rows::read("A3"));
+    }
+}
+
+#[test]
+#[ignore = "AVX-512 gate requires fresh M1_RESULTS from the complex_floor example"]
+fn complex_floor_live() {
+    // The explicit verification command must fail even if the variable is omitted.
+    check_complex_floor(Rows::read("A3"));
+}
+
 // CH4.3b2a: price at the resolving degree, including the residual RCR
 // pairs. The two wave coefficients come from the independent fit.
-fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 11]) -> bool {
+fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 13]) -> bool {
     use tetraleaf_exec::helmholtz::rules::{
         DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, PLANE_WAVE_SOURCE_SHARE,
     };
     // Require both forced trials. The prediction alone determines the choice.
     // s/t count sources/targets, d/r count diagonal/residual pairs.
-    let [ip, pw, p, s, t, d, r, classes, wt, ft, choice] = row;
+    let [
+        ip,
+        pw,
+        p,
+        s,
+        t,
+        d,
+        r,
+        classes,
+        wt,
+        ft,
+        choice,
+        predicted_wave,
+        predicted_form,
+    ] = row;
     let costs = match cores {
         40 => DIAGONAL_COSTS_X86,
         72 => DIAGONAL_COSTS_NEON,
@@ -573,23 +724,123 @@ fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 11]) -> bool {
         .iter()
         .all(|&x| x > 0. && x.is_finite());
     let degrees = ip == 3. && pw >= 41. && p == pw;
-    counts && valid && degrees && (classes > 0. || d == 0.) && choice == expected
+    // The harness prints the model in seconds to six decimal places.
+    let agrees = |ns: f64, reported: f64| (ns / (cores as f64 * 1e9) - reported).abs() <= 0.5e-6;
+    counts
+        && valid
+        && degrees
+        && (classes > 0. || d == 0.)
+        && choice == expected
+        && agrees(wave, predicted_wave)
+        && agrees(form, predicted_form)
+}
+
+// Exercise the live selector without MPI. At level 2, k = 125 on the
+// unit cube gives the same box wavenumber as level 4 at kD = 500.
+fn wave_operator(cores: usize, fit: [f64; 2]) {
+    use tetraleaf_exec::geometry::Domain;
+    use tetraleaf_exec::helmholtz::{
+        ChargeKind, Densities, DiagonalShape, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
+        Wavenumber, rules::offset_class,
+    };
+    use tetraleaf_exec::operator::Isa;
+    use tetraleaf_octree::PhysicalBox;
+    use tetraleaf_tables::geometry::m2l_offsets;
+
+    if !matches!((Isa::detect(), cores), (Isa::Neon, 72) | (Isa::Avx512, 40)) {
+        return;
+    }
+    // Count every ordered pair at each V offset in the full 16³ grid.
+    // The boxes are nonadjacent, their parents adjacent or identical.
+    let mut shape = DiagonalShape {
+        targets: 4096,
+        ..Default::default()
+    };
+    for (i, delta) in m2l_offsets().into_iter().enumerate() {
+        let count = delta.map(|d| {
+            (0..16)
+                .filter(|&x| {
+                    let y = x + d;
+                    (0..16).contains(&y) && (x / 2 - y / 2).abs() <= 1
+                })
+                .count() as u64
+        });
+        shape.class_pairs[offset_class(i)] += count.into_iter().product::<u64>();
+    }
+    assert_eq!(shape.pairs(), 584136);
+    let k = Wavenumber::new(125., 0.).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0., 0., 0., 1., 1., 1.])).unwrap();
+    for (eps, p, n) in [(1e-7, 43, 34), (1e-8, 45, 32)] {
+        let op = HelmholtzOperator::<f64>::unbuilt(
+            k,
+            Densities::new(k.kind(), ChargeKind::Complex, 1),
+            &domain,
+            &[0, 0, p],
+            true,
+            128,
+            0,
+        )
+        .unwrap()
+        .with_plane_wave_tolerance(Some(eps))
+        .with_diagonal_shapes(Some(vec![shape; 3]))
+        .with_diagonal(HelmholtzDiagonal::Auto)
+        .with_m2l(HelmholtzM2l::Auto, 0)
+        .build_tables();
+        assert_eq!(op.degree(2), p);
+        assert_eq!(op.modelled_wave_costs(2, p).plane_wave, fit);
+        assert!(op.taken_from_waves(2));
+        assert_eq!(op.diagonal_classes(2).unwrap().len(), n);
+    }
+}
+
+fn check_wave_choice(mut rows: Rows, calibration: &str) {
+    let mut reference = Rows::parse(calibration);
+    for c in HOSTS {
+        let name = format!("fit-{c}");
+        let fit = rows.take(&name);
+        assert_eq!(fit, reference.take(&name));
+        let mut numerator = 0.;
+        let mut denominator = 0.;
+        let mut slope = 0.;
+        for ranks in [1, c] {
+            for (eps, pw, d, r, classes) in [
+                ("1e-7", 43., 584136., 0., 34.),
+                ("1e-8", 45., 562632., 21504., 32.),
+            ] {
+                let key = format!("w3-1000000-500-L4-{eps}-{ranks}x{}", c / ranks);
+                let row = rows.take(&key);
+                assert!(priced(c, fit, row), "{key}");
+                assert_eq!(row[..8], [3., pw, pw, 4096., 4096., d, r, classes], "{key}");
+                // Reproduce the constrained optimum on the original forced
+                // trials. A replay after changing ownership keeps this fit.
+                let original: [f64; 13] = reference.take(&key);
+                let q = pw + 1.;
+                let x = q * q * row[4] / (c as f64 * 1e9);
+                numerator += x;
+                denominator += x * x / original[8];
+                slope += q * x * (fit[0] * x / original[8] - 1.);
+            }
+        }
+        // CH4.3b1 minimises sum (prediction - time)^2 / time.
+        // At b = 0 its derivative in the cubic direction must be nonnegative.
+        assert_eq!(fit[1], 0.);
+        assert!((fit[0] - numerator / denominator).abs() <= 0.5e-6 && slope >= 0.);
+    }
+    reference.finish();
+    rows.finish();
 }
 
 #[test]
-#[ignore = "pending M1.T4"]
 fn m1_wave_choice() {
-    let mut rows = Rows::read("A4");
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/A4");
+    let calibration = fs::read_to_string(file).unwrap();
+    check_wave_choice(Rows::parse(&calibration), &calibration);
     for c in HOSTS {
-        let fit = rows.take(&format!("fit-{c}"));
-        for ranks in [1, c] {
-            for eps in ["1e-7", "1e-8"] {
-                let key = format!("w3-1000000-500-L4-{eps}-{ranks}x{}", c / ranks);
-                assert!(priced(c, fit, rows.take(&key)), "{key}");
-            }
-        }
+        wave_operator(c, Rows::parse(&calibration).take(&format!("fit-{c}")));
     }
-    rows.finish();
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_wave_choice(Rows::read("A4"), &calibration);
+    }
 }
 
 // Compare both trials even when the chosen policy keeps private copies.
