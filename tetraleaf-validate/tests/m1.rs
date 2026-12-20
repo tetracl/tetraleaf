@@ -33,14 +33,23 @@ fn comparison_controls() {
     assert!(!floor(1., [4., 1., 1., 2., 0., 1.]));
     assert!(!floor(1., [4., 1., 2., 1., 1., 0.]));
     assert!(!floor(1., [3., 1., 2., 3., 0., 2.]));
-    let mut row = [3., 41., 41., 1., 1., 100., 0., 1., 1., 2., 1.];
+    let mut row = [
+        3., 41., 41., 1., 1., 100., 0., 1., 1., 2., 1., 0.000441, 0.000271,
+    ];
     assert!(priced(40, [10_000., 0.], row));
+    for i in [8, 9, 11, 12] {
+        let mut bad = row;
+        bad[i] = 0.;
+        assert!(!priced(40, [10_000., 0.], bad));
+    }
     row[10] = 0.;
     assert!(!priced(40, [10_000., 0.], row));
     row[2] = 40.;
     row[10] = 1.;
     assert!(!priced(40, [10_000., 0.], row));
-    let residual = [3., 41., 41., 1., 1., 0., 1., 1., 1., 2., 2.];
+    let residual = [
+        3., 41., 41., 1., 1., 0., 1., 1., 1., 2., 2., 0.004410, 0.000061,
+    ];
     assert!(priced(40, [100_000., 0.], residual));
     assert!(ownership(4, [1., 2., 1., 1., 4., 2.]));
     assert!(!ownership(4, [1., 2., 1., 1., 4., 1.]));
@@ -609,13 +618,27 @@ fn complex_floor_live() {
 
 // CH4.3b2a: price at the resolving degree, including the residual RCR
 // pairs. The two wave coefficients come from the independent fit.
-fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 11]) -> bool {
+fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 13]) -> bool {
     use tetraleaf_exec::helmholtz::rules::{
         DIAGONAL_COSTS_NEON, DIAGONAL_COSTS_X86, PLANE_WAVE_SOURCE_SHARE,
     };
     // Require both forced trials. The prediction alone determines the choice.
     // s/t count sources/targets, d/r count diagonal/residual pairs.
-    let [ip, pw, p, s, t, d, r, classes, wt, ft, choice] = row;
+    let [
+        ip,
+        pw,
+        p,
+        s,
+        t,
+        d,
+        r,
+        classes,
+        wt,
+        ft,
+        choice,
+        predicted_wave,
+        predicted_form,
+    ] = row;
     let costs = match cores {
         40 => DIAGONAL_COSTS_X86,
         72 => DIAGONAL_COSTS_NEON,
@@ -639,23 +662,123 @@ fn priced(cores: usize, [a, b]: [f64; 2], row: [f64; 11]) -> bool {
         .iter()
         .all(|&x| x > 0. && x.is_finite());
     let degrees = ip == 3. && pw >= 41. && p == pw;
-    counts && valid && degrees && (classes > 0. || d == 0.) && choice == expected
+    // The harness prints the model in seconds to six decimal places.
+    let agrees = |ns: f64, reported: f64| (ns / (cores as f64 * 1e9) - reported).abs() <= 0.5e-6;
+    counts
+        && valid
+        && degrees
+        && (classes > 0. || d == 0.)
+        && choice == expected
+        && agrees(wave, predicted_wave)
+        && agrees(form, predicted_form)
+}
+
+// Exercise the live selector without MPI. At level 2, k = 125 on the
+// unit cube gives the same box wavenumber as level 4 at kD = 500.
+fn wave_operator(cores: usize, fit: [f64; 2]) {
+    use tetraleaf_exec::geometry::Domain;
+    use tetraleaf_exec::helmholtz::{
+        ChargeKind, Densities, DiagonalShape, HelmholtzDiagonal, HelmholtzM2l, HelmholtzOperator,
+        Wavenumber, rules::offset_class,
+    };
+    use tetraleaf_exec::operator::Isa;
+    use tetraleaf_octree::PhysicalBox;
+    use tetraleaf_tables::geometry::m2l_offsets;
+
+    if !matches!((Isa::detect(), cores), (Isa::Neon, 72) | (Isa::Avx512, 40)) {
+        return;
+    }
+    // Count every ordered pair at each V offset in the full 16³ grid.
+    // The boxes are nonadjacent, their parents adjacent or identical.
+    let mut shape = DiagonalShape {
+        targets: 4096,
+        ..Default::default()
+    };
+    for (i, delta) in m2l_offsets().into_iter().enumerate() {
+        let count = delta.map(|d| {
+            (0..16)
+                .filter(|&x| {
+                    let y = x + d;
+                    (0..16).contains(&y) && (x / 2 - y / 2).abs() <= 1
+                })
+                .count() as u64
+        });
+        shape.class_pairs[offset_class(i)] += count.into_iter().product::<u64>();
+    }
+    assert_eq!(shape.pairs(), 584136);
+    let k = Wavenumber::new(125., 0.).unwrap();
+    let domain = Domain::new(&PhysicalBox::new([0., 0., 0., 1., 1., 1.])).unwrap();
+    for (eps, p, n) in [(1e-7, 43, 34), (1e-8, 45, 32)] {
+        let op = HelmholtzOperator::<f64>::unbuilt(
+            k,
+            Densities::new(k.kind(), ChargeKind::Complex, 1),
+            &domain,
+            &[0, 0, p],
+            true,
+            128,
+            0,
+        )
+        .unwrap()
+        .with_plane_wave_tolerance(Some(eps))
+        .with_diagonal_shapes(Some(vec![shape; 3]))
+        .with_diagonal(HelmholtzDiagonal::Auto)
+        .with_m2l(HelmholtzM2l::Auto, 0)
+        .build_tables();
+        assert_eq!(op.degree(2), p);
+        assert_eq!(op.modelled_wave_costs(2, p).plane_wave, fit);
+        assert!(op.taken_from_waves(2));
+        assert_eq!(op.diagonal_classes(2).unwrap().len(), n);
+    }
+}
+
+fn check_wave_choice(mut rows: Rows, calibration: &str) {
+    let mut reference = Rows::parse(calibration);
+    for c in HOSTS {
+        let name = format!("fit-{c}");
+        let fit = rows.take(&name);
+        assert_eq!(fit, reference.take(&name));
+        let mut numerator = 0.;
+        let mut denominator = 0.;
+        let mut slope = 0.;
+        for ranks in [1, c] {
+            for (eps, pw, d, r, classes) in [
+                ("1e-7", 43., 584136., 0., 34.),
+                ("1e-8", 45., 562632., 21504., 32.),
+            ] {
+                let key = format!("w3-1000000-500-L4-{eps}-{ranks}x{}", c / ranks);
+                let row = rows.take(&key);
+                assert!(priced(c, fit, row), "{key}");
+                assert_eq!(row[..8], [3., pw, pw, 4096., 4096., d, r, classes], "{key}");
+                // Reproduce the constrained optimum on the original forced
+                // trials. A replay after changing ownership keeps this fit.
+                let original: [f64; 13] = reference.take(&key);
+                let q = pw + 1.;
+                let x = q * q * row[4] / (c as f64 * 1e9);
+                numerator += x;
+                denominator += x * x / original[8];
+                slope += q * x * (fit[0] * x / original[8] - 1.);
+            }
+        }
+        // CH4.3b1 minimises sum (prediction - time)^2 / time.
+        // At b = 0 its derivative in the cubic direction must be nonnegative.
+        assert_eq!(fit[1], 0.);
+        assert!((fit[0] - numerator / denominator).abs() <= 0.5e-6 && slope >= 0.);
+    }
+    reference.finish();
+    rows.finish();
 }
 
 #[test]
-#[ignore = "pending M1.T4"]
 fn m1_wave_choice() {
-    let mut rows = Rows::read("A4");
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/A4");
+    let calibration = fs::read_to_string(file).unwrap();
+    check_wave_choice(Rows::parse(&calibration), &calibration);
     for c in HOSTS {
-        let fit = rows.take(&format!("fit-{c}"));
-        for ranks in [1, c] {
-            for eps in ["1e-7", "1e-8"] {
-                let key = format!("w3-1000000-500-L4-{eps}-{ranks}x{}", c / ranks);
-                assert!(priced(c, fit, rows.take(&key)), "{key}");
-            }
-        }
+        wave_operator(c, Rows::parse(&calibration).take(&format!("fit-{c}")));
     }
-    rows.finish();
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_wave_choice(Rows::read("A4"), &calibration);
+    }
 }
 
 // Compare both trials even when the chosen policy keeps private copies.

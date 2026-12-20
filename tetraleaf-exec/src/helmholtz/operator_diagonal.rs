@@ -641,7 +641,8 @@ pub(in crate::helmholtz) struct DiagonalSettings {
     pub(super) chunk: Option<usize>,
     /// The time rule's costs if named (the builder's, agreed over the ranks), else those of the
     /// column kernel's ISA (Helmholtz CH4.3b1).
-    pub(super) costs: Option<DiagonalCosts>,
+    /// Base table and the high-degree iprec 3 wave unit.
+    pub(super) costs: Option<(DiagonalCosts, [f64; 2])>,
     /// Each level's V lists for the time rule, agreed over the ranks, if known; else the
     /// uniform level's.
     pub(super) shapes: Option<Vec<DiagonalShape>>,
