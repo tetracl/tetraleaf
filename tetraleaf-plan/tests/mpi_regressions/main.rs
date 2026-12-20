@@ -179,10 +179,10 @@ fn distributed_tree_regressions() {
     ];
     // With many ranks the replicated top can carry every level-2
     // multipole of the clouds above. Split two opposite octants, with
-    // four occupied leaves in all. Once the top requires more than four
-    // readers, their far pairs exercise the ordinary multipole exchange
-    // and its omission of levels 0..3 under the zero-level rule.
-    if (comm.size() as usize).div_ceil(TOP_READER_FRACTION) > 4 {
+    // four occupied leaves in all. The few readers of their far pairs
+    // exercise the ordinary exchange and the omission of levels 0..3.
+    // Keep the original non-vacuity checks on the small CI layouts.
+    if comm.size() > 8 {
         cases.push((
             "sparse level-2 readers",
             vec![[0.125; 3], [0.375; 3]],

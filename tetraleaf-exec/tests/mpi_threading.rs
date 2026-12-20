@@ -59,12 +59,10 @@ fn threads_need_funneled_mpi() {
             .expect("threads(1) builds with MPI at Single");
         assert_eq!(fmm.threading().threads, 1);
         assert_eq!(fmm.threading().mpi, provided);
-        if comm.size() == 1 {
-            assert!(
-                fmm.threading().warnings().is_empty(),
-                "one thread warns of nothing"
-            );
-        }
+        assert!(
+            fmm.threading().warnings().is_empty(),
+            "one thread warns of nothing"
+        );
         let output = fmm.evaluate(&charges).expect("the FMM evaluates");
         assert_eq!(output.potential.len(), points.len());
         assert!(output.potential.iter().all(|v| v.is_finite()));

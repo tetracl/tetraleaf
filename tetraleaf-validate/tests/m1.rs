@@ -303,13 +303,20 @@ fn observations(id: &str, ranks: &[usize]) -> Observations {
             .env("M1_RESULTS", &files.dir)
             .env(format!("TETRALEAF_{id}_ONLY"), &files.dir);
         if n > 1 {
-            let flags = if cfg!(target_os = "macos") {
-                "--mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0 --host localhost:6 --map-by slot --bind-to none"
+            let flags = std::env::var("MPIRUN_FLAGS").unwrap_or_else(|_| {
+                if cfg!(target_os = "macos") {
+                    "--mca btl_tcp_if_include lo0 --mca oob_tcp_if_include lo0".into()
+                } else {
+                    String::new()
+                }
+            });
+            let layout = if cfg!(target_os = "macos") {
+                "--host localhost:6 --map-by slot --bind-to none"
             } else {
                 "--oversubscribe"
             };
             cargo.arg("--config").arg(format!(
-                "target.'cfg(unix)'.runner='timeout 900 mpirun {flags} -n {n}'"
+                "target.'cfg(unix)'.runner='timeout -k 30 900 mpirun {flags} {layout} -n {n}'"
             ));
         }
         if !cfg!(debug_assertions) {
@@ -321,7 +328,11 @@ fn observations(id: &str, ranks: &[usize]) -> Observations {
         if cfg!(target_os = "macos") && std::env::var_os("HWLOC_COMPONENTS").is_none() {
             cargo.env("HWLOC_COMPONENTS", "-darwin");
         }
-        let status = cargo.status().unwrap();
+        let status = cargo
+            .stdin(std::process::Stdio::null())
+            .args(["--", "--test-threads=1", "--nocapture"])
+            .status()
+            .unwrap();
         assert!(status.success(), "helmholtz_fmm failed: {status}");
     }
     files
@@ -456,16 +467,17 @@ fn m1_cost_model() {
 
 fn output_words(path: PathBuf, count: usize) -> Vec<u8> {
     let bytes = fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
-    assert_eq!(bytes.len(), count * size_of::<f64>(), "{path:?}");
-    assert!(
-        bytes
+    assert!(valid_words(&bytes, count), "{path:?}");
+    bytes
+}
+
+fn valid_words(bytes: &[u8], count: usize) -> bool {
+    bytes.len() == count * size_of::<f64>()
+        && bytes
             .as_chunks::<8>()
             .0
             .iter()
-            .all(|&x| f64::from_le_bytes(x).is_finite()),
-        "{path:?}"
-    );
-    bytes
+            .all(|&x| f64::from_le_bytes(x).is_finite())
 }
 
 #[test]
@@ -832,11 +844,28 @@ fn laplace(mut check: impl FnMut(&str)) {
 // Ordinary CI replays the saved comparisons from the two machines and
 // the Mac. An explicit replay (including the gate) always requires raw
 // outputs on both sides. Never fall back on a missing file within a run.
-// A13.txt preserves the word count and SHA-256 of each side independently.
+// A13 preserves the word count and SHA-256 of each side independently.
 #[test]
 fn m1_laplace_bits() {
+    check_laplace_bits(A13, std::env::var_os("M1_RESULTS").is_some());
+}
+
+const A13: &str = include_str!("../results/m1/A13");
+
+// Each additional ISA contributes eleven evaluate_every_kernel calls, with
+// one length tag per rank and call. Rank zero has no targets in one case.
+// The archive used scalar + NEON. Accept one, two or three ISAs for live
+// data, regardless of which machine happens to run the comparison.
+fn exec_words(ranks: usize, archived: usize, actual: usize) -> bool {
+    let gradients = 3 * 8000 + 800 + 4 * (300 - 300usize.div_ceil(ranks));
+    let dense = 2 * (400 + 1600);
+    let adaptive = 828 + 1708;
+    actual == archived || actual.abs_diff(archived) == gradients + dense + adaptive + 11 * ranks
+}
+
+fn check_laplace_bits(data: &str, live: bool) {
     let mut saved = BTreeMap::new();
-    for row in include_str!("m1/A13.txt").lines() {
+    for row in data.lines() {
         let fields: Vec<_> = row.split_whitespace().collect();
         let [key, a, main, b, branch] = fields[..] else {
             panic!("invalid A13 row {row}");
@@ -846,12 +875,20 @@ fn m1_laplace_bits() {
         assert_eq!(a, b, "{key}");
         assert!(saved.insert(key, a.parse::<usize>().unwrap()).is_none());
     }
-    let live = std::env::var_os("M1_RESULTS").is_some();
     let mut compare = |key: &str, expected: usize| {
         assert_eq!(saved.remove(key), Some(expected), "{key}");
         if live {
-            let read = |side| output_words(results(&format!("{key}.{side}")), expected);
-            assert!(same(&read("main"), &read("branch")), "{key}");
+            let path = results(&format!("{key}.main"));
+            let words = if let Some(n) = key.strip_prefix("mpi_exec-") {
+                let words = fs::metadata(&path).unwrap().len() as usize / 8;
+                assert!(exec_words(n.parse().unwrap(), expected, words), "{key}");
+                words
+            } else {
+                expected
+            };
+            let main = output_words(path, words);
+            let branch = output_words(results(&format!("{key}.branch")), words);
+            assert!(same(&main, &branch), "{key}");
         }
     };
     // One potential and three gradient components for every target.
@@ -885,11 +922,13 @@ fn throughput([actual, spike]: [f64; 2]) -> bool {
 
 #[test]
 fn m1_laplace_spread() {
-    let mut rows = if std::env::var_os("M1_RESULTS").is_some() {
-        Rows::read("A14")
-    } else {
-        Rows::parse(include_str!("m1/A14.txt"))
-    };
+    check_spread(Rows::parse(include_str!("../results/m1/A14")));
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_spread(Rows::read("A14"));
+    }
+}
+
+fn check_spread(mut rows: Rows) {
     laplace(|key| assert!(d9(&mut rows, key), "{key}"));
     for c in HOSTS {
         for kind in ["f32-pot", "f32-grad", "f64-pot", "f64-grad"] {
@@ -897,4 +936,40 @@ fn m1_laplace_spread() {
         }
     }
     rows.finish();
+}
+#[test]
+fn laplace_controls() {
+    assert!(!valid_words(&[0; 7], 1));
+    assert!(!valid_words(&[0; 16], 1));
+    assert!(!valid_words(&f64::NAN.to_le_bytes(), 1));
+    assert!(!valid_words(&f64::INFINITY.to_le_bytes(), 1));
+    let data = A13;
+    let (row, rest) = data.split_once('\n').unwrap();
+    let fields: Vec<_> = row.split_whitespace().collect();
+    for bad in [
+        rest.to_owned(),
+        format!("{row}\n{data}"),
+        format!("{data}{}", row.replace(fields[0], "extra")),
+        format!("invalid\n{rest}"),
+        data.replace(fields[2], "z"),
+        data.replacen(fields[2], &"0".repeat(64), 1),
+        data.replacen(fields[1], "1", 1),
+        data.replace(fields[1], "1"),
+    ] {
+        assert!(std::panic::catch_unwind(|| check_laplace_bits(&bad, false)).is_err());
+    }
+    // At four ranks, only three of four shares of 300 targets are kept.
+    for n in [310176 - 32280, 310176, 310176 + 32280] {
+        assert!(exec_words(4, 310176, n));
+    }
+    assert!(!exec_words(4, 310176, 310175));
+}
+
+// Explicit gate replay. A missing variable must fail before reading any archive.
+#[test]
+#[ignore = "requires fresh M1_RESULTS on both timing systems and MPI exports"]
+fn laplace_live() {
+    let rows = Rows::read("A14");
+    check_laplace_bits(A13, true);
+    check_spread(rows);
 }

@@ -984,7 +984,9 @@ fn save_build(case: &str, route: &str, output: &Output<f64>, comm: &SimpleCommun
     let gradients = output.gradient.as_ref().unwrap().as_flattened();
     let mut bytes = Vec::new();
     for values in [&output.potential[..], gradients] {
-        for plane in values.chunks_exact(values.len() / 2) {
+        assert!(everywhere(values.len().is_multiple_of(2), comm));
+        let (real, imag) = values.split_at(values.len() / 2);
+        for plane in [real, imag] {
             for value in union(plane, comm).0 {
                 bytes.extend_from_slice(&value.to_le_bytes());
             }

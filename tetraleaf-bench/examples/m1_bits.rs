@@ -1,5 +1,4 @@
-//! A13 producer. In each isolated checkout copy this file to
-//! tetraleaf-bench/examples/m1_bits.rs. Run that example in release with
+//! A13 producer. Run this example in release in each checkout with
 //! M1_LAPLACE set to the side's fresh directory and the core count as
 //! argument. Repeat with --features cuda on the GH200. One rank only.
 
