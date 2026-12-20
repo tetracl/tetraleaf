@@ -160,11 +160,16 @@ const EPS: [&str; 2] = ["1e-6", "1e-8"];
 const GROUP_B: &str = "w1-100 w1-500 w2-100 w2-500 w3-100 w3u-200 cube-10 clus-10 dp-w1-100";
 
 #[test]
-#[ignore = "pending M1.T1"]
 fn m1_cost_model() {
-    use tetraleaf_exec::fmm::OperatorKind::{M2l, P2m};
-    use tetraleaf_exec::helmholtz::rules::{helmholtz_costs, helmholtz_costs_for};
-    use tetraleaf_exec::helmholtz::{LevelM2l, LevelWork, WavenumberKind::Yukawa};
+    use tetraleaf_exec::fmm::OperatorKind::{L2p, M2l, P2m, P2p};
+    use tetraleaf_exec::helmholtz::rules::{
+        HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, YUKAWA_COSTS_AVX2,
+        YUKAWA_COSTS_NEON, YUKAWA_COSTS_X86, helmholtz_costs, helmholtz_costs_for,
+    };
+    use tetraleaf_exec::helmholtz::{
+        LevelM2l, LevelWork,
+        WavenumberKind::{Complex, Real, Yukawa},
+    };
     use tetraleaf_exec::operator::Isa::{Avx2, Avx512, Neon};
 
     // CHA.7d2-d5. Prices in ns, q=10. Group D §8 and group C §7.
@@ -177,14 +182,56 @@ fn m1_cost_model() {
     };
     let cost = helmholtz_costs(Avx512).level_costs(&[level(1)], true)[0];
     assert_eq!(cost.alpha[P2m as usize], 247.852 + 1.92976 * 10. * 10.);
-    for (isa, real, yukawa) in [
-        (Avx512, 4.58016, 3.33375),
-        (Avx2, 9.37744, 7.382),
-        (Neon, 11.2386, 7.72498),
+    // CHA.7d3 §1. A rank pays the Batched call once if it has any V rows.
+    let batched = LevelWork {
+        m2l: LevelM2l::Batched,
+        ..level(2)
+    };
+    let cost = helmholtz_costs(Avx512).level_costs(&[batched], true)[0];
+    assert_eq!(cost.alpha[M2l as usize], 1.15969 * 10000.);
+    assert_eq!(cost.m2l_boxes(0), 0.);
+    assert_eq!(cost.m2l_boxes(2), 567.077 * 10000.);
+
+    // d3: dispatch the complete tables, including for complex k.
+    for (isa, host, screened) in [
+        (Avx512, HELMHOLTZ_COSTS_X86, YUKAWA_COSTS_X86),
+        (Avx2, HELMHOLTZ_COSTS_AVX2, YUKAWA_COSTS_AVX2),
+        (Neon, HELMHOLTZ_COSTS_NEON, YUKAWA_COSTS_NEON),
+    ] {
+        assert_eq!(helmholtz_costs(isa), host);
+        assert_eq!(helmholtz_costs_for(isa, Real), host);
+        assert_eq!(helmholtz_costs_for(isa, Complex), host);
+        assert_eq!(helmholtz_costs_for(isa, Yukawa), screened);
+    }
+    // d4: independently price the fitted Yukawa RCR and P2P terms.
+    for (isa, real, yukawa, rotation) in [
+        (Avx512, 4.58016, 3.33375, 3.87719),
+        (Avx2, 9.37744, 7.382, 3.87719),
+        (Neon, 11.2386, 7.72498, 1.46556),
     ] {
         assert_eq!(helmholtz_costs(isa).p2p, real);
-        assert_eq!(helmholtz_costs_for(isa, Yukawa).p2p, yukawa);
+        let model = helmholtz_costs_for(isa, Yukawa);
+        assert_eq!(model.p2p, yukawa);
+        let rcr = LevelWork {
+            m2l: LevelM2l::Rotation,
+            ..level(1)
+        };
+        let price = model.level_costs(&[rcr], true)[0];
+        assert_eq!(price.alpha[M2l as usize], rotation * 10. * 10. * 10.);
+        assert_eq!(price.alpha[P2p as usize], yukawa);
     }
+    // d5: q=10 brackets K, q=26 hits K exactly (2,610 boxes).
+    assert_eq!(HELMHOLTZ_COSTS_NEON.diagonal_cache, [10.4363, 1764360.]);
+    let boundary = LevelWork {
+        degree: 25,
+        ..level(2610)
+    };
+    let neon = helmholtz_costs(Neon).level_costs(&[boundary], true)[0];
+    assert_eq!(
+        neon.alpha[M2l as usize],
+        676. * (3.56835 + 0.228665 * 26.) + 10.4363 * 26. * 26.
+    );
+    assert_eq!(neon.m2l_box, 676. * (14.8668 * 26.));
     for (boxes, extra) in [(17643, 0.), (17644, 10.4363)] {
         let cost = helmholtz_costs(Neon).level_costs(&[level(boxes)], true)[0];
         assert_eq!(
@@ -192,13 +239,38 @@ fn m1_cost_model() {
             100. * (3.56835 + 0.228665 * 10.) + extra * 10. * 10.
         );
     }
-    // d1/d2: export all levels' counts and HelmholtzReport::level_costs
-    // beside plan traversal and hand-priced units (8 kinds, box and call).
-    for case in ["cube", "sphere"] {
-        for settings in ["default_builder", "defaults"] {
-            let key = format!("check_level_counts-{case}-{settings}");
-            identical(&key, "plan", "report");
-            identical(&key, "hand-prices", "level-costs");
+    // d1/d2 run in memory in helmholtz_fmm on every launch, including
+    // multi-rank CI. With M1_RESULTS, also require the one-rank exports.
+    if std::env::var_os("M1_RESULTS").is_some() {
+        for (case, points) in [("cube", 1500), ("sphere", 1000)] {
+            for settings in ["default_builder", "defaults"] {
+                let key = format!("check_level_counts-{case}-{settings}");
+                let read = |side| fs::read(results(&format!("{key}.{side}"))).unwrap();
+                let plan = read("plan");
+                let hand = read("hand-prices");
+                assert!(same(&plan, &read("report")), "{key} counts");
+                assert!(same(&hand, &read("level-costs")), "{key} prices");
+                // Nine counts and ten prices per level. The leaves account for
+                // every input point exactly once, even on an adaptive tree.
+                assert!(plan.len().is_multiple_of(9 * 8));
+                assert_eq!(hand.len(), plan.len() / 9 * 10);
+                let word = |bytes: &[u8; 8]| u64::from_le_bytes(*bytes);
+                for kind in [P2m, L2p] {
+                    let total: u64 = plan
+                        .as_chunks::<8>()
+                        .0
+                        .iter()
+                        .skip(kind as usize)
+                        .step_by(9)
+                        .map(word)
+                        .sum();
+                    assert_eq!(total, points, "{key} {kind}");
+                }
+                assert!(hand.as_chunks::<8>().0.iter().all(|bytes| {
+                    let price = f64::from_bits(word(bytes));
+                    price.is_finite() && price >= 0.
+                }));
+            }
         }
     }
 }

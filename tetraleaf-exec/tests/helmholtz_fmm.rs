@@ -81,6 +81,8 @@ use tetraleaf_plan::evaluator::EvaluatorError;
 use tetraleaf_plan::exchange::ExchangeError;
 use tetraleaf_ref::helmholtz::diagonal::azimuth_count;
 
+#[path = "helmholtz_common/cost_model.rs"]
+mod cost_model;
 #[allow(
     dead_code,
     reason = "shared by the four Helmholtz FMM executables, each using a part"
@@ -1677,7 +1679,7 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
         .domain(PhysicalBox::new([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]));
     for (setting, builder) in [
         ("default_builder", default_builder(scenario)),
-        ("the defaults", defaults),
+        ("defaults", defaults),
     ] {
         let name = &format!("{}, the level counts under {setting}", scenario.name);
         let (fmm, _) = run(&builder, &inputs, kind, comm);
@@ -1729,7 +1731,15 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             OperatorKind::P2p,
         ];
         let replicated = [OperatorKind::M2l, OperatorKind::P2l, OperatorKind::L2l];
-        if size > 1 {
+        let case = match scenario.layout {
+            Layout::Cube => "cube",
+            Layout::Sphere => "sphere",
+            _ => unreachable!(),
+        };
+        let key = format!("check_level_counts-{case}-{setting}");
+        if size == 1 {
+            cost_model::check(&fmm, &inputs, &key, comm);
+        } else {
             let (sources, _) = union_points(&inputs.sources, comm);
             let (targets, _) = union_points(&inputs.targets, comm);
             let charges = inputs
@@ -1744,6 +1754,7 @@ fn check_level_counts(scenario: &Scenario, comm: &SimpleCommunicator) {
             };
             let one = SimpleCommunicator::self_comm();
             let (reference, _) = run(&builder.clone().threads(1), &union_inputs, kind, &one);
+            cost_model::check(&reference, &union_inputs, &key, comm);
             let reference = reference.report().level_counts();
             let mut wrong = Vec::new();
             for (level, want) in reference.iter().enumerate() {
