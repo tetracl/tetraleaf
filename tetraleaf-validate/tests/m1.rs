@@ -1097,14 +1097,111 @@ fn drift_controls() {
     );
 }
 
+const A7: &str = include_str!("../results/m1/A7");
+
 #[test]
-#[ignore = "pending M1.T7"]
 fn m1_point_order() {
+    check_point_order(A7, false);
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_point_order(&fs::read_to_string(results("A7")).unwrap(), true);
+    }
+}
+
+// For each source then each target in received order, the leaf key and
+// original position (CONVENTIONS §3.12, §3.13). No coordinate rounding.
+fn check_point_order(data: &str, live: bool) {
+    let mut rows = BTreeMap::new();
+    for row in data.lines() {
+        let fields: Vec<_> = row.split_whitespace().collect();
+        let [key, n, a, m, b] = fields[..] else {
+            panic!("invalid A7 row {row}");
+        };
+        assert_eq!((n, a), (m, b), "{key}");
+        assert!(a.len() == 64 && a.bytes().all(|x| x.is_ascii_hexdigit()));
+        assert!(
+            rows.insert(key, (n.parse::<usize>().unwrap(), a)).is_none(),
+            "{key}"
+        );
+    }
     for case in GROUP_B.split_whitespace() {
+        let points = match case {
+            "w1-100" | "dp-w1-100" => 79_578,
+            "w1-500" => 1_989_437,
+            "w2-100" => 127_554,
+            "w2-500" => 3_188_840,
+            "w3-100" => 4_031_442,
+            "w3u-200" => 1_000_000,
+            "cube-10" | "clus-10" => 100_000,
+            _ => unreachable!(),
+        };
         for eps in ["1e-3", "1e-6", "1e-8"] {
-            identical(&format!("{case}-{eps}-point-order"), "serial", "cuda-1x72");
+            let key = format!("{case}-{eps}");
+            let (bytes, digest) = rows.remove(key.as_str()).expect(&key);
+            assert_eq!(bytes, points * 32, "{key}");
+            if live {
+                let dir = results(&format!("{key}-point-order"));
+                let serial = fs::read(dir.join("serial")).unwrap();
+                assert_eq!(serial.len(), bytes, "{key}");
+                assert!(
+                    same(&serial, &fs::read(dir.join("cuda-1x72")).unwrap()),
+                    "{key}"
+                );
+                // All group B workloads use the same points on both sides.
+                let (sources, targets) = serial.split_at(bytes / 2);
+                assert!(sources == targets && ordered(sources), "{key}");
+                let hash = std::process::Command::new("python3")
+                    .args(["-c", "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())"])
+                    .stdin(fs::File::open(dir.join("serial")).unwrap())
+                    .output().unwrap();
+                assert!(hash.status.success());
+                assert_eq!(
+                    String::from_utf8(hash.stdout).unwrap().trim(),
+                    digest,
+                    "{key}"
+                );
+            }
         }
     }
+    assert!(rows.is_empty());
+}
+
+fn ordered(bytes: &[u8]) -> bool {
+    let mut seen = vec![false; bytes.len() / 16];
+    let mut previous = None;
+    !bytes.is_empty()
+        && bytes.len().is_multiple_of(16)
+        && bytes.as_chunks::<16>().0.iter().all(|record| {
+            let leaf = u64::from_le_bytes(record[..8].try_into().unwrap());
+            let i = u64::from_le_bytes(record[8..].try_into().unwrap());
+            let sorted = previous.is_none_or(|(l, j)| l != leaf || j < i);
+            previous = Some((leaf, i));
+            sorted && i < seen.len() as u64 && !std::mem::replace(&mut seen[i as usize], true)
+        })
+}
+
+#[test]
+fn point_order_controls() {
+    let rejects =
+        |text: &str| assert!(std::panic::catch_unwind(|| check_point_order(text, false)).is_err());
+    let (row, rest) = A7.split_once('\n').unwrap();
+    let fields: Vec<_> = row.split_whitespace().collect();
+    rejects(rest);
+    rejects(&format!("{row}\n{A7}"));
+    rejects(&A7.replacen(fields[1], "32", 2));
+    rejects(&A7.replacen(fields[2], &"0".repeat(64), 1));
+    rejects(&A7.replacen(fields[2], "NaN", 2));
+    let valid = |words: [u64; 4]| {
+        ordered(
+            &words
+                .into_iter()
+                .flat_map(u64::to_le_bytes)
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert!(valid([1, 0, 1, 1]));
+    assert!(!valid([1, 1, 1, 0]));
+    assert!(!valid([1, 0, 2, 0]));
+    assert!(!valid([1, 0, 2, 2]));
 }
 
 fn wins(winner: f64, build128: f64, eval128: f64, build256: f64, eval256: f64) -> bool {

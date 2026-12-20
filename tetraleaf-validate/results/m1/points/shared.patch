@@ -1,0 +1,85 @@
+--- a/tetraleaf-exec/src/fmm.rs
++++ b/tetraleaf-exec/src/fmm.rs
+@@ -1549 +1549,2 @@
+-        let (keys, octree) = pipeline::octree(&coordinates, &domain, options, comm);
++        let (keys, octree) =
++            pipeline::octree(&coordinates, &domain, options, pool.as_deref(), comm);
+--- a/tetraleaf-exec/src/helmholtz/fmm.rs
++++ b/tetraleaf-exec/src/helmholtz/fmm.rs
+@@ -1230 +1230,7 @@
+-        let (keys, tree) = self.tree(&coordinates, &domain, agreed.max_points_per_leaf, comm);
++        let (keys, tree) = self.tree(
++            &coordinates,
++            &domain,
++            agreed.max_points_per_leaf,
++            agreed.pool.as_deref(),
++            comm,
++        );
+--- a/tetraleaf-exec/src/helmholtz/fmm/build.rs
++++ b/tetraleaf-exec/src/helmholtz/fmm/build.rs
+@@ -985,0 +986 @@
++        pool: Option<&ThreadPool>,
+@@ -994 +995 @@
+-        let (keys, octree) = pipeline::octree(coordinates, domain, options, comm);
++        let (keys, octree) = pipeline::octree(coordinates, domain, options, pool, comm);
+--- a/tetraleaf-exec/src/pipeline.rs
++++ b/tetraleaf-exec/src/pipeline.rs
+@@ -23,2 +23 @@
+-//! Every function is the code `fmm` ran before the extraction, statement for statement, so
+-//! `Fmm`'s output is unchanged bit for bit. The Helmholtz FMM runs the same chunk layouts
++//! The pooled paths preserve the serial point order. The Helmholtz FMM runs the same chunk layouts
+@@ -100,0 +100 @@
++    pool: Option<&ThreadPool>,
+@@ -103,2 +103,9 @@
+-    let points = SliceArray::from_shape(coordinates, [3, coordinates.len() / 3]);
+-    let keys = points_to_morton(&points, DEEPEST, &domain.physical_box());
++    let keys = match pool {
++        Some(pool) if comm.size() == 1 && coordinates.len() >= 3 * LOAD_GRAIN => {
++            pooled_keys(coordinates, domain, pool)
++        }
++        _ => {
++            let points = SliceArray::from_shape(coordinates, [3, coordinates.len() / 3]);
++            points_to_morton(&points, DEEPEST, &domain.physical_box())
++        }
++    };
+@@ -106,0 +114,29 @@
++}
++
++/// The scalar conversion of `points_to_morton` on consecutive triples.
++/// Indexed collection keeps the source/target boundary and input order.
++fn pooled_keys(coordinates: &[f64], domain: &Domain, pool: &ThreadPool) -> Vec<MortonKey> {
++    let bounds = domain.physical_box();
++    pool.install(|| {
++        coordinates
++            .as_chunks::<3>()
++            .0
++            .par_iter()
++            .with_min_len(LOAD_GRAIN)
++            .map(|&point| tetraleaf_octree::morton::from_physical_point(point, &bounds, DEEPEST))
++            .collect()
++    })
++}
++
++/// One rank, hence every origin position indexes this slice. Gather complete
++/// triples in received order. Only ordinary slices cross the pool boundary.
++fn pooled_coordinates(coordinates: &[f64], origins: &[(u32, u32)], pool: &ThreadPool) -> Vec<f64> {
++    let points = coordinates.as_chunks::<3>().0;
++    pool.install(|| {
++        origins
++            .par_iter()
++            .with_min_len(LOAD_GRAIN)
++            .map(|&(_, i)| points[i as usize])
++            .collect::<Vec<_>>()
++    })
++    .into_flattened()
+@@ -343,2 +379,8 @@
+-        let owned_sources = source_route.forward(source_coordinates, 3);
+-        let owned_targets = target_route.forward(target_coordinates, 3);
++        let gather = |route: &Redistribution, input: &[f64]| match pool {
++            Some(pool) if octree.comm().size() == 1 && route.nreceived() >= LOAD_GRAIN => {
++                pooled_coordinates(input, route.origins(), pool)
++            }
++            _ => route.forward(input, 3),
++        };
++        let owned_sources = gather(&source_route, source_coordinates);
++        let owned_targets = gather(&target_route, target_coordinates);
