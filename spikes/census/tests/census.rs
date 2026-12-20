@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
 
 use mpi::traits::Communicator;
+use tetraleaf_octree::octree::KeyType;
+use tetraleaf_octree::{MortonKey, Octree, morton};
 use tetraleaf_plan::interaction_manager::V_LIST_DIRECTIONS;
 use tetraleaf_spike_census::census::{
     Census, DISTANCES, NCLASSES, NDIST, distance_class, reflection_classes,
@@ -19,8 +21,6 @@ use tetraleaf_spike_census::tree::{
 };
 use tetraleaf_spike_census::workloads::Workload;
 use tetraleaf_validate::fmm_accuracy::Distribution;
-use tetraleaf_octree::octree::KeyType;
-use tetraleaf_octree::{MortonKey, Octree, morton};
 
 const MIB: f64 = 1024.0 * 1024.0;
 

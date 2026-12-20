@@ -13,7 +13,9 @@
 use tetraleaf_math::{Layout, harmonics};
 use tetraleaf_ref::{Frame, Workspace, direct};
 use tetraleaf_spike_plane_wave::geometry::Level;
-use tetraleaf_spike_plane_wave::planewave::{LevelPlan, PlaneWave, Scratch, Translation, level_m2l};
+use tetraleaf_spike_plane_wave::planewave::{
+    LevelPlan, PlaneWave, Scratch, Translation, level_m2l,
+};
 use tetraleaf_spike_plane_wave::quadrature::Quadrature;
 
 /// A small xorshift generator; the test needs no statistics, only spread.

@@ -14,8 +14,8 @@
 
 use std::hint::black_box;
 
-use tetraleaf_math::RealScalar;
 use std::time::Instant;
+use tetraleaf_math::RealScalar;
 
 use crate::machine::{ASSUMED_GHZ, median_time_per_call};
 use crate::rng::Rng;

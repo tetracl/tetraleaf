@@ -1,11 +1,11 @@
 //! FMM3D's tables, from the fixture (a few domains, `tools/extract_fixture.sh`): the
 //! parser, the domain lookup, the node maps and the evaluator, against the kernel.
 
+use std::path::Path;
 use tetraleaf_spike_pw_quadrature::fmm3d::{self, Tables};
 use tetraleaf_spike_pw_quadrature::quadrature::Quadrature;
 use tetraleaf_spike_pw_quadrature::region::{Grid, Pairs};
 use tetraleaf_spike_pw_quadrature::{C, kernel};
-use std::path::Path;
 
 fn fixture() -> Tables {
     Tables::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures"))
