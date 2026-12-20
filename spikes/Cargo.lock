@@ -2442,6 +2442,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4452,10 +4461,8 @@ dependencies = [
 name = "tetraleaf-octree"
 version = "0.1.1-dev"
 dependencies = [
- "itertools 0.15.0",
+ "itertools 0.16.0",
  "mpi",
- "rand 0.10.3",
- "rand_chacha 0.10.0",
  "rlst 0.12.0",
 ]
 
@@ -4464,6 +4471,7 @@ name = "tetraleaf-plan"
 version = "0.1.0-dev"
 dependencies = [
  "mpi",
+ "rayon",
  "rlst 0.12.0",
  "tetraleaf-octree",
 ]
@@ -4618,6 +4626,7 @@ dependencies = [
  "num-traits",
  "tetraleaf-math",
  "tetraleaf-ref",
+ "tetraleaf-simd",
  "thiserror 2.0.21",
 ]
 

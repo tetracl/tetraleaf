@@ -13,14 +13,14 @@
 //!   precision serve each ε, with what error, and which fall outside the tables or are
 //!   pruned (proposal §5.5 with θ_D = 1).
 
+use rayon::prelude::*;
+use std::fmt::Write as _;
+use std::path::Path;
 use tetraleaf_spike_pw_quadrature::C;
 use tetraleaf_spike_pw_quadrature::fmm3d::{self, DOMAINS, NX, NY, Tables};
 use tetraleaf_spike_pw_quadrature::generator;
 use tetraleaf_spike_pw_quadrature::quadrature::Quadrature;
 use tetraleaf_spike_pw_quadrature::region::{Grid, Pairs};
-use rayon::prelude::*;
-use std::fmt::Write as _;
-use std::path::Path;
 
 fn main() {
     let mut args = std::env::args().skip(1);

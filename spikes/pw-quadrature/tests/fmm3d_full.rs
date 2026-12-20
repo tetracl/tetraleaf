@@ -1,7 +1,7 @@
 //! FMM3D's full tables (`tools/fetch.sh`; `FMM3D_HELMHOLTZ` names the directory).
 
-use tetraleaf_spike_pw_quadrature::fmm3d::{self, Tables};
 use std::path::Path;
+use tetraleaf_spike_pw_quadrature::fmm3d::{self, Tables};
 
 #[test]
 #[ignore = "needs FMM3D's sources: export FMM3D_HELMHOLTZ=$(tools/fetch.sh)"]

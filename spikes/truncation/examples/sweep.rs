@@ -14,16 +14,16 @@
 //! Rows are appended to `results/c1.csv` and `results/multi.csv`; a (kind, k a) already
 //! there is skipped, so a run can be resumed. `summary` writes `results/summary.md`.
 
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::time::Instant;
 use tetraleaf_spike_truncation::calibrate::{
     Chain, Config, Record, formula_p, run, smallest_passing, worst,
 };
 use tetraleaf_spike_truncation::chain::{Kind, Setup};
 use tetraleaf_spike_truncation::geometry::{Placement, near_offsets, offsets};
 use tetraleaf_spike_truncation::real::Dd;
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
-use std::io::Write as _;
-use std::time::Instant;
 
 const EPS: [f64; 8] = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10];
 const MARGIN: f64 = 2.0;

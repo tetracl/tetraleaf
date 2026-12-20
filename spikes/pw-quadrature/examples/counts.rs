@@ -9,13 +9,13 @@
 //! cargo run --release -p tetraleaf-spike-pw-quadrature --example counts -- <FMM3D src/Helmholtz>
 //! ```
 
+use rayon::prelude::*;
 use tetraleaf_spike_pw_quadrature::C;
 use tetraleaf_spike_pw_quadrature::fmm3d::{self, Tables};
 use tetraleaf_spike_pw_quadrature::quadrature::Quadrature as SpikeQuadrature;
 use tetraleaf_spike_pw_quadrature::region::Grid;
 use tetraleaf_tables::helmholtz::plane_wave::quadrature::{DOMAINS, domains};
 use tetraleaf_tables::helmholtz::plane_wave::{Precision, Quadrature};
-use rayon::prelude::*;
 
 /// One (domain, κ) row.
 struct Row {

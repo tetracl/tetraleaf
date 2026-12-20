@@ -134,7 +134,7 @@ pub fn run<T: Real + DeviceFloat>(
         let (phi, grad) = (out[4 * r], [out[4 * r + 1], out[4 * r + 2], out[4 * r + 3]]);
         if p.coincident() {
             o.coincident += 1;
-            if phi.widen() != 0.0 || grad.iter().any(|g| g.widen() != 0.0) {
+            if Real::widen(phi) != 0.0 || grad.iter().any(|&g| Real::widen(g) != 0.0) {
                 o.coincident_nonzero += 1;
             }
             continue;
@@ -146,29 +146,35 @@ pub fn run<T: Real + DeviceFloat>(
             moments[r].map(|c| p.r * c)
         };
         let r2: f64 = (0..3)
-            .map(|k| (p.ut[k].widen() - y[k].widen()).powi(2))
+            .map(|k| (Real::widen(p.ut[k]) - Real::widen(y[k])).powi(2))
             .sum();
         if r2 < floor {
             o.below_range += 1;
             continue;
         }
-        if !phi.widen().is_finite() || grad.iter().any(|g| !g.widen().is_finite()) {
+        if !Real::widen(phi).is_finite() || grad.iter().any(|&g| !Real::widen(g).is_finite()) {
             o.nonfinite += 1;
             continue;
         }
         let (mut rphi, mut rg) = ([T::narrow(0.0)], [[T::narrow(0.0); 3]]);
         tetraleaf_ref::p2p::p2p_dipoles(&[y], &[d], &[p.ut], &mut rphi, Some(&mut rg));
-        let dn = d.iter().map(|c| c.widen().powi(2)).sum::<f64>().sqrt();
+        let dn = d
+            .iter()
+            .map(|&c| Real::widen(c).powi(2))
+            .sum::<f64>()
+            .sqrt();
         if dn == 0.0 {
             continue;
         }
         o.potential = o
             .potential
-            .max((phi.widen() - rphi[0].widen()).abs() / (dn / r2) / T::U);
+            .max((Real::widen(phi) - Real::widen(rphi[0])).abs() / (dn / r2) / T::U);
         for k in 0..3 {
-            o.gradient = o
-                .gradient
-                .max((grad[k].widen() - rg[0][k].widen()).abs() / (dn / (r2 * r2.sqrt())) / T::U);
+            o.gradient = o.gradient.max(
+                (Real::widen(grad[k]) - Real::widen(rg[0][k])).abs()
+                    / (dn / (r2 * r2.sqrt()))
+                    / T::U,
+            );
         }
     }
     o

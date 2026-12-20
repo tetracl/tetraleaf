@@ -819,6 +819,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tetraleaf-simd"
+version = "0.1.0-dev"
+dependencies = [
+ "tetraleaf-math",
+ "thiserror",
+]
+
+[[package]]
 name = "tetraleaf-spike-fft-plans"
 version = "0.0.0"
 dependencies = [
@@ -838,6 +846,7 @@ dependencies = [
  "num-traits",
  "tetraleaf-math",
  "tetraleaf-ref",
+ "tetraleaf-simd",
  "thiserror",
 ]
 
