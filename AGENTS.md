@@ -188,27 +188,19 @@ If Rex is unavailable, only non-review helpers may use native subagents.
 
 ## Reviewers
 
-These project rules take precedence over the reviewer fallback and
-round limits in the `review` and `implement-task` skills. Keep the kit's
-briefs, independent passes and finding checks.
+Use the [review skill](.agents/skills/review/SKILL.md) for assignments,
+launch commands, independent briefs, coverage and finding checks.
 
-- Use **agy with Gemini Neon at high effort** for both task reviewers
-  and both milestone gate passes. Start a fresh read-only context for
-  each reviewer in each round. If Rex or this model is unavailable, stop
-  and ask the maintainer before substituting anything.
-- Create a **separate Rex session per reviewer** with `rex new`. Keep
-  its full session ID and terminal block ID. Never reuse another session
-  or put a reviewer in a tab or pane of the working session.
-- Run `agy --model gemini-4-neon-high --effort high --mode plan --sandbox`
-  in that session. Give it only the applicable read-only brief and the
-  inputs specified by the review skill, pinned to the commit under review.
-  For task reviews supply the base branch and PR description as a file,
-  and for fidelity include the plan section. Keep reviewers independent.
-  They must never edit, commit, post, or run state-changing commands.
-- Collect the report, including coverage, before closing the session.
-  Close only that reviewer's session with `rex kill <full-session-id>`
-  if it is still open. Verify closure with `rex ls --json`. Clean up
-  on failure or cancellation too. Report the model and commit reviewed.
+- For pull requests, exclude the coding agent and assign the other two
+  agents one role each, adversarial and fidelity. Switch roles on each
+  subsequent round. Use Claude Neon, Gemini Neon via agy and GPT Astra
+  via Codex, all at high effort, as assigned by the skill.
+- For milestone gates keep both independent passes on agy with Gemini
+  Neon at high effort.
+- Use a fresh, read-only Rex session per pass per round. Reviewers must
+  never edit, commit, post or run state-changing commands. If Rex, a
+  required model or read-only access is unavailable, stop and ask the
+  maintainer before substituting anything.
 
 ### Additional review rounds
 

@@ -68,8 +68,9 @@ for a decision when the code cannot do what the design states.
    - `None.` is a valid section body; do not leave a section empty.
    - Each section body is at most 600 characters, counted after trimming.
    - Numbers in `What was achieved` come only from checks or runs that ran.
-3. Unless the plan marks the task trivial, run the review skill in task
-   mode. At most two rounds.
+3. Record the coding agent in the pull request description. Run the
+   review skill in task mode. Follow Additional review rounds in
+   `AGENTS.md`.
 4. When checks and review are complete: update the four summary sections if
    review fixes changed what they say, run `gh pr ready <n>`, and tell the
    maintainer it is ready, with what to look at first.
@@ -85,7 +86,7 @@ merge closes the issue.
 | A protected path would change behaviour | Stop and ask before changing it |
 | The task grows past about 600 changed lines | Propose a split |
 | A check tier in `AGENTS.md` is not filled in, and the plan does not give this task that job | Stop and ask |
-| Two review rounds leave a blocking finding | Say so, and stop |
+| A blocker remains after round 2 or later | Keep the draft and ask before each further round |
 | The pull request was closed without merging | Ask: rework, start over, or drop the task |
 
 ## When you stop before the task is finished
