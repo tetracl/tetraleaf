@@ -956,16 +956,129 @@ fn node_waves_live() {
     m1_node_waves();
 }
 
+const A6: &str = include_str!("../results/m1/A6");
+const A6_BITS: &str = include_str!("../results/m1/A6-bits");
+
 #[test]
-#[ignore = "pending M1.T6"]
 fn m1_first_touch() {
-    for layout in ["1x40", "2x20"] {
-        for eps in EPS {
-            for build in ["2", "3", "4"] {
-                identical(&format!("w3-1000000-200-{eps}-{layout}"), "1", build);
+    check_drift(A6, A6_BITS, false);
+    if std::env::var_os("M1_RESULTS").is_some() {
+        let read = |name| fs::read_to_string(results(name)).unwrap();
+        check_drift(&read("A6"), &read("A6-bits"), true);
+        // Tie every live digest and timing to this run's raw observations.
+        let script =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1/drift/summarize.py");
+        let check = std::process::Command::new("python3")
+            .arg("-B")
+            .arg(script)
+            .arg(results(""))
+            .arg("--check")
+            .status()
+            .unwrap();
+        assert!(check.success());
+    }
+}
+
+// Group C §2. Each timing row gives the median node 0 share followed by
+// the median evaluation seconds for each build. The eval4 control has
+// only one build. A6 compares the complete complex field (CONVENTIONS §3.15).
+fn check_drift(data: &str, bits: &str, live: bool) {
+    let mut rows = Rows::parse(data);
+    let mut saved = BTreeMap::new();
+    for line in bits.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let [key, "8000000", digest] = fields[..] else {
+            panic!("bad A6 record {line}");
+        };
+        assert!(digest.len() == 64 && digest.bytes().all(|x| x.is_ascii_hexdigit()));
+        assert!(saved.insert(key, digest).is_none(), "duplicate {key}");
+    }
+
+    let mut previous = None;
+    for eps in EPS {
+        let mut reference = None;
+        let mut first: Option<Vec<u8>> = None;
+        for side in ["control", "pool"] {
+            let key = |mode| format!("{side}-{eps}-{mode}");
+            let [share, eval] = rows.take(&key("1x40-eval4"));
+            assert!(share > 0. && share < 1. && eval > 0.);
+            let mut drift = |mode| {
+                let [share, a, b, c, d] = rows.take(&key(mode));
+                assert!(share > 0. && share < 1. && [a, b, c, d].iter().all(|&x| x > 0.));
+                assert!((d / a).is_finite());
+                (d, d / a)
+            };
+            let single = drift("1x40-off4");
+            let sockets = drift("2x20-off4");
+            drift("1x40-interleave-off4");
+            if side == "control" {
+                // The recommendation for repeated builds needs a faster
+                // fourth evaluation and less slowdown with socket binding.
+                assert!(sockets.0 < single.0 && sockets.1 < single.1, "{eps}");
+            }
+
+            for ranks in [1, 2] {
+                for build in 1..=4 {
+                    let case = format!("w3-1000000-200-{eps}-{ranks}x{}.{build}", 40 / ranks);
+                    let id = format!("{side}-{case}");
+                    let digest = saved.remove(id.as_str()).expect(&id);
+                    assert_eq!(*reference.get_or_insert(digest), digest, "{id}");
+                    if live {
+                        // The harness shards consecutive points. Check the
+                        // extent of each shard before comparing in rank order.
+                        let mut bytes = Vec::with_capacity(64_000_000);
+                        for rank in 0..ranks {
+                            let path = results(&format!("{side}/{case}.bits-{rank}"));
+                            bytes.extend(output_words(path, 8_000_000 / ranks));
+                        }
+                        if let Some(base) = &first {
+                            assert!(same(base, &bytes), "{id}");
+                        } else {
+                            first = Some(bytes);
+                        }
+                    }
+                }
             }
         }
+        assert_ne!(previous, reference, "same output for distinct tolerances");
+        previous = reference;
     }
+    rows.finish();
+    assert!(saved.is_empty());
+}
+
+#[test]
+fn drift_controls() {
+    let reject = |data: &str, bits: &str| {
+        assert!(std::panic::catch_unwind(|| check_drift(data, bits, false)).is_err());
+    };
+    let (row, rest) = A6_BITS.split_once('\n').unwrap();
+    let digest = row.split_whitespace().last().unwrap();
+    reject(A6, rest);
+    reject(A6, &format!("{row}\n{A6_BITS}"));
+    reject(A6, &A6_BITS.replacen("8000000", "7999999", 1));
+    reject(A6, &A6_BITS.replacen(digest, &"0".repeat(64), 1));
+    reject(A6, &A6_BITS.replace(digest, &"z".repeat(64)));
+    reject(A6, &A6_BITS.replacen("1x40", "4x10", 1));
+    let (row, rest) = A6.split_once('\n').unwrap();
+    reject(rest, A6_BITS);
+    reject(&format!("{row}\n{A6}"), A6_BITS);
+    let socket = A6
+        .lines()
+        .find(|r| r.starts_with("control-1e-6-2x20-off4 "))
+        .unwrap();
+    reject(
+        &A6.replace(socket, "control-1e-6-2x20-off4 0.5 1 1 1 100"),
+        A6_BITS,
+    );
+    let cols: Vec<_> = row.split_whitespace().collect();
+    for bad in ["0", "1.1", "NaN"] {
+        reject(&A6.replacen(cols[1], bad, 1), A6_BITS);
+    }
+    reject(
+        &A6.replacen(row, &format!("{} 0.5 1 2 0 4", cols[0]), 1),
+        A6_BITS,
+    );
 }
 
 #[test]

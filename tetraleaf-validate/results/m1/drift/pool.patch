@@ -1,0 +1,96 @@
+--- a/tetraleaf-plan/src/store.rs
++++ b/tetraleaf-plan/src/store.rs
+@@ -135,0 +136,4 @@
++        Self::init(windows, sizes, |n| vec![T::default(); n])
++    }
++
++    pub(crate) fn init(windows: &[Range<usize>], sizes: &[usize], allocate: impl FnOnce(usize) -> Vec<T>) -> Self {
+@@ -153 +157 @@
+-            data: vec![T::default(); total],
++            data: allocate(total),
+@@ -474,0 +479,4 @@
++        Self::init(counts, point_size, |n| vec![T::default(); n])
++    }
++
++    pub(crate) fn init(counts: &[usize], point_size: usize, allocate: impl FnOnce(usize) -> Vec<T>) -> Self {
+@@ -488 +496 @@
+-            data: vec![T::default(); len],
++            data: allocate(len),
+--- a/tetraleaf-plan/src/operator.rs
++++ b/tetraleaf-plan/src/operator.rs
+@@ -148,0 +149,5 @@
++    /// Allocate an evaluator store for the first-touch experiment.
++    fn allocate_store(&self, n: usize) -> Vec<Self::Value> {
++        vec![Self::Value::default(); n]
++    }
++
+--- a/tetraleaf-plan/src/evaluator.rs
++++ b/tetraleaf-plan/src/evaluator.rs
+@@ -361,5 +361,7 @@
+-            multipoles: LevelBuffers::from_index(index, &multipole_sizes),
+-            locals: LevelBuffers::windowed(plan.local_windows(), &local_sizes),
+-            sources: LeafStore::new(source_counts, operator.source_point_size()),
+-            target_input: LeafStore::new(target_counts, operator.target_input_point_size()),
+-            target_output: LeafStore::new(target_counts, operator.target_output_point_size()),
++            multipoles: LevelBuffers::init(
++                &(0..index.nlevels()).map(|l| 0..index.len(l)).collect::<Vec<_>>(),
++                &multipole_sizes, |n| operator.allocate_store(n)),
++            locals: LevelBuffers::init(plan.local_windows(), &local_sizes, |n| operator.allocate_store(n)),
++            sources: LeafStore::init(source_counts, operator.source_point_size(), |n| operator.allocate_store(n)),
++            target_input: LeafStore::init(target_counts, operator.target_input_point_size(), |n| operator.allocate_store(n)),
++            target_output: LeafStore::init(target_counts, operator.target_output_point_size(), |n| operator.allocate_store(n)),
+--- a/tetraleaf-exec/src/helmholtz/operator.rs
++++ b/tetraleaf-exec/src/helmholtz/operator.rs
+@@ -2688 +2688 @@
+-        self.plane_buffer.size(self.kernel.plane_waves.as_ref());
++        self.plane_buffer.size(self.execution.pool.as_deref(), self.kernel.plane_waves.as_ref());
+@@ -2700 +2700 @@
+-        self.plane_buffer.size(self.kernel.plane_waves.as_ref());
++        self.plane_buffer.size(self.execution.pool.as_deref(), self.kernel.plane_waves.as_ref());
+@@ -3085 +3085 @@
+-        self.plane_buffer.size(kernel.plane_waves.as_ref());
++        self.plane_buffer.size(self.execution.pool.as_deref(), kernel.plane_waves.as_ref());
+@@ -3131,0 +3132 @@
++            self.execution.pool.as_deref(),
+@@ -6217,0 +6219,7 @@
++fn pool_zeros<T: SimdScalar>(pool: Option<&ThreadPool>, n: usize) -> Vec<T> {
++    match pool {
++        Some(p) => p.install(|| (0..n).into_par_iter().map(|_| T::zero()).collect()),
++        None => vec![T::zero(); n],
++    }
++}
++
+@@ -6218,0 +6227,4 @@
++    fn allocate_store(&self, n: usize) -> Vec<T> {
++        pool_zeros(self.execution.pool.as_deref(), n)
++    }
++
+--- a/tetraleaf-exec/src/helmholtz/operator_rcr.rs
++++ b/tetraleaf-exec/src/helmholtz/operator_rcr.rs
+@@ -141,0 +142 @@
++        pool: Option<&rayon::ThreadPool>,
+@@ -159 +160 @@
+-        self.values = vec![T::zero(); values];
++        self.values = super::pool_zeros(pool, values);
+--- a/tetraleaf-exec/src/helmholtz/operator_plane_wave.rs
++++ b/tetraleaf-exec/src/helmholtz/operator_plane_wave.rs
+@@ -292 +292 @@
+-    pub(super) fn size(&mut self, m2l: Option<&PlaneWaveM2l<T>>) {
++    pub(super) fn size(&mut self, pool: Option<&rayon::ThreadPool>, m2l: Option<&PlaneWaveM2l<T>>) {
+@@ -304 +304 @@
+-        self.waves = vec![T::zero(); values];
++        self.waves = super::pool_zeros(pool, values);
+--- a/tetraleaf-exec/src/kinds.rs
++++ b/tetraleaf-exec/src/kinds.rs
+@@ -264,0 +265,4 @@
++    fn allocate_store(&self, n: usize) -> Vec<Self::Value> {
++        self.inner.allocate_store(n)
++    }
++
+--- a/tetraleaf-exec/src/helmholtz/fmm.rs
++++ b/tetraleaf-exec/src/helmholtz/fmm.rs
+@@ -2933,0 +2934,4 @@
++    fn allocate_store(&self, n: usize) -> Vec<Self::Value> {
++        self.operator().allocate_store(n)
++    }
++

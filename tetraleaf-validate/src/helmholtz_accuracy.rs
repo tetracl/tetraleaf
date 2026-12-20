@@ -2864,10 +2864,19 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     let family_tables = family_tables(&fmm, comm);
     let errors = errors(&output, problem, &block, oracle, comm);
     let checksum = reduce_checksum(checksum(&output, block.start), comm);
-    // A5, after timing. Group C runs a single node and one complex vector.
+    // A5 and A6, after timing. Group C runs a single node and one complex vector.
     // Interleave each point's two potentials and six gradient components so
     // concatenating contiguous blocks in rank order restores the input order.
-    if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT") {
+    // The drift scenario repeats a setting in one process. Number its
+    // outputs in call order on every rank, starting at one.
+    let drift = || {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static BUILD: AtomicUsize = AtomicUsize::new(1);
+        let mut prefix = std::env::var_os("M1_DRIFT_EXPORT")?;
+        prefix.push(format!(".{}", BUILD.fetch_add(1, Ordering::Relaxed)));
+        Some(prefix)
+    };
+    if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT").or_else(drift) {
         use std::io::Write;
         let export = || -> std::io::Result<()> {
             let Some(gradient) = output
@@ -2876,7 +2885,7 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
                 .filter(|_| output.is_complex() && output.vectors() == 1)
             else {
                 return Err(std::io::Error::other(
-                    "A5 requires one complex output vector with gradients",
+                    "Export requires one complex output vector with gradients",
                 ));
             };
             let create = |kind| {
@@ -2902,11 +2911,11 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
         };
         let local = export();
         if let Err(e) = &local {
-            eprintln!("rank {rank}: A5 export failed: {e}");
+            eprintln!("rank {rank}: Output export failed: {e}");
         }
         let mut success = false;
         comm.all_reduce_into(&local.is_ok(), &mut success, SystemOperation::logical_and());
-        assert!(success, "A5 export failed");
+        assert!(success, "Output export failed");
     }
     let mut leaves = 0usize;
     comm.all_reduce_into(&fmm.report().nleaves(), &mut leaves, SystemOperation::sum());
