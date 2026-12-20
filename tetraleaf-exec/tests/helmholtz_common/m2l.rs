@@ -733,14 +733,29 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
             comm,
         );
 
-    // Two vectors: each the one-vector FMM bit for bit.
+    // Keep the two-column comparison. With bounds, also check a pair
+    // followed by a single column, both with and without room to pair.
     let two = Inputs::new(scenario, 2, comm);
     let (_, both) = run(&tables.clone().vectors(2), &two, kind, comm);
-    for v in 0..2 {
+    let odd = bounds.then(|| {
+        let three = Inputs::new(scenario, 3, comm);
+        let wide = tables.clone().vectors(3);
+        let (_, paired) = run(
+            &wide.clone().tune(|t| t.plane_wave_budget(usize::MAX)),
+            &three,
+            kind,
+            comm,
+        );
+        let (_, narrow) = run(&wide.tune(|t| t.plane_wave_budget(0)), &three, kind, comm);
+        assert_same(&name, &paired, &narrow, comm);
+        (three, paired)
+    });
+    let all = odd.as_ref().map_or(&two, |(inputs, _)| inputs);
+    for v in 0..all.charges.len() {
         let one = Inputs {
-            sources: two.sources.clone(),
-            targets: two.targets.clone(),
-            charges: vec![two.charges[v].clone()],
+            sources: all.sources.clone(),
+            targets: all.targets.clone(),
+            charges: vec![all.charges[v].clone()],
         };
         let (_, single) = run(&tables, &one, kind, comm);
         let column = |output: &Output<f64>, v: usize| {
@@ -757,10 +772,19 @@ pub fn check_plane_wave(scenario: &Scenario, bounds: bool, comm: &SimpleCommunic
             }
             bits
         };
-        assert!(
-            everywhere(column(&both, v) == column(&single, 0), comm),
-            "{name}: vector {v} of two is not the one-vector FMM bit for bit"
-        );
+        let expected = column(&single, 0);
+        if v < 2 {
+            assert!(
+                everywhere(column(&both, v) == expected, comm),
+                "{name}: vector {v} of two"
+            );
+        }
+        if let Some((_, three)) = &odd {
+            assert!(
+                everywhere(column(three, v) == expected, comm),
+                "{name}: vector {v} of three"
+            );
+        }
     }
 
     // Named precisions: none on every level is Rotation's level call bit for bit; iprec 1

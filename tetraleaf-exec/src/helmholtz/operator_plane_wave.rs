@@ -378,7 +378,7 @@ impl<T: SimdScalar> PlaneBuffer<T> {
 
 impl<T: SimdScalar> HelmholtzOperator<T> {
     /// The level call by merge and shift (module documentation, "M2L"): chunk by chunk of
-    /// whole parents, per vector and frame the up and down waves of the chunk's sources on
+    /// whole parents, per column group and frame the up and down waves of the chunk's sources on
     /// the pool, then merge and shift by parents (the pool splitting the chunk at parent
     /// boundaries) or by child ([`PlaneWaveSplit`]).
     pub(super) fn plane_wave_m2l(&mut self, batch: M2l<'_, T>) {
@@ -528,6 +528,8 @@ fn outgoing<T: SimdScalar>(
 /// PlaneWaveLevel::waves_from_modes, accumulate cosine then sine for
 /// each order, independently for the two directions and columns.
 fn paired_waves<T: SimdScalar>(t: &PlaneWaveLevel<T>, modes: &[T], waves: &mut [T]) {
+    debug_assert_eq!(modes.len(), 2 * t.mode_len());
+    debug_assert_eq!(waves.len(), 4 * t.wave_len());
     let (cos, sin) = (t.cos_table(), t.sin_table());
     let w = t.wave_len() / 2;
     let (a, b) = modes.split_at(t.mode_len());
@@ -561,6 +563,9 @@ fn paired_waves<T: SimdScalar>(t: &PlaneWaveLevel<T>, modes: &[T], waves: &mut [
 /// Transposed Fourier sums in ascending azimuth order (CONVENTIONS §3.15).
 /// The halved Yukawa grid uses the single-column fold instead.
 fn paired_sums<T: SimdScalar>(t: &PlaneWaveLevel<T>, waves: &[T], sums: &mut [T]) {
+    debug_assert!(!t.is_halved());
+    debug_assert_eq!(waves.len(), 2 * t.wave_len());
+    debug_assert_eq!(sums.len(), 2 * t.sum_len());
     let (cos, sin) = (t.cos_table(), t.sin_table());
     let w = t.wave_len() / 2;
     for block in t.blocks() {
@@ -761,6 +766,14 @@ fn two_fourier_columns_have_the_single_column_bits() {
     let w = t.wave_len();
     let mut waves = vec![0.; 4 * w];
     let mut sums = vec![0.; 2 * t.sum_len()];
+    #[cfg(debug_assertions)]
+    {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        let short_waves = || paired_waves(&t, &modes, &mut vec![0.; 2 * w]);
+        let short_sums = || paired_sums(&t, &waves[..2 * w], &mut vec![0.; t.sum_len()]);
+        assert!(catch_unwind(AssertUnwindSafe(short_waves)).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(short_sums)).is_err());
+    }
     paired_waves(&t, &modes, &mut waves);
     paired_sums(&t, &waves[..2 * w], &mut sums);
     let bits = |x: &[f64]| x.iter().map(|y| y.to_bits()).collect::<Vec<_>>();
