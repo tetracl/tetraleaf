@@ -1324,19 +1324,94 @@ fn within_rcr(base: f64, new: f64) -> bool {
     (1.1 * base).is_finite() && new <= 1.1 * base
 }
 
+fn rcr_archive() -> (String, String) {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1");
+    let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
+    (read("A10"), read("A10-bits"))
+}
+
 #[test]
-#[ignore = "pending M1.T10"]
 fn m1_rcr_pairs() {
-    let mut rows = Rows::read("A10");
+    let (errors, bits) = rcr_archive();
+    check_rcr(Rows::parse(&errors), &bits, false);
+    if std::env::var_os("M1_RESULTS").is_some() {
+        let bits = fs::read_to_string(results("A10-bits")).unwrap();
+        check_rcr(Rows::read("A10"), &bits, true);
+    }
+}
+
+// As for A7, archive independent sizes and SHA-256 digests. Live runs
+// must supply both complete complex fields in original target order.
+fn check_rcr(mut rows: Rows, bits: &str, live: bool) {
+    let mut records = BTreeMap::new();
+    for line in bits.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let [key, n, a, m, b] = fields[..] else {
+            panic!("{line}");
+        };
+        assert_eq!((n, a), (m, b), "{key}");
+        assert_eq!(n.parse::<usize>().unwrap(), 8 * 1_989_437, "{key}");
+        assert!(
+            a.len() == 64
+                && a.bytes().all(|v| v.is_ascii_hexdigit())
+                && a.bytes().any(|v| v != b'0')
+        );
+        assert!(records.insert(key, a).is_none(), "{key}");
+    }
     for c in HOSTS {
         let key = format!("w1-500-L2-p131-{c}");
-        identical(&key, "scalar", "batched");
+        let digest = records.remove(key.as_str()).expect(&key);
+        if live {
+            let path = results(&format!("{key}.scalar"));
+            let scalar = output_words(path.clone(), 8 * 1_989_437);
+            let batch = fs::read(results(&format!("{key}.batched"))).unwrap();
+            assert!(same(&scalar, &batch), "{key}");
+            let hash = std::process::Command::new("python3")
+                .args(["-c", "import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())"])
+                .stdin(fs::File::open(path).unwrap())
+                .output().unwrap();
+            assert!(hash.status.success());
+            assert_eq!(
+                String::from_utf8(hash.stdout).unwrap().trim(),
+                digest,
+                "{key}"
+            );
+        }
         for field in ["potential", "gradient"] {
             let [base, new] = rows.take(&format!("{key}-{field}"));
-            assert!(within_rcr(base, new), "{key}-{field}");
+            assert!(
+                base > 0. && new > 0. && within_rcr(base, new),
+                "{key}-{field}"
+            );
         }
     }
     rows.finish();
+    assert!(records.is_empty());
+}
+
+#[test]
+fn rcr_controls() {
+    let rejects = |errors: &str, bits: &str| {
+        assert!(std::panic::catch_unwind(|| check_rcr(Rows::parse(errors), bits, false)).is_err());
+    };
+    let (errors, bits) = rcr_archive();
+    let (errors, bits) = (errors.as_str(), bits.as_str());
+    let (row, rest) = bits.split_once('\n').unwrap();
+    let fields: Vec<_> = row.split_whitespace().collect();
+    rejects(errors, rest);
+    rejects(errors, &format!("{row}\n{bits}"));
+    rejects(
+        errors,
+        &format!("{bits}{}", row.replace(fields[0], "extra")),
+    );
+    rejects(errors, &bits.replace(fields[1], "8"));
+    rejects(errors, &bits.replacen(fields[2], &"a".repeat(64), 1));
+    rejects(errors, &bits.replace(fields[2], &"z".repeat(64)));
+    for row in errors.lines() {
+        let key = row.split_whitespace().next().unwrap();
+        rejects(&errors.replace(row, &format!("{key} 1 1.11")), bits);
+        rejects(&errors.replace(row, &format!("{key} 0 0")), bits);
+    }
 }
 
 #[test]

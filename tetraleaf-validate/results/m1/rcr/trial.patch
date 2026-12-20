@@ -1,0 +1,194 @@
+--- a/tetraleaf-exec/src/helmholtz/operator.rs
++++ b/tetraleaf-exec/src/helmholtz/operator.rs
+@@ -1845,0 +1846 @@ struct Scratch<T: SimdScalar> {
++    packed: Vec<T>,
+@@ -4674 +4675,2 @@ impl<T: SimdScalar> Scratch<T> {
+-            tables: kernel.tables.scratch_for(kernel.multipole_columns().1),
++            tables: kernel.tables.scratch_for(8),
++            packed: vec![T::zero(); 16 * Layout::new(p_max).len()],
+--- a/tetraleaf-exec/src/helmholtz/operator_rcr.rs
++++ b/tetraleaf-exec/src/helmholtz/operator_rcr.rs
+@@ -176,0 +177,10 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
++        let serial = self.execution.serial;
++        let l2 = batch.level == 2;
++        if l2 && std::env::var_os("ONE_CORE").is_some() {
++            self.execution.serial = true;
++        }
++        self.trial_m2l(batch);
++        self.execution.serial = serial;
++    }
++
++    fn trial_m2l(&mut self, batch: M2l<'_, T>) {
+@@ -219,0 +230,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
++        let width = if level == 2 && std::env::var_os("BATCH").is_some() {
++            8
++        } else {
++            1
++        };
++        if level == 2 {
++            assert_eq!((degree, planes, m), (131, 2, 1));
++            eprintln!("level two: {npairs} pairs, width {width}, {threads} threads");
++        }
+@@ -241,14 +260,51 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
+-            self.execution
+-                .chunks(&mut buffer.values[..n * size], size, |j, slot, scratch| {
+-                    let g = lo + order[j] as usize;
+-                    let (s, d) = (sources[g] as usize, offsets[g] as usize);
+-                    kernel.tables.m2l_contribution(
+-                        level,
+-                        d,
+-                        multipoles.chunk(s),
+-                        planes,
+-                        slot,
+-                        m,
+-                        &mut scratch.tables,
+-                    );
+-                });
++            let tables = &kernel.tables;
++            let pair = |j: usize| {
++                let i = lo + order[j] as usize;
++                (offsets[i] as usize, multipoles.chunk(sources[i] as usize))
++            };
++            self.execution.chunks(
++                &mut buffer.values[..n * size],
++                width * size,
++                |k, mut slots, scratch| {
++                    let mut j = k * width;
++                    while !slots.is_empty() {
++                        let (d, input) = pair(j);
++                        let mut offsets = [d; 8];
++                        let mut g = 1;
++                        while g < slots.len() / size {
++                            let next = pair(j + g).0;
++                            if tables.m2l_classes(next) != tables.m2l_classes(d) {
++                                break;
++                            }
++                            offsets[g] = next;
++                            g += 1;
++                        }
++                        let (group, rest) = slots.split_at_mut(g * size);
++                        if g == 1 {
++                            tables.m2l_contribution(
++                                level,
++                                d,
++                                input,
++                                planes,
++                                group,
++                                m,
++                                &mut scratch.tables,
++                            );
++                        } else {
++                            let packed = &mut scratch.packed[..g * size];
++                            for (i, dst) in packed.chunks_exact_mut(size).enumerate() {
++                                dst.copy_from_slice(pair(j + i).1);
++                            }
++                            tables.class_slots(
++                                level,
++                                &offsets[..g],
++                                packed,
++                                group,
++                                &mut scratch.tables,
++                            );
++                        }
++                        j += g;
++                        slots = rest;
++                    }
++                },
++            );
+--- a/tetraleaf-tables/src/helmholtz.rs
++++ b/tetraleaf-tables/src/helmholtz.rs
+@@ -1003,0 +1004 @@ pub struct HelmholtzScratch<T: RealScalar> {
++    class: bool,
+@@ -1461,0 +1463 @@ impl<T: RealScalar> HelmholtzTables<T> {
++            class: false,
+@@ -1697,0 +1700,30 @@ impl<T: RealScalar> HelmholtzTables<T> {
++    /// W1 trial only. Two complex planes per pair, CONVENTIONS §3.15.
++    pub fn class_slots(
++        &self,
++        level: usize,
++        offsets: &[usize],
++        input: &mut [T],
++        output: &mut [T],
++        scratch: &mut HelmholtzScratch<T>,
++    ) {
++        let p = self.m2l_degree(level);
++        let len = Layout::new(p).len();
++        let g = offsets.len();
++        assert!((2..=scratch.column_vectors).contains(&g));
++        assert_eq!(input.len(), g * 2 * len);
++        for (&d, pair) in offsets.iter().zip(input.chunks_exact_mut(2 * len)) {
++            assert_eq!(self.m2l_classes(d), self.m2l_classes(offsets[0]));
++            for plane in pair.chunks_exact_mut(len) {
++                rotate_z(p, self.offsets[d].azimuth, -T::one(), plane);
++            }
++        }
++        scratch.class = true;
++        self.m2l_contribution(level, offsets[0], input, 2, output, g, scratch);
++        scratch.class = false;
++        for (&d, pair) in offsets.iter().zip(output.chunks_exact_mut(2 * len)) {
++            for plane in pair.chunks_exact_mut(len) {
++                rotate_z(p, self.offsets[d].azimuth, T::one(), plane);
++            }
++        }
++    }
++
+@@ -1745,0 +1778 @@ impl<T: RealScalar> HelmholtzTables<T> {
++            class,
+@@ -1764,0 +1798 @@ impl<T: RealScalar> HelmholtzTables<T> {
++                class: *class,
+@@ -1968,0 +2003 @@ struct ColumnSteps<'a, T: RealScalar> {
++    class: bool,
+@@ -2006 +2041,3 @@ impl<T: RealScalar> ColumnSteps<'_, T> {
+-        rotate_z_columns(p_in, self.azimuth, -T::one(), x, c_in);
++        if !self.class {
++            rotate_z_columns(p_in, self.azimuth, -T::one(), x, c_in);
++        }
+@@ -2058 +2095,3 @@ impl<T: RealScalar> ColumnSteps<'_, T> {
+-        rotate_z_columns(p_out, self.azimuth, T::one(), y, c_out);
++        if !self.class {
++            rotate_z_columns(p_out, self.azimuth, T::one(), y, c_out);
++        }
+@@ -2249,0 +2289,3 @@ fn apply_y<T: RealScalar>(p: usize, blocks: &[T], transpose: bool, x: &[T], out:
++    // Diagnostic only, outside the FMM. Four independent lanes over
++    // contiguous cos rows on the return rotation, horizontal sum last.
++    let lanes = !transpose && std::env::var_os("LANES").is_some();
+@@ -2253,0 +2296,17 @@ fn apply_y<T: RealScalar>(p: usize, blocks: &[T], transpose: bool, x: &[T], out:
++            if lanes {
++                let first = index(n, 0);
++                let (y, tail) = x[first..first + n + 1].as_chunks::<4>();
++                let (row, rest) = cos[a * (n + 1)..(a + 1) * (n + 1)].as_chunks::<4>();
++                let mut acc = [T::zero(); 4];
++                for (e, v) in row.iter().zip(y) {
++                    for j in 0..4 {
++                        acc[j] = acc[j] + e[j] * v[j];
++                    }
++                }
++                let mut sum = acc.into_iter().fold(T::zero(), |a, b| a + b);
++                for (&e, &v) in rest.iter().zip(tail) {
++                    sum = sum + e * v;
++                }
++                out[first + a] = sum;
++                continue;
++            }
+--- a/tetraleaf-validate/examples/helmholtz_accuracy.rs
++++ b/tetraleaf-validate/examples/helmholtz_accuracy.rs
+@@ -1434,0 +1435 @@ fn main() {
++                eprintln!("sample errors {} {}", all[0], all[1]);
+--- a/tetraleaf-validate/examples/helmholtz_rcr_pair.rs
++++ b/tetraleaf-validate/examples/helmholtz_rcr_pair.rs
+@@ -155,0 +156,15 @@ fn main() {
++        if std::env::var_os("HOT_PAIR").is_some() {
++            let d = tetraleaf_tables::geometry::m2l_offset_index([0, 2, 0]).unwrap();
++            let mut rng = SplitMix64::new(131);
++            let x: Vec<_> = (0..2 * len).map(|_| rng.uniform() - 0.5).collect();
++            let mut y = vec![0.; 2 * len];
++            let mut scratch = level.scratch();
++            let seconds = median(arguments.reps, || {
++                level.m2l_contribution(LEVEL, d, black_box(&x), 2, &mut y, 1, &mut scratch);
++                black_box(&y);
++            });
++            println!("pair us {}", seconds * 1e6);
++            let bytes: Vec<_> = y.iter().flat_map(|v| v.to_le_bytes()).collect();
++            std::fs::write(std::env::var_os("HOT_PAIR").unwrap(), bytes).unwrap();
++            continue;
++        }
