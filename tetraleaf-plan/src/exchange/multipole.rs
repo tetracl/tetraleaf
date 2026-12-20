@@ -18,8 +18,7 @@ use super::{
 use crate::{plan::Plan, store::LevelBuffers};
 
 /// The most ranks one rank sends a multipole to under the default
-/// [`MultipoleRouting::Tree`], F (measured at Phase 5S T8s,
-/// `tetraleaf-validate/results/phase5s-t8s.md` §1.2).
+/// [`MultipoleRouting::Tree`], F (Phase 5S T8s report §1.2).
 pub const TREE_FAN_OUT: usize = 8;
 
 /// How the [`MultipoleExchange`] moves each multipole from the rank that computes it to
@@ -32,7 +31,7 @@ pub enum MultipoleRouting {
     Direct,
     /// A box with more than `fan_out` readers goes along a tree of its readers fixed at
     /// build, so that no rank sends it to more than `fan_out` ranks; the others go direct
-    /// (`tetraleaf-validate/results/phase5s-t8s.md` §1.2). Point to point on a duplicate of the
+    /// (Phase 5S T8s report §1.2). Point to point on a duplicate of the
     /// plan's communicator, in stages; `fan_out` is at least 2.
     Tree {
         /// The most ranks one rank sends a box to, F.

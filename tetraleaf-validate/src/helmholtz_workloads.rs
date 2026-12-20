@@ -13,9 +13,9 @@
 //! | W2 at n | W2's sphere at a fixed n, the cap at r times the density ([`Workload::W2n`]; Yukawa, Helmholtz CH2.3d2) | about (1 + (r − 1) · 0.067) n |
 //! | W3 | uniform random points in the cube | `n`; [`Workload::w3_resolved`] at ten per wavelength (the examples' `w3`; §9.1's W3 is 10⁶ points, `w3:1000000`) |
 //! | W4 | a distribution of the Laplace gates ([`Distribution`]) | `n` |
-//! | grid | a regular volume grid: the m³ cell centres of the root cube ([`Workload::Grid`]; review 2026-12-03, M26; Helmholtz CH9.1a2b1; the harness's own, not the census's) | m³ |
+//! | grid | The m³ cell centres of the root cube ([`Workload::Grid`], Helmholtz CH9.1a2b1) | m³ |
 //!
-//! Charges are not part of a workload yet. The module is MPI-free. [`Workload::from_name`] reads
+//! Workloads specify geometry independently of charges. The module is MPI-free. [`Workload::from_name`] reads
 //! the examples' `--workload` names.
 //!
 //! ```
@@ -81,7 +81,7 @@ pub enum Workload {
         /// The number of points.
         n: usize,
     },
-    /// A regular volume grid (Helmholtz CH9.1a2b1; review 2026-12-03, M26, and 2026-12-08, M33):
+    /// A regular volume grid (Helmholtz CH9.1a2b1) comprising
     /// the m³ cell centres ((i + ½)/m, (j + ½)/m, (k + ½)/m) of the root cube, x fastest, then y,
     /// then z; independent of kD. The interior of a lattice cancels more of the field than W1's
     /// sphere does. Not ported from the census spike.
@@ -165,7 +165,7 @@ impl Workload {
     /// The workload of an example's `--workload` name at kD (W1, W2 and W3 resolved depend on it):
     /// `w1`, `w2`, `w3` (resolved at ten points per wavelength, N = ⌈1000 (kD/2π)³⌉: 4.0·10⁶ at
     /// kD = 100, 5.0·10⁸ at kD = 500, not §9.1's W3 of 10⁶ points, which is `w3:1000000`; Helmholtz
-    /// CHA.5d, review 2026-12-08, B32); `w1:<n>` ([`Workload::W1n`]),
+    /// CHA.5d), `w1:<n>` ([`Workload::W1n`]),
     /// `w2:<n>` ([`Workload::W2n`], the cap at ten times the density) and `w2:<n>x<r>` (at r times),
     /// `w3:<n>`, `w4-<distribution>:<n>` ([`Distribution::from_name`]), `grid:<n>` with n = m³
     /// ([`Workload::Grid`], Helmholtz CH9.1a2b1); `None` for anything else, a count of 0, a grid's
@@ -316,7 +316,7 @@ mod tests {
         assert!((outside as f64 / expected - 1.0).abs() < 0.01, "{outside}");
     }
 
-    /// The examples' names (their four private parsers before CH2.3d2) and the new ones.
+    /// Workload names accepted by the examples.
     #[test]
     fn workloads_by_name() {
         let kd = 30.0;

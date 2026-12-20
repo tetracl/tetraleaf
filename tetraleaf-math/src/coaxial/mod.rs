@@ -61,7 +61,7 @@
 //! the M2L's level, or of the shift's parent; [`uses_recursion`]), and above it the
 //! projection on S2's spheres: M2L on the target box's sphere ρ = a, M2M and L2L on the
 //! sphere of the parent's nearest M2L distance ρ = 2 w_parent = 8t/√3, one table computed
-//! in M2M's orientation and read through the index symmetry (signed off 2026-10-30). The
+//! in M2M's orientation and read through the index symmetry. The
 //! inner projection of (R|R) on the child's sphere ρ = t is the L2L table's independent
 //! check (`tests/coaxial/`, test 8).
 //!
@@ -79,8 +79,8 @@
 //! the order-0 column E⁰_{n′0} = (−1)^{n′} √(2n′ + 1) ŝ_{n′}, about √(2l + 1) times the start
 //! value, which can overflow where the start column does not; the recursions carry that into
 //! the stored entries (Helmholtz CH2.3b). The recursion's builders panic on a non-finite start
-//! value or, for (S|R), a non-finite stored entry (since CH2.3b; before it such an entry was
-//! kept), and [`m2l_in_range`] tells beforehand whether [`CoaxialTable::m2l`] would.
+//! value or, for (S|R), a non-finite stored entry. [`m2l_in_range`] checks this condition
+//! before [`CoaxialTable::m2l`] builds the table.
 //! f32 is checked at p ≤ 8 only (§3.15 reserves it).
 //!
 //! # Panics
@@ -114,7 +114,7 @@ pub fn uses_recursion<T: RealScalar>(k: Complex<T>, a: T) -> bool {
 }
 
 /// Whether [`CoaxialTable::m2l`] builds the table of these arguments within the working
-/// precision's range (Helmholtz CH2.3b; review 2026-11-19, M13). Under the rule's recursion the
+/// precision's range (Helmholtz CH2.3b). Under the rule's recursion the
 /// start column s^l hₗ(k t), l ≤ p_src + p_tgt, and every entry the recursions form from it
 /// must be finite: in f64 they leave the range near l ≈ 175 at the nearest V offset when
 /// s < 1, and near 212–216 at the farthest (the [module documentation](self), "Tested

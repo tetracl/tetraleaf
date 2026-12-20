@@ -2,7 +2,7 @@
 //! stored multipole from its leaf's points and a box's stored local at its leaf's targets, and P2L
 //! and M2P (Helmholtz CH7.3b, "P2L and M2P" below), with dipole sources in P2M and P2L (Helmholtz
 //! CH7.3c, "Dipoles" below), for complex
-//! k (the complex path, real or complex charges) and Yukawa (k = iκ, the real path), in f64, on
+//! k (the complex path, real or complex charges) and Yukawa (k = iκ, the real path), in f32 or f64, on
 //! the GPU layout [`LeafLayout::Cube`] (CONVENTIONS §3.13, "Device kernels", and §3.15, "Radial
 //! functions and scaling", "Storage" and "Angular basis"; docs/design/helmholtz-fmm-proposal.md
 //! §6.5, "Leaf operators").
@@ -39,7 +39,7 @@
 //!
 //! # Routines
 //!
-//! In-kernel restatements of `tetraleaf-math`, f64 throughout:
+//! The kernels implement these `tetraleaf-math` routines in the working precision.
 //!
 //! - ĵₙ of complex z: `radial::bessel_j`'s Miller ratios from its start order (the forward test of
 //!   growth 10²⁰ per point), ĵ₀ and ĵ₁ by its power series below |z| = 0.5 and its closed forms
@@ -386,10 +386,10 @@ pub struct HelmholtzL2pInputs<'a, T: DeviceFloat> {
     pub stride_degree: usize,
 }
 
-/// The default layout on `info` at degree p for charges: on CUDA a cube of
-/// [`CUDA_HELMHOLTZ_LEAF_UNITS`] units (fewer if the device allows fewer) with a tile of up to
-/// [`HELMHOLTZ_LEAF_TILE`] points that fits the shared memory; on Metal the CUDA
-/// layout, which the f64 refusal stops first. [`default_layout_for`] of [`SourceKind::Charges`].
+/// The charge layout at degree p on CUDA and Metal. The device limits the cube to at most
+/// [`CUDA_HELMHOLTZ_LEAF_UNITS`] units. The tile fits up to [`HELMHOLTZ_LEAF_TILE`] points,
+/// one per unit, budgeting shared memory at f64 width for both precisions. Equivalent to
+/// [`default_layout_for`] with [`SourceKind::Charges`].
 ///
 /// # Panics
 ///
@@ -499,7 +499,7 @@ fn div_im<F: Float>(ar: F, ai: F, br: F, bi: F) -> F {
 
 /// ĵₙ(z) for n < `len` into (`vr`, `vi`), and with `derivatives` ĵ′ₙ into (`dr`, `di`):
 /// `tetraleaf_math::radial::bessel_j`'s operations (module documentation, "Routines"). `eps`
-/// is the f64 epsilon, `growth` Miller's 10²⁰.
+/// is the working precision's epsilon and `growth` is Miller's 10²⁰.
 #[cube]
 #[allow(
     clippy::too_many_arguments,

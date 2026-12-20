@@ -41,12 +41,13 @@
 //!   Determinism (proposal §2, constraint 2) is shown by equal checksums across thread
 //!   counts and rank counts.
 //! - **Times.** The build and the evaluation, wall time of the slowest rank.
-//! - **P2P kernel.** [`Case::p2p`] (Helmholtz CH3.4c): `Auto` by default, `Reference` for
-//!   the times before the vectorised kernel; [`Row::p2p`] the kernel that ran.
+//! - **P2P kernel.** [`Case::p2p`] selects `Auto` by default or `Reference` for comparison.
+//!   [`Row::p2p`] identifies the kernel that ran.
 //!   [`Case::reference_leaves`] (Helmholtz CH4.9a2b, CH4.9b2) P2M and L2P by the reference
 //!   whatever the kernel, [`Row::leaves_batched`] whether the batched P2M and L2P ran.
 //! - **M2L.** [`Case::m2l`] and [`Case::dense_budget`] (Helmholtz CH3.2a, CH3.2b, CH3.2c):
-//!   Rotation by default, or Dense, Classes or Batched on the levels whose tables fit the
+//!   [`Case::new`] selects Rotation and [`Case::defaults`] selects Auto. Explicit
+//!   Dense, Classes or Batched apply on the levels whose tables fit the
 //!   budget, Batched in [`Case::m2l_mul_add`]'s mode (separate by default);
 //!   [`Row::m2l`], [`Row::dense_levels`] and [`Row::dense_bytes`] what ran. Auto
 //!   (Helmholtz CH3.2d), the rule per level, at the rule's crossover or at
@@ -54,8 +55,7 @@
 //!   The exponential M2L (Helmholtz CH6.1e), each level's quadrature by
 //!   [`Case::plane_wave`] (the rule by default, or named per level); [`Row::plane_wave`] the
 //!   precision each level ran. [`Row::plane_wave_reach`] the lateral reach of the
-//!   quadratures' α counts, the corner's (Helmholtz CH6.2e's setting of a smaller reach went at
-//!   CHA.5b; the column stays for the earlier reports' scripts), and
+//!   quadratures' α counts, fixed at the corner for compatibility with report scripts, and
 //!   [`Row::plane_wave_waves`] each level's waves per direction.
 //!   [`Case::rcr_split`] (Helmholtz CH4.0i) how the Rotation M2L's level calls split over
 //!   the threads (the library's `Auto` by default); [`Row::rcr_split`] the setting and
@@ -71,8 +71,7 @@
 //!   [`Row::plane_wave_raise`] the setting and [`Row::translation_degrees`] each level's
 //!   translation degree.
 //!   [`Case::diagonal`] (Helmholtz CH4.2b2) the diagonal M2L on the RCR levels
-//!   (`HelmholtzFmmBuilder::diagonal`, off by default here, the library's until Helmholtz
-//!   CH4.3b2c, whose default is the time rule `Auto`);
+//!   (`HelmholtzFmmBuilder::diagonal`, off in `Case::new` and `Auto` in the builder).
 //!   [`Row::diagonal_classes`] per level the classes it took, [`Row::diagonal_pairs`] the
 //!   pairs on each form, [`Row::diagonal_seconds`] the level call's passes and parts,
 //!   [`Row::diagonal_conversions`] the conversions computed, [`Row::diagonal_build`] the
@@ -87,15 +86,17 @@
 //!   [`Row::left_out`] what it left out and [`Row::remote_multipoles`] the multipoles the
 //!   ranks read from other ranks; [`Row::v_pairs`] counts the pairs that ran.
 //!   [`Case::near_v`] (Helmholtz CH4.0d2) which V pairs between leaves become near pairs
-//!   (off by default, the library's); [`Row::v_near`] the pairs offered and converted,
+//!   (off in [`Case::new`], cost model in [`Case::defaults`]). [`Row::v_near`] counts
+//!   the pairs offered and converted,
 //!   [`Row::source_points`] the points the source exchange moves, and per level
 //!   [`Row::p2p_seconds`] and [`Row::near_interactions`], for the P2P's cost per
 //!   interaction.
 //!   [`Case::max_points_per_leaf`] and [`Case::c_leaf`] (Helmholtz CH4.0d3) the tree;
 //!   [`Row::leaves_by_level`] its leaves, [`Row::kind_seconds`] the other kinds' level calls
 //!   per level and [`Row::far_leaf_entries`] the X and W entries, for the leaf size's cost;
-//!   [`Case::near_wx`] which W and X pairs between leaves become near pairs (off by default,
-//!   the library's), [`Row::wx_near`] the pairs offered and converted and
+//!   [`Case::near_wx`] selects which W and X pairs between leaves become near pairs
+//!   (off in [`Case::new`], cost model in [`Case::defaults`]). [`Row::wx_near`] counts
+//!   the pairs offered and converted and
 //!   [`Row::far_interactions`] the P2L and M2P point interactions per level, for the rule's
 //!   cost model.
 //!   [`Case::v_after_plan`] (Helmholtz CH4.3b2b, CH4.3b2d) whether the V rule's crossovers are
@@ -577,7 +578,7 @@ impl Case {
     }
 }
 
-/// The values of the charges (Helmholtz CH4.0b; review 2026-11-12, M5): §9.1's random
+/// The values of the charges (Helmholtz CH4.0b) follow §9.1's random
 /// charges, or a smooth density, whose far field is coherent and dominates the norms.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Density {
@@ -1908,12 +1909,11 @@ pub struct DeviceSummary {
     /// same on every rank.
     pub placement: [Placement; 8],
     /// Per kind in [`OperatorKind::ALL`] order, the last evaluation's level calls with work that
-    /// ran on the host operator, summed over the ranks (`HelmholtzDeviceCounters::host_calls`;
-    /// Helmholtz CH7.8, review 2026-12-16, B44).
+    /// ran on the host operator, summed over the ranks (`HelmholtzDeviceCounters::host_calls`).
     pub host_calls: [u64; 8],
     /// The last evaluation's S → F nanoseconds inside the diagonal levels' M2L calls under
-    /// `--device-kind-sync on` (`HelmholtzDeviceCounters::diagonal_s2f`; Helmholtz CH7.8, review
-    /// 2026-12-16, A33), the slowest rank's; zero without it.
+    /// `--device-kind-sync on` (`HelmholtzDeviceCounters::diagonal_s2f`), the slowest rank's,
+    /// zero without it.
     pub diagonal_s2f_ns: u64,
 }
 

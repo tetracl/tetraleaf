@@ -1,4 +1,4 @@
-//! The cuts of the weighted blocks (Helmholtz CHA.8, moved from `implementation.rs` unchanged):
+//! The cuts of the weighted blocks:
 //! the nearest-boundary cut [`partition_blocks`], the second cut's helpers (Phase 5S T7: the
 //! weights scaled to integers, gathered, and the leaves moved) and the partition bounds
 //! [`tree_bins`].

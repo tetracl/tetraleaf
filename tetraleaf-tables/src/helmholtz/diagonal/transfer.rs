@@ -20,7 +20,7 @@
 //! depends on |t| alone, which is the class's, so it is folded in as the RCR tables fold it,
 //! and the pair is one complex multiply-add per sample. The series of T̂ is never summed in the
 //! working precision (proposal §3.6; the interpolated build sums S6's interpolation of
-//! double-double values in f64, the variant S6 measured and CH0.6 signed off). This storage is
+//! double-double values in f64, S6 and CH0.6). This storage is
 //! the crate's: CONVENTIONS §3.15 leaves how T̂ is computed and stored to CH4.2 ("Not fixed
 //! here"). Classes that run RCR store nothing (proposal §5.4).
 //!
@@ -42,11 +42,10 @@
 //!   [`INTERPOLATION_TERMS`] terms on each side of its position, which ref computes in
 //!   double-double; the series is summed in f64. Its rounding is S6's 0.3–6× that of the direct
 //!   build (median 1.2), and the bound E holds with C_T = 0.23 in place of 0.15
-//!   ([`TransferBuild::bound_constants`]; signed off at CH0.6, question 3). The table costs
+//!   ([`TransferBuild::bound_constants`], CH0.6 question 3). The table costs
 //!   O(M p) double-double operations per class, a sample O(1) (its position in double-double
 //!   from the nearest node, then 72 f64 terms with an `exp` each), against O(p) double-double
-//!   operations per sample directly: on one core of locust 2.3× faster at p = 41, 6.1× at 131
-//!   and 9.6× at 245 (`time_one_class`; S6: 11× at p = 256).
+//!   operations per sample directly (`time_one_class`).
 //!
 //! Both fold the same factor in the same way. The interpolated tables call libm's `atan2`,
 //! `sin` and `exp`, so they are a function of the machine's libm as well as of p, k̂ and the
@@ -54,11 +53,9 @@
 //!
 //! # The build in parts
 //!
-//! [`DiagonalM2l::build`] cuts the build into parts of one ring of one class (Helmholtz
-//! CH4.2c1; one part per class before), (2p + 1) parts per class, and the interpolated build
-//! first into one part per class for its angle tables: on a node's threads a level's build
-//! then costs about its classes' work over the threads, not one class's (CH4.2b2's report §5,
-//! 2.3 s at p = 131 on Kathleen at 1 × 40). Each part is a function of the build's inputs and
+//! [`DiagonalM2l::build`] splits each class into 2p + 1 independent rings (Helmholtz
+//! CH4.2c1). Interpolation also requires a preliminary angle table per class. Each
+//! part is a function of the build's inputs and
 //! its number, and the parts are put together in (class, ring) order, so every map gives the
 //! serial build's bits; ref's `Transfer::ring_samples` is its `Transfer::new` ring for ring bit
 //! for bit, so the direct build is CH4.2a's tables bit for bit.
@@ -267,7 +264,7 @@ impl TransferBuild {
         }
     }
 
-    /// The constants of the bound E for tables of this build (S6, signed off at CH0.6): in f64
+    /// The constants of the bound E for tables of this build (S6, CH0.6): in f64
     /// `BoundConstants::F64` (direct) or `F64_INTERPOLATED` (interpolated); for a 4-byte table
     /// (`single`) `F32` either way, since an f32 table is the f64 table rounded and the
     /// interpolation's error in f64 lies about 2²⁹ times below f32's rounding.

@@ -118,8 +118,7 @@
 //! design §3.2: (10/3) p³ per M2L and 3p³ per M2M or L2L. `tetraleaf_ref::rotation`
 //! additionally builds two sets of blocks per call, about as many operations again,
 //! which the tables remove. The y-blocks are stored dense, although in the complex
-//! basis they are real, so that half of their entries are zero; exploiting that is left
-//! to later phases.
+//! basis they are real, so half their entries are zero.
 //!
 //! # Accuracy
 //!

@@ -92,7 +92,7 @@
 //!
 //! # Rank-count invariance
 //!
-//! [`invariance`] (requirement 3 of docs/phase5s/README.md; docs/design/scale-out.md §5.1;
+//! [`invariance`] (Phase 5S README requirement 3, docs/design/scale-out.md §5.1,
 //! S7 of docs/design/distributed-fmm.md §14.4): a run on P ranks equals a run on P/k ranks
 //! bit for bit when rank r of the small run holds the concatenation of the inputs of ranks
 //! k r, …, k r + k − 1 of the large one, in that order. Both runs are in one launch: the
@@ -209,7 +209,7 @@ impl fmt::Display for HarnessError {
 
 impl std::error::Error for HarnessError {}
 
-/// The charges of a [`Workload`] (Helmholtz CH9.1a2b2; the H4 gate's B15, review 2026-11-24).
+/// The charges of a [`Workload`] (Helmholtz CH9.1a2b2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ChargeDensity {
     /// Uniform in [−1, 1), each charge from its own generator (every workload before
@@ -1546,8 +1546,7 @@ impl SlurmJob {
 }
 
 impl fmt::Display for SlurmJob {
-    /// For example `job 238836, QoS test, partition kathleen, nodes node-a[01-02];
-    /// binding by Slurm: not set (the launcher binds)`.
+    /// Reports the job ID, quality of service, partition, nodes and Slurm binding.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let or = |v: &Option<String>| v.clone().unwrap_or_else(|| "unknown".to_string());
         write!(
@@ -2811,7 +2810,7 @@ pub struct Invariance {
 }
 
 /// Rank-count invariance at scale (Phase 5S T2, C5S.1; requirement 3 of
-/// docs/phase5s/README.md; docs/design/scale-out.md §5.1): the FMM of `workload` with
+/// the Phase 5S README, docs/design/scale-out.md §5.1). Compare the FMM of `workload` with
 /// `settings` on the P ranks of `comm` against the same FMM on P/k ranks, for every k of
 /// `factors`, bit for bit, when rank r of the small run holds the concatenation of the
 /// inputs of ranks k r, …, k r + k − 1 of the large one, in that order.

@@ -1,14 +1,7 @@
-//! The report of a built [`HelmholtzFmm`] (Helmholtz CHA.5g; review 2026-12-16, P22): how the build chose,
-//! counted and measured, apart from the facade, which keeps the evaluations and the problem it solves (the
-//! octree, the plan, the domain, the degrees, the level count, the densities, the gradients), and what Laplace's
-//! `Fmm` gives every user (Helmholtz CHA.5h: `placement`, `device_counters`, `build_timings`, `kind_timings`,
-//! `max_points_per_leaf`, back on the facade).
-//!
-//! [`HelmholtzFmm::report`] borrows the facade; every getter is the facade's getter of before, with the same
-//! name, signature and value. Doc-hidden, as the measurement settings of [`HelmholtzTuning`] are: the
-//! harness (tetraleaf-validate), `spikes/census` and the tests read it. Every getter's value and
-//! signature is the facade's of before; the references it returns borrow the facade (`'a`), not the
-//! report, so `fmm.report().operator()` outlives the report.
+//! [`HelmholtzFmm::report`] exposes build choices, counts and measurements for
+//! `tetraleaf-validate`, `spikes/census` and the tests. Like [`HelmholtzTuning`], the report
+//! is hidden from the public documentation. Its getters borrow the FMM for `'a`, so a
+//! reference such as `fmm.report().operator()` outlives the temporary report.
 
 use super::*;
 

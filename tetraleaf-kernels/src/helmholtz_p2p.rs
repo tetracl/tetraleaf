@@ -1,6 +1,6 @@
 //! The device P2P of the Helmholtz family (Helmholtz CH7.2b1): the near field of one level
 //! for complex k (the complex path, real or complex charges) and for Yukawa (k = iκ, the
-//! real path), potential and optionally gradient, in f64, on the GPU layouts of [`P2pLayout`]
+//! real path), potential and optionally gradient, in f32 or f64, on the GPU layouts of [`P2pLayout`]
 //! (CONVENTIONS §3.13, "Device kernels", and §3.15; docs/design/helmholtz-fmm-proposal.md
 //! §5.7, §6.5; the host kernel's formulation, docs/design/simd-p2p.md §4.12).
 //!
@@ -57,8 +57,7 @@
 //!
 //! A lane with r² = 0 has ρ = r = θ = 0, s = 0, c = 1 and E = 1 and adds zeros: a pair whose
 //! points coincide adds nothing. The sine, cosine and exponential are CubeCL's (`sin`, `cos`,
-//! `exp`), adopted by CH7.2b1's rule (the pair terms within the contract below on the CPU
-//! runtime, since removed, and CUDA over the whole domain; the record `docs/helmholtz/tasks/CH7.2b1.md`).
+//! `exp`). See `docs/helmholtz/tasks/CH7.2b1.md` for the pair error checks.
 //!
 //! Each target's accumulators are loaded from the output, updated term by term in the order
 //! above and stored once per target block: splitting a row into calls at any leaf boundary
@@ -280,7 +279,7 @@ fn helmholtz_tiled_kernel<F: Float + LaunchArg>(
     }
     let zero = F::new(0.0f32);
     let one = F::new(1.0f32);
-    // k̂ rounded once to F (the identity in f64, the one precision of these kernels).
+    // k̂ rounded once to F (exact in f64).
     let k_re = F::cast_from(k_re);
     let k_im = F::cast_from(k_im);
     let nk = -k_im;
@@ -562,7 +561,7 @@ fn helmholtz_dipole_tiled_kernel<F: Float + LaunchArg>(
     let one = F::new(1.0f32);
     let two = F::new(2.0f32);
     let three = F::new(3.0f32);
-    // k̂ rounded once to F (the identity in f64, the one precision of these kernels).
+    // k̂ rounded once to F (exact in f64).
     let k_re = F::cast_from(k_re);
     let k_im = F::cast_from(k_im);
     let nk = -k_im;

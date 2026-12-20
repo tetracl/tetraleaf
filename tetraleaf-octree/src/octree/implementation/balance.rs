@@ -1,5 +1,5 @@
 //! Distributed 2:1 balancing by routing the closure along the partition bounds (S4,
-//! docs/design/scale-out.md §7.1; Helmholtz CHA.8, moved from `implementation.rs` unchanged):
+//! docs/design/scale-out.md §7.1):
 //! [`balance`], [`balance_closure`], [`first_finest_descendant`].
 
 use super::{

@@ -23,18 +23,18 @@
 //! [`Degrees`] and [`rules::degree`] (Helmholtz CH3.1a, submodule [`degree`](mod@degree)) give the
 //! degree of each level: a rule at a tolerance (calibrated in the full FMM, Helmholtz
 //! CH3.3), or degrees named per level.
-//! [`HelmholtzOperator`] (CH3.1a, submodule [`operator`]) is the operator of the plan for
-//! real and complex k, and for Yukawa since CH2.1b: RCR on every level with the per-level tables of
-//! `tetraleaf_tables::helmholtz`, the leaf operators of [`Densities`] and `tetraleaf-ref`, and
-//! P2P by the vectorised kernel of `tetraleaf-simd` or the reference (CH3.4c).
+//! [`HelmholtzOperator`] applies the plan for real k, complex k and Yukawa.
+//! It uses RCR by default when constructed directly. The builder selects M2L per
+//! level, with diagonal translation on eligible classes. The leaf kernels and P2P
+//! also have reference implementations for comparison.
 //!
 //! [`HelmholtzFmmBuilder`] and [`HelmholtzFmm`] (Helmholtz CH3.1b, submodule
 //! [`fmm`](mod@fmm)) are the FMM on any number of ranks: the point pipeline of `Fmm` with
 //! the leaf rule and the Helmholtz operator.
 //!
-//! [`Pruning`] and [`rules::pruned_levels`] (Helmholtz CH2.3a, submodule [`pruning`]) prune Yukawa's
-//! coarse levels, whose far field the kernel's decay makes negligible (proposal §5.5), by default
-//! at θ_D = [`rules::DEFAULT_PRUNING_THRESHOLD`] since Helmholtz CH2.3c.
+//! [`Pruning`] and [`rules::pruned_levels`] skip coarse levels where Yukawa or complex-k
+//! damping makes the far field negligible (proposal §5.5, §5.6). The default threshold
+//! is [`rules::DEFAULT_PRUNING_THRESHOLD`].
 //!
 //! The module re-exports its submodules' types; their constants and rule functions (the
 //! defaults, the cost tables per machine class, the degree, near-field and M2L rules) are in

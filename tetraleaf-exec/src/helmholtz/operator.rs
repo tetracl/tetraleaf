@@ -1,7 +1,8 @@
 //! The Helmholtz family's operator of the plan (Helmholtz CH3.1a;
 //! docs/design/helmholtz-fmm-proposal.md §5.1–§5.3, §5.7, §6.2, §6.3; CONVENTIONS §3.15):
 //! [`HelmholtzOperator`], for real and complex k and Yukawa (Helmholtz CH2.1b, "Yukawa"
-//! below) with real and complex charges, RCR on every level.
+//! below) with real and complex charges and dipoles. RCR is the standalone operator's
+//! default. The FMM builder selects M2L per level.
 //!
 //! # Levels and units
 //!
@@ -64,13 +65,13 @@
 //! | P2L | `LeafDipoles::p2l` on the offsets from ĉ(t\|s) at r̂(t\|s) (per real column on Yukawa), or `leaf::p2l_dipoles` (Yukawa's `p2l_dipoles_yukawa` per column) at (ĉ(t\|s), r̂(t\|s)) with the reference's leaves; the moments times r̂(t\|s) as the charges |
 //! | P2P | `tetraleaf_simd::P2pKernel::evaluate_helmholtz_dipoles` over the leaf's targets into the vector's two output planes (Yukawa's `evaluate_yukawa_dipoles` per column), or `p2p::p2p_dipoles` per target (Yukawa's `p2p_dipoles_yukawa`) for [`P2pChoice::Reference`]; the sources mapped and the moments times r̂(s\|t) (the chunk's own for s = t) |
 //!
-//! The dipoles' P2P runs the kernels of the [`P2pChoice`]'s ISA since Helmholtz CH9.0c2a, the
-//! reference under [`P2pChoice::Reference`]; the chunk's moments are already in the kernels' order
-//! (Re and Im per component, [`Densities`], "Dipoles"). Under
-//! [`PlaneWaveRaise::M2l`] the dipole terms go through the charges' first-degree buffer. The
-//! translations, M2P and L2P are those of charges (§3.15: the multipole and the local represent
-//! φ̃ by the same forms). The near rules and the cost model price P2P by the charge kernel, which
-//! changes dipoles' time, never their output (CH9.0c2b gives dipoles their own prices).
+//! Dipole P2P uses the selected ISA or the reference under [`P2pChoice::Reference`].
+//! Each chunk stores moments in kernel order (Re and Im per component, [`Densities`],
+//! "Dipoles"). Under [`PlaneWaveRaise::M2l`] dipole terms pass through the same
+//! first-degree buffer as charges. Translations, M2P and L2P use the charge operators
+//! because the multipole and local expansions represent φ̃ in the same forms (§3.15).
+//! The near rules and work model use charge prices by default.
+//! `DipolePricing::Measured` selects the calibrated dipole prices (CH9.0c2b).
 //!
 //! # P2P kernel
 //!
@@ -113,8 +114,7 @@
 //! the diagonal form [`HelmholtzDiagonal::Off`] and its classes at the FMM's ε
 //! ([`DiagonalTolerance::Fmm`]). They differ from `HelmholtzFmmBuilder`'s (Auto, the form's Auto,
 //! [`DiagonalTolerance::Level`], `DiagonalTolerance`'s `Default`) on purpose: the operator's tests take
-//! Rotation as their baseline, and the builder names every setting it changes (Helmholtz CHA.5a; review
-//! 2026-12-08, P19; the user, 2026-12-15: "Keep, fix `#[default]`").
+//! Rotation as their baseline, and the builder names every setting it changes.
 //!
 //! # M2L
 //!
@@ -143,8 +143,8 @@
 //! Under [`HelmholtzM2l::Batched`] (Helmholtz CH3.2c; proposal §5.3) a level whose tables
 //! fit the same budget (Dense's `select`) holds Dense's matrices in split planes, A_r and
 //! A_i each n × n (`BatchedM2l`), and its M2L level call runs as Laplace's batched M2L
-//! does, with its own block (not `driver::m2l_block`, whose layout is Laplace's; the user,
-//! 2026-11-02): blocks of `M2L_BLOCK_TARGETS` consecutive targets, and in each the offset
+//! does, with a layout specific to split planes. In blocks of `M2L_BLOCK_TARGETS`
+//! consecutive targets it visits the offset
 //! indices d in order, the pairs of the grouped view's `batch(d)` whose target lies in the
 //! block, m columns a pair, through `tetraleaf_simd::MatrixKernel::accumulate_columns` (on the
 //! ISA of the P2P kernel, the scalar path for [`P2pChoice::Reference`]), each table read
@@ -156,15 +156,14 @@
 //! - complex multipoles: L_r += A_r M_r; L_r −= A_i M_i (L_r negated, A_i M_i added and L_r
 //!   negated back, exact); L_i += A_i M_r; L_i += A_r M_i. Each column sums the real plane's
 //!   products before the imaginary plane's where Dense alternates them per k, so Batched is
-//!   Dense to rounding here (CH3.2a's sign-off 2), with no per-target epilogue;
+//!   Dense to rounding here (Helmholtz CH3.2a), with no per-target epilogue;
 //! - Yukawa (one real plane in and out, Helmholtz CH2.1d1; "Yukawa" below): L += A M, Dense's
 //!   chain bit for bit, its levels by the one-plane bytes (`BatchedM2l::select_within_for`).
 //!
 //! In the opt-in [`MulAdd::Fused`] mode ([`with_m2l_mul_add`](HelmholtzOperator::with_m2l_mul_add))
 //! each step is one fma: Dense to rounding also with real multipoles (per element within
-//! about n u of the separate form, relative to the sum of its terms' magnitudes), and about
-//! 1.8 times the separate form's rate on the M6, where the kernel is bound by its arithmetic
-//! (tetraleaf-validate/results/helmholtz-ch3-2c.md).
+//! about n u of the separate form, relative to the sum of its terms' magnitudes).
+//! See `tetraleaf-validate/results/helmholtz-ch3-2c.md`.
 //!
 //! An element depends on its own column only, and a target meets the offsets in the order
 //! of its row, so the level call is the pair body (the same calls with one column per
@@ -190,11 +189,10 @@
 //! block) it reads n² values for few columns and loses to Rotation. A level then runs
 //! Batched only where the estimate of its columns per table read,
 //! [`LevelShape::batched_columns`], is at least [`auto_batched_min_columns`] of the ISA, the
-//! planes and its degree (and p_l at most the crossover, as before). Since Helmholtz CH4.0m a
+//! planes and its degree (and p_l at most the crossover). A
 //! level of one block (at most [`M2L_BLOCK_TARGETS`] boxes; level 2 of a full tree) runs Rotation
 //! whatever its estimate ([`AUTO_BATCHED_MIN_TARGETS`], [`LevelShape::batched_term`]): its level
-//! call has at most eight narrowed blocks to share among the threads, and lost to Rotation by
-//! 2.1–60× at full threads on both machine classes of record. The shapes are integers
+//! call has at most eight narrowed blocks to share among the threads (CH4.0m). The shapes are integers
 //! summed over the ranks, so this term is a function of the global tree (constraint 9) and
 //! every rank chooses alike. Batched's level call also narrows its blocks on a level with
 //! fewer blocks than threads ([`batched_block_targets`]; or a width named by
@@ -205,14 +203,14 @@
 //! ([`batched_row_slices`]; `MatrixKernel::accumulate_rows`): each (block, slice) a task, every
 //! element the same chain, so again no bit moves. The term cannot read the thread count (Batched's bits are not Rotation's).
 //!
-//! By default (Helmholtz CH6.2h, decision D8, signed off 2026-11-08;
+//! By default (Helmholtz CH6.2h, decision D8,
 //! [`with_auto_plane_wave`](HelmholtzOperator::with_auto_plane_wave) turns it off) Auto takes
 //! the exponential M2L first: on each level of degree p_l at least
 //! [`auto_plane_wave_min_degree`] of the ISA and the planes (or the degree named by
 //! [`with_m2l_plane_wave_min_degree`](HelmholtzOperator::with_m2l_plane_wave_min_degree)) to
 //! which the precision rule below gives a quadrature, at the level's own degree for
 //! ε ≥ 10⁻⁶ or no tolerance and at the raised degree for 10⁻⁸ ≤ ε < 10⁻⁶ (Helmholtz
-//! CH6.1g; from 10⁻⁷ since CH6.1h's sign-off, 2026-11-11, D8 amended), with Im κ_l below
+//! CH6.1g, CH6.1h), with Im κ_l below
 //! [`AUTO_PLANE_WAVE_MAX_IM_KAPPA`], in f64 only; then Batched on the other levels as before
 //! (the levels with waves take no batched tables and none of the budget), RCR on the rest.
 //! A function of k, the levels' widths and degrees, the tolerance and the machine class
@@ -245,15 +243,14 @@
 //! `TableChoice::with_m2l_degrees`), while the M2M from its children fills, and the
 //! L2L to them reads, all p_w; under [`PlaneWaveRaise::M2l`] its leaves' operators (P2M, L2P,
 //! P2L into and M2P from its boxes) also work on the first p_l degrees, through a scratch
-//! expansion at p_l. The default, [`PlaneWaveRaise::Rule`] (signed off 2026-11-11), runs `M2l`
+//! expansion at p_l. The default, [`PlaneWaveRaise::Rule`], runs `M2l`
 //! at 10⁻⁷ ≤ ε < 10⁻⁶ and `Leaves` at 10⁻⁸ ≤ ε < 10⁻⁷. Named precisions and named degrees
 //! raise nothing. Under the rule the FMM's errors stay within about 1.1×
 //! Rotation's at the degrees given on CH3.1c's cases (`tetraleaf-validate/results/helmholtz-ch6-1e.md`)
 //! and, below 10⁻⁶, on CH6.1e's cases at 10⁻⁷ and 10⁻⁸
 //! (`tetraleaf-validate/results/helmholtz-ch6-1g.md`). The quadratures' α counts bound the
-//! region's corner, lateral offsets to 4√2 box widths (`RHO_MAX`; CH6.2e's smaller reach, a
-//! measurement setting, was removed at Helmholtz CHA.5b, and CH6.2g's guard tests it on the
-//! quadratures alone). Its level call restates Laplace's
+//! region's corner, lateral offsets to 4√2 box widths (`RHO_MAX`, CH6.2g). The level call
+//! follows Laplace's
 //! (`crate::operator`, "The plane-wave M2L") without its vector kernels, by chunks of
 //! parents (Helmholtz CH6.2a): the level is cut, in index order, into chunks of consecutive
 //! whole parents whose computed children's distinct V sources fit the waves buffer (each
@@ -312,8 +309,7 @@
 //!
 //! The diagonal form (Helmholtz CH4.2b1; proposal §3.6, §5.4;
 //! [`with_diagonal`](HelmholtzOperator::with_diagonal), the operator's default
-//! [`HelmholtzDiagonal::Off`]; `HelmholtzFmmBuilder`'s [`HelmholtzDiagonal::Auto`] since
-//! Helmholtz CH4.3b2c)
+//! [`HelmholtzDiagonal::Off`], the builder's [`HelmholtzDiagonal::Auto`])
 //! runs on the levels whose M2L is RCR's under the setting above (no waves, no Dense, Classes
 //! or Batched tables), so it composes with every [`HelmholtzM2l`]: each offset class c of
 //! such a level with E(l, c) ≤ θ ε ([`diagonal_rule_classes`]: the bound of
@@ -321,7 +317,7 @@
 //! transfer functions' build, or of f32 at ε ≥ 10⁻⁴ only, decision D3) takes `DiagonalM2l`'s
 //! transfer function; the others stay on RCR. The transfer functions are interpolated in ŝ · t̂
 //! from a double-double table ([`TransferBuild::Interpolated`], C_T = 0.23, the default
-//! [`DEFAULT_DIAGONAL_BUILD`] since its sign-off) or built per sample in double-double
+//! [`DEFAULT_DIAGONAL_BUILD`]) or built per sample in double-double
 //! ([`TransferBuild::Direct`], C_T = 0.15, so a class may pass at a tighter tolerance; the
 //! trusted path; Helmholtz CH4.2c2,
 //! [`with_diagonal_build`](HelmholtzOperator::with_diagonal_build)).
@@ -352,8 +348,8 @@
 //! [`with_phi_product`](HelmholtzOperator::with_phi_product) are the builder's agreement of the
 //! ranks.
 //!
-//! The time rule (Helmholtz CH4.3b1, [`HelmholtzDiagonal::Auto`], the builder's default since
-//! CH4.3b2c) takes the bound's classes of a level only where a cost model of the level calls puts the diagonal
+//! The time rule (Helmholtz CH4.3b1, [`HelmholtzDiagonal::Auto`]) takes the bound's classes
+//! of a level only where a cost model of the level calls puts the diagonal
 //! level below the M2L the level would run otherwise ([`DiagonalCosts`], per machine class,
 //! [`diagonal_costs`]; named by [`with_diagonal_costs`](HelmholtzOperator::with_diagonal_costs)):
 //! S → F and F → R per box with a V row, the diagonal pair per pair of a diagonal class, RCR's
@@ -387,9 +383,8 @@
 //! the calling thread's clock per level and kind by the crate's one timing wrapper, outside
 //! the operator
 //! ([`HelmholtzFmm::kind_timings`](crate::helmholtz::HelmholtzFmm::kind_timings); Helmholtz
-//! CHA.7c, before it the operator's own `m2l_times`, `p2p_times` and `kind_times` of CH6.2b,
-//! CH4.0d2 and CH4.0d3): two clock reads per call, no value changed. The exponential M2L's
-//! level call also times its two passes per chunk, vector and frame, the waves and merge and
+//! CHA.7c) with two clock reads per call, preserving every value. The exponential M2L's
+//! level call also times its two passes per chunk, column group and frame, the waves and merge and
 //! shift
 //! ([`plane_wave_times`](HelmholtzOperator::plane_wave_times); Helmholtz CH6.2d): four clock
 //! reads more, no value changed; and merge and shift's thread-seconds by part, on each
@@ -426,12 +421,8 @@
 //! the scratch sets, one per thread, are made on the pool too. An operator from
 //! [`HelmholtzOperator::unbuilt`] builds nothing until
 //! [`build_tables`](HelmholtzOperator::build_tables) consumes it (its state
-//! [`Unbuilt`], a type since Helmholtz CHA.5e: only the built operator runs level calls), so
-//! that `HelmholtzFmmBuilder` names every setting and the pool first and builds the tables
-//! once (before CH4.0h the builder's
-//! operator built the RCR tables at the degrees given, and again where the exponential
-//! M2L's rule raised a level, and Batched built a second set of every level's tables in
-//! f64). [`HelmholtzOperator::table_timings`] reports the build by part.
+//! [`Unbuilt`]). The builder sets the pool and all settings before this single build.
+//! Only a built operator runs level calls. [`HelmholtzOperator::table_timings`] reports the build by part.
 //!
 //! # The table store
 //!
@@ -1008,9 +999,8 @@ pub const AUTO_PLANE_WAVE_MAX_IM_KAPPA: f64 = 5.0 * std::f64::consts::PI;
 /// ε) puts the one level whose waves' floor reached the output at 4.5·10⁻⁴ (level 7 of W1 at 10⁵
 /// with 2 points per leaf, κD = 1000) and every other wave level of the measured trees at
 /// 9.4·10⁻⁴ or above (CH2.3i's sparse W1 trees at κD 30–1000, W1 and W3 at the default and 16
-/// points per leaf, W4); 1 / F = 6.7·10⁻⁴ lies between. F = 100 changed every sparse W1 tree,
-/// widening its worst box for nothing (Kathleen 694095). Measured at Helmholtz CH2.3j
-/// (tetraleaf-validate/results/helmholtz-ch2-3j.md).
+/// points per leaf, W4). The threshold 1 / F = 6.7·10⁻⁴ lies between these cases
+/// (Helmholtz CH2.3j, `tetraleaf-validate/results/helmholtz-ch2-3j.md`).
 pub const AUTO_WAVE_FLOOR_FACTOR: f64 = 1500.0;
 
 /// The FMM tolerance below which [`WaveFloor::Below`] reads the levels (Helmholtz CH2.3j): twice
@@ -1323,11 +1313,10 @@ impl LevelShape {
 /// tetraleaf-validate/results/helmholtz-ch4-0m.md). A level of one block (level 2 of a full tree
 /// holds 64 boxes) runs Batched's level call on at most [`M2L_BLOCK_TARGETS`] /
 /// [`M2L_MIN_BLOCK_TARGETS`] = 8 narrowed blocks, each reading its tables for a fraction of
-/// [`LevelShape::batched_columns`]' columns, while Rotation runs on every thread: forced Batched
-/// ran 2.1–31× Rotation's on every 64-box level of CH6.2h's matrix on Kathleen (AVX-512, 1 × 40)
-/// and 2.8–60× on locust (NEON, 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md §1). The
-/// term reads no thread count (proposal §2, constraint 9), so such a level runs Rotation on every
-/// machine class, also at one thread, where its one full block may beat Rotation's.
+/// [`LevelShape::batched_columns`]' columns. Rotation can use every thread
+/// (`tetraleaf-validate/results/helmholtz-group-f.md` §1). To keep the choice independent
+/// of thread count (proposal §2, constraint 9), the rule excludes Batched on these levels
+/// even at one thread, where a single full block may be faster.
 pub const AUTO_BATCHED_MIN_TARGETS: u64 = M2L_BLOCK_TARGETS as u64 + 1;
 
 /// m*, the fewest columns per table read at which [`HelmholtzM2l::Auto`] runs Batched on a
@@ -1390,9 +1379,8 @@ pub fn batched_block_targets(rows: usize, threads: usize) -> usize {
 
 /// How Batched's level call splits a level of few blocks over the pool (Helmholtz CH4.0f;
 /// module documentation, "M2L"). The output is the same bit for bit under every setting. `Off`
-/// is the default: group F's campaign measured the row slices neutral (Kathleen 1 × 40, locust
-/// 1 × 72; tetraleaf-validate/results/helmholtz-group-f.md), so the others are measurement
-/// settings.
+/// is the default. The other settings allow comparisons of row slicing
+/// (`tetraleaf-validate/results/helmholtz-group-f.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BatchedRows {
     /// Blocks of [`M2L_BLOCK_TARGETS`] cut into [`batched_row_slices`] row slices where a
@@ -1545,7 +1533,7 @@ pub struct ModelledTableBuilds {
 
 /// The Helmholtz-family operator (module documentation).
 ///
-/// Its state `S` says whether its tables are built (Helmholtz CHA.5e; review 2026-11-19, P7):
+/// Its state `S` says whether its tables are built (Helmholtz CHA.5e):
 /// [`HelmholtzOperator::unbuilt`] gives `HelmholtzOperator<T, Unbuilt>`, whose setters record
 /// their settings and build nothing, and [`build_tables`](HelmholtzOperator::build_tables)
 /// consumes it and returns the built `HelmholtzOperator<T>` (`S` = [`Built`], the default).
@@ -1818,7 +1806,7 @@ struct Kernel<T: SimdScalar> {
     yukawa_choices: Vec<Option<YukawaWaveChoice>>,
     /// The quadratures whose wave counts the cost model and the choices read, by (κ_l's bits,
     /// the precision): each counted once, the candidates of a call on the pool (Helmholtz
-    /// CH2.1d3b; about 20 ms each at iprec 3), and handed to the exponential M2L's build, which
+    /// CH2.1d3b), and handed to the exponential M2L's build, which
     /// then counts none of them again (Helmholtz CH4.7b2c).
     wave_counts: Mutex<HashMap<WaveKey, Arc<Quadrature>>>,
     /// The levels' degrees or M2L in place of the setting's (Helmholtz CH4.4b), a
@@ -2164,7 +2152,7 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 
 impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// Whether the RCR tables of the operator's settings stay within f64's range (Helmholtz
-    /// CH2.3b; review 2026-11-19, M13; `tetraleaf_tables::helmholtz::range`), before any table
+    /// CH2.3b; `tetraleaf_tables::helmholtz::range`), before any table
     /// is built: M2M and L2L between every level and its children at the level's degree as run
     /// (the power scales' factor s_P^{−q_l}, finite while q_l log₁₀(1/s_P) ≲ 308), and the
     /// coaxial M2L tables of every level from 2 that is not pruned and has no waves (the (S|R)
@@ -2591,8 +2579,8 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// Runs the translations of each raised level by `raise` (default
     /// [`PlaneWaveRaise::Rule`]; Helmholtz CH6.1h), before or after
-    /// [`with_m2l`](Self::with_m2l). Where the rule raises a level (PlaneWave's rule below
-    /// ε = 10⁻⁶, Auto at 10⁻⁸ ≤ ε < 10⁻⁷) the tables are built again.
+    /// [`with_m2l`](Self::with_m2l). The operator rebuilds tables for wave levels raised
+    /// by the precision rule in the range 10⁻⁸ ≤ ε < 10⁻⁶ under PlaneWave or Auto.
     pub fn with_plane_wave_raise(mut self, raise: PlaneWaveRaise) -> Self {
         self.kernel.plane_wave_raise = raise;
         if self.kernel.m2l == HelmholtzM2l::PlaneWave || self.kernel.auto_takes_plane_waves() {
@@ -3020,7 +3008,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
         // does not take whole. Only they read RCR's M2L tables and blocks (the pair body's
         // dispatch in `Kernel::m2l`, the level call's in `FmmOperator::m2l`, and the diagonal
         // level call's RCR pairs, the offsets outside its classes), so only they get them; with the test hook every level from 2 gets M2L
-        // tables, and every RCR level may store blocks, as before CH2.2b1.
+        // tables, and every RCR level may store blocks.
         let everywhere = kernel.m2l_tables_everywhere;
         let read: Vec<bool> = (0..degrees.len())
             .map(|l| {
@@ -4160,8 +4148,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
             return self;
         };
         // Under `Matrices` (Helmholtz CH4.7b2b) a tree without a Batched level holding V pairs has
-        // nothing to weigh: no pricing (its planned work, waves and builds cost the build 1–4 ms on
-        // W1 at kD = 30 and 100, group C's campaign).
+        // nothing to weigh. Skip pricing the planned work, waves and builds.
         if forms == FormsWeighed::Matrices {
             let m2l = self.planned_m2l();
             let weighed = (2..m2l.len()).any(|l| {
@@ -4476,9 +4463,9 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// The degree p_l at which `level` runs, of its stores and its M2L (and of its leaves'
     /// operators but under [`PlaneWaveRaise::M2l`], [`translation_degree`](Self::translation_degree)):
     /// the degree given, or the raised degree of a level with waves under
-    /// [`HelmholtzM2l::PlaneWave`]'s rule below ε = 10⁻⁶ and under [`HelmholtzM2l::Auto`] at
-    /// 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g; module documentation, "M2L"); on Yukawa with the degree
-    /// rule's term where the level's tolerance lies below 10⁻⁶ (Helmholtz CH2.1d2b).
+    /// the precision rule for [`HelmholtzM2l::PlaneWave`] or [`HelmholtzM2l::Auto`] at
+    /// 10⁻⁸ ≤ ε < 10⁻⁶ (Helmholtz CH6.1h, module documentation, "M2L"). Yukawa uses the
+    /// level's tolerance when the degree rule supplies a Yukawa term (Helmholtz CH2.1d2b).
     pub fn degree(&self, level: usize) -> usize {
         self.kernel.tables.m2l_degree(level)
     }
@@ -4836,7 +4823,7 @@ impl<T: SimdScalar> Kernel<T> {
         let tolerance = kernel.tolerances.as_ref().map(LevelTolerances::epsilon);
         // The levels with waves, which the builder's V rule reads too (Helmholtz CHA.11). Under
         // Auto they are the rule's quadratures from the smallest degree on, below the bound on
-        // Im κ_l (since CH6.1h's sign-off, 2026-11-11, at every tolerance with a quadrature),
+        // Im κ_l at every tolerance with a quadrature,
         // less those the diagonal form's time rule takes (Helmholtz CH4.3b1).
         let mut precisions = wave_levels::<T>(
             &WaveSettings {

@@ -239,7 +239,7 @@ impl<T: DeviceScalar> HelmholtzDevice<T> {
     /// the grouped GEMM's ([`matrix::within_order`]) or without a V pair. `v` is the level's V
     /// view re-based to its local window; the sources address `nboxes` boxes from box 0. The
     /// tables in the groups of the level's form, the view over its planes' columns and its plan
-    /// under Laplace's static rule for f64 (`tune::static_layout`, `static_gather`, the
+    /// under Laplace's static rule for the working precision (`tune::static_layout`, `static_gather`, the
     /// hand-written GEMM, `default_scratch_bytes`).
     pub(super) fn matrix_call(
         &mut self,

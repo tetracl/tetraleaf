@@ -67,8 +67,8 @@
 //! as `acc = fma(A_ik, X_kj, acc)` for k = 0, 1, …, n − 1 in turn, and stored once. The
 //! explicit `fma` pins the rounding on every backend (spikes/device-arith/REPORT.md,
 //! "Recommendation", rule 4), so the product equals a host loop
-//! `acc = x_k.mul_add(a_ik, acc)` in the same order, bit for bit (rule 6, measured by T3
-//! on Metal and the CPU runtime, which Helmholtz CHA.19 removed; CUDA holds it too). It differs from `MatrixSet::apply`, which adds each
+//! `acc = x_k.mul_add(a_ik, acc)` in the same order, bit for bit on Metal and CUDA
+//! (rule 6). It differs from `MatrixSet::apply`, which adds each
 //! unfused product into the output directly, by rounding only (≤ n u_T relative to the
 //! terms; device-path.md §9.2). Accumulating in the GEMM from a gathered copy of the
 //! output (β = 1) is rejected by the design (§6.4).
@@ -230,9 +230,9 @@ pub use plan::{
 /// measures). [`default_scratch_bytes`] gives each device's.
 pub const DEFAULT_SCRATCH_BYTES: u64 = 128 << 20;
 
-/// The scratch budget by default on CUDA: 2 GB, at most an eighth of the device's memory.
-/// The reduction of [`Accumulate::Rows`] walks every entry of each target's row once per
-/// chunk, so its cost grows with the chunks (measured at Phase 4S T7, device-path.md §18.2).
+/// CUDA's scratch budget before [`default_scratch_bytes`] applies the memory limits.
+/// A larger budget allows larger chunks. The default [`Reduction::ByChunk`] visits only
+/// the portions of rows that belong to each chunk (device-path.md §18.2).
 pub const CUDA_SCRATCH_BYTES: u64 = 2 << 30;
 
 /// The scratch budget of a device by default: [`DEFAULT_SCRATCH_BYTES`] on Metal,
@@ -275,10 +275,8 @@ pub const CUDA_GEMM_MAX_ROWS: u32 = 128;
 /// The units per cube of the CUDA default: 64, the rows times the columns.
 pub const CUDA_GEMM_UNITS: u32 = 64;
 
-/// The columns per unit of the CUDA default: 8. Register blocks of up to 4 rows of 8
-/// columns are within 8% of the fastest layout on every large level call of M2M, L2L and
-/// dense M2L, where the Metal default is up to 1.45× slower (measured at Phase 4S T7,
-/// device-path.md §18.2).
+/// The CUDA default uses eight columns per unit for register blocks of up to four rows
+/// by eight columns (Phase 4S T7, device-path.md §18.2).
 pub const CUDA_GEMM_COLUMNS_PER_UNIT: u32 = 8;
 
 /// The units per cube of the default [`Shared`](GemmLayout::Shared) layout

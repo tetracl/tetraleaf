@@ -1,4 +1,4 @@
-//! The settings of [`FmmBuilder`] that are enums (Helmholtz CHA.8, moved from `fmm.rs` unchanged): the
+//! The settings of [`FmmBuilder`] that are enums: the
 //! backend and the device path's layouts and choices ([`Backend`], [`DeviceP2pLayout`], [`DeviceLeafLayout`],
 //! [`DeviceGemm`], [`DeviceGather`], [`DeviceReduction`], [`DevicePlaneWave`], [`DevicePlaneWaveLayout`],
 //! [`OutputPass`]), the operator kinds of the host fallback ([`OperatorKind`]), the near rule

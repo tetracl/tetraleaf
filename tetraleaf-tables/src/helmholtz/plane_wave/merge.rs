@@ -56,13 +56,13 @@
 //! degree study).
 //!
 //! Below 10⁻⁶ the level's degree is raised (Helmholtz CH6.1f, the resolving degree,
-//! `tetraleaf-validate/results/helmholtz-ch6-1f.md` §3; signed off 2026-11-09): on the pair chain
+//! `tetraleaf-validate/results/helmholtz-ch6-1f.md` §3). On the pair chain
 //! FMM3D's tables fail only on the plateau's degrees (p = 20 at 10⁻⁷, 24 at 10⁻⁸), whose
 //! multipoles' tails their waves do not resolve, and hold from a raised degree. iprec 2's
 //! own error, though (its stated error reaches 10⁻⁷), lies above Rotation's on the FMM's
 //! trees at 10⁻⁷ whatever the degree (Helmholtz CH6.1g: 1.25–6.6× on the tests' trees at
 //! degrees 24 and 32, where the pair chain's worst-case charges hid it), so the band below
-//! 10⁻⁶ takes iprec 3 (signed off 2026-11-11: "iprec 3 at max(p,28)"), at a degree that
+//! 10⁻⁶ takes iprec 3 at a degree that
 //! resolves its tail on the pair chain (p + 8: 0.02–0.93× RCR's error at 10⁻⁷, 0.01–0.17× at
 //! 10⁻⁸). A level with a quadrature runs at p_w = max(p_l, d) ([`plane_wave_degree`], d the
 //! [`resolving_degree`]):
@@ -74,11 +74,11 @@
 //! | [`RESOLVING_MIN_TOLERANCE`] (10⁻⁸) ≤ ε < 10⁻⁷ | iprec 3 | [`RESOLVING_DEGREE_TIGHT`] (32) |
 //! | ε < 10⁻⁸ | none (Rotation) | – |
 //!
-//! [`precision_for_tolerance`] gives the precision, [`resolving_degree`] d; the FMM raises
-//! the level's degree itself (`tetraleaf_exec::helmholtz::HelmholtzOperator`), so every
-//! operator of the level runs at p_w. In the FMM (Helmholtz CH6.1g,
-//! `tetraleaf-validate/results/helmholtz-ch6-1g.md`) the rule keeps CH6.1e's cases at 10⁻⁷ and
-//! 10⁻⁸ within 1.1× Rotation's error at the level's own degree.
+//! [`precision_for_tolerance`] gives the precision and [`resolving_degree`] gives d.
+//! The FMM stores the level's expansions and runs M2L at p_w. `PlaneWaveRaise` controls
+//! which other operators use p_w. The default rule also raises the leaf operators for
+//! 10⁻⁸ ≤ ε < 10⁻⁷ (Helmholtz CH6.1g and CH6.1h, `tetraleaf-validate/results/helmholtz-ch6-1g.md`
+//! and `tetraleaf-validate/results/helmholtz-ch6-1h.md`).
 //!
 //! An FMM with named degrees has no tolerance. [`precision_for_degree`] then takes the
 //! tolerance a degree p meets on the low-frequency plateau of the calibrated degree rule
@@ -107,8 +107,8 @@ use crate::plane_wave::geometry::{self, CHILDREN, Direction, MergeGeometry, SLOT
 
 /// The smallest tolerance at which a level with a quadrature runs at its own degree
 /// (Helmholtz CH6.1e; the [module documentation](self)); below it [`resolving_degree`]
-/// raises the degree. With [`RESOLVING_STEP_TOLERANCE`] the band 10⁻⁷ ≤ ε < 10⁻⁶ in which
-/// `HelmholtzM2l::Auto` keeps Rotation (D8; Helmholtz CH6.1g).
+/// sets a degree floor. Under `HelmholtzM2l::Auto` it applies to levels selected for
+/// waves throughout 10⁻⁸ ≤ ε < 10⁻⁶ (Helmholtz CH6.1h).
 pub const PLANE_WAVE_MIN_TOLERANCE: f64 = 1e-6;
 
 /// The tolerance below which the [`resolving_degree`] is [`RESOLVING_DEGREE_TIGHT`]

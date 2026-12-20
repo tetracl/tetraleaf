@@ -1,4 +1,4 @@
-//! The neighbour maps (Helmholtz CHA.8, moved from `implementation.rs` unchanged):
+//! The neighbour maps:
 //! [`compute_neighbours`].
 
 use super::{DIRECTIONS, HashMap, Itertools, KeyType, MortonKey, morton};

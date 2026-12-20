@@ -10,7 +10,7 @@
 //! host drivers and point pipeline, and the user-facing FMM objects. It is generic over f32
 //! and f64 ([`RealScalar`] and `tetraleaf_simd::SimdScalar`). With the `gpu` feature it also
 //! has a device path for both families: the same FMMs with their operators on a device of
-//! `tetraleaf-kernels` (the Helmholtz family's in f64).
+//! `tetraleaf-kernels`.
 //!
 //! ## Conventions
 //!
@@ -109,7 +109,7 @@
 //! ## The two FMMs
 //!
 //! The two user-facing FMMs share the plan, the drivers and the point pipeline, but their
-//! facades have different shapes (review 2026-12-06, P17):
+//! facades have different shapes.
 //!
 //! - **Laplace**: [`FmmBuilder<T>`](fmm::FmmBuilder) is generic in the scalar from
 //!   [`FmmBuilder::new`](fmm::FmmBuilder::new), and [`Fmm`](fmm::Fmm) has several evaluation
@@ -166,8 +166,8 @@
 //!
 //! None is on by default, and [`Backend::Host`](fmm::Backend::Host) stays the default
 //! backend, so the host path builds and runs exactly as without the features. The Helmholtz
-//! family's device path (f64 only, on CUDA) is documented in `helmholtz::device`; the feature
-//! `cpu` (the CubeCL CPU runtime) went with Helmholtz CHA.19. The `device` module documents Laplace's:
+//! family's device path (f32 on Metal and CUDA, f64 on CUDA) is documented in
+//! `helmholtz::device`. The `device` module covers these aspects of Laplace evaluation.
 //!
 //! - **residency**: views, geometry and tables uploaded once per `Fmm`, the points
 //!   once per build, the charges once and the output once per evaluation; nothing is
@@ -182,8 +182,8 @@
 //!   also timed by the device's own timestamps where it has them
 //!   (`fmm::FmmBuilder::device_timestamps`), without a sync;
 //! - **host fallback**: every operator kind can run on the host with explicit
-//!   transfers, a test aid; with every kind there the output equals the host path's bit
-//!   for bit;
+//!   transfers. With the same tree and evaluation settings, full host fallback
+//!   reproduces the host field bits.
 //! - **determinism**: every launch and transfer is issued from the calling thread, in
 //!   order on one stream, and everything is chosen at build; two evaluations, and two
 //!   builds of the same input, are bit-identical;

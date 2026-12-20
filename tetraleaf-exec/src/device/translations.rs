@@ -1,4 +1,4 @@
-//! The plans of the device's grouped translations (Helmholtz CHA.8, moved from `device.rs` unchanged):
+//! The plans of the device's grouped translations:
 //! the plan of a level call, its GEMM choice and settings for m charge vectors, the scratch's columns, the
 //! reports, and the rotation tables as the device takes them ([`RotationHostArrays`], re-exported at its
 //! path in [`device`](super)).
@@ -88,13 +88,8 @@ pub const METAL_BUDGET_VECTORS: usize = 8;
 /// T5): unless the builder names a budget (`named`), a choice's chunk budget is per
 /// vector, so the calls of m vectors chunk with m times its bytes (on Metal at most
 /// [`METAL_BUDGET_VECTORS`] times, and on CUDA once: one vector's 2 GB, Phase 6 T7), at
-/// most an eighth of the device's memory (never below the choice's own budget). On the H100
-/// (f32 p = 8, the N = 10⁶ cube, `tools/scaling/run.sh t7-device`) the evaluation per vector
-/// at m = 32 took 22.0 ms under 2 GB against 21.4 ms under T5's 12 GB. Phase 4's reduction of `Accumulate::Rows` walked
-/// every entry of a target's row once per chunk, and a call of m vectors has m times the
-/// entries; under the one-vector budget it also had m times the chunks, and its cost grew
-/// as m² (on Metal, f32 p = 8, the evaluation per vector was 3.1× the one vector's at m = 8
-/// and 10× at m = 32). The reduction by chunk (Phase 6 T7, the default) visits every
+/// most an eighth of the device's memory (never below the choice's own budget). The default
+/// reduction by chunk (Phase 6 T7, `tools/scaling/run.sh t7-device`) visits every
 /// entry once per level call, so a smaller budget costs only the chunks' own launches and
 /// loads. The chunks do not change a bit (`tests/device_common` compares m vectors with
 /// one-vector evaluations), the tuned and cached choices keep their per-vector budgets, and

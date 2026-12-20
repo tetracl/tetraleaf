@@ -11,7 +11,7 @@
 //! (`iprec`, from the tolerance; [`Precision`]), valid uniformly over the rectangle: s real
 //! nodes xₖ and weights wₖ, a quadrature type and the error the file states, the largest
 //! |Q − G| over the region in box widths. This module holds iprec 1, 2 and 3 (D1's
-//! tolerances 10⁻³ to 10⁻⁸; S4 §6 and its sign-off 1), NIST's, extracted from FMM3D v2.1.0
+//! tolerances 10⁻³ to 10⁻⁸; S4 §6), NIST's, extracted from FMM3D v2.1.0
 //! (`src/Helmholtz/hwts_3d_iprec{1,2,3}.txt`) by
 //! `tools/fixtures/helmholtz_pw_quadrature.sh` into `hwts_iprec{1,2,3}.txt` beside this
 //! file, which keep the files' notice.

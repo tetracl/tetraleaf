@@ -1,4 +1,4 @@
-//! The f64 range of the RCR tables (Helmholtz CH2.3b; review 2026-11-19, M13).
+//! The f64 range of the RCR tables (Helmholtz CH2.3b).
 //!
 //! [`HelmholtzTables`](super::HelmholtzTables) forms every coefficient in f64, and two of its
 //! parts leave f64's range on some levels and degrees:

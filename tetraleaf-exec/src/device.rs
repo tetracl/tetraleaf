@@ -1,7 +1,7 @@
 //! The device path (Phase 4, C4.1; feature `gpu`): [`DeviceOperator`], the Laplace
 //! operator with its data on a device of `tetraleaf-kernels`, and what an
 //! [`Fmm`](crate::fmm::Fmm) reports about it ([`DeviceReport`], [`DeviceCounters`]).
-//! The design is docs/design/device-path.md, signed off on 2026-10-03; its sections are
+//! The design is docs/design/device-path.md. Its sections are
 //! cited as §x.
 //!
 //! # Backends
@@ -15,9 +15,8 @@
 //! | [`Metal`](Backend::Metal) | `metal` | f32 | wgpu with the MSL compiler, outside the macOS sandbox |
 //! | [`Cuda`](Backend::Cuda) | `cuda` | f32, f64 | LLVM to NVPTX; type-checked in CI, run by hand on an H100 (Phase 4S) |
 //!
-//! Each feature enables `gpu`. The CubeCL CPU runtime (feature `cpu`, `Backend::Cpu`) was the
-//! correctness backend until Helmholtz CHA.19 removed it; CUDA (on locust, or dps31 for
-//! correctness) and Metal run the device tests by hand. A backend that is not compiled in, a device that cannot be
+//! Each feature enables `gpu`. Run the device tests on CUDA and Metal. A backend
+//! that is not compiled in, a device that cannot be
 //! opened and a precision the device does not do arithmetic in (f64 on Metal) are
 //! refused by [`FmmBuilder::build`](crate::fmm::FmmBuilder::build) with a
 //! [`SettingsError`], agreed on every rank by step 1's
@@ -105,8 +104,8 @@
 //! | P2P | the level's target output | the level's target output |
 //!
 //! A call whose view has no entry, or a leaf call whose leaves have no target, adds
-//! nothing and moves nothing. Every download is one sync. With every kind on the host
-//! the device path's output equals the host path's bit for bit (§7.3): the device stores
+//! nothing and moves nothing. Every download is one sync. With matching tree and evaluation
+//! settings, full host fallback reproduces the host field bits (§7.3). The device stores
 //! start from the same +0.0, every transfer is a copy, and the same operator, built as
 //! `build` builds the host operator, runs on the same data in the same order.
 //!
@@ -137,9 +136,9 @@
 //! device from the integer indices, and the harmonics by the recursion of `tetraleaf-math`
 //! (CONVENTIONS §3.5, §3.13), so the output agrees with the host path within the FMM
 //! bounds, not bit for bit (contraction, device-path.md §9.2). The layout is fixed at
-//! build ([`DeviceReport::leaf_layout`]): by default the cube layout of 64 units with tiles
-//! of 32 points on Metal and CUDA (device-path.md §6.3;
-//! [`FmmBuilder::device_leaf_layout`](crate::fmm::FmmBuilder::device_leaf_layout)).
+//! build ([`DeviceReport::leaf_layout`]). The default cube has up to 64 units on Metal and
+//! 32 on CUDA. Tiles hold up to 32 points subject to the shared-memory and unit limits
+//! ([`FmmBuilder::device_leaf_layout`](crate::fmm::FmmBuilder::device_leaf_layout), device-path.md §6.3).
 //! `host_fallback` with any of the four kinds restores its host operator.
 //!
 //! # M2M and L2L on the device (T8)
@@ -248,7 +247,7 @@
 //! Under `PlaneWave` M2L runs merge and shift on the device ("PlaneWave, merge and shift on
 //! the device"; docs/helmholtz/tasks/CH7.5b.md), the kernels of `tetraleaf_kernels::plane_wave`
 //! (CONVENTIONS §3.14; Helmholtz CH7.5a), the default since Helmholtz CH7.5c measured it
-//! (tetraleaf-validate/results/helmholtz-ch7-5c.md; signed off 2026-11-06). With
+//! (tetraleaf-validate/results/helmholtz-ch7-5c.md). With
 //! [`FmmBuilder::device_plane_wave`](crate::fmm::FmmBuilder::device_plane_wave)`(`[`DevicePlaneWave::Dense`]`)`
 //! it runs as `Dense` instead ("PlaneWave, run as dense on the device", Phase 6 T13: the
 //! dense tables, built or loaded here, and the output of `Dense` bit for bit). The device's
@@ -344,9 +343,8 @@
 //! [`StageTimings::device`](crate::fmm::StageTimings::device). They add no sync, launch
 //! nothing and change no bit (tested on Metal), but they are opt-in: on Metal the device
 //! runs independent passes of neighbouring stages concurrently, so the windows overlap
-//! and their sum exceeds the evaluation's wall time (T11 measured 11.9 ms of stage spans
-//! in a 7.3 ms evaluation), adjacent windows sometimes report the same span, and the
-//! flushes double the enqueue time (about 0.3–0.6 ms). A stage's time is its span on the
+//! and their sum can exceed wall time. Adjacent windows can report the same span, and
+//! flushing adds enqueue overhead. A stage's time is its span on the
 //! device, not its share of the evaluation. A window the device did not time itself (it
 //! waited: a wgpu stream that found the device's timestamp queries spent) turns the
 //! windows off for the later evaluations of the operator.
@@ -431,8 +429,7 @@
 //! # Threads (§11)
 //!
 //! On every device backend (Metal, CUDA) the pool of `threads(n)` is built as on the host
-//! path and serves only host-fallback kinds (with the CPU runtime, until Helmholtz CHA.19,
-//! `threads(n)` capped its units per cube instead); a fallback call waits for the device
+//! path and serves only host-fallback kinds. A fallback call waits for the device
 //! (its download) before its body runs on the pool, and every launch is issued from the
 //! calling thread, so the pool is idle whenever device work runs. Worker threads never
 //! launch and never call MPI.
@@ -453,13 +450,11 @@
 //!   GEMM's columns grow by m, each column meeting its sources in the plan's row order, and
 //!   no kernel changes. The GEMM decisions are keyed by the plan's pairs, so a tuning
 //!   cache gives an FMM of any m the same choices; the chunks are sized by the m columns,
-//!   and unless the builder names a budget a choice's budget is per vector (m times its
-//!   bytes, at most an eighth of the device's memory; `vector_settings`), since Phase 4's
-//!   reduction of `Accumulate::Rows` walked every entry of a row once per chunk and m
-//!   times the chunks cost m² (measured on Metal); with the reduction by chunk (Phase 6
-//!   T7) a smaller budget costs only the chunks' own work, so on Metal the budget adds up
-//!   at most [`METAL_BUDGET_VECTORS`] vectors' worth and on CUDA one vector's; the M2L
-//!   strategy is tuned on one vector's shapes;
+//!   and `vector_settings` scales the budget unless the builder sets it explicitly.
+//!   Metal allows up to [`METAL_BUDGET_VECTORS`] vectors' worth and CUDA one. The scaled
+//!   budget is capped at one eighth of device memory or the original budget, whichever
+//!   is larger. By-chunk reduction visits each entry once across all chunks. The M2L
+//!   strategy is tuned on one vector's shapes.
 //! - **P2M, P2L, L2P, M2P and P2P** launch once per level call as before, the cubes of the
 //!   vectors along z (`SourceInputs::vectors`, `TargetInputs::vectors`,
 //!   `P2pInputs::vectors`): the cube at z = v runs the one-vector kernel on vector v's
@@ -503,7 +498,7 @@
 //!
 //! # Several ranks (Phase 5 T8)
 //!
-//! docs/design/distributed-fmm.md §7, signed off on 2026-10-08. A device backend runs on
+//! docs/design/distributed-fmm.md §7. A device backend runs on
 //! any number of ranks, and every check of the device path holds there against the host
 //! path on the same ranks: every kind on the host fallback bit for bit, the default
 //! placement within the FMM bounds.
@@ -590,15 +585,19 @@
 //!
 //! # Example
 //!
-//! The FMM of the crate example on CUDA, which with every kind on the host fallback gives
-//! the host path's output bit for bit:
+//! At degree 6 both backends default to 64 points per leaf. With these matching settings,
+//! a CUDA build with every operator on host fallback reproduces the host field bits.
+//! For other degrees check the refinement target or set it explicitly on both builders.
+//! The two evaluations have independent stage timings.
 //!
 //! ```no_run
-//! use tetraleaf_exec::fmm::{Backend, FmmBuilder};
+//! use mpi::traits::Communicator;
+//! use tetraleaf_exec::fmm::{Backend, FmmBuilder, OperatorKind};
 //!
 //! let universe = mpi::initialize().expect("MPI initialises once");
 //! let comm = universe.world();
-//! let points: Vec<[f64; 3]> = (0..10_000)
+//! let n = if comm.rank() == 0 { 10_000 } else { 0 };
+//! let points: Vec<[f64; 3]> = (0..n)
 //!     .map(|i| {
 //!         let t = i as f64;
 //!         [(0.37 * t).sin(), (0.71 * t).cos(), (0.13 * t).sin()]
@@ -611,9 +610,15 @@
 //! let mut device = builder
 //!     .clone()
 //!     .backend(Backend::Cuda)
+//!     .host_fallback(OperatorKind::ALL)
 //!     .build(&points, &points, &comm)
 //!     .expect("CUDA is compiled in and has a device");
-//! assert_eq!(host.evaluate(&charges).unwrap(), device.evaluate(&charges).unwrap());
+//! let expected = host.evaluate(&charges).unwrap();
+//! let actual = device.evaluate(&charges).unwrap();
+//! let bits = |values: &[f64]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+//! assert_eq!(bits(&expected.potential), bits(&actual.potential));
+//! assert_eq!(bits(expected.gradient.as_ref().unwrap().as_flattened()),
+//!            bits(actual.gradient.as_ref().unwrap().as_flattened()));
 //! let report = device.device_report().expect("a device backend");
 //! let counters = device.device_counters().expect("a device backend");
 //! println!("{report}\nlast evaluation: {:?}", counters.evaluation);

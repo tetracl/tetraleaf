@@ -1646,7 +1646,6 @@ fn historical(line: &str) -> bool {
 }
 
 #[test]
-#[ignore = "pending M1.T12"]
 fn m1_module_docs() {
     let mut bad = Vec::new();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");

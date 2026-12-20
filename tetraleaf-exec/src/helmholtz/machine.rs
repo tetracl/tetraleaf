@@ -1,14 +1,10 @@
-//! The machine classes of the Helmholtz FMM and every constant chosen by them, in one place
-//! (Helmholtz CHA.13; review 2026-11-24, C8; 2026-12-14, L13).
+//! Machine classes and their calibration tables for the Helmholtz FMM.
 //!
-//! The ISA of the column kernel stands for the machine class (proposal §2, constraint 9): the
-//! constants were measured on Kathleen (AVX-512, AVX2: Xeon Gold 6248), on locust (NEON:
-//! Neoverse-V2; the M6 takes NEON's, measured there only for Batched's crossovers and m*) and, for a
-//! few, on the scalar kernel. Each class has
-//! one [`MachineConstants`]; [`MachineClass::of`] is the one map from an ISA to it, and the public
-//! functions that choose a constant by the ISA (`v_costs`, `diagonal_costs`, `helmholtz_costs`,
-//! `yukawa_m2l_costs`, `auto_batched_max_degree`, `default_max_points_per_leaf`, …) read it. The
-//! constants themselves stay defined beside their types, each with its calibration's record.
+//! [`MachineClass::of`] maps a backend and column ISA to one [`MachineConstants`] table
+//! for all rule functions (proposal §2, constraint 9). CUDA uses the NEON table even on
+//! x86 hosts. A full host fallback uses the host class. The x86 calibrations use Xeon Gold
+//! 6248, the NEON ones Neoverse-V2 and, for Batched crossovers and m*, Apple silicon.
+//! The calibration records accompany the constants.
 //!
 //! The classes do not share one partition of the ISAs, and the tables below say so where they
 //! differ: the scalar kernel, unmeasured for most constants, takes x86's costs (the near rules, the
@@ -17,10 +13,7 @@
 //! costs, its own cost model, dipole prices, Yukawa M2L costs, m* tables (Yukawa's too) and two-plane
 //! crossover, NEON's one-plane crossover and AVX-512's Yukawa crossover (14).
 //!
-//! An ISA added later takes NEON's class until measured. Before Helmholtz CHA.13 each function had
-//! its own fallback (NEON's for the crossovers, the m* tables and Yukawa's M2L costs; x86's for the
-//! near rules, the time rule, the cost model, the dipoles' prices and the points per leaf), which no
-//! one class can repeat; `Isa` has four variants, so no output depends on it.
+//! Unrecognised ISAs use NEON's table.
 //! `tests/helmholtz/machine.rs` pins every function to these choices.
 //!
 //! Laplace's counterpart is `crate::cost::CALIBRATIONS` (its α per kind and machine), untouched by
@@ -44,14 +37,13 @@ use crate::cost::helmholtz::{
 use crate::fmm::Backend;
 use crate::operator::Isa;
 
-/// The machine a constant is chosen for (Helmholtz CH7.9; review 2026-12-16, L18): the column
+/// The machine a constant is chosen for (Helmholtz CH7.9) combines the column
 /// kernel's ISA and the FMM's backend. Every rule function that reads a machine class takes
 /// `impl Into<Machine>`; an [`Isa`] alone is the host's ([`Backend::Host`]). With
 /// [`Backend::Cuda`] every kind runs on the device by default, so the class is the device's
 /// (`MachineClass::Cuda`), whatever the host's ISA; a CUDA build with every kind on the host
 /// fallback keeps the host's class (the builder passes `Backend::Host` then,
-/// `HelmholtzFmmBuilder::machine_backend`; the group B fix), and so did the CPU runtime until
-/// Helmholtz CHA.19 removed it.
+/// `HelmholtzFmmBuilder::machine_backend`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Machine {
     /// The column kernel's ISA.
@@ -85,15 +77,13 @@ pub(crate) enum MachineClass {
     Avx2,
     /// AVX-512 (Kathleen).
     Avx512,
-    /// CUDA (locust's H100; Helmholtz CH7.9): NEON's table until the device's constants are
-    /// measured, so that a build on locust chooses as before, bit for bit.
+    /// CUDA uses the NEON constants independently of the host ISA (Helmholtz CH7.9).
     Cuda,
 }
 
 impl MachineClass {
     /// The class of `machine`: CUDA's with [`Backend::Cuda`], else the ISA's, one per ISA; an ISA
-    /// added later takes NEON's class until measured (the crossovers' and m* tables' fallback
-    /// before Helmholtz CHA.13).
+    /// added later takes NEON's class until measured.
     pub(crate) fn of(machine: impl Into<Machine>) -> Self {
         let Machine { isa, backend } = machine.into();
         if backend == Backend::Cuda {
@@ -207,58 +197,35 @@ const YUKAWA_NEON: [f64; 13] = [
     0.3, 0.3, 0.3, 0.3, 0.5, 0.7, 1.1, 1.3, 2.4, 3.0, 4.4, 7.0, 21.7,
 ];
 
-/// The points per thread of the pool's cap on x86 (AVX-512 and the scalar kernel; Helmholtz CH4.7a,
-/// `tetraleaf-validate/results/helmholtz-ch4-7a.md`): of {256, 512, 1024, 2048}, the largest within
-/// 2 % of the best geometric mean of build plus one evaluation over the best thread count, on the
-/// flagged runs of CH9.1c at their splits (Kathleen, AVX-512: 1.015 against 512's 1.009).
+/// Points per thread for AVX-512 and scalar. The cap uses the largest count within 2% of
+/// the best geometric mean for build plus one evaluation on the calibration cases
+/// (`tetraleaf-validate/results/helmholtz-ch4-7a.md`).
 const POINTS_PER_THREAD_X86: usize = 1024;
 
-/// The points per thread of the pool's cap on AVX2 (Helmholtz CH4.7a): its own reading, 512 (1.017
-/// against 1024's 1.110), where x86's 1024 measured 1.055 of no cap; signed off at CH4.7a's question
-/// 1 (the user, 2026-12-17: "Q1 as recommended").
+/// Points per thread for AVX2 (Helmholtz CH4.7a).
 const POINTS_PER_THREAD_AVX2: usize = 512;
 
-/// The points per thread of the pool's cap on NEON (locust; Helmholtz CH4.7a, as
-/// [`POINTS_PER_THREAD_X86`]: 256 at 1.044, 512 at 1.111).
+/// Points per thread for NEON (Helmholtz CH4.7a).
 const POINTS_PER_THREAD_NEON: usize = 256;
 
-/// The modelled seconds per thread of the pool's cap by the planned work on x86 (AVX-512 and the
-/// scalar kernel; Helmholtz CH4.7b2d1, `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`): of
-/// {0.25, 0.5, 1, 2, 4, 8} ms, the largest within 2 % of the best geometric mean of build plus one
-/// evaluation over the best thread count on CH4.7a's flagged runs (Kathleen, AVX-512: 1.020 against
-/// 4 ms's 1.013), adopted on the work cap against the points cap over those and the held-out cases
-/// (0.893, no case above 1.05 net of its spread). The scalar kernel takes it unmeasured.
+/// Modelled seconds of planned work per thread on AVX-512. Scalar uses the same cap
+/// without a separate fit (`tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`).
 const WORK_PER_THREAD_X86: Option<f64> = Some(8e-3);
 
-/// The modelled seconds per thread of the pool's cap by the planned work on AVX2 (Helmholtz
-/// CH4.7b2d1): none, so the points cap holds. Its reading gave 4 ms (1.051 against 2 ms's 1.038),
-/// which failed the adoption (0.982; W1 at kD = 10, 2 × 20: one thread against the points cap's
-/// four, 1.26); `WorkPerThread::Seconds(4e-3)` runs it.
+/// AVX2 retains the points cap after planning (Helmholtz CH4.7b2d1).
 const WORK_PER_THREAD_AVX2: Option<f64> = None;
 
-/// The modelled seconds per thread of the pool's cap by the planned work on NEON (Helmholtz
-/// CH4.7b2d1): none, so the points cap holds. Its reading gave 4 ms (1.108 against 2 ms's 1.092),
-/// which failed the adoption (1.064; W2 at kD = 10 1.31–1.34, four and five threads against the
-/// points cap's ten); `WorkPerThread::Seconds(4e-3)` runs it.
+/// NEON retains the points cap after planning (Helmholtz CH4.7b2d1).
 const WORK_PER_THREAD_NEON: Option<f64> = None;
 
-/// The form choice on AVX-512 (Helmholtz CH4.7b2b; group C's campaign, `results/helmholtz-group-c.md`
-/// §8): the build weighed on Batched's levels at one evaluation, the one candidate that passed the
-/// adoption rule (the final binary: geometric mean 0.636 of `Rules`' build plus one evaluation over the
-/// flagged runs and CH4.5 §3.4's six rows, the large cases at most 1.025×, every moved case within ε);
-/// `Build` failed the large cases (1.040: its moves of the diagonal form), `BuildDecided` gained
-/// nothing (1.011).
+/// On AVX-512, price the build and one evaluation on Batched's levels. This keeps the
+/// diagonal rule intact (Helmholtz CH4.7b2b, `tetraleaf-validate/results/helmholtz-group-c.md` §8).
 const FORM_CHOICE_AVX512: FormChoice = FormChoice::Matrices { evaluations: 1 };
 
-/// The form choice on AVX2 (Helmholtz CH4.7b2b; group C's campaign §8): `Matrices { 1 }`, as on
-/// AVX-512 (`--p2p avx2` on Kathleen, the final binary: geometric mean 0.574, the large cases at most
-/// 1.002×).
+/// On AVX2, price Batched as on AVX-512 (Helmholtz CH4.7b2b, group C §8).
 const FORM_CHOICE_AVX2: FormChoice = FormChoice::Matrices { evaluations: 1 };
 
-/// The form choice on NEON (Helmholtz CH4.7b2b; group C's campaign §8, locust): `Matrices { 1 }`
-/// (geometric mean 0.699 of `Rules`' over the flagged runs and the six rows, the large cases at most
-/// 1.014×, every moved case within ε; `Build` failed the large cases at 1.104×, `BuildDecided`
-/// gained nothing).
+/// On NEON, price Batched as on AVX-512 (Helmholtz CH4.7b2b, group C §8).
 const FORM_CHOICE_NEON: FormChoice = FormChoice::Matrices { evaluations: 1 };
 
 /// The form choice of the scalar kernel's class: the rules alone (no campaign ran it).
@@ -316,8 +283,7 @@ const NEON: MachineConstants = MachineConstants {
     form_choice: FORM_CHOICE_NEON,
 };
 
-/// CUDA's class (Helmholtz CH7.9): NEON's, locust's host class, until the H100's constants are
-/// measured (docs/helmholtz/tasks/group-b.md).
+/// CUDA shares NEON's calibration (docs/helmholtz/tasks/group-b.md).
 const CUDA: MachineConstants = NEON;
 
 /// AVX2's class: x86's near-rule and time-rule costs, its own cost model, dipole prices, m* tables

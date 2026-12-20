@@ -226,12 +226,8 @@
 //! scratch buffer, the order of the near list and one kernel call per (target leaf,
 //! source leaf) pair stay those of Phase 3. Every kernel adds each target's sources in
 //! input order into the output (chunk invariance), so the per-pair and batched paths
-//! agree bit for bit for every choice. One call per target leaf over its whole gathered
-//! near field gives the same bits too, but was measured in Phase 3S T6 at 1–6% faster on
-//! the leaf stage (NEON, the uniform level-4 tree of C3.2 at p = 3 and 8, f32 and f64,
-//! with and without gradients; above 5% only for f32 with gradients at p = 3, in one of
-//! two runs), short of the 5% that would justify its buffer and copy, so calls stay per
-//! source leaf.
+//! agree bit for bit for every choice. Calling once per source leaf avoids a separate
+//! gather buffer and copy for the whole near field (Phase 3S T6).
 //!
 //! Reproducibility (docs/design/simd-p2p.md §5.5): for one machine, ISA and build the
 //! output is bit-identical from run to run, for every thread count and between the
@@ -551,9 +547,7 @@ pub struct LaplaceOperator<T: SimdScalar> {
 
 /// Under [`PlaneWaveSplit::Auto`], Laplace's plane-wave M2L splits merge and shift by child
 /// on a level call whose split by parents makes at most 1 / `PLANE_CHILD_SHARE` as many
-/// pieces holding a computed box as the pool has threads (Helmholtz CH6.2i: on locust at 72
-/// threads by child level 2 took 0.2–0.35× and level 3 0.4–0.8× the split by parents' time,
-/// but level 4 of the Plummer sphere, 32 pieces, 1.02–1.22×).
+/// pieces holding a computed box as the pool has threads (Helmholtz CH6.2i).
 const PLANE_CHILD_SHARE: usize = 4;
 
 /// How the plane-wave M2L's level call splits merge and shift over the pool: Laplace's
@@ -566,11 +560,10 @@ const PLANE_CHILD_SHARE: usize = 4;
 pub enum PlaneWaveSplit {
     /// By child on a level call (Helmholtz: a chunk) where the split by parents, which
     /// never cuts a piece below `PARENT_GRAIN` (64) boxes, leaves most of the pool idle, by
-    /// parents elsewhere and without a pool: the split by child repeats shared accumulators
-    /// (1.2–3× the parents' thread time on Helmholtz CH6.2f's cases; Laplace's M2L 1.4–2.3×
-    /// by child on every level in CH6.2i). Helmholtz's exponential M2L takes it where the split by
-    /// parents makes at most half as many pieces holding a computed box as the pool has
-    /// threads, Laplace's plane-wave M2L at most a quarter (level 2 from 4 threads, level 3
+    /// parents elsewhere and without a pool. Splitting by child repeats work on shared
+    /// accumulators (Helmholtz CH6.2f and CH6.2i). Helmholtz's exponential M2L splits by child
+    /// when occupied parent pieces number at most half the pool's thread count. For
+    /// Laplace the threshold is a quarter (level 2 from 4 threads, level 3
     /// from 32).
     #[default]
     Auto,

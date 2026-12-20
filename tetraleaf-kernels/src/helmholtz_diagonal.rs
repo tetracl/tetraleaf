@@ -1,6 +1,6 @@
 //! The device kernels of the diagonal form of the Helmholtz M2L (Helmholtz CH7.4a): S → F of
 //! expansions into signatures, the pair step over a level's targets and F → R of accumulators into
-//! locals, in f64 (CONVENTIONS §3.15, "Signatures"; docs/design/helmholtz-fmm-proposal.md §5.4,
+//! locals, in f32 or f64 (CONVENTIONS §3.15, "Signatures"; docs/design/helmholtz-fmm-proposal.md §5.4,
 //! §6.5 "Diagonal M2L" and "Transforms", §6.7; decision D10: the transform as a GEMM).
 //!
 //! # What the calls compute
@@ -2084,7 +2084,7 @@ mod tests {
     /// The GEMM on CUDA against a host `mul_add` loop with k ascending, bit for bit, at sides
     /// 1, 2 and 4 (8 and 16 in the kernel tests), over shapes around the tiles' edges, with
     /// offsets and leading dimensions larger than the shapes, several entries in one launch,
-    /// and C's other values untouched. On the CPU runtime until Helmholtz CHA.19 removed it.
+    /// and C's other values untouched.
     #[cfg(feature = "cuda")]
     #[test]
     #[ignore = "CUDA: run by hand on locust"]

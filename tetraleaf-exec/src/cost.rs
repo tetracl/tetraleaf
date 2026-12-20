@@ -48,14 +48,11 @@
 //!
 //! # The constants
 //!
-//! The constants depend on the machine, the precision, p and the M2L strategy. Measured
-//! by the per-kind timings (`KindTiming::Synchronous`, one thread per rank) as the time
-//! of a kind summed over the ranks over its count summed over the ranks, the model
-//! reproduced every rank's compute within 1.0–1.4 % on locust and the measured max over
-//! mean within 0.05 on Kathleen (scale-out.md §6.1). [`CostModel::calibrated`] holds the
-//! constants measured on Kathleen (the primary machine of Phase 5S) and scales them to
-//! other degrees; [`FmmBuilder::cost_model`](crate::fmm::FmmBuilder::cost_model) names
-//! others (for example locust's, whose M2L is relatively cheaper). Only the ratios
+//! The constants depend on the machine, the precision, p and the M2L strategy. Each cost
+//! is the sum of the kind's times over ranks divided by its total count
+//! (`KindTiming::Synchronous`, one thread per rank, scale-out.md §6.1).
+//! [`CostModel::calibrated`] scales the fitted constants to other degrees.
+//! [`FmmBuilder::cost_model`](crate::fmm::FmmBuilder::cost_model) sets a custom model. Only the ratios
 //! between the constants move the cut, and only the partition depends on them: a wrong
 //! constant costs balance, never a bit of the output. The constants are fixed inputs,
 //! never timed during a build, so the partition is deterministic.
@@ -481,26 +478,17 @@ struct Calibration {
     alpha: [f64; 8],
 }
 
-/// The constants measured on Kathleen (Phase 5S T7, job 603049; `tetraleaf-validate`'s
-/// `scaling` with `--kinds`, the fit of `scaling::ModelFit`: one thread per rank, 40 ranks
-/// on one node, the first cut, the cube, the Plummer sphere and the clusters at N = 10⁷;
-/// per kind the median over the three workloads), in [`OperatorKind::ALL`] order: P2M,
-/// M2M, M2L, P2L, L2L, L2P, M2P, P2P, in ns. With them the model was within 1.0–3.8 % of
-/// every rank's sum of kind times (f64 p = 8 `Rotation`), 1.1–4.2 % (f64 p = 3 `Dense`),
-/// 2.1–3.4 % (f32 `Rotation`) and 4.2–8.0 % (f32 `Dense`, whose M2L streams each rank's
-/// own 17 MB of tables).
+/// Per-kind costs in nanoseconds in [`OperatorKind::ALL`] order, from the median of
+/// `scaling::ModelFit` over the cube, Plummer sphere and clusters at N = 10⁷. Phase 5S T7
+/// uses `scaling --kinds` with one thread per rank, 40 ranks on one node and the first cut.
 ///
-/// `PlaneWave` (Phase 6 T13, M2L per box with a V row, [`M2lUnit::Boxes`]) the same way.
+/// For `PlaneWave`, M2L counts boxes with a V row ([`M2lUnit::Boxes`], Phase 6 T13).
 ///
-/// Refitted in Phase 6 T11 (decision 7 of docs/phase6/README.md; Kathleen job 606208,
-/// `tools/scaling/run.sh t11-calibrate`: 40 ranks on one node, the first cut, the near
-/// rule off, the three workloads at N = 10⁷, per kind the median over them) with the
-/// operators of Phase 6 and the P2P kernel's default ISA there, AVX-512: `Batched` (fused)
-/// at f64 p = 3, 6, 8 and f32 p = 3, 8, within 2.3–4.4 % of every rank's sum of kind
-/// times; `Rotation` at f64 p = 8 and 18 (2.4–5.0 %); `PlaneWave` at f64 p = 8 and 18 and
-/// f32 p = 8 (2.8–10.3 %, its M2L per box varying most between the workloads). `Dense` and
-/// f32 `Rotation` keep Phase 5S's (AVX2) constants: named strategies only, outside the
-/// rule of `Auto`.
+/// The AVX-512 fit (Phase 6 T11, decision 7 of docs/phase6/README.md,
+/// `tools/scaling/run.sh t11-calibrate`) uses the same rank layout, first cut and workloads
+/// with the near rule off. It covers fused `Batched` at f64 p = 3, 6, 8 and f32 p = 3, 8,
+/// `Rotation` at f64 p = 8, 18 and `PlaneWave` at f64 p = 8, 18 and f32 p = 8.
+/// Named `Dense` and f32 `Rotation` use the Phase 5S AVX2 constants.
 const CALIBRATIONS: [Calibration; 13] = [
     Calibration {
         strategy: M2lStrategy::Dense,

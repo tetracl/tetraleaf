@@ -28,7 +28,7 @@
 //! M2L, P2L and M2P calls are empty, the M2M calls into them and the L2L calls out of them are skipped, and their multipoles and
 //! locals stay zero (`HelmholtzOperator::with_pruned_levels`); the plan is unchanged.
 //!
-//! The second clause (Helmholtz CH2.3g; review 2026-12-03, A15): the ratio above is 1 at the
+//! The second clause (Helmholtz CH2.3g) accounts for the ratio above being 1 at the
 //! coarsest occupied leaf level for every κ, so where κ w_leaf is large a far field that carries
 //! nothing is computed (W3 at 10⁶, κD = 1000: the errors at P2P's floor at every ε). A target's
 //! nearest sources lie about the points' spacing s away, so its field is at least about the kernel
@@ -46,18 +46,16 @@
 //! L2P are skipped (their expansions are read by nothing), their X sources' P2L and their M2L are
 //! empty (separation at least w_l), and a leaf's M2P, whose W sources lie on the next level at least
 //! w_{l+1} away, runs unless that level is pruned too (`HelmholtzOperator::skips`). The builder's
-//! `HelmholtzTuning::pruning_spacing` turns the clause on (the default since Helmholtz group D, D-3:
-//! within ε on CH2.3c's 1,128 cases and trees of 2 and 4 points per leaf but one, W1 with 2 points per
-//! leaf at κD = 1000 and the constant density, whose miss is the same bits with the clause off and with
-//! pruning off; the evaluation 0.797× at 10⁶, W3 at κD = 1000 and 10⁻⁸ 0.339×) or off.
+//! `HelmholtzTuning::pruning_spacing` enables the clause by default (Helmholtz group D, D-3).
+//! The W1 constant-density case at κD = 1000 with two points per leaf misses ε with the same
+//! bits even with pruning disabled (`tetraleaf-validate/results/helmholtz-group-d.md`).
 //!
 //! θ_D is [`DEFAULT_PRUNING_THRESHOLD`] by default since Helmholtz CH2.3c, which calibrated it on
 //! the FMM's errors (tetraleaf-validate/results/helmholtz-ch2-3c.md): [`Pruning::default`] is
 //! `Threshold(DEFAULT_PRUNING_THRESHOLD)`, so Yukawa with a tolerance prunes by default, and so
 //! does complex k since Helmholtz CH5.1a (at the same θ_D, calibrated on Yukawa; CH5.1a's report,
 //! tetraleaf-validate/results/helmholtz-ch5-1a.md, measures it on complex k); real k and named
-//! degrees prune nothing. [`Pruning::Off`] gives the FMM before CH2.3c on Yukawa and before CH5.1a
-//! on complex k.
+//! degrees prune nothing. [`Pruning::Off`] keeps every level for Yukawa and complex k.
 //!
 //! ```
 //! use tetraleaf_exec::geometry::Domain;

@@ -15,7 +15,7 @@
 //! An FFT back end is a [`PhiTransform`], the trait internal to this crate that proposal §6.7
 //! asks for (RLST provides none): an unnormalised inverse and forward DFT of length N_φ run in
 //! place over the 2p + 1 rings of one box with a thread's scratch. rustfft is one back end (D7,
-//! signed off at CH0.9; feature `rustfft`), FFTW through RLST 0.12 the other (Helmholtz CH4.6b;
+//! CH0.9, feature `rustfft`), FFTW through RLST 0.12 the other (Helmholtz CH4.6b;
 //! feature `fftw`, which links the GPL-licensed FFTW: the warning below).
 //!
 //! # FFTW

@@ -1,13 +1,9 @@
-//! The Helmholtz device operator (Helmholtz CH7.2a; feature `gpu`): the device path of the
-//! [Helmholtz FMM](super::fmm), on which the device kernels of H7 run (CH7.2c's P2P, CH7.3's
-//! leaf operators, CH7.1's and CH7.4's translations). Proposal §6.5; the plan to
-//! H9.G, decisions 7 and 11 (docs/helmholtz/roadmap.md). Laplace's device operator,
-//! [`crate::device`], is its model; nothing of it changes.
+//! The [Helmholtz FMM](super::fmm) device operator (feature `gpu`, proposal §6.5)
+//! uses the same residency model as [`crate::device`] for Laplace.
 //!
 //! # Precision and backends
 //!
-//! f64 and f32 on CUDA, f32 on Metal (Helmholtz CH7.7; proposal §6.5; f64 only on CUDA and the
-//! CPU runtime before it): the operator is generic over the scalar, every kernel in it. f32 keeps
+//! All kernels support f64 and f32 on CUDA and f32 on Metal (Helmholtz CH7.7). f32 keeps
 //! the host's contract ([`F32_MIN_TOLERANCE`](super::rules::F32_MIN_TOLERANCE), the f32 range of
 //! the RCR tables); [`HelmholtzFmmBuilder::build`](super::fmm::HelmholtzFmmBuilder::build) refuses
 //! f64 on Metal, which has no f64, in step 1 (`SettingsError::PrecisionUnsupported`, as Laplace's),
@@ -125,8 +121,7 @@
 //! `HelmholtzOperator::size_host_signatures`).
 //!
 //! With a device backend the source signatures are each rank's
-//! (`HelmholtzFmmBuilder`'s `signatures_per_node` is false; the user at CH7.4a, 2026-12-15: "Per
-//! rank on device (Recommended)"): no diagonal level call, on the device or on the host fallback,
+//! (`signatures_per_node` is false). No diagonal level call on the device or host fallback
 //! is a collective over the node. The levels the form takes are the host operator's choice under
 //! that setting, on every rank alike.
 //!
@@ -144,7 +139,7 @@
 //! from zero, k ascending) added by the reduction: the host's locals to rounding, not bit for bit.
 //! At attach, per such level with a V pair and n ≤ 441 (the GEMM's largest order; a larger level runs
 //! on the host): the tables (Batched's split planes, Dense's [A_r; A_i] split; −A_i stored, so two
-//! planes hold 1.5× Batched's bytes), the view and its plan under Laplace's static rule for f64
+//! planes hold 1.5× Batched's bytes), the view and its plan under Laplace's static rule for the working precision
 //! (`tune::static_layout`, `static_gather`, the hand-written GEMM, `default_scratch_bytes`), one chunk
 //! scratch for all such levels (the largest plan's). Per level call, on the device's stores: the GEMM's
 //! launches (three per chunk, two with the fused gather; `HelmholtzDeviceCounters::matrix_launches`). Each local value has one
@@ -194,18 +189,15 @@
 //! | the matrix levels' | per Batched or Dense level: the tables in the GEMM's groups, the view and its plan; one chunk scratch | once at build | never |
 //! | the exponential M2L's | per level with waves: its tables, a plan per chunk of parents, the waves, accumulators and incoming blocks of the widest chunk | once at build | never |
 //!
-//! The multipoles and locals live on the device (Helmholtz CH7.8; before, CH7.3 to CH7.1c, each
-//! device call uploaded the host stores' regions it read and added into and downloaded what it
-//! added, the user at CH7.1b, 2026-12-15: "Keep per-call regions (Recommended)"; CH7.6 measured
-//! their cost, review 2026-12-16, A30): every level call on the device reads and adds into the
-//! device's buffers and moves nothing. A level call that runs on the host operator (a kind under
+//! Multipoles and locals reside on the device (Helmholtz CH7.8). Device level calls
+//! read and update these buffers without transfers. A call on the host operator (a kind under
 //! `host_fallback`; a leaf call above the kernels' degree; a translation the device does not take;
 //! Classes; a diagonal level's other pairs above the RCR kernels') works on the expansions' mirror,
 //! host buffers in the evaluator's layout allocated at attach only where such a call has work:
 //! Laplace's "Host fallback" table (`crate::device`) gives what each kind downloads before and
 //! uploads after, every download one sync; a call without work runs on the batch as given and
-//! moves nothing. `HelmholtzDeviceCounters::host_calls` counts them per kind (review 2026-12-16,
-//! B44). The evaluator's own host stores of the expansions hold only what the exchanges send
+//! moves nothing. `HelmholtzDeviceCounters::host_calls` counts calls with work per kind.
+//! The evaluator's own host stores of the expansions hold only what the exchanges send
 //! ("Several ranks"). An M2L call the device does not take reaches the host operator, with no
 //! early return here.
 //!
@@ -227,8 +219,7 @@
 //! waves' `plane_wave_launches`). On several ranks the exchanges' transfers besides ("Several
 //! ranks"). A level call on the host instead moves its regions (above), counted by data kind in
 //! `HelmholtzDeviceCounters::evaluation_traffic` (`FallbackMultipoles`, `FallbackLocals`,
-//! `FallbackTargetOutput`). Before CH7.8 each leaf call and translation moved its regions, up to
-//! 14.5 GB up and 7.7 GB down per evaluation on CH7.6's largest rows.
+//! `FallbackTargetOutput`).
 //!
 //! # Several ranks (Helmholtz CH7.8)
 //!
@@ -253,10 +244,8 @@
 //!
 //! A level with nothing to move does nothing. Each exchange moves exactly its values
 //! (`HelmholtzReport::exchange_values`, the oracle of `tests/helmholtz_device.rs`' transfer
-//! check). Transfers are copies and the kernels' inputs and orders are those of the per-call
-//! regions, so the output is that of the device path before CH7.8 bit for bit (A/B on the CPU
-//! runtime, removed at Helmholtz CHA.19, and CUDA, docs/helmholtz/tasks/group-b.md), and P ranks give the one-rank device FMM's
-//! bits.
+//! check). Transfers preserve the inputs and accumulation order. The result on P ranks
+//! matches the one-rank device FMM bit for bit (`docs/helmholtz/tasks/group-b.md`).
 //!
 //! # Device errors
 //!
@@ -336,18 +325,15 @@ pub struct HelmholtzDeviceCounters {
     /// their regions.
     pub evaluation_traffic: TrafficByData,
     /// The level calls with work of the last evaluation that ran on the host operator, per kind
-    /// in [`OperatorKind::ALL`] order (Helmholtz CH7.8; review 2026-12-16, B44): the kinds under
-    /// `host_fallback`, the levels above the kernels' degrees, the M2L families the device does
-    /// not take (Classes).
+    /// in [`OperatorKind::ALL`] order. These include the kinds under
+    /// `host_fallback`, levels above the kernels' degree limits and Classes M2L.
     pub host_calls: [u64; OperatorKind::ALL.len()],
     /// The last evaluation's S → F time inside the diagonal levels' M2L calls, between two syncs,
-    /// under `HelmholtzTuning::device_kind_sync` (Helmholtz CH7.8; review 2026-12-16, A33: D10's φ
-    /// step's share of a diagonal level call on the device); zero without it.
+    /// under `HelmholtzTuning::device_kind_sync`, zero without it.
     pub diagonal_s2f: std::time::Duration,
 }
 
-/// The Helmholtz device operator as the FMM drives it, for any `T` of the FMM; only f64 has
-/// one ([`driver`]).
+/// Interface to the device operator selected by [`driver`] for the FMM's scalar type.
 pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
     /// The wrapped host operator.
     fn host(&self) -> &HelmholtzOperator<T>;
@@ -398,9 +384,9 @@ pub(crate) trait HelmholtzDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
 /// Why a level call finds the stores: the build attaches them before the evaluator runs.
 const ATTACHED: &str = "the build attaches the stores before any call";
 
-/// The kinds with a device kernel, on the device unless `host_fallback` names them: P2P
-/// (Helmholtz CH7.2c), the leaf operators (CH7.3d) and the translations (CH7.1b; M2L on the
-/// levels whose M2L is Rotation's).
+/// The device handles these kinds unless `host_fallback` names them. M2L supports Rotation,
+/// Dense, Batched, diagonal and exponential levels within the kernel limits. Classes and
+/// unsupported levels run on the host.
 const ON_DEVICE: [OperatorKind; 8] = [
     OperatorKind::P2m,
     OperatorKind::M2m,
@@ -580,7 +566,7 @@ struct Stores<T: DeviceScalar> {
     translations: Translations<T>,
 }
 
-/// The Helmholtz device operator in f64 ([module documentation](self)).
+/// The Helmholtz device operator ([module documentation](self)).
 struct HelmholtzDevice<T: DeviceScalar> {
     host: HelmholtzOperator<T>,
     link: Link,
@@ -611,7 +597,7 @@ struct HelmholtzDevice<T: DeviceScalar> {
     /// The transfers of the last evaluation by kind of data.
     evaluation_traffic: TrafficByData,
     /// The level calls with work run by the host operator since the evaluation's start, per kind
-    /// (Helmholtz CH7.8; review 2026-12-16, B44).
+    /// (Helmholtz CH7.8).
     host_calls: [u64; OperatorKind::ALL.len()],
     /// A sync after every level call on the device (Helmholtz CH7.8, a measurement setting), so
     /// that the host clock's kind timings are a breakdown.
@@ -625,8 +611,8 @@ struct HelmholtzDevice<T: DeviceScalar> {
 }
 
 impl<T: DeviceScalar> HelmholtzDevice<T> {
-    /// The device operator of `host` on `device`, P2P, P2M, L2P, M2P and P2L on the device
-    /// unless `host_fallback` names them, its stores not yet allocated.
+    /// Places each kind in `ON_DEVICE`, including M2M, L2L and M2L, on the device unless
+    /// `host_fallback` names it. Stores are allocated later.
     fn new(
         host: HelmholtzOperator<T>,
         device: Device,

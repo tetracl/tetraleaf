@@ -6,7 +6,7 @@
 //! (with its arity, [`Arity`]) is left to it, in order ([`OwnFlag`]); every other flag is one of
 //! the shared set below, parsed by its type's `FromStr` (the Helmholtz setting enums', Helmholtz
 //! CHA.5d) or by this module's words, or an error that names it ([`FlagError`]). A flag named
-//! twice keeps its last value, as before.
+//! twice keeps its last value.
 //!
 //! [`HarnessFlags::case`] is the base case ([`Case::new`], or [`Case::defaults`] under
 //! `--settings defaults`) with every named setting applied; a setting not named keeps the base
@@ -16,8 +16,7 @@
 //! ([`HarnessFlags::single`]) but where they sweep it themselves (`--eps`, `helmholtz_boxes`'
 //! `--pruning`). [`HarnessFlags::case`] applies a list's first value.
 //!
-//! The shared flags and their words (each the example's before CHA.5d; "MB" and "MiB" are
-//! 2²⁰ bytes):
+//! The shared flags accept the following words. Both "MB" and "MiB" mean 2²⁰ bytes.
 //!
 //! | Flag | Words | `Case` field |
 //! | --- | --- | --- |

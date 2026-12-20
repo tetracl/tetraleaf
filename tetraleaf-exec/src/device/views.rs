@@ -1,4 +1,4 @@
-//! The plan's views on the device (Helmholtz CHA.8, moved from `device.rs` unchanged): [`LevelViews`],
+//! The plan's views on the device: [`LevelViews`],
 //! [`DeviceViews`] and their downloaded images, and the plan's grouped views with m columns per box that
 //! the grouped translations run on. Each public item is re-exported at its path in [`device`](super).
 

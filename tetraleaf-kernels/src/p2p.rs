@@ -1,5 +1,5 @@
 //! The device P2P (Phase 4 T6, C4.2): the Laplace near field of one level, potential
-//! and optionally gradient, f32 and f64, in three layouts of one formulation
+//! and optionally gradient, f32 and f64, in the `Cube` and `Plane` layouts
 //! (docs/design/device-path.md §6.2; CONVENTIONS §3.13, "Device kernels").
 //!
 //! # What it computes
@@ -20,7 +20,7 @@
 //! the leaves' integer coordinates ([`LeafCoordinates`]), as `geometry::relative_frame`
 //! of `tetraleaf-exec` forms them, bit for bit.
 //!
-//! **Formulation** (signed off with T3, spikes/device-arith/REPORT.md,
+//! **Formulation** (T3, spikes/device-arith/REPORT.md,
 //! "Recommendation"; every layout, backend and precision):
 //!
 //! - ŷₖ = `fma(r̂, u_s,k, ĉₖ)`, an explicit fma, never inline in the subtraction (r̂ u_s

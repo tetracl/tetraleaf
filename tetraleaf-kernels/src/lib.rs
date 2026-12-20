@@ -7,16 +7,10 @@
 //! no `tetraleaf-plan` and no rayon, and takes plain `u32` index arrays and `f32`/`f64`
 //! data.
 //!
-//! **Status.** Phase 4 T4: backends, the capability check, device buffers and the data
-//! movement primitives ([`movement`]). T5: the plan's views and the box and leaf
-//! coordinates on the device ([`view`]). T6: the P2P kernel ([`p2p`]) in two layouts, and
-//! the leaf stores' point offsets ([`view::PointOffsets`]). T7: the leaf operators P2M,
-//! L2P, P2L and M2P ([`leaf`]). T8: the grouped translations with dense tables
-//! ([`translate`]: the hand-written GEMM, the library GEMM, M2M and L2L; T9 adds dense
-//! M2L). T10: rotation M2L ([`rotation`]). T11: timing windows ([`Device::open_window`]).
-//! Phase 6 T8d: dipole sources ([`SourceKind`]) in P2P, P2M and P2L. Helmholtz CH7.5a:
-//! plane-wave M2L ([`plane_wave`]). Helmholtz CHA.19 removed the CubeCL CPU runtime (the
-//! feature `cpu`) and its layouts: every kernel runs on a GPU.
+//! [`movement`] and [`view`] manage device data and geometry. [`p2p`] and [`leaf`] handle
+//! point interactions and leaf expansions, including dipoles ([`SourceKind`]). Laplace
+//! translations use [`translate`], [`rotation`] and [`plane_wave`]. [`Device::open_window`]
+//! measures work on the device.
 //!
 //! ## Backends and features
 //!
@@ -168,8 +162,8 @@
 //!
 //! [`helmholtz_plane_wave::m2l`] runs one level call of the Helmholtz family's merge and shift
 //! on one level's tables of `tetraleaf_tables::helmholtz::plane_wave`, over CH7.5a's lists, in
-//! four launches as [`plane_wave::m2l`], f64 only; each step equals a host `mul_add` replica of
-//! its order bit for bit and the tables' steps to rounding.
+//! four launches as [`plane_wave::m2l`] in f32 or f64. Each step matches a host `mul_add`
+//! replica of its order bit for bit and the tables' steps to rounding.
 //!
 //! ## Tests on each backend
 //!

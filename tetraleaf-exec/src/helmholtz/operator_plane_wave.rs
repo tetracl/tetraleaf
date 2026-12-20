@@ -23,8 +23,8 @@ use crate::driver::plane::{self, Part, PlaneKernel, Slots};
 
 /// Under [`PlaneWaveSplit::Auto`], the exponential M2L splits merge and shift by child on a
 /// chunk whose split by parents makes at most 1 / `PLANE_CHILD_SHARE` as many pieces holding a
-/// computed box as the pool has threads (Helmholtz CH6.2f; Laplace's own share is a quarter,
-/// Helmholtz CH6.2i, and the two stay apart, the user at CHA.6a, 2026-12-17).
+/// computed box as the pool has threads (Helmholtz CH6.2f). Laplace uses a separate
+/// threshold of one quarter (CH6.2i).
 const PLANE_CHILD_SHARE: usize = 2;
 
 /// The exponential M2L's part of one thread's scratch: a box's multipole in a frame and its

@@ -1,4 +1,4 @@
-//! The parts the chunked Helmholtz M2L buffers share (Helmholtz CHA.6c; review 2026-11-24, L2):
+//! The chunked Helmholtz M2L buffers share
 //! [`SlotMap`], a level's distinct sources to slots, and [`ChunkBudget`], a buffer's byte bound
 //! and the most bytes it held.
 //!

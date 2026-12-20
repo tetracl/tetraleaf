@@ -275,9 +275,10 @@
 //! the interface, the plan and the evaluator: the operator holds its data on the device,
 //! [`Fmm::evaluate`] tells it where an evaluation starts and reads its output once, and
 //! the output scaling is the same code. Every operator kind can run on the host
-//! fallback ([`OperatorKind`], [`Fmm::placement`]); with every kind there the output
-//! equals the host path's bit for bit. By default (Phase 4 T11) every kind runs on the
-//! device under every strategy: P2P ([`DeviceP2pLayout`]), P2M, L2P, P2L and M2P
+//! fallback ([`OperatorKind`], [`Fmm::placement`]). With matching tree and evaluation
+//! settings, full host fallback reproduces the host field bits. The default refinement
+//! target can differ by backend ([`default_max_points_per_leaf`]). By default all kinds
+//! run on the device under every strategy. These include P2P ([`DeviceP2pLayout`]), P2M, L2P, P2L and M2P
 //! ([`DeviceLeafLayout`]), M2M, L2L and dense M2L as grouped GEMMs ([`DeviceGemm`]) and
 //! M2L under `Rotation` by the rotation kernel. The data stay on the device for the whole
 //! evaluation, which moves the charges up and the output down and syncs once, at that
@@ -295,10 +296,8 @@
 //! fastest for the `Fmm`'s lifetime and stores it in the caller's directory; a later
 //! build with the same key reads it. Without a directory the static rule applies: on CUDA
 //! `PlaneWave` on merge and shift at f64 p = 6–20 and f32 p = 6–10 and `Dense` at the other
-//! degrees (Helmholtz CH7.5e; `Dense` at every p under Phase 4S decision 9 before it; where it
-//! gives `PlaneWave` the strategy is never tuned); on Metal `Dense` (f32 only; the f64 rule
-//! off CUDA, `Dense` to p = 11 and `Rotation` above, has had no backend since Helmholtz CHA.19
-//! removed the CPU runtime); the GEMMs of
+//! degrees (Helmholtz CH7.5e). The tuner keeps that `PlaneWave` choice. Metal uses
+//! `Dense` in f32 and rejects f64. The static rule uses the GEMMs of
 //! `DeviceGemm::Auto` and the backend's P2P layout. Two builds from the same cache give
 //! the same bits; `evaluate` never tunes.
 //!
@@ -350,7 +349,7 @@
 //! - **Threads.** The `threads(n)` of [`FmmBuilder::threads`] are per rank: ranks × n stay
 //!   within the physical cores ([`threading`](crate::threading)), and every MPI call,
 //!   the moves included, is made on the calling thread.
-//! - **Errors.** `PointsNotOwned` (until Phase 5 T6) is gone; a redistribution that does
+//! - **Errors.** A redistribution that does
 //!   not fit MPI's `i32` counts is [`FmmError::Redistribution`], on every rank.
 //! - **The device** (Phase 5 T8) runs on any number of ranks: every rank opens the default
 //!   device of its backend, and the device operator mirrors the evaluator's exchanges
@@ -544,10 +543,8 @@ pub const DEFAULT_MAX_LEVEL: usize = DEEPEST_LEVEL as usize;
 
 /// The least gain for which [`FmmBuilder::work_cut`] moves blocks (Phase 5S T7): the second
 /// cut is taken where it lowers the busiest rank's modelled cost of its blocks by at least
-/// 2 %, and the first cut stays otherwise (`Octree::repartition`'s `min_gain`): at many ranks
-/// with one thread per rank a second cut gains more, at a few ranks most gain less than the
-/// cost of a second `Plan::new` (measured at Phase 5S T7, tetraleaf-validate/results/phase5s-t7.md
-/// §9).
+/// 2 % (`Octree::repartition`'s `min_gain`). This limits the cost of building a second
+/// plan for small gains (Phase 5S T7 report §9).
 pub const WORK_CUT_MIN_GAIN: f64 = 0.02;
 
 /// The default of [`FmmBuilder::max_points_per_leaf`] at low p
@@ -656,7 +653,7 @@ pub enum SettingsError {
         limit: u64,
     },
     /// [`KindTiming::Device`] on a backend that does not time on the device: the host
-    /// (Phase 4S T5; also the CPU runtime until Helmholtz CHA.19 removed it).
+    /// (Phase 4S T5).
     #[error("kind_timings(Device) needs a device that times on itself; {backend} does not")]
     KindTimingUnsupported {
         /// The requested backend.
@@ -1062,7 +1059,7 @@ impl<T> FmmBuilder<T> {
     /// Sets the multiply–add mode of the batched M2L ([`M2lStrategy::Batched`] on the
     /// host; Phase 6 T2, docs/design/optimisation.md §2.3): [`MulAdd::Separate`] gives
     /// every local the chain of `Dense`, so the output is `Dense`'s bit for bit;
-    /// [`MulAdd::Fused`] forms each step with one fma, 1.1–1.6× faster on the kernel and
+    /// [`MulAdd::Fused`] forms each step with one fma. Its result is
     /// within n u per element of `Dense` (n = (p + 1)²), deterministic and the same on
     /// every thread count, rank count and ISA. Unset, [`default_m2l_mul_add`] of p (Phase
     /// 6 T11): fused from p = [`FUSED_MUL_ADD_MIN_P`]. Every other strategy, and the
@@ -1344,9 +1341,8 @@ impl<T> FmmBuilder<T> {
     /// bucket) resolve as with the rule off, otherwise within the device path's bounds. The plan is then built
     /// once, on the octree's box index, from the points per leaf and box counted where the
     /// points are (one all-to-all-v and the counts' exchange up the tree), with the near rule
-    /// in the same build. On by default since Helmholtz CH4.0g (group G): on a sphere's surface
-    /// the evaluation 0.62–0.83× and the build 0.51–0.60× the rule off's, the cube's plan and
-    /// evaluation the same (tetraleaf-validate/results/helmholtz-group-g.md). Off, every box has
+    /// in the same build. The rule is on by default (Helmholtz CH4.0g,
+    /// `tetraleaf-validate/results/helmholtz-group-g.md`). With it off, every box has
     /// its rows. Every rank must pass the same setting.
     pub fn empty_boxes(mut self, on: bool) -> Self {
         self.empty_boxes = on;
@@ -1354,7 +1350,7 @@ impl<T> FmmBuilder<T> {
     }
 
     /// How the multipole exchange moves each multipole to the ranks that read it (Phase 5S
-    /// T8s, S8; tetraleaf-validate/results/phase5s-t8s.md §1): by default
+    /// T8s report §1, S8). By default the exchange uses
     /// [`MultipoleRouting::Tree`] with [`TREE_FAN_OUT`], a box with more ranks reading it
     /// sent along a tree of its readers so that no rank sends it to more than the fan-out
     /// ranks, the first hops split across the nodes of the one `split_shared` of
@@ -1375,14 +1371,14 @@ impl<T> FmmBuilder<T> {
         self
     }
 
-    /// Checks the settings that do not depend on the input; whether this machine can
-    /// run the P2P kernel depends on the rank's CPU.
     /// The refinement target: the named one, or [`default_max_points_per_leaf`].
     fn leaf_points(&self) -> usize {
         self.max_points_per_leaf
             .unwrap_or_else(|| default_max_points_per_leaf(self.p, self.backend))
     }
 
+    /// Checks the settings that do not depend on the input. Whether this machine can
+    /// run the P2P kernel depends on the rank's CPU.
     fn check_settings(&self) -> Result<(), SettingsError> {
         if self.p > MAX_DEGREE {
             return Err(SettingsError::DegreeTooLarge { p: self.p });
@@ -1427,8 +1423,7 @@ impl<T> FmmBuilder<T> {
         }
     }
 
-    /// The rayon threads of the level calls: `threads` on every backend (the CPU runtime,
-    /// which built no pool, went with Helmholtz CHA.19).
+    /// Every backend uses `threads` rayon workers for host level calls.
     fn rayon_threads(&self) -> usize {
         self.threads
     }
@@ -3681,7 +3676,7 @@ type VectorOutput<T> = (Vec<T>, Option<Vec<[T; 3]>>);
 /// order of the owned targets `targets` (since Phase 5 T6; the caller's order before),
 /// with r_t of every local leaf in `radii`, for each of the m charge vectors (Phase 6 T5;
 /// the store's layout of CONVENTIONS §3.13, "Several charge vectors"): the output pass
-/// before Phase 4S T9, one serial loop over the leaves into zeroed vectors, kept as the
+/// uses one serial loop over the leaves into zeroed vectors. It serves as the
 /// test oracle of [`gather_output`] and [`interleave_output`] ([`Fmm::reference_output`]).
 fn scaled_output<T: SimdScalar + Default>(
     store: &LeafStore<T>,

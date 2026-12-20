@@ -1,5 +1,5 @@
 //! The diagonal form's chain in double-double: the rounding-free reference of the M2L on
-//! high-frequency levels (Helmholtz CH4.3c1; review 2026-11-19, M12).
+//! high-frequency levels (Helmholtz CH4.3c1).
 
 use tetraleaf_math::orthonormal::legendre;
 use tetraleaf_math::{Layout, RealScalar};

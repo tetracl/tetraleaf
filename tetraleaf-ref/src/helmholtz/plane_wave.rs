@@ -67,8 +67,7 @@
 //!
 //! The errors are absolute, in box widths (FMM3D's norm, S4 §1, as CONVENTIONS §3.14's
 //! Laplace tables). Everything is f64 and a function of κ and ε only (proposal §2,
-//! constraint 9). The generator is slow beside a table lookup (its tests' 35 κ and ε take
-//! 14 s together in release on the M6), as a trusted path may be.
+//! constraint 9). Use the generator as a reference for table lookups.
 //!
 //! # Matched to a degree
 //!

@@ -1,5 +1,4 @@
-//! The forwarding tree of the multipole exchange (Phase 5S T8s, S8;
-//! `tetraleaf-validate/results/phase5s-t8s.md` §1, signed off on 2026-10-14).
+//! The multipole exchange forwarding tree (Phase 5S T8s report §1, S8).
 //!
 //! The direct exchange sends each multipole from the rank that computes it to every rank
 //! that reads it. With [`MultipoleRouting::Tree`](super::MultipoleRouting::Tree) a box
@@ -1018,8 +1017,7 @@ impl<'a, 's, T: Equivalence + Copy> LevelFlight<'a, 's, T> {
     /// Wait for every receive of the level, posting each forward as soon as the messages
     /// it resends have arrived: one `MPI_Test` per receive in flight per pass, until none
     /// is left. A forward waits for its own inputs only, never for the level's other
-    /// messages (Phase 5S T8s, step 5: waiting stage by stage made the blocking stage up
-    /// to 3.8 ms slower at 160 Kathleen ranks). Posting a forward once its inputs are in
+    /// messages (Phase 5S T8s, step 5). Posting a forward once its inputs are in
     /// cannot deadlock: a stage-s message depends only on stage-(s − 1) messages.
     fn wait_receives(&mut self, scope: &'s LocalScope<'a>, comm: &SimpleCommunicator) {
         loop {

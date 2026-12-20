@@ -1,4 +1,4 @@
-//! The device plumbing both device operators share (Helmholtz CHA.8; review 2026-12-16, C18, C19):
+//! Both device operators share the following resources.
 //! Laplace's [`crate::device`] and the Helmholtz device operator (`crate::helmholtz::device`) keep
 //! their device and its first error in one [`Link`], which accounts their transfers by
 //! [`DataKind`], and form their point offsets, source kinds and concrete types alike.

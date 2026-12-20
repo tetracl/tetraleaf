@@ -1,6 +1,5 @@
-//! The steps of [`HelmholtzFmmBuilder::build`] (Helmholtz CHA.7a2; review 2026-11-24, L1), in the
-//! order `build` runs them, each the statements of the step as `build` held them until CHA.7a2
-//! (reordered at CHA.7e1, which counts the points before they move and routes them after the plan):
+//! [`HelmholtzFmmBuilder::build`] counts points before routing them. This lets the
+//! planner change ownership without moving coordinates twice. The steps run in order.
 //!
 //! 1. [`agree_settings`](HelmholtzFmmBuilder::agree_settings): steps 1 and 2 of the module
 //!    documentation ("Build"), the settings, the points' checks and the supplied domain
@@ -9,7 +8,7 @@
 //! 3. [`HelmholtzPlan`], through [`pipeline::cut_plan`] (Helmholtz CHA.7e1: the steps Laplace's
 //!    build runs, before any point moves): the octree's index, the points per local leaf counted
 //!    where they are, then
-//!    - [`levels`](HelmholtzFmmBuilder::levels): step 7 before the plan, the largest leaf, the
+//!    - [`levels`](HelmholtzFmmBuilder::levels): the largest leaf, the
 //!      degrees and the M2L's agreed settings, the levels with waves and their degrees;
 //!    - [`box_counts`](HelmholtzFmmBuilder::box_counts) and
 //!      [`near_prices`](HelmholtzFmmBuilder::near_prices): the points per box and the near rules'
@@ -21,29 +20,28 @@
 //!      (`Octree::repartition`) and, where they moved, the box counts and the plan again on the new
 //!      cut (the levels and the near rules' prices kept: agreed, the same for every cut);
 //! 4. [`routes`](HelmholtzFmmBuilder::routes): steps 5 and 6, the points to their owners, on the
-//!    plan's local leaves (before the plan until CHA.7e1);
+//!    plan's local leaves.
 //! 5. [`plan_shapes`](HelmholtzFmmBuilder::plan_shapes): what the operator reads from the plan;
 //! 6. [`operator`](HelmholtzFmmBuilder::operator): the operator with its settings, unbuilt;
 //! 7. [`yukawa_chosen`](HelmholtzFmmBuilder::yukawa_chosen): [`YukawaVPrice::Chosen`]'s second
 //!    plan;
 //! 8. [`replan_after`](HelmholtzFmmBuilder::replan_after): the V rule after the plan and its
 //!    second plan, and the plan with the assigned `Global` locals (Helmholtz CH8.6b; on the
-//!    plan in hand, CH8.7); before the tables since Helmholtz CH4.7a, on the levels' planned
+//!    plan in hand, CH8.7). Replan before building tables using the planned
 //!    degrees and M2L, so that a raised level it leaves with no V pair takes no M2L tables
 //!    ([`HelmholtzOperator::with_v_free_levels`]);
 //! 9. [`tables`](HelmholtzFmmBuilder::tables): the f64 range, the tables and the φ step's
 //!    agreement.
 //!
-//! The pool comes between steps 2 and 3 ([`agreed_pool`](HelmholtzFmmBuilder::agreed_pool),
-//! Helmholtz CH4.7a): its threads capped by the points step 2 agrees. Under a work cap
-//! ([`work_pool`](HelmholtzFmmBuilder::work_pool), Helmholtz CH4.7b2d1, after step 6's operator
-//! settings) a pool of the count the plan's modelled work gives replaces it where the two differ by
-//! more than [`POOL_KEEP_SHARE`].
+//! [`agreed_pool`](HelmholtzFmmBuilder::agreed_pool) runs after settings agreement and before
+//! the tree. It caps the initial pool by point count. After operator selection in step 6,
+//! [`work_pool`](HelmholtzFmmBuilder::work_pool) applies the optional planned-work cap,
+//! replacing the pool if ranks disagree on its size or the count differs from the new
+//! target by more than [`POOL_KEEP_SHARE`] times that target.
 //!
-//! `build` runs them, reads the clock between them, and builds the evaluator, the coordinates and
-//! the [`HelmholtzFmm`](super::HelmholtzFmm). Every collective of a step runs on every rank in
-//! the order `build` ran it, whatever the settings (the settings and every value a branch reads
-//! are agreed), and a step returns an error where `build` returned it.
+//! The builder times each step and assembles the evaluator, coordinates and
+//! [`HelmholtzFmm`](super::HelmholtzFmm). Ranks agree on settings and branch conditions
+//! so every rank reaches the same collectives in the same order.
 
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -826,9 +824,9 @@ impl HelmholtzFmmBuilder {
     /// rank's ISA, and its build agreed (one all-reduce, on every rank whatever the threads).
     /// Under a work cap (Helmholtz CH4.7b2d1) it serves the steps before the operator's settings
     /// and stays where [`work_pool`](Self::work_pool) asks the same count: a pool built after the
-    /// plan starts its threads on the node that holds the build's memory (Kathleen, one rank of 40
-    /// threads over two sockets: 41 busy threads on 21 cores, the evaluation 1.2–1.3× slower until
-    /// the scheduler spreads them; `tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`).
+    /// plan can start its threads on the NUMA node holding the build's memory, leaving other
+    /// cores idle until the scheduler spreads the threads across sockets
+    /// (`tetraleaf-validate/results/helmholtz-ch4-7b2d1.md`).
     ///
     /// # Collective operation
     pub(super) fn agreed_pool<C: CommunicatorCollectives>(
@@ -853,9 +851,8 @@ impl HelmholtzFmmBuilder {
     /// seconds per thread over the ranks and none where any rank has none (constraint 9), as are
     /// W and the pools' counts, so that every rank builds or keeps a pool alike. The points cap's
     /// pool stays where its count lies within [`POOL_KEEP_SHARE`] of the work cap's on every rank:
-    /// a new pool's threads start near the build's memory (on Kathleen one rank's 40 threads
-    /// rebuilt at 40 ran 1.2–1.3× slower, and W1 at kD = 50 went from 39 to 40), so a near count
-    /// is not worth one.
+    /// starting new threads near the build's memory can concentrate work on one socket for
+    /// little change in thread count.
     ///
     /// # Collective operation
     ///
@@ -2082,7 +2079,7 @@ impl HelmholtzFmmBuilder {
         }))
     }
 
-    /// The f64 range of the RCR tables (Helmholtz CH2.3b; review 2026-11-19, M13), before any
+    /// The f64 range of the RCR tables (Helmholtz CH2.3b), before any
     /// table is built; the tables; the φ step's agreement; and the degrees the operator runs at
     /// (raised on the levels with waves below 10⁻⁶).
     pub(super) fn tables<T, C>(

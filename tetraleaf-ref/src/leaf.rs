@@ -5,7 +5,7 @@
 //! inputs, the [`Workspace`] and their outputs. Coefficients are the scaled ones of
 //! CONVENTIONS §3.7, (p + 1)² reals in the real storage of §3.6 (see
 //! [`tetraleaf_math::Layout`]). Every operator adds (+=) into its output and none applies
-//! 1/(4π) (§3.1). They are shared by the translation methods of later tasks.
+//! 1/(4π) (§3.1). The translation methods share these operators.
 //!
 //! # Several charge vectors
 //!

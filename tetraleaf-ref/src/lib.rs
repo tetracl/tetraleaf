@@ -2,7 +2,7 @@
 //!
 //! Reference operators of the tetraleaf Laplace FMM: leaf operators, direct O(p⁴)
 //! and rotation-based O(p³) translations, P2P and the direct-sum oracle. Every fast
-//! path in later phases is tested against this crate, so it favours clarity over
+//! path uses this crate as a reference, so it favours clarity over
 //! speed. It is generic over [`RealScalar`]; f64 is the reference precision and f32
 //! is tested for comparison.
 //!

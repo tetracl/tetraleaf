@@ -243,8 +243,7 @@ impl Grid {
     /// The shape of an elementwise launch over `work ≥ 1` elements: 256 units per cube,
     /// one element per unit and stride (coalesced, `chunk` 1), as many cubes as cover
     /// `work`, capped at the device's limit (the units then stride). The kernels keep
-    /// their block loop of `chunk` elements, which the CPU runtime used until Helmholtz
-    /// CHA.19 removed it, so that their GPU code is unchanged.
+    /// their block loop with `chunk` set to one.
     pub fn elementwise(info: &DeviceInfo, work: usize) -> Self {
         debug_assert!((1..=MAX_ELEMENTS).contains(&work));
         let units = GPU_UNITS.min(info.max_units_per_cube.max(1));

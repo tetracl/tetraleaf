@@ -17,7 +17,7 @@ use crate::options::{
 /// The machine and the software of a run: the report's header.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Header {
-    /// The start of the run, UTC: `2026-10-07 14:03:59 UTC`.
+    /// The start of the run in `YYYY-MM-DD HH:MM:SS UTC` format.
     pub date: String,
     /// The host name.
     pub host: String,

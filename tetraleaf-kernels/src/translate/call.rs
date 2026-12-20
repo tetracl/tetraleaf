@@ -1,4 +1,4 @@
-//! The level call and the GEMM dispatch (Helmholtz CHA.8, moved from `translate.rs` unchanged):
+//! The level call and the GEMM dispatch:
 //! [`grouped`] and [`grouped_stage`] over the [`Operands`], [`per_group`], the GEMM launches ([`gemm`],
 //! [`gemm_gathered`], [`library`]), the reduction, and the library GEMM with its input-precision guard.
 
