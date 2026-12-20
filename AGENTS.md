@@ -321,6 +321,8 @@ fetch, pull and push).
   `Explore: <question>`, label `exploration`, not a sub-issue of a milestone.
 - Labels in use: `milestone`, `task`, `in-progress`, `decision`, `exploration`.
 - Branches: `task/<issue>-<short-name>`, `plan/M<n>`, `adr/<NNNN>-<short-name>`.
+- Identify the coding agent in every pull request description before any
+  summary sections. For mixed authorship list all contributors by agent.
 - A task's pull request says `Closes #<issue>` and stays a draft until its
   checks and review are complete.
 - Notes on where a task stands go in comments on its issue. Facts about
