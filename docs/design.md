@@ -76,7 +76,11 @@ where T: SimdScalar + Equivalence + Default, C: CommunicatorCollectives
 - Compare the one-rank CUDA build at 1 × 72 to
   [group B §3](../tetraleaf-validate/results/helmholtz-group-b.md) and
   CH7.6. Keep MPI outside pool threads. Measure routes, plan and octree
-  separately before attributing any change to the device.
+  separately before attributing any change to the device. Single-rank GPU
+  builds may parallelise Morton key encoding via `pooled_keys` in
+  [build.rs](../tetraleaf-exec/src/helmholtz/fmm/build.rs) while leaving
+  [pipeline.rs](../tetraleaf-exec/src/pipeline.rs), Laplace and multi-rank
+  routing unchanged (ADR-0001).
 
 ### Out of scope
 
@@ -187,8 +191,25 @@ safety arguments and explanations of constraints.
 
 ## 9. Open questions
 
-- Is a quadrature beyond iprec 3 justified for the sparse complex-k case?
-- Which proposed performance changes warrant adoption after measurement?
-  In particular, does RCR batching help where the diagonal form already applies?
+Both M1 open questions are closed empirically (ADR-0001):
+
+- **Sparse complex-k quadrature:** Retain `iprec 3` and document the measured
+  gradient limit; raising radial precision to `iprec 4` or tightening angular
+  counts alone does not satisfy both gradient norms at ε = 3·10⁻⁸
+  ([CH6.1j](../tetraleaf-validate/results/helmholtz-ch6-1j.md)).
+- **Performance changes evaluated in M1:** Adopted: high-degree `iprec 3` wave
+  units ([CH4.7d](../tetraleaf-validate/results/helmholtz-ch4-7d.md)), per-node
+  plane-wave table sharing under `NodeTables::Auto`
+  ([CH8.10](../tetraleaf-validate/results/helmholtz-ch8-10.md)), 1-rank GPU
+  `pooled_keys` Morton encoding
+  ([CH7.10](../tetraleaf-validate/results/helmholtz-ch7-10.md)), and two-column
+  wave pairing ([CH9.3](../tetraleaf-validate/results/helmholtz-ch9-3.md)).
+  Defaults retained: pool first touch (recommend one rank per socket,
+  [CH4.3g](../tetraleaf-validate/results/helmholtz-ch4-3g.md)), NEON 128 leaf
+  default ([CH4.7e](../tetraleaf-validate/results/helmholtz-ch4-7e.md)), CUDA
+  128 leaf default ([CH7.9a](../tetraleaf-validate/results/helmholtz-ch7-9a.md)),
+  and current RCR path (diagonal form handles eligible classes and 1-core RCR
+  efficiency is below 70%,
+  [CH4.0l](../tetraleaf-validate/results/helmholtz-ch4-0l.md)).
 
 See the [decision index](adr/README.md) for amendments.

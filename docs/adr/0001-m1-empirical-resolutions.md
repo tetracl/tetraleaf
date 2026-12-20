@@ -1,6 +1,6 @@
 # ADR-0001: Close M1 open questions and record per-node wave sharing and 1-rank CUDA key path
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-20
 Decision issue: #474
 Raised by: M1 gate finding G15 (`docs/reviews/M1.md`, PR #473)
@@ -40,4 +40,6 @@ Adopt **Option 2**. All M1 empirical campaigns and gate checks are complete; rec
 
 ## Decision
 
-> Pending maintainer decision.
+> "accept adr 1"
+>
+> — Maintainer, 2026-12-20 (said to the agent in a session). Option 2 applied.

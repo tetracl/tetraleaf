@@ -22,7 +22,10 @@ signature budget keeps it off W1 at kD = 1000's levels 2–3 at 40 × 1 and off 
 (`tetraleaf-validate/results/helmholtz-ch4-3b2c.md` §7, §8), and its transfer functions take about 10 s per rank to
 build at 40 × 1. Threads per rank are today's remedy (node-m2l.md §7). As built: the matrix families' tables per node at
 CH8.0b, the diagonal form's transfer functions and conversions at CH8.0c1, the coarse signatures at CH8.0c2a (filled in
-parallel at CH8.0c2b), the RCR tables at CH8.0c3. The RCR tables measured first at CH8.0c3 (W1, ε = 10⁻⁶, the defaults,
+parallel at CH8.0c2b), the RCR tables at CH8.0c3, and eligible plane-wave tables at M1.T5 (CH8.10: `NodeTables::Auto`
+shares plane-wave tables across multi-rank nodes via three shared windows — complex quadrature nodes, real angles, and
+scalar table/shift values — guarded by `same_waves` compatibility checks, falling back to private tables on incompatible
+layouts; ADR-0001). The RCR tables measured first at CH8.0c3 (W1, ε = 10⁻⁶, the defaults,
 40 × 1 on Kathleen): 57 MB per rank at kD = 500 and 363 MB at kD = 1000, so 2.3 and 14.5 GB of private copies per node,
 not small enough to leave per rank.
 
