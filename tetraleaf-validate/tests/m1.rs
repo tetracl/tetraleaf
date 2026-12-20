@@ -162,12 +162,173 @@ const HOSTS: [usize; 2] = [40, 72]; // AVX-512, NEON
 const EPS: [&str; 2] = ["1e-6", "1e-8"];
 const GROUP_B: &str = "w1-100 w1-500 w2-100 w2-500 w3-100 w3u-200 cube-10 clus-10 dp-w1-100";
 
+// CHA.7d3 §§1, 2.1 and group D §8. Exercise the fitted steps and
+// translation hinges outside the range of the two small trees.
+fn fitted_thresholds() {
+    use tetraleaf_exec::fmm::OperatorKind::{L2l, M2l, M2m};
+    use tetraleaf_exec::helmholtz::rules::{
+        HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON as neon, HELMHOLTZ_COSTS_X86 as x86,
+        YUKAWA_COSTS_AVX2, YUKAWA_COSTS_NEON as y_neon, YUKAWA_COSTS_X86 as y_x86,
+    };
+    use tetraleaf_exec::helmholtz::{
+        HelmholtzCosts,
+        LevelM2l::{Batched, Dense, Diagonal, Rotation},
+        LevelWork,
+    };
+
+    assert_eq!(
+        HELMHOLTZ_COSTS_AVX2,
+        HelmholtzCosts {
+            p2p: 9.37744,
+            ..x86
+        }
+    );
+    assert_eq!(
+        YUKAWA_COSTS_AVX2,
+        HelmholtzCosts {
+            p2p: 7.382,
+            ..y_x86
+        }
+    );
+    let level = |q: usize, m2l| LevelWork {
+        degree: q - 1,
+        translation: q - 1,
+        m2l,
+        skipped: [false; 8],
+        v_boxes: 1,
+    };
+    let pair = |model: HelmholtzCosts, q, form| {
+        model.level_costs(&[level(q, form)], true)[0].alpha[M2l as usize]
+    };
+    for (model, form, k, base, step) in [
+        (x86, Dense, 18, 6.0531, 0.588415),
+        (neon, Dense, 18, 2.01483, 0.508521),
+        (neon, Batched, 18, 0.923332, 0.392894),
+        (y_x86, Dense, 21, 2.84565, 0.293427),
+        (y_x86, Batched, 21, 0.494578, 0.317465),
+        (y_neon, Dense, 21, 0.499458, 0.63036),
+        (y_neon, Batched, 25, 0.339835, 0.190833),
+    ] {
+        assert_eq!(pair(model, k - 1, form), base * ((k - 1) as f64).powi(4));
+        assert_eq!(pair(model, k, form), (base + step) * (k as f64).powi(4));
+    }
+    // Group C §7 superseded only NEON's q step. One V box is below K.
+    for (q, step) in [(89, 0.), (90, 33.4202)] {
+        let diagonal = Diagonal { share: 1. };
+        let x = q as f64;
+        assert_eq!(
+            pair(x86, q, diagonal),
+            x * x * (9.84833 + 0.535735 * x) + step * x * x
+        );
+        assert_eq!(pair(neon, q, diagonal), x * x * (3.56835 + 0.228665 * x));
+        assert_eq!(pair(neon, q, Rotation), 2.53958 * x * x * x);
+    }
+    // Q crosses each knee. The smaller translation uses q=2, or p=0
+    // for the top M2M. M2M is priced at the parent, L2L at the child.
+    for big in [118, 119, 130, 131] {
+        let cube = (big as f64).powi(3);
+        let h118 = (cube - 118_f64.powi(3)).max(0.);
+        let h130 = (cube - 130_f64.powi(3)).max(0.);
+        let levels = [level(1, Rotation), level(big, Rotation), level(2, Rotation)];
+        let a = x86.level_costs(&levels, true);
+        let b = neon.level_costs(&levels, true);
+        assert_eq!(a[0].alpha[M2m as usize], 2.29667 * cube + 3.52019 * h130);
+        assert_eq!(
+            a[1].alpha[M2m as usize],
+            2980.3 + 2.46224 * cube + 5.86414 * 8. + 1.10521 * h118
+        );
+        assert_eq!(
+            a[2].alpha[L2l as usize],
+            6504.48 + 3.8649 * cube + 3.99546 * h130
+        );
+        assert_eq!(
+            b[1].alpha[M2m as usize],
+            2115.14 + 1.01331 * cube + 1.5658 * 8. + 0.253669 * h118
+        );
+        assert_eq!(
+            b[2].alpha[L2l as usize],
+            796.321 + 1.27418 * cube + 1.69502 * 8. + 1.3051 * h118
+        );
+    }
+}
+
+struct Observations {
+    dir: PathBuf,
+    temporary: bool,
+}
+
+impl Drop for Observations {
+    fn drop(&mut self) {
+        if self.temporary {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+// A1 needs no timing input. Without a supplied directory, run only the
+// four check_level_counts builds in a separate one-rank process. Use
+// Cargo's per-target test area, never a stale executable or observation.
+fn cost_observations() -> Observations {
+    if let Some(dir) = std::env::var_os("M1_RESULTS") {
+        return Observations {
+            dir: dir.into(),
+            temporary: false,
+        };
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap();
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "a1-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let files = Observations {
+        dir,
+        temporary: true,
+    };
+    let mut cargo = std::process::Command::new(env!("CARGO"));
+    cargo
+        .current_dir(root)
+        .args([
+            "test",
+            "--locked",
+            "-p",
+            "tetraleaf-exec",
+            "--test",
+            "helmholtz_fmm",
+        ])
+        .env("M1_RESULTS", &files.dir)
+        .env("TETRALEAF_A1_ONLY", &files.dir);
+    if !cfg!(debug_assertions) {
+        cargo.arg("--release");
+    }
+    if std::env::var_os("RUST_MIN_STACK").is_none() {
+        cargo.env("RUST_MIN_STACK", "8388608");
+    }
+    if cfg!(target_os = "macos") && std::env::var_os("HWLOC_COMPONENTS").is_none() {
+        cargo.env("HWLOC_COMPONENTS", "-darwin");
+    }
+    let status = cargo.status().unwrap();
+    assert!(status.success(), "helmholtz_fmm failed: {status}");
+    files
+}
+
 #[test]
-#[ignore = "pending M1.T1"]
 fn m1_cost_model() {
-    use tetraleaf_exec::fmm::OperatorKind::{M2l, P2m};
-    use tetraleaf_exec::helmholtz::rules::{helmholtz_costs, helmholtz_costs_for};
-    use tetraleaf_exec::helmholtz::{LevelM2l, LevelWork, WavenumberKind::Yukawa};
+    use tetraleaf_exec::fmm::OperatorKind::{L2p, M2l, P2m, P2p};
+    use tetraleaf_exec::helmholtz::rules::{
+        HELMHOLTZ_COSTS_AVX2, HELMHOLTZ_COSTS_NEON, HELMHOLTZ_COSTS_X86, YUKAWA_COSTS_AVX2,
+        YUKAWA_COSTS_NEON, YUKAWA_COSTS_X86, helmholtz_costs, helmholtz_costs_for,
+    };
+    use tetraleaf_exec::helmholtz::{
+        LevelM2l, LevelWork,
+        WavenumberKind::{Complex, Real, Yukawa},
+    };
     use tetraleaf_exec::operator::Isa::{Avx2, Avx512, Neon};
 
     // CHA.7d2-d5. Prices in ns, q=10. Group D §8 and group C §7.
@@ -180,14 +341,66 @@ fn m1_cost_model() {
     };
     let cost = helmholtz_costs(Avx512).level_costs(&[level(1)], true)[0];
     assert_eq!(cost.alpha[P2m as usize], 247.852 + 1.92976 * 10. * 10.);
-    for (isa, real, yukawa) in [
-        (Avx512, 4.58016, 3.33375),
-        (Avx2, 9.37744, 7.382),
-        (Neon, 11.2386, 7.72498),
+    // CHA.7d3 §1. A rank pays the Batched call once if it has any V rows.
+    let batched = LevelWork {
+        m2l: LevelM2l::Batched,
+        ..level(2)
+    };
+    let cost = helmholtz_costs(Avx512).level_costs(&[batched], true)[0];
+    assert_eq!(cost.alpha[M2l as usize], 1.15969 * 10000.);
+    assert_eq!(cost.m2l_boxes(0), 0.);
+    assert_eq!(cost.m2l_boxes(2), 567.077 * 10000.);
+
+    // d3: dispatch the complete tables, including for complex k.
+    for (isa, host, screened) in [
+        (Avx512, HELMHOLTZ_COSTS_X86, YUKAWA_COSTS_X86),
+        (Avx2, HELMHOLTZ_COSTS_AVX2, YUKAWA_COSTS_AVX2),
+        (Neon, HELMHOLTZ_COSTS_NEON, YUKAWA_COSTS_NEON),
+    ] {
+        assert_eq!(helmholtz_costs(isa), host);
+        assert_eq!(helmholtz_costs_for(isa, Real), host);
+        assert_eq!(helmholtz_costs_for(isa, Complex), host);
+        assert_eq!(helmholtz_costs_for(isa, Yukawa), screened);
+    }
+    // d4: independently price the fitted Yukawa RCR and P2P terms.
+    for (isa, real, yukawa, rotation) in [
+        (Avx512, 4.58016, 3.33375, 3.87719),
+        (Avx2, 9.37744, 7.382, 3.87719),
+        (Neon, 11.2386, 7.72498, 1.46556),
     ] {
         assert_eq!(helmholtz_costs(isa).p2p, real);
-        assert_eq!(helmholtz_costs_for(isa, Yukawa).p2p, yukawa);
+        let model = helmholtz_costs_for(isa, Yukawa);
+        assert_eq!(model.p2p, yukawa);
+        let rcr = LevelWork {
+            m2l: LevelM2l::Rotation,
+            ..level(1)
+        };
+        let price = model.level_costs(&[rcr], true)[0];
+        assert_eq!(price.alpha[M2l as usize], rotation * 10. * 10. * 10.);
+        assert_eq!(price.alpha[P2p as usize], yukawa);
     }
+    // d5: q=10 brackets K, q=26 hits K exactly (2,610 boxes).
+    assert_eq!(HELMHOLTZ_COSTS_NEON.diagonal_cache, [10.4363, 1764360.]);
+    let boundary = LevelWork {
+        degree: 25,
+        ..level(2610)
+    };
+    let neon = helmholtz_costs(Neon).level_costs(&[boundary], true)[0];
+    assert_eq!(
+        neon.alpha[M2l as usize],
+        676. * (3.56835 + 0.228665 * 26.) + 10.4363 * 26. * 26.
+    );
+    assert_eq!(neon.m2l_box, 676. * (14.8668 * 26.));
+    let mixed = LevelWork {
+        m2l: LevelM2l::Diagonal { share: 0.5 },
+        ..level(17644)
+    };
+    let price = helmholtz_costs(Neon).level_costs(&[mixed], true)[0];
+    let diagonal = 100. * (3.56835 + 0.228665 * 10.) + 10.4363 * 10. * 10.;
+    assert_eq!(
+        price.alpha[M2l as usize],
+        0.5 * diagonal + 0.5 * (2.53958 * 10. * 10. * 10.)
+    );
     for (boxes, extra) in [(17643, 0.), (17644, 10.4363)] {
         let cost = helmholtz_costs(Neon).level_costs(&[level(boxes)], true)[0];
         assert_eq!(
@@ -195,13 +408,39 @@ fn m1_cost_model() {
             100. * (3.56835 + 0.228665 * 10.) + extra * 10. * 10.
         );
     }
-    // d1/d2: export all levels' counts and HelmholtzReport::level_costs
-    // beside plan traversal and hand-priced units (8 kinds, box and call).
-    for case in ["cube", "sphere"] {
+    fitted_thresholds();
+    let files = cost_observations();
+    for (case, points) in [("cube", 1500), ("sphere", 1000)] {
         for settings in ["default_builder", "defaults"] {
             let key = format!("check_level_counts-{case}-{settings}");
-            identical(&key, "plan", "report");
-            identical(&key, "hand-prices", "level-costs");
+            let read = |side| {
+                fs::read(files.dir.join(format!("{key}.{side}")))
+                    .unwrap_or_else(|e| panic!("{key}.{side}: {e}"))
+            };
+            let plan = read("plan");
+            let hand = read("hand-prices");
+            assert!(same(&plan, &read("report")), "{key} counts");
+            assert!(same(&hand, &read("level-costs")), "{key} prices");
+            // Nine counts and ten prices per level. The leaves account for
+            // every input point exactly once, even on an adaptive tree.
+            assert!(plan.len().is_multiple_of(9 * 8));
+            assert_eq!(hand.len(), plan.len() / 9 * 10);
+            let word = |bytes: &[u8; 8]| u64::from_le_bytes(*bytes);
+            for kind in [P2m, L2p] {
+                let total: u64 = plan
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .skip(kind as usize)
+                    .step_by(9)
+                    .map(word)
+                    .sum();
+                assert_eq!(total, points, "{key} {kind}");
+            }
+            assert!(hand.as_chunks::<8>().0.iter().all(|bytes| {
+                let price = f64::from_bits(word(bytes));
+                price.is_finite() && price >= 0.
+            }));
         }
     }
 }
