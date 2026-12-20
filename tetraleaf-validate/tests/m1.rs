@@ -113,6 +113,35 @@ fn cuda_controls() {
     assert!(!check(
         &table.replace(&format!("{key} 0"), &format!("{key} 2e-6"))
     ));
+
+    let mut sweep = String::new();
+    for case in ["w1-500", "w2-500", "w3u-200", "cube-10", "clus-10"] {
+        let small = if case == "w2-500" { 99_999 } else { 100_000 };
+        for n in [small, 1_000_000, 10_000_000] {
+            for leaf in [64, 128, 256, 512, 1024] {
+                let time = if leaf == 256 { 1 } else { 2 };
+                sweep.push_str(&format!("{case}-{n}-{leaf} 1 {time} 0\n"));
+            }
+        }
+    }
+    table.push_str("decision 1 0\n");
+    let replay = |s: &str, t: &str| check_device_leaves(Rows::parse(s), Rows::parse(t));
+    replay(&sweep, &table);
+    for bad in [
+        sweep.replace("-256 1 1", "-256 1 3"),
+        sweep.replacen("-64 1 2", "-64 0 2", 1),
+        sweep.replacen("-64 1 2", "-64 1 0", 1),
+        sweep.lines().skip(1).collect::<Vec<_>>().join("\n"),
+        format!("{sweep}extra 1 2 0"),
+    ] {
+        assert!(std::panic::catch_unwind(|| replay(&bad, &table)).is_err());
+    }
+    for bad in [
+        table.replacen("128 256", "64 256", 1),
+        table.replace("decision 1 0", "decision 1 1"),
+    ] {
+        assert!(std::panic::catch_unwind(|| replay(&sweep, &bad)).is_err());
+    }
 }
 
 struct Rows(BTreeMap<String, Vec<f64>>);
@@ -1312,11 +1341,70 @@ fn decision(pass: bool, [qualified, adopt]: [f64; 2]) -> bool {
 }
 
 #[test]
-#[ignore = "pending M1.T9"]
 fn m1_device_leaves() {
-    let mut rows = Rows::read("A9");
-    // A qualifying rule still needs sign-off. A failed comparison must keep A.
-    assert!(decision(cuda(&mut rows), rows.take("decision")));
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("results/m1");
+    let saved = |name: &str| Rows::parse(&fs::read_to_string(dir.join(name)).unwrap());
+    check_device_leaves(saved("A9-sweep"), saved("A9"));
+    if std::env::var_os("M1_RESULTS").is_some() {
+        check_device_leaves(Rows::read("A9-sweep"), Rows::read("A9"));
+    }
+}
+
+fn check_device_leaves(mut sweep: Rows, mut rows: Rows) {
+    use tetraleaf_exec::fmm::Backend;
+    use tetraleaf_exec::helmholtz::{Machine, rules::default_max_points_per_leaf};
+
+    // Select by the median of the five workload ratios at each size.
+    // Use exactly the same choice for every holdout and both tolerances.
+    for size in [100_000, 1_000_000, 10_000_000] {
+        let key = |case: &str| {
+            let n = if size == 100_000 && case.starts_with("w2") {
+                99_999
+            } else {
+                size
+            };
+            format!("{case}-{n}")
+        };
+        let leaves = [64, 128, 256, 512, 1024];
+        let mut ratios = [[0.; 5]; 5];
+        for (i, case) in ["w1-500", "w2-500", "w3u-200", "cube-10", "clus-10"]
+            .iter()
+            .enumerate()
+        {
+            let times = leaves.map(|leaf| {
+                let [build, eval, _spread] = sweep.take(&format!("{}-{leaf}", key(case)));
+                assert!(build > 0. && eval > 0.);
+                eval
+            });
+            for (column, t) in ratios.iter_mut().zip(times) {
+                column[i] = t / times[1];
+                assert!(column[i].is_finite());
+            }
+        }
+        let costs = ratios.map(|mut column| median(&mut column));
+        let best = (0..5)
+            .min_by(|&a, &b| costs[a].total_cmp(&costs[b]))
+            .unwrap();
+        for case in GROUP_B.split_whitespace() {
+            for eps in [1e-3, 1e-6] {
+                let k = format!("{}-{eps:e}", key(case));
+                assert_eq!(rows.0[&k][8..10], [128., f64::from(leaves[best])], "{k}");
+            }
+        }
+    }
+    sweep.finish();
+    let pass = cuda(&mut rows);
+    let outcome = rows.take("decision");
+    assert!(decision(pass, outcome));
+    // This PR keeps the default. Verify the decision against the actual
+    // machine table on both architectures, even without a local GPU.
+    assert_eq!(outcome[1], 0.);
+    for isa in tetraleaf_simd::Isa::all() {
+        let machine = Machine::new(isa, Backend::Cuda);
+        for eps in [1e-3, 1e-6] {
+            assert_eq!(default_max_points_per_leaf(Some(eps), machine), 128);
+        }
+    }
     rows.finish();
 }
 
