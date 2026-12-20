@@ -940,28 +940,39 @@ pub fn auto_plane_wave_min_degree(machine: impl Into<Machine>, planes: usize) ->
         .unwrap_or_else(|| auto_batched_max_degree(machine, planes) + 1)
 }
 
-/// High-degree iprec 3 unit for the waves versus form comparison only.
-/// Fit of the two extreme layouts together (helmholtz-ch4-7d.md). Neither
-/// the number of ranks nor the partition enters this choice.
-pub(super) fn iprec3_unit(machine: Machine, named: Option<DiagonalCosts>) -> [f64; 2] {
-    if let Some(costs) = named {
-        return costs.plane_wave;
-    }
-    match (machine.backend, MachineClass::of(machine)) {
-        (crate::fmm::Backend::Host, MachineClass::Avx512) => [20550.616248, 0.0],
-        (crate::fmm::Backend::Host, MachineClass::Neon) => [7631.312137, 0.0],
+// High-degree iprec 3 fits of the two extreme layouts together
+// (helmholtz-ch4-7d.md). Both constrained optima have zero cubic term.
+const IPREC3_WAVE_MIN_DEGREE: usize = 41;
+const IPREC3_AVX512: f64 = 20550.616248;
+const IPREC3_NEON: f64 = 7631.312137;
+
+/// Reduce the fitted quadratic separately from the ordinary `[a, b]` unit.
+/// Otherwise a mixed communicator could add a fallback cubic term to a
+/// fit that already accounts for the full cost of waves.
+pub(super) fn iprec3_unit(machine: Machine, named: Option<DiagonalCosts>) -> [f64; 3] {
+    let [a, b] = match (named, machine.backend, MachineClass::of(machine)) {
+        (Some(costs), _, _) => costs.plane_wave,
+        (_, crate::fmm::Backend::Host, MachineClass::Avx512) => return [IPREC3_AVX512, 0.0, 0.0],
+        (_, crate::fmm::Backend::Host, MachineClass::Neon) => return [IPREC3_NEON, 0.0, 0.0],
         _ => diagonal_costs(machine).plane_wave,
-    }
+    };
+    [0.0, a, b]
 }
 
 fn wave_costs(
     mut costs: DiagonalCosts,
-    high: [f64; 2],
+    [fit, a, b]: [f64; 3],
     p_w: usize,
     precision: Option<Precision>,
 ) -> DiagonalCosts {
-    if p_w >= 41 && precision == Some(Precision::Iprec3) {
-        costs.plane_wave = high;
+    if p_w >= IPREC3_WAVE_MIN_DEGREE && precision == Some(Precision::Iprec3) {
+        costs.plane_wave = if fit > 0.0
+            && DiagonalCosts::unit([fit, 0.0], p_w) > DiagonalCosts::unit([a, b], p_w)
+        {
+            [fit, 0.0]
+        } else {
+            [a, b]
+        };
     }
     costs
 }
@@ -3364,10 +3375,13 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// the ranks (all-reduce max), so that ranks of different ISAs choose the same levels
     /// (constraints 2 and 9; Helmholtz CH4.3b1). The tables are chosen again.
     pub fn with_diagonal_costs(self, costs: Option<DiagonalCosts>) -> Self {
-        self.with_agreed_costs(costs.map(|c| (c, c.plane_wave)))
+        self.with_agreed_costs(costs.map(|c| {
+            let [a, b] = c.plane_wave;
+            (c, [0.0, a, b])
+        }))
     }
 
-    pub(super) fn with_agreed_costs(mut self, costs: Option<(DiagonalCosts, [f64; 2])>) -> Self {
+    pub(super) fn with_agreed_costs(mut self, costs: Option<(DiagonalCosts, [f64; 3])>) -> Self {
         self.kernel.diagonal_settings.costs = costs;
         self.select_tables();
         self
@@ -3376,12 +3390,10 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// Validation hook for the time rule's wave price, including levels taken from waves.
     #[doc(hidden)]
     pub fn modelled_wave_costs(&self, level: usize, p_w: usize) -> DiagonalCosts {
-        let precision = if self.taken_from_waves(level) {
+        let precision = self.plane_wave_precision(level).or_else(|| {
             self.plane_wave_tolerance(level)
                 .and_then(precision_for_tolerance)
-        } else {
-            self.plane_wave_precision(level)
-        };
+        });
         self.kernel.wave_costs(p_w, precision)
     }
 
@@ -6522,6 +6534,49 @@ mod tests {
     use crate::operator::SimdScalar;
 
     #[test]
+    fn high_precision_mixed_ranks() {
+        use crate::operator::Isa;
+        let fallback = super::diagonal_costs(Isa::Avx2);
+        let mixed = |isa: Isa, p| {
+            let fit = super::iprec3_unit(isa.into(), None);
+            let other = super::iprec3_unit(Isa::Avx2.into(), None);
+            let agreed = std::array::from_fn(|i| fit[i].max(other[i]));
+            super::wave_costs(fallback, agreed, p, Some(Precision::Iprec3)).plane_wave
+        };
+        assert_eq!(mixed(Isa::Avx512, 45), [super::IPREC3_AVX512, 0.0]);
+        assert_eq!(mixed(Isa::Avx512, 150), fallback.plane_wave);
+        assert_eq!(mixed(Isa::Neon, 45), fallback.plane_wave);
+    }
+
+    #[test]
+    fn high_precision_price_without_wave_tables() {
+        use crate::operator::Isa;
+        let k = Wavenumber::new(20.0, 0.0).unwrap();
+        let densities = Densities::new(k.kind(), ChargeKind::Complex, 1);
+        let op = HelmholtzOperator::<f64>::unbuilt(
+            k,
+            densities,
+            &unit_domain(),
+            &[0, 0, 45],
+            false,
+            8,
+            DEFAULT_BLOCK_BUDGET,
+        )
+        .unwrap()
+        .with_plane_wave_tolerance(Some(1e-8))
+        .with_m2l(HelmholtzM2l::Rotation, 0)
+        .with_agreed_costs(Some((
+            super::diagonal_costs(Isa::Neon),
+            super::iprec3_unit(Isa::Neon.into(), None),
+        )));
+        assert_eq!(op.plane_wave_precision(2), None);
+        assert_eq!(
+            op.modelled_wave_costs(2, 45).plane_wave,
+            [super::IPREC3_NEON, 0.0]
+        );
+    }
+
+    #[test]
     fn high_precision_wave_prices() {
         use crate::operator::Isa;
         use Precision::{Iprec2, Iprec3};
@@ -6532,28 +6587,26 @@ mod tests {
             let price = |p, ip| super::wave_costs(base, unit, p, Some(ip));
             assert_eq!(price(40, Iprec3), base);
             assert_eq!(price(41, Iprec2), base);
+            let expected = match isa {
+                Isa::Neon => [super::IPREC3_NEON, 0.0],
+                Isa::Avx512 => [super::IPREC3_AVX512, 0.0],
+                _ => base.plane_wave,
+            };
             assert_eq!(
                 price(41, Iprec3),
                 DiagonalCosts {
-                    plane_wave: unit,
+                    plane_wave: expected,
                     ..base
                 }
             );
-            let expected = match isa {
-                Isa::Neon => [7631.312137, 0.0],
-                Isa::Avx512 => [20550.616248, 0.0],
-                _ => base.plane_wave,
-            };
-            assert_eq!(unit, expected);
             for backend in [crate::fmm::Backend::Cuda, crate::fmm::Backend::Metal] {
                 let machine = super::Machine::new(isa, backend);
-                assert_eq!(
-                    super::iprec3_unit(machine, None),
-                    super::diagonal_costs(machine).plane_wave
-                );
+                let [a, b] = super::diagonal_costs(machine).plane_wave;
+                assert_eq!(super::iprec3_unit(machine, None), [0.0, a, b]);
             }
             // Naming even the base table explicitly pins its wave unit.
-            assert_eq!(super::iprec3_unit(isa.into(), Some(base)), base.plane_wave);
+            let [a, b] = base.plane_wave;
+            assert_eq!(super::iprec3_unit(isa.into(), Some(base)), [0.0, a, b]);
         }
     }
 

@@ -193,8 +193,8 @@ pub(super) struct Levels {
     pub(super) k_root: Complex<f64>,
     /// The diagonal form's time rule's costs, agreed (the largest).
     pub(super) costs: DiagonalCosts,
-    /// The high-degree iprec 3 wave unit, agreed with the base table.
-    iprec3: [f64; 2],
+    /// The high-degree iprec 3 wave fit and fallback, agreed with the base table.
+    iprec3: [f64; 3],
     /// The cost model of Auto's waves on Yukawa, agreed (the largest).
     pub(super) yukawa_costs: YukawaM2lCosts,
     /// Each level's quadrature, where the setting may run waves.
@@ -1116,14 +1116,14 @@ impl HelmholtzFmmBuilder {
             .diagonal_costs
             .unwrap_or_else(|| diagonal_costs(isa))
             .to_array();
-        // Append the high-precision price to the same collective. Even a
-        // heterogeneous communicator uses one pair of coefficients.
-        let mut prices = [0.0; DIAGONAL_COST_CONSTANTS + 2];
+        // Keep the high-precision fit separate from fallback coefficients
+        // until the resolving degree is known, using the same collective.
+        let mut prices = [0.0; DIAGONAL_COST_CONSTANTS + 3];
         prices[..DIAGONAL_COST_CONSTANTS].copy_from_slice(&local);
         prices[DIAGONAL_COST_CONSTANTS..].copy_from_slice(
             &crate::helmholtz::operator::iprec3_unit(isa, self.tuning.diagonal_costs),
         );
-        let mut agreed_costs = [0.0; DIAGONAL_COST_CONSTANTS + 2];
+        let mut agreed_costs = [0.0; DIAGONAL_COST_CONSTANTS + 3];
         comm.all_reduce_into(&prices[..], &mut agreed_costs[..], SystemOperation::max());
         let (base, high) = agreed_costs.split_at(DIAGONAL_COST_CONSTANTS);
         let costs = DiagonalCosts::from_array(base.try_into().unwrap());
