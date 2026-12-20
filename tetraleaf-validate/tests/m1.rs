@@ -113,6 +113,35 @@ fn cuda_controls() {
     assert!(!check(
         &table.replace(&format!("{key} 0"), &format!("{key} 2e-6"))
     ));
+
+    let mut sweep = String::new();
+    for case in ["w1-500", "w2-500", "w3u-200", "cube-10", "clus-10"] {
+        let small = if case == "w2-500" { 99_999 } else { 100_000 };
+        for n in [small, 1_000_000, 10_000_000] {
+            for leaf in [64, 128, 256, 512, 1024] {
+                let time = if leaf == 256 { 1 } else { 2 };
+                sweep.push_str(&format!("{case}-{n}-{leaf} 1 {time} 0\n"));
+            }
+        }
+    }
+    table.push_str("decision 1 0\n");
+    let replay = |s: &str, t: &str| check_device_leaves(Rows::parse(s), Rows::parse(t));
+    replay(&sweep, &table);
+    for bad in [
+        sweep.replace("-256 1 1", "-256 1 3"),
+        sweep.replacen("-64 1 2", "-64 0 2", 1),
+        sweep.replacen("-64 1 2", "-64 1 0", 1),
+        sweep.lines().skip(1).collect::<Vec<_>>().join("\n"),
+        format!("{sweep}extra 1 2 0"),
+    ] {
+        assert!(std::panic::catch_unwind(|| replay(&bad, &table)).is_err());
+    }
+    for bad in [
+        table.replacen("128 256", "64 256", 1),
+        table.replace("decision 1 0", "decision 1 1"),
+    ] {
+        assert!(std::panic::catch_unwind(|| replay(&sweep, &bad)).is_err());
+    }
 }
 
 struct Rows(BTreeMap<String, Vec<f64>>);

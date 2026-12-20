@@ -4,7 +4,7 @@
 use mpi::{Threading, traits::*};
 use std::path::Path;
 use tetraleaf_exec::fmm::Backend;
-use tetraleaf_exec::helmholtz::{Degrees, SourceType};
+use tetraleaf_exec::helmholtz::{Degrees, Machine, SourceType, rules::default_max_points_per_leaf};
 use tetraleaf_validate::helmholtz_accuracy::{
     Case, Oracle, Problem, complex_k, errors, run_output,
 };
@@ -21,10 +21,11 @@ fn main() {
     assert_eq!(world.size(), 1);
     let kd = kd.parse().unwrap();
     let n = count.parse().unwrap();
+    let eps = eps.parse().unwrap();
     let mut case = Case::defaults(
         Workload::from_name(name, kd).unwrap(),
         (kd, 0.0),
-        Degrees::Tolerance(eps.parse().unwrap()),
+        Degrees::Tolerance(eps),
     );
     case.sources = match sources.as_str() {
         "charges" => SourceType::Charges,
@@ -49,7 +50,10 @@ fn main() {
     assert_eq!(row.backend, Backend::Cuda);
     assert_eq!(
         row.max_points_per_leaf,
-        case.max_points_per_leaf.unwrap_or(128)
+        case.max_points_per_leaf.unwrap_or_else(|| {
+            let cuda = Machine::new(tetraleaf_simd::Isa::detect(), Backend::Cuda);
+            default_max_points_per_leaf(Some(eps), cuda)
+        })
     );
     let [p, g] = row.errors[0];
     println!(

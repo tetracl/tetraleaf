@@ -9,7 +9,7 @@ import sys
 import time
 
 ROOT = Path(sys.argv[1])
-BINARY = "target/release/examples/cuda_leaves"
+BINARY = Path(os.environ.get("CARGO_TARGET_DIR", "target")) / "release/examples/cuda_leaves"
 CASES = "w1-100 w1-500 w2-100 w2-500 w3-100 w3u-200 cube-10 clus-10 dp-w1-100".split()
 SIZES = (100000, 1000000, 10000000)
 CAP = dict(zip(SIZES, (62387, 623875, 6238748)))
@@ -21,7 +21,7 @@ def quiet():
     gpu = subprocess.check_output(["nvidia-smi", "--query-compute-apps=pid",
                                    "--format=csv,noheader"])
     processes = subprocess.check_output(["ps", "-eo", "pid=,pcpu=,comm="], text=True)
-    other = sum(float(cpu) for pid, cpu, cmd in (s.split(None, 2) for s in processes.splitlines())
+    other = sum(float(cpu) for pid, cpu, cmd in (s.split(None, 2) for s in processes.splitlines() if s.strip())
                 if int(pid) != os.getpid() and cmd != "ps")
     return not gpu.strip() and other <= 50
 
@@ -99,6 +99,8 @@ def candidate():
 
 
 def confirm(choices):
+    if all(choices[size] == 128 for size in SIZES):
+        raise ValueError("confirmation must exercise a distinct candidate")
     lines, gains, noise = [], [], []
     allowed = True
     for case in CASES:
