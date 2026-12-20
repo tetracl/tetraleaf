@@ -125,9 +125,17 @@ follow it.
   Use the pinned Rust toolchain, a working MPI, libclang, BLAS/LAPACK and
   FFTW for the optional system backend. Build from the workspace root.
   Give each worktree and baseline a separate target directory.
+- Prefer the [private AVX-512 VPS](tools/condenser-agent/machine.md) for
+  single-process AVX-512 correctness jobs that fit its CPU and memory.
+  Keep all writes on `/data`. Use Kathleen for MPI, large jobs, NUMA and
+  checks tied to its hardware.
+- Run jobs on dps31 and the private VPS inside the remote Rex server
+  (`rex -S dps31 new` or `rex -S condenser-agent new`). Use the machine's
+  work directory and environment. Keep the session and block IDs so
+  you can reconnect after SSH drops and collect the result.
 - All timings, including D9, run only on the GH200 and the Slurm cluster.
-  The development Mac and secondary CUDA workstation are for correctness
-  only. Use the machine guides under `tools/` and coordinate a single
+  The Mac, secondary CUDA workstation and private AVX-512 VPS are for
+  correctness only. Use the machine guides under `tools/` and coordinate a single
   timing campaign per machine. On the shared GH200 check for competing
   builds and runs and load below 3 on three samples a minute apart, then
   monitor load throughout. Leave other projects' processes alone.
