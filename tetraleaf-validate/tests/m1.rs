@@ -300,6 +300,8 @@ fn observations(id: &str, ranks: &[usize]) -> Observations {
                 "--test",
                 "helmholtz_fmm",
             ])
+            .env_remove("TETRALEAF_A1_ONLY")
+            .env_remove("TETRALEAF_A2_ONLY")
             .env("M1_RESULTS", &files.dir)
             .env(format!("TETRALEAF_{id}_ONLY"), &files.dir);
         if n > 1 {
@@ -310,14 +312,30 @@ fn observations(id: &str, ranks: &[usize]) -> Observations {
                     String::new()
                 }
             });
-            let layout = if cfg!(target_os = "macos") {
-                "--host localhost:6 --map-by slot --bind-to none"
+            let mut runner = vec!["timeout", "-k", "30", "900", "mpirun"];
+            runner.extend(flags.split_whitespace());
+            if cfg!(target_os = "macos") {
+                assert!(n <= 6);
+                for (key, value) in [
+                    ("--host", "localhost:6"),
+                    ("--map-by", "slot"),
+                    ("--bind-to", "none"),
+                ] {
+                    if !runner.iter().any(|arg| arg.split('=').next() == Some(key)) {
+                        runner.extend([key, value]);
+                    }
+                }
             } else {
-                "--oversubscribe"
-            };
-            cargo.arg("--config").arg(format!(
-                "target.'cfg(unix)'.runner='timeout -k 30 900 mpirun {flags} {layout} -n {n}'"
-            ));
+                // Open MPI 4 and 5 respectively, as in the MPI CI jobs.
+                cargo
+                    .env("OMPI_MCA_rmaps_base_oversubscribe", "1")
+                    .env("PRTE_MCA_rmaps_default_mapping_policy", ":oversubscribe");
+            }
+            let count = n.to_string();
+            runner.extend(["-n", &count]);
+            cargo
+                .arg("--config")
+                .arg(format!("target.'cfg(unix)'.runner={runner:?}"));
         }
         if !cfg!(debug_assertions) {
             cargo.arg("--release");
@@ -863,6 +881,27 @@ fn exec_words(ranks: usize, archived: usize, actual: usize) -> bool {
     actual == archived || actual.abs_diff(archived) == gradients + dense + adaptive + 11 * ranks
 }
 
+// Each rank writes a length followed by that many finite values per
+// evaluation. Empty slices still have a header. Check framing even when
+// both exports contain exactly the same bytes.
+fn valid_records(mut bytes: &[u8], records: usize) -> bool {
+    for _ in 0..records {
+        let Some((header, rest)) = bytes.split_first_chunk::<8>() else {
+            return false;
+        };
+        let count = u64::from_le_bytes(*header);
+        if count > (rest.len() / 8) as u64 {
+            return false;
+        }
+        let (values, tail) = rest.split_at(count as usize * 8);
+        if !valid_words(values, count as usize) {
+            return false;
+        }
+        bytes = tail;
+    }
+    bytes.is_empty()
+}
+
 fn check_laplace_bits(data: &str, live: bool) {
     let mut saved = BTreeMap::new();
     for row in data.lines() {
@@ -875,32 +914,54 @@ fn check_laplace_bits(data: &str, live: bool) {
         assert_eq!(a, b, "{key}");
         assert!(saved.insert(key, a.parse::<usize>().unwrap()).is_none());
     }
-    let mut compare = |key: &str, expected: usize| {
+    let mut compare = |key: &str, expected: usize, ranks: usize, per_rank: usize| {
         assert_eq!(saved.remove(key), Some(expected), "{key}");
         if live {
-            let path = results(&format!("{key}.main"));
-            let words = if let Some(n) = key.strip_prefix("mpi_exec-") {
-                let words = fs::metadata(&path).unwrap().len() as usize / 8;
-                assert!(exec_words(n.parse().unwrap(), expected, words), "{key}");
-                words
-            } else {
-                expected
+            let read = |side| {
+                fs::read(results(&format!("{key}.{side}")))
+                    .unwrap_or_else(|e| panic!("{key}.{side}: {e}"))
             };
-            let main = output_words(path, words);
-            let branch = output_words(results(&format!("{key}.branch")), words);
-            assert!(same(&main, &branch), "{key}");
+            let main = read("main");
+            assert!(same(&main, &read("branch")), "{key}");
+            if ranks == 0 {
+                assert!(valid_words(&main, expected), "{key}");
+                return;
+            }
+            let words = main.len() / 8;
+            let records = if key.starts_with("mpi_exec-") {
+                assert!(exec_words(ranks, expected, words), "{key}");
+                match words.cmp(&expected) {
+                    std::cmp::Ordering::Less => per_rank - 11,
+                    std::cmp::Ordering::Equal => per_rank,
+                    std::cmp::Ordering::Greater => per_rank + 11,
+                }
+            } else {
+                assert_eq!(words, expected, "{key}");
+                per_rank
+            };
+            assert!(valid_records(&main, ranks * records), "{key}");
         }
     };
     // One potential and three gradient components for every target.
-    laplace(|key| compare(key, 4_000_000));
+    laplace(|key| compare(key, 4_000_000, 0, 0));
     // MPI exports include one length word per evaluation and rank. Counts
     // for the full opt-level 1 suite, including all empty slices. The
     // threading check exports 200 potentials per rank. Invariance exports
     // 14 full fields of 10,000 points, each with its gradient.
     for (ranks, exec) in [(1, 221626), (2, 308754), (4, 310176), (8, 311212)] {
-        compare(&format!("mpi_exec-{ranks}"), exec);
-        compare(&format!("mpi_threading-{ranks}"), 201 * ranks);
-        compare(&format!("invariance-{ranks}"), 560_000 + 14 * ranks);
+        compare(
+            &format!("mpi_exec-{ranks}"),
+            exec,
+            ranks,
+            if ranks == 1 { 94 } else { 111 },
+        );
+        compare(&format!("mpi_threading-{ranks}"), 201 * ranks, ranks, 1);
+        compare(
+            &format!("invariance-{ranks}"),
+            560_000 + 14 * ranks,
+            ranks,
+            14,
+        );
     }
     assert!(saved.is_empty());
 }
@@ -937,8 +998,15 @@ fn check_spread(mut rows: Rows) {
     }
     rows.finish();
 }
+
 #[test]
 fn laplace_controls() {
+    let one = 1u64.to_le_bytes();
+    let record = [one, 1f64.to_le_bytes()].concat();
+    assert!(valid_records(&record, 1) && valid_records(&[0; 8], 1));
+    assert!(!valid_records(&one, 1) && !valid_records(&record, 2));
+    assert!(!valid_records(&[0; 16], 1) && !valid_records(&[255; 8], 1));
+    assert!(!valid_records(&[one, f64::NAN.to_le_bytes()].concat(), 1));
     assert!(!valid_words(&[0; 7], 1));
     assert!(!valid_words(&[0; 16], 1));
     assert!(!valid_words(&f64::NAN.to_le_bytes(), 1));
@@ -952,6 +1020,7 @@ fn laplace_controls() {
         format!("{data}{}", row.replace(fields[0], "extra")),
         format!("invalid\n{rest}"),
         data.replace(fields[2], "z"),
+        data.replace(fields[2], &"z".repeat(64)),
         data.replacen(fields[2], &"0".repeat(64), 1),
         data.replacen(fields[1], "1", 1),
         data.replace(fields[1], "1"),
