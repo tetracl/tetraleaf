@@ -43,18 +43,23 @@ def problem(name, kd):
 
 
 def trial(path, stage, name, kd, eps, layout, leaf):
-    text = path.read_text()
-    require("Settings named: --settings defaults" in text and "release build" in text
+    text = path.read_text(encoding="utf-8")
+    require("Settings named: --settings defaults" in text.splitlines()
+            and "\nSources:" not in text and "φ step: product" in text.splitlines()
+            and "release build" in text
             and "Machine: Neoverse-V2" in text and "Density: random" in text
             and "OPENBLAS_NUM_THREADS=1\n" in text, path)
     evaluations, = re.findall(r"Σ \| – \| evaluate [\d.]+ s(.*?) \|", text)
     require(evaluations.startswith(" (of 2; first ") if stage == "matrix" else not evaluations, path)
     main, = common.accuracy_rows(path)
     build, = common.build_rows(path)
+    # Only the main table expands the M2L description with per-level choices.
+    suffix = f"/diagauto/interp/vcost/wxcost/vbox/prune 1e-2:0/n{leaf}"
+    require(build["M2L"] == "auto ≤ 10, pw ≥ 11" + suffix, path)
     workload, n = problem(name, kd)
     for row in (main, build):
         require(row["Workload"] == workload and row["N"] == str(n) and row["kD"] == str(kd)
-                and row["ε"] == eps and row["M2L"].endswith(f"/n{leaf}")
+                and row["ε"] == eps and row["M2L"].endswith(suffix)
                 and row["ranks × threads"] == layout.replace("x", " × ")
                 and row["checksum"] == main["checksum"], path)
     require(main["P2P"] == "neon" and main["charges"] == "complex" and main["m"] == "1"
@@ -108,7 +113,7 @@ def summarize(root):
         print(f"| {label} | {a} / {b} | {c} / {d} | {winner}{'†' if overlap else ''} | {switch or '–'} |")
     require(seen == set(root.glob("*/*.md")), root)
     print("Max error / ε", *map(max, zip(*errors)))
-    (root / "A8").write_text("\n".join(rows) + "\n")
+    (root / "A8").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

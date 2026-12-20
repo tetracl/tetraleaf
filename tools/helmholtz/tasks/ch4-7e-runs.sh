@@ -5,7 +5,8 @@ set -eu
 out=$1
 mkdir "$out"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 BLIS_NUM_THREADS=1
-binary=target/release/examples/helmholtz_accuracy
+binary=${2:-${CARGO_TARGET_DIR:-target}/release/examples/helmholtz_accuracy}
+[[ -x "$binary" ]] || { echo "Missing executable $binary" >&2; exit 1; }
 group=$(ps -o pgid= -p $$ | tr -d ' ')
 others() {
     ps -A -o %cpu=,pgid=,comm= | awk -v me="$group" '

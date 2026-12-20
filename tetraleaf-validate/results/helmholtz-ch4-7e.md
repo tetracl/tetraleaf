@@ -45,7 +45,7 @@ rule for the coarser tolerances.
   comparisons use point counts and the degrees of the leaves. The W/X fit
   used 64 and 256. The joint sweep selected 128. The [width sweep](helmholtz-ch4-3e.md)
   then used 128 on the coarser NEON trees. Recheck conversion rates,
-  the width factor of two and the accuracy of the resulting trees.
+  the width factor of four (`DEFAULT_C_LEAF`) and the accuracy of the resulting trees.
 - **Translations.** [CH4.3b1 §6](helmholtz-ch4-3b1.md) shows how 128 adds a
   level. Recheck the Batched crossover, the waves versus diagonal time
   rule and its residual RCR work. The [A4 fit](helmholtz-ch4-7d.md) used
@@ -61,6 +61,14 @@ rule for the coarser tolerances.
   [Pool sizing](helmholtz-ch4-7a.md) uses 256 points per thread on NEON.
   The [work cap](helmholtz-ch4-7b2d1.md) is off. Both decisions used small
   default trees, including cases at 128.
+- **Yukawa and dipoles.** The [Yukawa V and W/X fits](helmholtz-ch2-1d3c1.md)
+  included the NEON default at 10⁻³ and 10⁻⁶ alongside 64-point leaves.
+  The [Yukawa work model](helmholtz-group-d.md) in §8 and the [dipole
+  prices](helmholtz-ch9-0c2b.md) for both kernels used the default at
+  10⁻⁶. Points per leaf affect the dipole-to-charge P2M cost ratio.
+- **CUDA inheritance.** The [machine table](../../tetraleaf-exec/src/helmholtz/machine.rs)
+  copies all NEON constants into CUDA. Separate the host and device
+  leaf targets before changing the NEON entry to preserve CUDA behavior.
 
 ## Method
 
@@ -182,11 +190,12 @@ the [matrix driver](../../tools/helmholtz/tasks/ch4-7e-runs.sh) and the
 
 ```sh
 cargo build --locked --release -p tetraleaf-validate --example helmholtz_accuracy
+binary="${CARGO_TARGET_DIR:-target}/release/examples/helmholtz_accuracy"
 out="$PWD/target/a8"
 mkdir "$out"
-GATE=1 MACHINE=L bash tools/helmholtz/tasks/group-c-runs.sh "$out" leaves target/release/examples/helmholtz_accuracy
+GATE=1 MACHINE=L bash tools/helmholtz/tasks/group-c-runs.sh "$out" leaves "$binary"
 test "$(grep -c 'exit 0,' "$out/runs.log")" = 72 || exit 1
-bash tools/helmholtz/tasks/ch4-7e-runs.sh "$out/matrix"
+bash tools/helmholtz/tasks/ch4-7e-runs.sh "$out/matrix" "$binary"
 python3 -B -I tools/helmholtz/tasks/ch4-7e-tables.py "$out"
 M1_RESULTS="$out" cargo test -p tetraleaf-validate --test m1 m1_host_leaves -- --exact
 ```
