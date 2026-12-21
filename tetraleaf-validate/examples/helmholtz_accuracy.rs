@@ -486,13 +486,64 @@ use tetraleaf_tables::helmholtz::plane_wave::quadrature::domain_of;
 use tetraleaf_validate::bench::{cores, cpu_model, target};
 use tetraleaf_validate::helmholtz_accuracy::{
     BUILD_PARTS, BUILD_PARTS_BEFORE_EVALUATE, Density, FORM_COSTS, Moments, Oracle, Problem,
-    RCR_COSTS, RankMemory, Row, complex_k, run, sweep_crossovers,
+    RCR_COSTS, RankMemory, Row, Run, complex_k, run, run_output, sweep_crossovers,
 };
 use tetraleaf_validate::helmholtz_flags::{Arity, HarnessFlags, sweep};
 use tetraleaf_validate::helmholtz_workloads::Workload;
 use tetraleaf_validate::log_line;
 use tetraleaf_validate::node_memory::{NODE_MEMORY_ALIGNMENT, NODE_MEMORY_COLUMNS};
 use tetraleaf_validate::scaling::{resident_memory, routing_name};
+
+/// Export prefix for A5 (`M1_WAVE_EXPORT`) and A6 (`M1_DRIFT_EXPORT`, numbered in build order).
+/// Empty environment values are ignored.
+fn export_prefix(degrees: &Degrees, drift_build: &mut usize) -> Option<std::ffi::OsString> {
+    if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT").filter(|p| !p.is_empty()) {
+        return Some(prefix);
+    }
+    let mut prefix = std::env::var_os("M1_DRIFT_EXPORT").filter(|p| !p.is_empty())?;
+    if !matches!(degrees, Degrees::Tolerance(_)) {
+        return None;
+    }
+    *drift_build += 1;
+    prefix.push(format!(".{drift_build}"));
+    Some(prefix)
+}
+
+/// Write this rank's interleaved potential/gradient bytes and local plane-wave table build counts
+/// after evaluation timing.
+fn export_run(prefix: &std::ffi::OsStr, rank: i32, completed: &Run) -> std::io::Result<()> {
+    use std::io::Write;
+    let output = &completed.output;
+    let Some(gradient) = output
+        .gradient
+        .as_ref()
+        .filter(|_| output.is_complex() && output.vectors() == 1)
+    else {
+        return Err(std::io::Error::other(
+            "Export requires one complex output vector with gradients",
+        ));
+    };
+    let create = |kind| {
+        let mut path = prefix.to_os_string();
+        path.push(format!(".{kind}-{rank}"));
+        std::fs::File::create_new(path)
+    };
+    let mut writer = std::io::BufWriter::new(create("bits")?);
+    let n = output.ntargets();
+    for i in 0..n {
+        for j in [i, i + n] {
+            for value in std::iter::once(&output.potential[j]).chain(&gradient[j]) {
+                writer.write_all(&value.to_le_bytes())?;
+            }
+        }
+    }
+    writer.flush()?;
+    let mut counts = create("counts")?;
+    for [built, reused, bytes] in &completed.plane_wave_table_levels {
+        writeln!(counts, "{built} {reused} {bytes}")?;
+    }
+    Ok(())
+}
 
 /// The command line: the shared flags (`helmholtz_flags`, Helmholtz CHA.5d) read against the base
 /// case (`--settings`), so that each field not named is the base case's value.
@@ -1301,6 +1352,7 @@ fn main() {
     // Whether a run's build or evaluation failed: the launch then exits 1 after its tables
     // (Helmholtz CHA.5d; review 2026-12-08, B32: CH2.2b1's failed W3 exited 0).
     let mut failed = false;
+    let mut drift_build = 0usize;
     let mut levels: Vec<String> = Vec::new();
     let mut scratch_rows: Vec<String> = Vec::new();
     let mut left_out: Vec<String> = Vec::new();
@@ -2728,8 +2780,29 @@ fn main() {
                                     case.auto_plane_wave = auto_plane_wave.is_some();
                                     case.m2l_plane_wave_min_degree = auto_plane_wave.flatten();
                                     next += 1;
-                                    match run(&case, &problem, &oracle, threads, &world) {
-                                        Ok(row) => {
+                                    match run_output(&case, &problem, &oracle, threads, &world) {
+                                        Ok(completed) => {
+                                            if let Some(prefix) =
+                                                export_prefix(&case.degrees, &mut drift_build)
+                                            {
+                                                let rank = world.rank();
+                                                let local = export_run(&prefix, rank, &completed);
+                                                if let Err(error) = &local {
+                                                    log_line!(
+                                                        "rank {rank}: Output export failed: {error}"
+                                                    );
+                                                }
+                                                let mut ok = false;
+                                                world.all_reduce_into(
+                                                    &local.is_ok(),
+                                                    &mut ok,
+                                                    mpi::collective::SystemOperation::logical_and(),
+                                                );
+                                                if !ok {
+                                                    failed = true;
+                                                }
+                                            }
+                                            let row = completed.row;
                                             let all = *row
                                                 .errors
                                                 .last()

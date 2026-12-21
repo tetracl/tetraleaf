@@ -1,5 +1,7 @@
 #!/bin/bash
 # Run from the workspace root via tools/kathleen/jobs/run.sbatch.
+# Full two-side patch replay (sources.sha256 + pool.patch) targets base commit d99b448d.
+# Pass --control-only to verify control placement and repeated-build bits on later commits.
 set -euo pipefail
 here=tetraleaf-validate/results/m1/drift
 unset M1_DRIFT_EXPORT M1_WAVE_EXPORT DRY_RUN CARGO_TARGET_DIR

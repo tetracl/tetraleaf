@@ -71,8 +71,9 @@ def compare(root, c, r, case, eps, n):
                 for i, record in enumerate(records):
                     built, reused, size = map(int, record.split())
                     builds[i] += built
-                    require(size >= 0 and built == int(i in waves and (side == "private" or rank == 0))
-                            and reused == 0 and (size > 0) == (i in waves), (prefix, rank, i))
+                    expected_owner = i in waves and (side == "private" or rank == 0)
+                    require(size >= 0 and built == int(expected_owner)
+                            and reused == 0 and (size > 0) == expected_owner, (prefix, rank, i))
                 block = Path(f"{prefix}.bits-{rank}").read_bytes()
                 require(len(block) == 64 * (n // r + int(rank < n % r)), (prefix, rank))
                 out.write(block)

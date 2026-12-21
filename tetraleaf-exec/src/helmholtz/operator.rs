@@ -43,9 +43,12 @@
 //! P2P, M2P and L2P accumulate into the target output chunk: M2P, and P2P with the
 //! reference, load each target's two output columns of a vector as complex values, let the
 //! reference operator add its terms to them, and store them back; L2P is
-//! [`Densities::l2p`]'s. Every operator gives each charge vector exactly the one-vector
-//! operator, and adds (+=); none applies 1/(4π) or the leaf radius (the output pass does,
-//! CONVENTIONS §3.13).
+//! [`Densities::l2p`]'s. For a fixed per-level M2L strategy, every operator gives each charge
+//! vector bit-for-bit the one-vector operator, and adds (+=); when the diagonal form is
+//! enabled ([`HelmholtzDiagonal::Auto`], [`HelmholtzDiagonal::Rule`], or
+//! [`HelmholtzDiagonal::Tolerance`]) with a finite `diagonal_budget`, increasing `vectors`
+//! increases signature and accumulator scratch and can move a level off the diagonal form.
+//! None applies 1/(4π) or the leaf radius (the output pass does, CONVENTIONS §3.13).
 //!
 //! # Dipoles
 //!
@@ -287,8 +290,8 @@
 //! merge and shift gives it (`PlaneWaveTables::pair_direction` of the offset and the
 //! target's child index), which the level call equals to rounding (its two shift factors
 //! are the pair's to rounding). It approximates M2L within its quadrature's error, so it is
-//! not Rotation's output. The waves buffer holds one frame of a chunk's sources, 2W reals
-//! per box per column. Pair columns only when the entire paired level fits the byte bound
+//! not Rotation's output. The waves buffer holds one frame of a chunk's sources, 4W reals
+//! per box per column (2W per direction). Pair columns only when the entire paired level fits the byte bound
 //! ([`with_plane_wave_buffer`](HelmholtzOperator::with_plane_wave_buffer); none: a whole
 //! level; at least [`MIN_BUFFER_BOXES`] boxes of each level), with a position per box of the
 //! largest level and the chunk's source list, sized from the plan by `HelmholtzFmmBuilder`
@@ -931,22 +934,23 @@ pub fn auto_plane_wave_min_degree(machine: impl Into<Machine>, planes: usize) ->
         .unwrap_or_else(|| auto_batched_max_degree(machine, planes) + 1)
 }
 
-// High-degree iprec 3 fits of the two extreme layouts together
-// (helmholtz-ch4-7d.md). Both constrained optima have zero cubic term.
+// Minimum resolving degree where the per-class iprec 3 wave fit applies
+// (`MachineConstants::iprec3_plane_wave_unit`, `helmholtz-ch4-7d.md`).
 const IPREC3_WAVE_MIN_DEGREE: usize = 41;
-const IPREC3_AVX512: f64 = 20550.616248;
-const IPREC3_NEON: f64 = 7631.312137;
 
 /// Reduce the fitted quadratic separately from the ordinary `[a, b]` unit.
 /// Otherwise a mixed communicator could add a fallback cubic term to a
 /// fit that already accounts for the full cost of waves.
 pub(super) fn iprec3_unit(machine: Machine, named: Option<DiagonalCosts>) -> [f64; 3] {
-    let [a, b] = match (named, machine.backend, MachineClass::of(machine)) {
-        (Some(costs), _, _) => costs.plane_wave,
-        (_, crate::fmm::Backend::Host, MachineClass::Avx512) => return [IPREC3_AVX512, 0.0, 0.0],
-        (_, crate::fmm::Backend::Host, MachineClass::Neon) => return [IPREC3_NEON, 0.0, 0.0],
-        _ => diagonal_costs(machine).plane_wave,
-    };
+    if let Some(costs) = named {
+        return [0.0, costs.plane_wave[0], costs.plane_wave[1]];
+    }
+    if machine.backend == crate::fmm::Backend::Host
+        && let Some(fit) = MachineClass::of(machine).constants().iprec3_plane_wave_unit
+    {
+        return [fit, 0.0, 0.0];
+    }
+    let [a, b] = diagonal_costs(machine).plane_wave;
     [0.0, a, b]
 }
 
@@ -2781,6 +2785,7 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
 
     /// Numerical wave table bytes allocated on this rank, excluding indices,
     /// scratch, evaluation buffers and any separate store entries (CONVENTIONS §3.15).
+    #[doc(hidden)]
     pub fn plane_wave_table_bytes_on_rank(&self) -> usize {
         self.kernel
             .plane_waves
@@ -4081,8 +4086,9 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// and the level's bytes; nothing on the other levels (a level with waves but no V pair takes
     /// none, Helmholtz CH8.5); and the store's bytes after this build (the first of the
     /// tables'; inside the operator's store build, before its eviction). Of the last choice of the
-    /// tables. With shared waves only the leader reports builds and store hits.
-    /// The level bytes include shared values on every rank.
+    /// tables. With shared waves only the leader reports builds, store hits, and level bytes
+    /// (non-leaders report zeros, matching the other per-node table families);
+    /// [`plane_wave_bytes`](Self::plane_wave_bytes) reports logical bytes on every rank.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         &self.kernel.plane_wave_report
     }
@@ -6576,7 +6582,10 @@ mod tests {
             let agreed = std::array::from_fn(|i| fit[i].max(other[i]));
             super::wave_costs(fallback, agreed, p, Some(Precision::Iprec3)).plane_wave
         };
-        assert_eq!(mixed(Isa::Avx512, 45), [super::IPREC3_AVX512, 0.0]);
+        assert_eq!(
+            mixed(Isa::Avx512, 45),
+            [super::super::machine::IPREC3_AVX512, 0.0]
+        );
         assert_eq!(mixed(Isa::Avx512, 150), fallback.plane_wave);
         assert_eq!(mixed(Isa::Neon, 45), fallback.plane_wave);
     }
@@ -6605,7 +6614,7 @@ mod tests {
         assert_eq!(op.plane_wave_precision(2), None);
         assert_eq!(
             op.modelled_wave_costs(2, 45).plane_wave,
-            [super::IPREC3_NEON, 0.0]
+            [super::super::machine::IPREC3_NEON, 0.0]
         );
     }
 
@@ -6621,8 +6630,8 @@ mod tests {
             assert_eq!(price(40, Iprec3), base);
             assert_eq!(price(41, Iprec2), base);
             let expected = match isa {
-                Isa::Neon => [super::IPREC3_NEON, 0.0],
-                Isa::Avx512 => [super::IPREC3_AVX512, 0.0],
+                Isa::Neon => [super::super::machine::IPREC3_NEON, 0.0],
+                Isa::Avx512 => [super::super::machine::IPREC3_AVX512, 0.0],
                 _ => base.plane_wave,
             };
             assert_eq!(

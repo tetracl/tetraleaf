@@ -947,12 +947,13 @@ impl HelmholtzFmmBuilder {
     /// rule's model puts it below the M2L the level would run otherwise, RCR's or, under
     /// [`HelmholtzM2l::Auto`], the exponential M2L's at the level's resolving degree
     /// (`HelmholtzTuning::diagonal_costs`), so with named degrees the default takes no
-    /// level either. The output is deterministic, and on P ranks the one-rank FMM's bit for bit
-    /// where every level runs the same M2L. The node budget (`HelmholtzTuning::diagonal_budget`)
-    /// counts shared conversions and shared source signatures once per node. Private scratch
-    /// and any private signatures must fit each rank's share of the node budget. Changing
-    /// the ranks per node can therefore change which levels use the diagonal form. The default
-    /// also depends on the machine class, as do Batched's crossover and the near rules.
+    /// level either. The output is deterministic, and matches the one-rank and one-vector FMMs
+    /// bit for bit where every level runs the same M2L. The node budget
+    /// (`HelmholtzTuning::diagonal_budget`) counts shared conversions and shared source signatures
+    /// once per node, while signatures and accumulators scale with `vectors`. Private scratch and
+    /// any private signatures must fit each rank's share of the node budget. Changing the ranks
+    /// per node or the vector count can therefore change which levels use the diagonal form. The
+    /// default also depends on the machine class, as do Batched's crossover and the near rules.
     ///
     /// # Panics
     ///

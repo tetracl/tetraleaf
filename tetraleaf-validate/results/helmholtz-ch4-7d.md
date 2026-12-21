@@ -89,3 +89,32 @@ After the case key the columns are iprec, wave degree, form degree, priced
 sources (targets by default), targets, diagonal pairs, residual pairs,
 passing classes, forced wave and form seconds, observed choice (waves 0,
 form 1, RCR 2), predicted wave and form seconds.
+
+## Post-T5 replay (shared wave tables)
+
+After M1.T5 ([CH8.10](helmholtz-ch8-10.md)) enabled per-node wave table
+sharing under `NodeTables::Auto`, multi-rank forced wave times dropped by
+nearly half while single-rank times stayed private. Replaying A4 at the
+M1 gate (`b5d976dc`; Slurm job 694712 on Xeon Gold 6248 and quiet GH200
+Neoverse-V2) gave the following level 4 M2L wall seconds in evaluation two:
+
+| Layout | ε | Predicted waves | Predicted form | Forced waves | Forced form | Machine choice |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 1 × 40 | 1e-7 | 4.0741 | 1.6852 | 2.3090 | 1.7780 | form |
+| 1 × 40 | 1e-8 | 4.4529 | 2.2582 | 2.4688 | 1.7069 | form |
+| 40 × 1 | 1e-7 | 4.0741 | 1.6852 | 9.9976 | 1.3422 | form |
+| 40 × 1 | 1e-8 | 4.4529 | 2.2582 | 10.3411 | 1.7764 | form |
+| 1 × 72 | 1e-7 | 0.8405 | 0.4045 | 0.4797 | 0.4598 | form |
+| 1 × 72 | 1e-8 | 0.9186 | 0.5292 | 0.5091 | 0.5426 | form |
+| 72 × 1 | 1e-7 | 0.8405 | 0.4045 | 3.8581 | 0.5408 | form |
+| 72 × 1 | 1e-8 | 0.9186 | 0.5292 | 3.8013 | 0.6400 | form |
+
+Refitting to these post-T5 forced runs would give 18644.298102 thread-ns on
+AVX-512 (−9.3%) and 7594.678362 thread-ns on NEON (−0.5%), both still at
+b = 0. The diagonal form still wins seven of eight rows, and all eight
+machine runs still select `form` under both the retained constants and the
+post-T5 refit (the 1 × 72, ε = 10⁻⁸ miss narrows to +6.6% / 0.033 s while
+72 × 1 still saves 3.16–3.32 s). The retained calibration constants
+(20550.616248 on AVX-512, 7631.312137 on NEON) are therefore kept unchanged,
+and `m1_wave_choice` verifies both the original calibration table
+([A4](m1/A4)) and this post-T5 replay ([A4-post-t5](m1/A4-post-t5)).

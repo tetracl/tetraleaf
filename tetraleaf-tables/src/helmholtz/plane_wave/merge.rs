@@ -421,7 +421,9 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     }
 
     /// Recreate the local indices over the leader's shared parts. Only the
-    /// leader reports construction or store hits. Every rank sees the level bytes.
+    /// leader reports construction, store hits, and level bytes in [`TableBuild`]
+    /// (non-leaders report zeros, matching the other per-node table families);
+    /// [`PlaneWaveM2l::bytes`] reports logical bytes on every rank.
     ///
     /// # Panics
     /// If the parts do not have the layout of the selected levels.
@@ -445,7 +447,7 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
         let mut nodes = parts.nodes.into_iter();
         let mut angles = parts.angles.into_iter();
         let mut values = parts.values.into_iter();
-        let (mut report, handed) = leader.map_or_else(
+        let (report, handed) = leader.map_or_else(
             || {
                 (
                     TableBuild {
@@ -494,7 +496,6 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
                     source_index: offsets.source_index.clone(),
                     tables,
                 };
-                report.levels[l].bytes = level.bytes();
                 Some(Arc::new(level))
             })
             .collect();
@@ -699,6 +700,7 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
 
     /// The numerical tables and shifts allocated on this rank, excluding
     /// the local indices (CONVENTIONS §3.15).
+    #[doc(hidden)]
     pub fn bytes_on_rank(&self) -> usize {
         self.levels
             .iter()

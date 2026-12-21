@@ -2357,6 +2357,9 @@ pub struct Run {
     pub output: Output<f64>,
     /// The FMM's domain.
     pub domain: Domain,
+    /// Per-level `[built, reused, bytes]` from `HelmholtzReport::plane_wave_table_build`,
+    /// local to this rank.
+    pub plane_wave_table_levels: Vec<[usize; 3]>,
 }
 
 /// One level's diagonal-form scratch over the ranks ([`Row::signature_scratch`]; Helmholtz
@@ -2864,65 +2867,13 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
     let family_tables = family_tables(&fmm, comm);
     let errors = errors(&output, problem, &block, oracle, comm);
     let checksum = reduce_checksum(checksum(&output, block.start), comm);
-    // A5 and A6, after timing. Group C runs a single node and one complex vector.
-    // Interleave each point's two potentials and six gradient components so
-    // concatenating contiguous blocks in rank order restores the input order.
-    // The drift scenario repeats a setting in one process. Number its
-    // outputs in call order on every rank, starting at one.
-    let drift = || {
-        use std::{collections::BTreeMap, ffi::OsString, sync::Mutex};
-        static BUILDS: Mutex<BTreeMap<OsString, usize>> = Mutex::new(BTreeMap::new());
-        let mut prefix = std::env::var_os("M1_DRIFT_EXPORT")?;
-        if prefix.is_empty() || !matches!(case.degrees, Degrees::Tolerance(_)) {
-            return None;
-        }
-        let mut builds = BUILDS.lock().unwrap();
-        let build = builds.entry(prefix.clone()).or_default();
-        *build += 1;
-        prefix.push(format!(".{build}"));
-        Some(prefix)
-    };
-    if let Some(prefix) = std::env::var_os("M1_WAVE_EXPORT").or_else(drift) {
-        use std::io::Write;
-        let export = || -> std::io::Result<()> {
-            let Some(gradient) = output
-                .gradient
-                .as_ref()
-                .filter(|_| output.is_complex() && output.vectors() == 1)
-            else {
-                return Err(std::io::Error::other(
-                    "Export requires one complex output vector with gradients",
-                ));
-            };
-            let create = |kind| {
-                let mut path = prefix.clone();
-                path.push(format!(".{kind}-{rank}"));
-                std::fs::File::create_new(path)
-            };
-            let mut writer = std::io::BufWriter::new(create("bits")?);
-            let n = output.ntargets();
-            for i in 0..n {
-                for j in [i, i + n] {
-                    for value in std::iter::once(&output.potential[j]).chain(&gradient[j]) {
-                        writer.write_all(&value.to_le_bytes())?;
-                    }
-                }
-            }
-            writer.flush()?;
-            let mut counts = create("counts")?;
-            for l in &fmm.report().plane_wave_table_build().levels {
-                writeln!(counts, "{} {} {}", l.built, l.reused, l.bytes)?;
-            }
-            Ok(())
-        };
-        let local = export();
-        if let Err(e) = &local {
-            eprintln!("rank {rank}: Output export failed: {e}");
-        }
-        let mut success = false;
-        comm.all_reduce_into(&local.is_ok(), &mut success, SystemOperation::logical_and());
-        assert!(success, "Output export failed");
-    }
+    let plane_wave_table_levels: Vec<[usize; 3]> = fmm
+        .report()
+        .plane_wave_table_build()
+        .levels
+        .iter()
+        .map(|l| [l.built, l.reused, l.bytes])
+        .collect();
     let mut leaves = 0usize;
     comm.all_reduce_into(&fmm.report().nleaves(), &mut leaves, SystemOperation::sum());
     let local: Vec<usize> = fmm
@@ -3380,6 +3331,7 @@ fn run_output_in<T: SimdScalar + Equivalence + Default, C: CommunicatorCollectiv
         row,
         output,
         domain: *fmm.domain(),
+        plane_wave_table_levels,
     })
 }
 
