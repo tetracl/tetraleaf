@@ -171,7 +171,7 @@ struct Run {
     rcr_built: u64,
     rcr_reused: u64,
     rcr_block_levels: usize,
-    /// Wave constructions and logical bytes per level.
+    /// Wave constructions and reported `TableBuild` bytes per level (zeros on non-leaders under `PerNode`).
     waves: Vec<(usize, usize)>,
     wave_on_rank: usize,
     wave_store: Option<usize>,

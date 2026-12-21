@@ -4086,8 +4086,9 @@ impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// and the level's bytes; nothing on the other levels (a level with waves but no V pair takes
     /// none, Helmholtz CH8.5); and the store's bytes after this build (the first of the
     /// tables'; inside the operator's store build, before its eviction). Of the last choice of the
-    /// tables. With shared waves only the leader reports builds and store hits.
-    /// The level bytes include shared values on every rank.
+    /// tables. With shared waves only the leader reports builds, store hits, and level bytes
+    /// (non-leaders report zeros, matching the other per-node table families);
+    /// [`plane_wave_bytes`](Self::plane_wave_bytes) reports logical bytes on every rank.
     pub fn plane_wave_table_build(&self) -> &TableBuild {
         &self.kernel.plane_wave_report
     }
