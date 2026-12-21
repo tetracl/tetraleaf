@@ -200,17 +200,22 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
                 .m2l_plane_wave_min_degree(0)
         });
     // Under `NodeTables::Auto` (`PerNode` on multi-rank nodes), only the node leader reports
-    // non-zero `LevelBuild::bytes`; sum across ranks so `built` checks whether any rank built
-    // wave tables on level `l`.
-    let built = |fmm: &HelmholtzFmm<'_, f64>, l: usize| {
-        let local = fmm
-            .report()
-            .operator()
-            .plane_wave_table_build()
-            .levels
-            .get(l)
-            .map_or(0, |b| b.bytes as u64);
-        sum(local) > 0
+    // non-zero `LevelBuild::bytes`; reduce all levels unconditionally across ranks before any
+    // short-circuiting predicate so every rank executes the same collective.
+    let built_levels = |fmm: &HelmholtzFmm<'_, f64>, nlevels: usize| {
+        let local: Vec<u64> = (0..nlevels)
+            .map(|l| {
+                fmm.report()
+                    .operator()
+                    .plane_wave_table_build()
+                    .levels
+                    .get(l)
+                    .map_or(0, |b| b.bytes as u64)
+            })
+            .collect();
+        let mut max_bytes = vec![0u64; nlevels];
+        comm.all_reduce_into(&local[..], &mut max_bytes[..], SystemOperation::max());
+        max_bytes.into_iter().map(|b| b > 0).collect::<Vec<_>>()
     };
     let (off, output_off) = run(&base, inputs, kind, comm);
     let nlevels = off.nlevels();
@@ -225,7 +230,7 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     let pairs_off: Vec<u64> = (0..nlevels)
         .map(|l| sum(off.plan().level(l).v().len() as u64))
         .collect();
-    let built_off: Vec<bool> = (0..nlevels).map(|l| built(&off, l)).collect();
+    let built_off = built_levels(&off, nlevels);
     drop(off);
     let errors_off = errors(scenario, inputs, &output_off, 0, comm);
 
@@ -253,7 +258,8 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
         emptied.contains(&true),
         "{what}: no level emptied (V pairs {pairs_off:?} → {pairs:?}, M2L {m2l:?})"
     );
-    let ok = (0..nlevels).all(|l| !emptied[l] || (built_off[l] && !built(&fmm, l)));
+    let built_on = built_levels(&fmm, nlevels);
+    let ok = (0..nlevels).all(|l| !emptied[l] || (built_off[l] && !built_on[l]));
     assert!(
         everywhere(ok, comm),
         "{what}: waves' tables on an emptied level, or none without the rule ({emptied:?})"
@@ -279,7 +285,8 @@ fn check_v_free_after_plan(scenario: &Scenario, comm: &SimpleCommunicator) {
     );
     let hook = on.clone().tune(|t| t.m2l_tables_everywhere(true));
     let (hooked, everywhere_output) = run(&hook, inputs, kind, comm);
-    let ok = (0..nlevels).all(|l| !emptied[l] || built(&hooked, l));
+    let built_hooked = built_levels(&hooked, nlevels);
+    let ok = (0..nlevels).all(|l| !emptied[l] || built_hooked[l]);
     assert!(everywhere(ok, comm), "{what}: the hook left the waves out");
     // The hook counts every level's waves: the assignment it weighs is the same, and the counts
     // a report asks for later are its counts.

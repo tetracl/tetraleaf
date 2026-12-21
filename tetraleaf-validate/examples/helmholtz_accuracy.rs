@@ -2788,7 +2788,7 @@ fn main() {
                                                 let rank = world.rank();
                                                 let local = export_run(&prefix, rank, &completed);
                                                 if let Err(error) = &local {
-                                                    eprintln!(
+                                                    log_line!(
                                                         "rank {rank}: Output export failed: {error}"
                                                     );
                                                 }

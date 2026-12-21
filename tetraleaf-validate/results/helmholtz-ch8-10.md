@@ -49,12 +49,12 @@ levels (for example, W3 level 4 held 41,717,040 logical bytes per copy).
 ## Results
 
 Level 4 outgoing wave thread-ms per distinct source (maximum waves seconds ×
-threads × 1,000 / maximum rank-local sources including ghosts), comparing
-private → shared (`1f8d1c59`), the final replay after review fixes
-(`0f81dd45`), and the discarded first prototype that resolved shared window
-slices inside inner coefficient loops:
+threads × 1,000 / maximum rank-local sources including ghosts) from PR #463
+(merged in `09e448fc`), comparing private → shared (initial and final replays)
+and the discarded first prototype that resolved shared window slices inside
+inner coefficient loops:
 
-| Ranks × threads | W3 10⁻⁸ (`1f8d1c59`) | W1 10⁻⁶ (`1f8d1c59`) | W1 10⁻⁸ (`1f8d1c59`) | Final ratios (`0f81dd45`) | Discarded prototype |
+| Ranks × threads | W3 10⁻⁸ (initial) | W1 10⁻⁶ (initial) | W1 10⁻⁸ (initial) | Final ratios (`#463`) | Discarded prototype |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 1 × 40 | 7.950 → 7.850 (0.987×) | 5.608 → 5.773 (1.029×) | 8.514 → 8.727 (1.025×) | 0.958, 0.934, 0.926 | 2.609, 2.555, 2.728 |
 | 2 × 20 | 8.670 → 8.318 (0.959×) | 5.609 → 5.849 (1.043×) | 8.121 → 8.417 (1.036×) | 1.001, 0.967, 1.017 | 2.522, 2.601, 2.620 |
@@ -75,8 +75,8 @@ ratios (defaults / waves / form) were 0.992 / 1.008 / 0.989 on AVX-512 and
 
 The M1 gate live replay at `b5d976dc` (Slurm job 694703 on Xeon Gold 6248 and
 quiet GH200 Neoverse-V2) reproduced all 24 shared layouts bit for bit against
-[A5-bits](m1/A5-bits) with one wave-table copy per node at level 4. Post-T5
-A4 selection replays at both `0f81dd45` and `b5d976dc` are recorded in
+[A5-bits](m1/A5-bits) with one wave-table copy per node at level 4. The M1
+gate post-T5 A4 selection replay at `b5d976dc` is recorded in
 [helmholtz-ch4-7d.md](helmholtz-ch4-7d.md).
 
 ## Reproduction

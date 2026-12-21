@@ -421,7 +421,9 @@ impl<T: RealScalar> PlaneWaveM2l<T> {
     }
 
     /// Recreate the local indices over the leader's shared parts. Only the
-    /// leader reports construction or store hits. Every rank sees the level bytes.
+    /// leader reports construction, store hits, and level bytes in [`TableBuild`]
+    /// (non-leaders report zeros, matching the other per-node table families);
+    /// [`PlaneWaveM2l::bytes`] reports logical bytes on every rank.
     ///
     /// # Panics
     /// If the parts do not have the layout of the selected levels.

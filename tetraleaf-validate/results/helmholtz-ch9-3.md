@@ -55,7 +55,7 @@ other cases keep the default 8 GiB budget.
 
 Baseline (`main`) is `aabe0f52` with the harness overlaid; `trial` is the
 dropped diagonal ring-grouping prototype; `final`/`batch` is the adopted
-paired-wave implementation (`1d901eaa`, merged in `#469`). `Single` is the
+paired-wave implementation (merged in `#469`, `507c4768`). `Single` is the
 component-wise median of the eight separate one-vector runs. `Out` is wall
 seconds on the slowest rank summed over levels; `Merge`, `Child`, `In`,
 `S→F`, `Products`, and `F→R` are worker-seconds summed over levels.

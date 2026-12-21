@@ -44,10 +44,11 @@
 //! reference, load each target's two output columns of a vector as complex values, let the
 //! reference operator add its terms to them, and store them back; L2P is
 //! [`Densities::l2p`]'s. For a fixed per-level M2L strategy, every operator gives each charge
-//! vector bit-for-bit the one-vector operator, and adds (+=); under [`HelmholtzDiagonal::Auto`],
-//! increasing `vectors` increases signature and accumulator scratch against `diagonal_budget`
-//! and can move a level off the diagonal form. None applies 1/(4π) or the leaf radius (the
-//! output pass does, CONVENTIONS §3.13).
+//! vector bit-for-bit the one-vector operator, and adds (+=); when the diagonal form is
+//! enabled ([`HelmholtzDiagonal::Auto`], [`HelmholtzDiagonal::Rule`], or
+//! [`HelmholtzDiagonal::Tolerance`]) with a finite `diagonal_budget`, increasing `vectors`
+//! increases signature and accumulator scratch and can move a level off the diagonal form.
+//! None applies 1/(4π) or the leaf radius (the output pass does, CONVENTIONS §3.13).
 //!
 //! # Dipoles
 //!

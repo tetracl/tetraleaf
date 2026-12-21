@@ -1325,7 +1325,19 @@ mod tests {
         let mut sums = vec![0.0; 2 * t.sum_len()];
         assert!(
             catch_unwind(AssertUnwindSafe(|| {
+                t.waves_from_modes_pair(&modes[..t.mode_len()], &mut vec![0.0; 4 * w])
+            }))
+            .is_err()
+        );
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
                 t.waves_from_modes_pair(&modes, &mut vec![0.0; 2 * w])
+            }))
+            .is_err()
+        );
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                t.sums_from_waves_pair(&waves[..w], &mut vec![0.0; 2 * t.sum_len()])
             }))
             .is_err()
         );
@@ -1351,12 +1363,55 @@ mod tests {
             );
         }
 
-        // Halved Yukawa grids are rejected by sums_from_waves_pair (the caller uses sums_from_waves).
+        // Also check f32 bit parity.
+        let t32 = PlaneWaveLevel::<f32>::new(k, 8, &q);
+        let modes32: Vec<f32> = (0..2 * t32.mode_len()).map(|i| (i as f32).sin()).collect();
+        let w32 = t32.wave_len();
+        let mut waves32 = vec![0.0f32; 4 * w32];
+        let mut sums32 = vec![0.0f32; 2 * t32.sum_len()];
+        t32.waves_from_modes_pair(&modes32, &mut waves32);
+        t32.sums_from_waves_pair(&waves32[..2 * w32], &mut sums32);
+        let bits32 = |x: &[f32]| x.iter().map(|y| y.to_bits()).collect::<Vec<_>>();
+        for v in 0..2 {
+            let mut one = vec![0.0f32; 2 * w32];
+            let (up, down) = one.split_at_mut(w32);
+            t32.waves_from_modes(
+                &modes32[v * t32.mode_len()..(v + 1) * t32.mode_len()],
+                up,
+                down,
+            );
+            assert_eq!(
+                bits32(&one),
+                bits32(&waves32[2 * v * w32..2 * (v + 1) * w32])
+            );
+            let mut reference = vec![0.0f32; t32.sum_len()];
+            t32.sums_from_waves(&waves32[v * w32..(v + 1) * w32], &mut reference);
+            assert_eq!(
+                bits32(&reference),
+                bits32(&sums32[v * t32.sum_len()..(v + 1) * t32.sum_len()])
+            );
+        }
+
+        // Halved Yukawa grids support waves_from_modes_pair bit for bit and are rejected by
+        // sums_from_waves_pair (the caller uses sums_from_waves).
         let ky = Complex::new(0.0, 2.0);
         let qy = Quadrature::new(2.0 * ky, Precision::Iprec2).unwrap();
         let ty = PlaneWaveLevel::<f64>::halved(ky, 10, &qy);
         assert!(ty.is_halved());
         let wy = ty.wave_len();
+        let modes_y = values(2 * ty.mode_len());
+        let mut waves_y = vec![0.0; 4 * wy];
+        ty.waves_from_modes_pair(&modes_y, &mut waves_y);
+        for v in 0..2 {
+            let mut one = vec![0.0; 2 * wy];
+            let (up, down) = one.split_at_mut(wy);
+            ty.waves_from_modes(
+                &modes_y[v * ty.mode_len()..(v + 1) * ty.mode_len()],
+                up,
+                down,
+            );
+            assert_eq!(bits(&one), bits(&waves_y[2 * v * wy..2 * (v + 1) * wy]));
+        }
         assert!(
             catch_unwind(AssertUnwindSafe(|| {
                 ty.sums_from_waves_pair(&vec![0.0; 2 * wy], &mut vec![0.0; 2 * ty.sum_len()])

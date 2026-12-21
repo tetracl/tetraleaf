@@ -159,8 +159,9 @@ The named test always reads the saved AVX-512 input file at runtime,
 checks the level 7 wave count and compares both pairs of excesses
 with the values printed above. It also checks the external rows
 whenever `M1_RESULTS` is set. The command above also runs
-`complex_floor_live`, which requires the external file and checks the
-two excesses at each ε against the report exactly. The axial and
+`complex_floor_live`, which requires the external file, checks both
+excess subtractions exactly, and compares each excess against the report
+within `1e-15` so both `opt-level 1` and release builds pass. The axial and
 corner tests always evaluate the current rule against the direct sum.
 
 To repeat the quadrature trials, use disposable source copies and keep

@@ -70,6 +70,11 @@ fn comparison_controls() {
     assert!(!historical(r##"let s = r#"// 2026-01-12"#;"##));
     assert!(historical("let x = 1; // took 1.2 ms"));
     assert!(historical("let x = 1; // 2026-01-12"));
+    assert!(historical("let x = /*foo*/ 1; //1.2 ms"));
+    assert!(!historical("let x = /* 10 */ f(); // s is the scale"));
+    assert!(!historical("/* x */ // Calibration: 1.2 ms"));
+    assert!(!historical("/* outer /* inner */"));
+    assert!(historical("/* outer /* 1.2 ms */"));
     assert!(!historical_lines("/* header\n * took 1.2 ms\n */").is_empty());
     assert!(historical_lines("let s = \"/*\n2026-01-12\n*/\";").is_empty());
     // G16: --release on Cascade Lake shifts complex_floor excesses by ~3.8e-18 against opt-level 1.
@@ -1686,12 +1691,12 @@ fn historical_lines(text: &str) -> Vec<(usize, String)> {
     for (index, line) in text.lines().enumerate() {
         let bytes = line.as_bytes();
         let mut i = 0;
-        let mut comment = String::new();
+        let mut fragments: Vec<&str> = Vec::new();
         while i < bytes.len() {
             match state {
                 State::Code => {
                     if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-                        comment.push_str(&line[i + 2..]);
+                        fragments.push(&line[i + 2..]);
                         break;
                     }
                     if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
@@ -1770,32 +1775,38 @@ fn historical_lines(text: &str) -> Vec<(usize, String)> {
                 }
                 State::BlockComment(depth) => {
                     let start = i;
+                    let mut matched = false;
                     while i < bytes.len() {
                         if bytes[i] == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
-                            comment.push_str(&line[start..i]);
+                            fragments.push(&line[start..i]);
                             state = State::BlockComment(depth + 1);
                             i += 2;
+                            matched = true;
                             break;
                         }
                         if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-                            comment.push_str(&line[start..i]);
+                            fragments.push(&line[start..i]);
                             state = if depth == 1 {
                                 State::Code
                             } else {
                                 State::BlockComment(depth - 1)
                             };
                             i += 2;
+                            matched = true;
                             break;
                         }
                         i += 1;
                     }
-                    if i == bytes.len() && matches!(state, State::BlockComment(_)) {
-                        comment.push_str(&line[start..]);
+                    if !matched {
+                        fragments.push(&line[start..]);
                     }
                 }
             }
         }
-        if !comment.is_empty() && historical_comment(&comment) {
+        if fragments
+            .iter()
+            .any(|f| !f.is_empty() && historical_comment(f))
+        {
             bad.push((index + 1, line.to_owned()));
         }
     }
