@@ -2174,8 +2174,9 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
     /// Whether the RCR tables built by the operator's settings stay within `T`'s range (Helmholtz
     /// CH2.3b, CH7.7; `tetraleaf_tables::helmholtz::range`), before any table is built: M2M and
-    /// L2L on level pairs where translations are built (not pruned, and from the first far level
-    /// unless [`with_m2l_tables_everywhere`](Self::with_m2l_tables_everywhere) is set), and the
+    /// L2L on level pairs where translations are built (unpruned levels from the first far level
+    /// down, or every level pair including pruned ones when
+    /// [`with_translations_everywhere`](Self::with_translations_everywhere) is set), and the
     /// coaxial M2L tables on every level `l >= 2` that builds them (matrix M2L levels `Dense`,
     /// `Classes`, and `Batched`, plus unpruned, non-v-free RCR levels that the diagonal form does
     /// not cover across all 34 classes, or every level `l >= 2` under
@@ -7079,12 +7080,15 @@ mod tests {
         let everywhere = rcr_vfree.with_m2l_tables_everywhere(true);
         assert_eq!(masks(&everywhere).1, vec![false, false, true]);
 
-        // Pruned and above-first-far translation pairs leave the translation mask.
+        // Pruned and above-first-far translation pairs leave the translation mask;
+        // `with_translations_everywhere(true)` restores every level pair.
         let trans_op =
             HelmholtzOperator::<f32>::unbuilt(k_low, d_low, &domain, &[0, 0, 6, 6, 6], false, 8, 0)
                 .unwrap()
                 .with_pruned_levels(2)
                 .with_first_far_level(3);
         assert_eq!(masks(&trans_op).0, vec![false, false, false, true, true]);
+        let trans_everywhere = trans_op.with_translations_everywhere(true);
+        assert_eq!(masks(&trans_everywhere).0, vec![true; 5]);
     }
 }

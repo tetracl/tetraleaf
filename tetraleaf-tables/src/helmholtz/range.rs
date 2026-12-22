@@ -244,7 +244,8 @@ pub fn check_for(
 ///
 /// # Panics
 ///
-/// If `translation_levels` or `m2l_levels` does not have one entry per level.
+/// If `translation_levels` or `m2l_levels` does not have one entry per level, or if `parts.map`
+/// does not return one result per scheduled part.
 pub fn check_for_masked(
     width: Width,
     k_root: Complex<f64>,
@@ -338,6 +339,7 @@ pub fn check_for_masked(
             m2l_distance_in_range_f32(k_hat(level), dists[dist_idx], q)
         }
     });
+    assert_eq!(ok.len(), tasks.len(), "the map gives one result per part");
     for (task, passed) in tasks.into_iter().zip(ok) {
         if !passed {
             return match task {
@@ -421,6 +423,10 @@ pub fn m2l_in_range_for(width: Width, k_hat: Complex<f64>, degree: usize) -> boo
 
 /// As [`m2l_in_range_for`], running the 15 distance checks for [`Width::F32`] in parallel across
 /// `parts`.
+///
+/// # Panics
+///
+/// If `parts.map` does not return one result per distance.
 pub fn m2l_in_range_for_on(
     width: Width,
     k_hat: Complex<f64>,
@@ -431,12 +437,11 @@ pub fn m2l_in_range_for_on(
         return m2l_in_range(k_hat, degree);
     }
     let dists = distances();
-    parts
-        .map(dists.len(), &|i| {
-            m2l_distance_in_range_f32(k_hat, dists[i], degree)
-        })
-        .into_iter()
-        .all(|ok| ok)
+    let ok = parts.map(dists.len(), &|i| {
+        m2l_distance_in_range_f32(k_hat, dists[i], degree)
+    });
+    assert_eq!(ok.len(), dists.len(), "the map gives one result per part");
+    ok.into_iter().all(|ok| ok)
 }
 
 /// Whether one coaxial M2L table at distance `t` fits in `f32` (and `f64`).
