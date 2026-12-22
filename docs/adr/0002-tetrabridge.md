@@ -1,6 +1,6 @@
 # ADR-0002: Accept Tetrabridge contexts and borrowed GPU buffers in tetraleaf-kernels
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-22
 Decision issue: #482
 Raised by: Tetrabridge interoperability design
@@ -55,4 +55,6 @@ Choose option 2. Keep Device::open and the existing owner checks for internal bu
 
 ## Decision
 
-Awaiting the maintainer's decision.
+> "I accept option 2 of the Tetrabridge ADR."
+>
+> — Maintainer, 2026-12-22 (said to the agent in a session). Option 2 applied.

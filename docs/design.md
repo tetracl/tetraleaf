@@ -213,3 +213,84 @@ Both M1 open questions are closed empirically (ADR-0001):
   [CH4.0l](../tetraleaf-validate/results/helmholtz-ch4-0l.md)).
 
 See the [decision index](adr/README.md) for amendments.
+
+## 10. Borrowed GPU contexts and buffer ranges (ADR-0002)
+
+### Purpose
+
+Allow [tetraleaf-kernels](../tetraleaf-kernels/src/lib.rs) to attach to a
+caller-supplied Tetrabridge GPU context and run validated movement kernels
+directly on borrowed device buffer ranges without staging through host memory,
+while preserving internal allocations, ownership checks and independent kernel
+implementations. See [device-path.md](design/device-path.md) §§3–4 for
+compatible binding and residency rules.
+
+### Interface
+
+Behind an optional Cargo feature in `tetraleaf-kernels` (off by default, so
+default builds and [tetraleaf-exec](../tetraleaf-exec/src/lib.rs) remain free
+of both CubeCL and Tetrabridge dependencies), add an opt-in context
+constructor on [`Device`](../tetraleaf-kernels/src/device.rs) and a checked
+borrowed-buffer gather entry point in
+[`movement`](../tetraleaf-kernels/src/movement.rs):
+
+```rust
+impl Device {
+    pub fn from_context(context: &Context) -> Result<Self, KernelError>;
+}
+
+pub fn gather_columns_borrowed<T: DeviceElement>(
+    device: &mut Device,
+    n: usize,
+    x: BufferView<T>,
+    indices: IndexSlice<'_>,
+    y: BufferViewMut<T>,
+) -> Result<(), KernelError>;
+```
+
+The optional Cargo feature and checked gather entry point follow the
+Tetrabridge M1 interface contract (`&Context`, `BufferView<T>`, an internal
+validated `IndexSlice`, and `BufferViewMut<T>`).
+[`Device::open`](../tetraleaf-kernels/src/device.rs), internal `check_owner`
+checks on [`DeviceBuffer`](../tetraleaf-kernels/src/buffer.rs) and
+[`DeviceSlice`](../tetraleaf-kernels/src/buffer.rs), precision refusal,
+[`Counters`](../tetraleaf-kernels/src/device.rs), and the CubeCL-free
+`tetraleaf-exec` public API remain unchanged.
+
+### Behaviour and invariants
+
+- **Dependency isolation and single CubeCL runtime:** Default workspace builds
+  and `tetraleaf-exec` carry 0 CubeCL and 0 Tetrabridge dependencies. Enabling
+  the optional adapter feature in `tetraleaf-kernels` shares a single CubeCL
+  runtime version (1 version across the workspace dependency graph) with
+  Tetrabridge.
+- **Pre-launch validation:** Before launching a movement kernel on borrowed
+  ranges, `tetraleaf-kernels` checks that each borrowed buffer belongs to a
+  compatible context matching `device`, rejects foreign contexts, rejects
+  writes that overlap the read range on the same underlying allocation, checks
+  all offsets, lengths and index bounds against overflow before `u32`
+  conversion (at most `MAX_ELEMENTS = 2³¹ − 1` elements), and enforces device
+  precision refusal (`UnsupportedPrecision` for f64 on Metal). Every rejected
+  call launches 0 kernels, leaves `Counters::launches` unchanged, and leaves
+  the output buffer untouched.
+- **Empty and offset ranges:** Empty ranges succeed with 0 kernel launches and
+  leave output buffers untouched. Nonzero element offsets are forwarded as
+  kernel offsets without modifying elements outside the borrowed range.
+- **Verification cases:** On both Metal and CUDA, verify:
+  - rejection before launch (0 launches, output untouched) for a foreign
+    context and for overlapping read/write ranges;
+  - overflow rejection before `u32` conversion (0 launches);
+  - empty ranges (0 launches, surrounding output untouched);
+  - gathering an exact reverse permutation over a borrowed range at element
+    offset `3` and length `17`, matching every gathered element bit for bit
+    while preserving surrounding sentinel elements equal to `777` unchanged;
+  - zero adapter host transfers (`Counters::uploads == 0` and
+    `Counters::downloads == 0` during the borrowed gather) against the
+    Tetrabridge M2 fixture with a standalone producer.
+
+### Out of scope
+
+Replacing `DeviceBuffer` or unifying allocators across crates, full FMM device
+residency on borrowed buffers (deferred to a later ADR), changes to §3 or
+[CONVENTIONS](CONVENTIONS.md), Laplace output-gather f64 scaling changes,
+Helmholtz source-store upload changes, or coupling to Tetraloma M26.

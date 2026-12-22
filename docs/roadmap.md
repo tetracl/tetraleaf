@@ -32,3 +32,30 @@ relaxed accuracy bounds or changes to the historical milestone records.
 Runs: GH200 for NEON and CUDA, Slurm for AVX-512 and distributed runs up
 to 4 nodes, x86 CUDA and Mac Metal for correctness only. The gate replays
 the [verification set](plans/M1.md#verification-set).
+
+## M2: Accept Tetrabridge contexts and borrowed GPU buffers (ADR-0002)
+
+Depends on: none
+
+Design: 3, 7, 10
+
+Acceptance:
+
+- Default builds of `tetraleaf-exec` depend on 0 CubeCL and 0 Tetrabridge crates, and enabling the optional adapter feature in `tetraleaf-kernels` resolves exactly 1 CubeCL version across the workspace dependency graph.
+- `Device::from_context(&Context)` attaches to a valid Tetrabridge context on Metal and CUDA and enforces precision refusal (`UnsupportedPrecision` for f64 on Metal) while preserving `Device::open`, internal `DeviceBuffer` `check_owner` rejection, and `Counters` accounting.
+- Calling the checked borrowed gather entry point with a `BufferView<T>` or `BufferViewMut<T>` from a foreign context returns an error before launch with `Counters::launches` increased by 0 and the output buffer unchanged on Metal and CUDA.
+- Calling the checked borrowed gather entry point with overlapping input and output ranges on the same underlying allocation returns an error before launch with `Counters::launches` increased by 0 and the output buffer unchanged on Metal and CUDA.
+- Passing borrowed range offsets or lengths exceeding `MAX_ELEMENTS` (`2³¹ − 1`) is rejected before `u32` conversion with `Counters::launches` increased by 0 on Metal and CUDA.
+- Calling the checked borrowed gather entry point with empty ranges succeeds with `Counters::launches` increased by 0 and leaves surrounding output elements unchanged on Metal and CUDA.
+- On Metal and CUDA, gathering an exact reverse permutation over a borrowed range at element offset 3 and length 17 reproduces every gathered element bit for bit while preserving every surrounding sentinel element equal to 777 unchanged.
+- Running the checked borrowed gather against the Tetrabridge M2 fixture with a standalone producer records `Counters::uploads == 0` and `Counters::downloads == 0` on the adapter device on Metal and CUDA.
+
+Out of scope: replacing `DeviceBuffer` or unifying allocators across crates,
+full FMM device residency on borrowed buffers (deferred to a later ADR),
+Laplace output-gather or Helmholtz source-store numerical path changes,
+changes to §3 conventions, or coupling to Tetraloma M26.
+
+Runs: Mac Metal and CUDA hardware (GH200 or x86 CUDA) for correctness and
+zero-transfer counter checks against the Tetrabridge M1 interface and M2
+fixture with a standalone producer; CI type-checks host and feature-gated
+builds.
