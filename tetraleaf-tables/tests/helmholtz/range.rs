@@ -17,9 +17,11 @@ use tetraleaf_math::{Complex, Layout};
 use tetraleaf_tables::geometry::{M2L_OFFSET_COUNT, OCTANT_COUNT, m2l_offsets};
 use tetraleaf_tables::helmholtz::HelmholtzTables;
 use tetraleaf_tables::helmholtz::range::{
-    RangeError, RangeLimit, Width, check, check_for, m2l_in_range, m2l_in_range_for, m2l_limit,
-    translation_limit, translations_in_range, translations_in_range_for,
+    RangeError, RangeLimit, Width, check, check_for, check_for_masked, m2l_in_range,
+    m2l_in_range_for, m2l_in_range_for_on, m2l_limit, translation_limit, translations_in_range,
+    translations_in_range_for,
 };
+use tetraleaf_tables::parts::Parts;
 
 use super::input;
 
@@ -313,4 +315,98 @@ fn the_f32_translations_at_their_limit() {
         120,
         120
     ));
+}
+
+struct ScopedParts;
+
+impl Parts for ScopedParts {
+    fn map<R: Send>(&self, n: usize, f: &(dyn Fn(usize) -> R + Sync)) -> Vec<R> {
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..n).map(|i| scope.spawn(move || f(i))).collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        })
+    }
+}
+
+/// `check_for_masked` skips unbuilt translation pairs and M2L levels and produces identical
+/// errors under serial and parallel `Parts` (#480).
+#[test]
+fn masked_range_check_skips_unbuilt_levels_and_matches_in_parallel() {
+    // Translation overflow at level 3 (Yukawa κD = 10⁻⁸) and M2L overflow at level 2 (f32 q = 18).
+    let k_trans = Complex::new(0.0, 1e-8);
+    let trans_limit = translation_limit(k_trans * 0.5_f64.powi(4), 1000).unwrap();
+    let deg_trans = [0, 0, 6, trans_limit + 1, 6];
+    let err_serial = check_for_masked(
+        Width::F64,
+        k_trans,
+        &deg_trans,
+        &[true; 5],
+        &[false; 5],
+        &Serial,
+    )
+    .unwrap_err();
+    let err_par = check_for_masked(
+        Width::F64,
+        k_trans,
+        &deg_trans,
+        &[true; 5],
+        &[false; 5],
+        &ScopedParts,
+    )
+    .unwrap_err();
+    assert_eq!(err_serial, err_par);
+    assert_eq!(err_serial.level, 3);
+    assert_eq!(err_serial.limit, RangeLimit::Translations);
+    // Skipping level 3's translation mask accepts the degrees.
+    assert!(
+        check_for_masked(
+            Width::F64,
+            k_trans,
+            &deg_trans,
+            &[true, true, true, false, false],
+            &[false; 5],
+            &ScopedParts,
+        )
+        .is_ok()
+    );
+
+    // f32 M2L overflow at level 2 (k̂₂ = 0.3, q = 18): parallel check matches serial and skipping
+    // the M2L mask accepts it.
+    let k_m2l = Complex::new(1.2, 0.0);
+    let k_lvl = k_m2l * 0.25;
+    assert!(m2l_in_range_for_on(Width::F32, k_lvl, 17, &ScopedParts));
+    assert!(!m2l_in_range_for_on(Width::F32, k_lvl, 18, &ScopedParts));
+    let err_s = check_for_masked(
+        Width::F32,
+        k_m2l,
+        &[0, 0, 18],
+        &[true; 3],
+        &[false, false, true],
+        &Serial,
+    )
+    .unwrap_err();
+    let err_p = check_for_masked(
+        Width::F32,
+        k_m2l,
+        &[0, 0, 18],
+        &[true; 3],
+        &[false, false, true],
+        &ScopedParts,
+    )
+    .unwrap_err();
+    assert_eq!(err_s, err_p);
+    assert_eq!(err_s.level, 2);
+    assert_eq!(err_s.limit, RangeLimit::M2l);
+    assert_eq!(err_s.max_degree, Some(17));
+    assert!(
+        check_for_masked(
+            Width::F32,
+            k_m2l,
+            &[0, 0, 18],
+            &[true; 3],
+            &[false; 3],
+            &ScopedParts,
+        )
+        .is_ok()
+    );
 }
