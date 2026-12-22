@@ -340,6 +340,18 @@ pub mod p2p {
 `leaf::{p2m, l2p, p2l, m2p}` and `rotation::m2l_rotation` follow the same pattern
 (Sections 6.3 and 6.6).
 
+**Tetrabridge context attachment and borrowed ranges (ADR-0002):** Behind an optional
+adapter feature in `tetraleaf-kernels` (off by default, keeping `tetraleaf-exec` free of
+CubeCL and Tetrabridge), `Device` adds an opt-in `Device::from_context(&Context)`
+constructor alongside `Device::open`, and `movement` adds a checked gather entry point
+accepting a borrowed `BufferView<T>`, an internal validated `IndexSlice`, and a borrowed
+`BufferViewMut<T>`. `Device::open`, internal `check_owner` checks on `DeviceBuffer` and
+`DeviceSlice`, precision refusal, `Counters`, and the CubeCL-free `tetraleaf-exec` API
+remain unchanged. Before launching a borrowed gather, the wrapper checks context
+compatibility (rejecting foreign contexts), rejects overlapping read/write ranges on the
+same underlying allocation, and rejects offset or length overflow before `u32` conversion
+(bounded by `MAX_ELEMENTS = 2³¹ − 1`); any rejected or empty call launches 0 kernels.
+
 ### 3.2 Generic over the runtime, or chosen at run time
 
 | | `R: Runtime` threaded through `tetraleaf-exec` | A run-time value |
@@ -445,6 +457,7 @@ path compiles to what it is today.
 | | `cpu` | `cubecl/cpu` (the CubeCL CPU runtime and its `tracel-llvm` bundle) |
 | | `metal` | `cubecl/metal` (= `wgpu-msl`, F4) |
 | | `cuda` | `cubecl/cuda`; type-checked only |
+| | optional Tetrabridge adapter (ADR-0002) | `Device::from_context(&Context)` and borrowed-range movement binding, sharing 1 CubeCL runtime version; off by default and never exposed by `tetraleaf-exec` |
 | `tetraleaf-exec` | `gpu` | `dep:tetraleaf-kernels`, `Backend` support, `DeviceOperator` |
 | | `cpu`, `metal`, `cuda` | `gpu` plus the matching `tetraleaf-kernels` feature |
 | `tetraleaf-validate` | `gpu`, `cpu`, `metal`, `cuda` | passed through to `tetraleaf-exec`; the device rows of the examples |
@@ -522,6 +535,18 @@ does not change.
 **Per build**: the source store and target input ((4 N_s + 3 N_t) s, 2 calls), the index
 arena and the geometry (2 calls), the tables (one call per family: 1–3). About 7 calls;
 the bytes are those of the table above.
+
+**Borrowed GPU ranges (ADR-0002):** A caller attaching an existing Tetrabridge GPU context
+via `Device::from_context(&Context)` may invoke the checked movement gather directly on
+already-resident `BufferView<T>` and `BufferViewMut<T>` ranges without copying through host
+memory (`Counters::uploads == 0` and `Counters::downloads == 0` on the adapter device for
+the borrowed gather). Compatible underlying handles are bound with nonzero element offsets
+passed as scalar kernel arguments (preserving F6 binding alignment on wgpu/Metal and checked
+against overflow before `u32` conversion), while internal `DeviceBuffer` storage, owner
+checks and memory budgets remain separate. Foreign contexts and overlapping read/write
+ranges are rejected before launch with 0 launches recorded. Full FMM residency on borrowed
+buffers (including Laplace output-gather f64 scaling and Helmholtz source-store uploads)
+remains outside this path and is deferred to a later ADR.
 
 ### 4.2 Every host-side write of the `Evaluator` outside operator calls
 
