@@ -237,7 +237,7 @@ pub fn check_for(
 
 /// As [`check_for`], but checks translations only on levels where `translation_levels[l]` is
 /// true and coaxial M2L tables only on levels where `m2l_levels[l]` is true, running the
-/// `Width::F32` table checks in parallel across `parts` (#480).
+/// `Width::F32` table checks in parallel across `parts`.
 ///
 /// The returned error is deterministic and matches the sequential scan order: ascending level
 /// index `l`, translations before M2L on the same level.
@@ -390,7 +390,7 @@ pub fn translations_in_range_for(
     let (q, p) = (parent_degree, child_degree);
     // `rcr::l2l_table(q, p, &child)` is `rcr::m2m_table(p, q, &child).reversed()` (same entry
     // magnitudes up to sign), scaled by 0.5 * power_ratio, so checking M2M alone covers both M2M
-    // and L2L without building the table twice (#480).
+    // and L2L without building the table twice.
     let m2m = rcr::m2m_table(p, q, &child);
     let part = |e: Complex<f64>, factor: f64| e.re.abs().max(e.im.abs()) * factor;
     for m in 0..=p.min(q) {
@@ -420,18 +420,15 @@ pub fn m2l_in_range_for(width: Width, k_hat: Complex<f64>, degree: usize) -> boo
 }
 
 /// As [`m2l_in_range_for`], running the 15 distance checks for [`Width::F32`] in parallel across
-/// `parts` (#480).
+/// `parts`.
 pub fn m2l_in_range_for_on(
     width: Width,
     k_hat: Complex<f64>,
     degree: usize,
     parts: &impl Parts,
 ) -> bool {
-    if !m2l_in_range(k_hat, degree) {
-        return false;
-    }
     if width == Width::F64 {
-        return true;
+        return m2l_in_range(k_hat, degree);
     }
     let dists = distances();
     parts

@@ -2062,7 +2062,7 @@ impl<T: SimdScalar> HelmholtzOperator<T, Unbuilt> {
     }
 
     /// As [`build_tables`](Self::build_tables), skipping the range check because the caller just
-    /// verified [`check_range`](Self::check_range) on this unmodified unbuilt operator (#480).
+    /// verified [`check_range`](Self::check_range) on this unmodified unbuilt operator.
     pub(crate) fn build_tables_checked(self) -> HelmholtzOperator<T> {
         let mut operator = self.into_built();
         operator.select_tables_on_checked(None, false);
@@ -2095,7 +2095,7 @@ impl<T: SimdScalar> HelmholtzOperator<T, Unbuilt> {
 
     /// As [`build_tables_on_node`](Self::build_tables_on_node), skipping the range check because
     /// the caller just verified [`check_range`](Self::check_range) on this unmodified unbuilt
-    /// operator (#480).
+    /// operator.
     pub(crate) fn build_tables_on_node_checked(self, node: &Node) -> HelmholtzOperator<T> {
         let mut operator = self.into_built();
         operator.select_tables_on_checked(Some(node), false);
@@ -2172,16 +2172,20 @@ impl<T: SimdScalar> HelmholtzOperator<T> {
 }
 
 impl<T: SimdScalar, S: TableState> HelmholtzOperator<T, S> {
-    /// Whether the RCR tables of the operator's settings stay within f64's range (Helmholtz
-    /// CH2.3b; `tetraleaf_tables::helmholtz::range`), before any table
-    /// is built: M2M and L2L between every level and its children at the level's degree as run
-    /// (the power scales' factor s_P^{−q_l}, finite while q_l log₁₀(1/s_P) ≲ 308), and the
-    /// coaxial M2L tables of every level from 2 that is not pruned and has no waves (the (S|R)
-    /// start column and its recursion, which leave f64 near 2 q_l ≈ 175 when the level's power
-    /// scale is below 1). It reads the degrees as [`build_tables`](Self::build_tables) would build
-    /// them (raised on levels with waves) from the settings so far, and k̂; with inputs agreed
-    /// over the ranks, every rank answers the same. [`with_block_budget`](Self::with_block_budget)
-    /// and `HelmholtzFmmBuilder::build` call it; a setter that rebuilds the tables past the range
+    /// Whether the RCR tables built by the operator's settings stay within `T`'s range (Helmholtz
+    /// CH2.3b, CH7.7; `tetraleaf_tables::helmholtz::range`), before any table is built: M2M and
+    /// L2L on level pairs where translations are built (not pruned, and from the first far level
+    /// unless [`with_m2l_tables_everywhere`](Self::with_m2l_tables_everywhere) is set), and the
+    /// coaxial M2L tables on every level `l >= 2` that builds them (matrix M2L levels `Dense`,
+    /// `Classes`, and `Batched`, plus unpruned, non-v-free RCR levels that the diagonal form does
+    /// not cover across all 34 classes, or every level `l >= 2` under
+    /// [`with_m2l_tables_everywhere`](Self::with_m2l_tables_everywhere)). For `f64` this checks
+    /// the build's own range (s_P^{−q_l} and the `(S|R)` recursion); for `f32` it also checks
+    /// every stored table entry against `f32`'s finite range, in parallel across the operator's
+    /// thread pool. It reads the degrees and M2L choices as [`build_tables`](Self::build_tables)
+    /// would build them from the settings so far, and k̂; with inputs agreed over the ranks, every
+    /// rank answers the same. [`with_block_budget`](Self::with_block_budget) and
+    /// `HelmholtzFmmBuilder::build` call it; a setter that rebuilds the tables past the range
     /// panics.
     ///
     /// # Errors
@@ -5088,7 +5092,7 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// Returns `(translation_levels, m2l_levels)` naming the levels whose translations and coaxial
-    /// M2L tables are built by `select_tables` at `level_degrees` (#480).
+    /// M2L tables are built by `select_tables` at `level_degrees`.
     fn range_masks(&self, level_degrees: &LevelDegrees) -> (Vec<bool>, Vec<bool>) {
         let degrees = &level_degrees.degrees;
         let precisions = &level_degrees.precisions;
@@ -5150,7 +5154,7 @@ impl<T: SimdScalar> Kernel<T> {
     }
 
     /// The range of the RCR tables that `select_tables` would build at `level_degrees` (Helmholtz
-    /// CH2.3b, CH7.7, #480; `tetraleaf_tables::helmholtz::range`): refuses degrees whose built
+    /// CH2.3b, CH7.7; `tetraleaf_tables::helmholtz::range`): refuses degrees whose built
     /// translations or coaxial M2L tables leave `T`'s range, before any table is built.
     ///
     /// Translation pairs are checked only where [`translation_built`](Self::translation_built) is
@@ -7005,10 +7009,11 @@ mod tests {
 
     /// `Kernel::range_masks` skips coaxial M2L checks on full 34/34 diagonal levels, pruned
     /// levels, and v-free RCR levels, while keeping partial diagonal levels, matrix M2L levels,
-    /// and `m2l_tables_everywhere` (#480).
+    /// and `m2l_tables_everywhere`.
     #[test]
     fn range_masks_match_built_coaxial_tables() {
         let domain = unit_domain();
+        let class_count = tetraleaf_tables::helmholtz::diagonal::CLASS_COUNT;
         let masks = |op: &HelmholtzOperator<f32, super::Unbuilt>| {
             let parts = super::PoolParts(None);
             let ld = op.kernel.level_degrees(&parts);
@@ -7031,6 +7036,10 @@ mod tests {
                 .with_diagonal(HelmholtzDiagonal::Tolerance(1e-4));
         assert_eq!(masks(&diag_full).1, vec![false, false, false]);
         let diag_full_built = diag_full.build_tables();
+        assert_eq!(
+            diag_full_built.diagonal_classes(2).map(|c| c.len()),
+            Some(class_count)
+        );
         assert!(!diag_full_built.tables().has_m2l(2));
 
         // Partial diagonal (< 34 classes, kD = 40 + 2i, q = 20, ε = 1e-4) keeps M2L check.
@@ -7043,6 +7052,10 @@ mod tests {
                 .with_diagonal(HelmholtzDiagonal::Tolerance(1e-4));
         assert_eq!(masks(&diag_part).1, vec![false, false, true]);
         let built_part = diag_part.build_tables();
+        let classes = built_part
+            .diagonal_classes(2)
+            .expect("level 2 should select partial diagonal classes");
+        assert!(!classes.is_empty() && classes.len() < class_count);
         assert!(built_part.tables().has_m2l(2));
 
         // Dense matrix M2L keeps M2L check even on a v-free level because DenseM2l::build builds

@@ -370,8 +370,40 @@ fn masked_range_check_skips_unbuilt_levels_and_matches_in_parallel() {
         .is_ok()
     );
 
-    // f32 M2L overflow at level 2 (k̂₂ = 0.3, q = 18): parallel check matches serial and skipping
-    // the M2L mask accepts it.
+    // f32 translation failure under ScopedParts matches Serial, and simultaneous translation + M2L
+    // overflow on level 3 reports Translations before M2l in ascending level order.
+    assert!(!m2l_in_range_for_on(
+        Width::F32,
+        k_trans * 0.5_f64.powi(3),
+        deg_trans[3],
+        &ScopedParts,
+    ));
+    let err_f32_trans_s = check_for_masked(
+        Width::F32,
+        k_trans,
+        &deg_trans,
+        &[true; 5],
+        &[false, false, false, true, false],
+        &Serial,
+    )
+    .unwrap_err();
+    let err_f32_trans_p = check_for_masked(
+        Width::F32,
+        k_trans,
+        &deg_trans,
+        &[true; 5],
+        &[false, false, false, true, false],
+        &ScopedParts,
+    )
+    .unwrap_err();
+    assert_eq!(err_f32_trans_s, err_f32_trans_p);
+    assert_eq!(err_f32_trans_s.level, 3);
+    assert_eq!(err_f32_trans_s.limit, RangeLimit::Translations);
+    assert_eq!(err_f32_trans_s.width, Width::F32);
+
+    // f32 M2L overflow on two levels (levels 2 and 3 at k_root = 1.2, q = 18): parallel check
+    // matches serial and reports the lowest failing level (level 2); masking level 2 advances to
+    // level 3; masking both accepts.
     let k_m2l = Complex::new(1.2, 0.0);
     let k_lvl = k_m2l * 0.25;
     assert!(m2l_in_range_for_on(Width::F32, k_lvl, 17, &ScopedParts));
@@ -379,18 +411,18 @@ fn masked_range_check_skips_unbuilt_levels_and_matches_in_parallel() {
     let err_s = check_for_masked(
         Width::F32,
         k_m2l,
-        &[0, 0, 18],
-        &[true; 3],
-        &[false, false, true],
+        &[0, 0, 18, 18],
+        &[true; 4],
+        &[false, false, true, true],
         &Serial,
     )
     .unwrap_err();
     let err_p = check_for_masked(
         Width::F32,
         k_m2l,
-        &[0, 0, 18],
-        &[true; 3],
-        &[false, false, true],
+        &[0, 0, 18, 18],
+        &[true; 4],
+        &[false, false, true, true],
         &ScopedParts,
     )
     .unwrap_err();
@@ -398,13 +430,24 @@ fn masked_range_check_skips_unbuilt_levels_and_matches_in_parallel() {
     assert_eq!(err_s.level, 2);
     assert_eq!(err_s.limit, RangeLimit::M2l);
     assert_eq!(err_s.max_degree, Some(17));
+    let err_l3 = check_for_masked(
+        Width::F32,
+        k_m2l,
+        &[0, 0, 18, 18],
+        &[true; 4],
+        &[false, false, false, true],
+        &ScopedParts,
+    )
+    .unwrap_err();
+    assert_eq!(err_l3.level, 3);
+    assert_eq!(err_l3.limit, RangeLimit::M2l);
     assert!(
         check_for_masked(
             Width::F32,
             k_m2l,
-            &[0, 0, 18],
-            &[true; 3],
-            &[false; 3],
+            &[0, 0, 18, 18],
+            &[true; 4],
+            &[false; 4],
             &ScopedParts,
         )
         .is_ok()
