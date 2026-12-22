@@ -2111,8 +2111,8 @@ impl HelmholtzFmmBuilder {
         // split by node, on every rank, collective over the communicator.
         // `node_tables` is step 1's, resolved (never `Auto`).
         let operator = match node_tables {
-            NodeTables::PerNode => operator.build_tables_on_node(&Node::split(comm)),
-            _ => operator.build_tables(),
+            NodeTables::PerNode => operator.build_tables_on_node_checked(&Node::split(comm)),
+            _ => operator.build_tables_checked(),
         };
         // The φ step's agreement (Helmholtz CH4.6a1; the operator's `phi` module docs): a level
         // whose fingerprints differ over the ranks (or that runs the product on some rank) runs

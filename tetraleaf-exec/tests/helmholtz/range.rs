@@ -140,3 +140,49 @@ fn the_block_budget_changes_nothing() {
     );
     assert!(matches!(error, Err(OperatorError::Range(_))));
 }
+
+/// Pruned or unbuilt translation pairs and v-free RCR levels build no coaxial RCR tables and leave
+/// the corresponding range check; matrix M2L levels still build coaxial M2L tables in f64 and
+/// round them to `T`, so they stay in the check (#480).
+#[test]
+fn unbuilt_translations_and_non_rcr_m2l_levels_leave_the_range_check() {
+    // 1. Pruned and above-first-far translation pairs leave the translation check.
+    let k_trans = Wavenumber::new(0.0, 1e-8).unwrap();
+    let k_hat4 = unbuilt(k_trans, &[0; 5]).tables().k_hat(4);
+    let t_limit = translation_limit(k_hat4, 1000).unwrap();
+    let deg_trans = [0, 0, 6, t_limit + 1, 6];
+    assert!(unbuilt(k_trans, &deg_trans).check_range().is_err());
+    let pruned_op = unbuilt(k_trans, &deg_trans).with_pruned_levels(4);
+    assert_eq!(pruned_op.check_range(), Ok(()));
+    let _ = pruned_op.build_tables();
+    let far_op = unbuilt(k_trans, &deg_trans).with_first_far_level(4);
+    assert_eq!(far_op.check_range(), Ok(()));
+    let _ = far_op.build_tables();
+
+    // 2. A v-free RCR level builds no M2L tables and leaves the M2L check.
+    let yukawa = Wavenumber::new(0.0, 0.08).unwrap();
+    let vfree = unbuilt(yukawa, &[0, 0, 120]).with_v_free_levels(vec![false, false, true]);
+    assert_eq!(vfree.check_range(), Ok(()));
+    let vfree = vfree.build_tables();
+    assert!(!vfree.tables().has_m2l(2));
+
+    // 3. Matrix M2L (Dense) in f32 at k̂₂ = 0.3, q = 18 (past f32's RCR M2L limit 17) stays in the
+    //    M2L range check because Dense builds f64 coaxial tables and rounds the rotated M2L
+    //    matrices to f32.
+    let k_real = Wavenumber::new(2.4, 0.0).unwrap();
+    let densities = Densities::new(k_real.kind(), ChargeKind::Complex, 1);
+    let dense_f32 =
+        HelmholtzOperator::<f32>::unbuilt(k_real, densities, &domain(), &[0, 0, 18], false, 8, 0)
+            .unwrap()
+            .with_m2l(HelmholtzM2l::Dense, usize::MAX);
+    assert!(matches!(
+        dense_f32.check_range(),
+        Err(OperatorError::Range(RangeError {
+            level: 2,
+            limit: RangeLimit::M2l,
+            degree: 18,
+            max_degree: Some(17),
+            width: Width::F32,
+        }))
+    ));
+}

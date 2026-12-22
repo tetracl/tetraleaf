@@ -55,6 +55,7 @@ use thiserror::Error;
 
 use super::{four_pi_ik, power_ratio};
 use crate::geometry::m2l_offsets;
+use crate::parts::{Parts, Serial};
 
 /// Which part of a level's tables leaves f64's range.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,36 +224,144 @@ pub fn check_for(
     m2l_degrees: &[usize],
     m2l_levels: &[bool],
 ) -> Result<(), RangeError> {
+    let translation_levels = vec![true; m2l_degrees.len()];
+    check_for_masked(
+        width,
+        k_root,
+        m2l_degrees,
+        &translation_levels,
+        m2l_levels,
+        &Serial,
+    )
+}
+
+/// As [`check_for`], but checks translations only on levels where `translation_levels[l]` is
+/// true and coaxial M2L tables only on levels where `m2l_levels[l]` is true, running the
+/// `Width::F32` table checks in parallel across `parts`.
+///
+/// The returned error is deterministic and matches the sequential scan order: ascending level
+/// index `l`, translations before M2L on the same level.
+///
+/// # Panics
+///
+/// If `translation_levels` or `m2l_levels` does not have one entry per level, or if `parts.map`
+/// does not return one result per scheduled part.
+pub fn check_for_masked(
+    width: Width,
+    k_root: Complex<f64>,
+    m2l_degrees: &[usize],
+    translation_levels: &[bool],
+    m2l_levels: &[bool],
+    parts: &impl Parts,
+) -> Result<(), RangeError> {
     let nlevels = m2l_degrees.len();
+    assert_eq!(
+        translation_levels.len(),
+        nlevels,
+        "one entry per level in a translation level mask"
+    );
     assert_eq!(
         m2l_levels.len(),
         nlevels,
         "one entry per level in a level mask"
     );
     let k_hat = |l: usize| k_root * (0.5f64).powi(l as i32);
-    for (l, &q) in m2l_degrees.iter().enumerate() {
-        if l + 1 < nlevels {
-            let child = m2l_degrees[l + 1];
-            if !translations_in_range_for(width, k_hat(l + 1), q, child) {
+    if width == Width::F64 {
+        for (l, &q) in m2l_degrees.iter().enumerate() {
+            if l + 1 < nlevels && translation_levels[l] {
+                let child = m2l_degrees[l + 1];
+                if !translations_in_range_for(width, k_hat(l + 1), q, child) {
+                    return Err(RangeError {
+                        level: l,
+                        limit: RangeLimit::Translations,
+                        degree: q,
+                        max_degree: largest_below(q, |q| {
+                            translations_in_range_for(width, k_hat(l + 1), q, child)
+                        }),
+                        width,
+                    });
+                }
+            }
+            if l >= 2 && m2l_levels[l] && !m2l_in_range_for(width, k_hat(l), q) {
                 return Err(RangeError {
                     level: l,
-                    limit: RangeLimit::Translations,
+                    limit: RangeLimit::M2l,
                     degree: q,
-                    max_degree: largest_below(q, |q| {
-                        translations_in_range_for(width, k_hat(l + 1), q, child)
-                    }),
+                    max_degree: largest_below(q, |q| m2l_in_range_for(width, k_hat(l), q)),
                     width,
                 });
             }
         }
-        if l >= 2 && m2l_levels[l] && !m2l_in_range_for(width, k_hat(l), q) {
-            return Err(RangeError {
+        return Ok(());
+    }
+
+    // For Width::F32, evaluate every active translation pair and every (level, distance) M2L
+    // table check in parallel across `parts`, then report the first failing level in ascending
+    // order (translations before M2L on the same level).
+    let dists = distances();
+    #[derive(Clone, Copy)]
+    enum CheckTask {
+        Translation {
+            level: usize,
+            q: usize,
+            child: usize,
+        },
+        M2lDistance {
+            level: usize,
+            q: usize,
+            dist_idx: usize,
+        },
+    }
+    let mut tasks = Vec::new();
+    for (l, &q) in m2l_degrees.iter().enumerate() {
+        if l + 1 < nlevels && translation_levels[l] {
+            tasks.push(CheckTask::Translation {
                 level: l,
-                limit: RangeLimit::M2l,
-                degree: q,
-                max_degree: largest_below(q, |q| m2l_in_range_for(width, k_hat(l), q)),
-                width,
+                q,
+                child: m2l_degrees[l + 1],
             });
+        }
+        if l >= 2 && m2l_levels[l] {
+            for dist_idx in 0..dists.len() {
+                tasks.push(CheckTask::M2lDistance {
+                    level: l,
+                    q,
+                    dist_idx,
+                });
+            }
+        }
+    }
+    let ok = parts.map(tasks.len(), &|i| match tasks[i] {
+        CheckTask::Translation { level, q, child } => {
+            translations_in_range_for(width, k_hat(level + 1), q, child)
+        }
+        CheckTask::M2lDistance { level, q, dist_idx } => {
+            m2l_distance_in_range_f32(k_hat(level), dists[dist_idx], q)
+        }
+    });
+    assert_eq!(ok.len(), tasks.len(), "the map gives one result per part");
+    for (task, passed) in tasks.into_iter().zip(ok) {
+        if !passed {
+            return match task {
+                CheckTask::Translation { level, q, child } => Err(RangeError {
+                    level,
+                    limit: RangeLimit::Translations,
+                    degree: q,
+                    max_degree: largest_below(q, |q| {
+                        translations_in_range_for(width, k_hat(level + 1), q, child)
+                    }),
+                    width,
+                }),
+                CheckTask::M2lDistance { level, q, .. } => Err(RangeError {
+                    level,
+                    limit: RangeLimit::M2l,
+                    degree: q,
+                    max_degree: largest_below(q, |q| {
+                        m2l_in_range_for_on(width, k_hat(level), q, parts)
+                    }),
+                    width,
+                }),
+            };
         }
     }
     Ok(())
@@ -281,23 +390,19 @@ pub fn translations_in_range_for(
     let parent = Level::new(child_k_hat, 2.0);
     let (sc, sp) = (child.scale(), parent.scale());
     let (q, p) = (parent_degree, child_degree);
+    // `rcr::l2l_table(q, p, &child)` is `rcr::m2m_table(p, q, &child).reversed()` (same entry
+    // magnitudes up to sign), scaled by 0.5 * power_ratio, so checking M2M alone covers both M2M
+    // and L2L without building the table twice.
     let m2m = rcr::m2m_table(p, q, &child);
-    let l2l = rcr::l2l_table(q, p, &child);
     let part = |e: Complex<f64>, factor: f64| e.re.abs().max(e.im.abs()) * factor;
     for m in 0..=p.min(q) {
         for n_parent in m..=q {
             for n_child in m..=p {
-                // M2M: from the child's degree n into the parent's n′.
                 let up = part(
                     m2m.get(m, n_parent, n_child),
                     power_ratio(sc, n_child, sp, n_parent),
                 );
-                // L2L: from the parent's degree n into the child's n′, with ½.
-                let down = part(
-                    l2l.get(m, n_child, n_parent),
-                    power_ratio(sc, n_child, sp, n_parent) * 0.5,
-                );
-                if up.is_nan() || down.is_nan() || up > largest || down > largest {
+                if up.is_nan() || up > largest {
                     return false;
                 }
             }
@@ -313,13 +418,34 @@ pub fn translations_in_range_for(
 /// at most f32's largest finite value; on every level, also where the tables do not come from the
 /// recursion. Monotone in the degree.
 pub fn m2l_in_range_for(width: Width, k_hat: Complex<f64>, degree: usize) -> bool {
-    if !m2l_in_range(k_hat, degree) {
-        return false;
-    }
+    m2l_in_range_for_on(width, k_hat, degree, &Serial)
+}
+
+/// As [`m2l_in_range_for`], running the 15 distance checks for [`Width::F32`] in parallel across
+/// `parts`.
+///
+/// # Panics
+///
+/// If `parts.map` does not return one result per distance.
+pub fn m2l_in_range_for_on(
+    width: Width,
+    k_hat: Complex<f64>,
+    degree: usize,
+    parts: &impl Parts,
+) -> bool {
     if width == Width::F64 {
-        return true;
+        return m2l_in_range(k_hat, degree);
     }
-    let largest = width.largest();
+    let dists = distances();
+    let ok = parts.map(dists.len(), &|i| {
+        m2l_distance_in_range_f32(k_hat, dists[i], degree)
+    });
+    assert_eq!(ok.len(), dists.len(), "the map gives one result per part");
+    ok.into_iter().all(|ok| ok)
+}
+
+/// Whether one coaxial M2L table at distance `t` fits in `f32` (and `f64`).
+fn m2l_distance_in_range_f32(k_hat: Complex<f64>, t: f64, degree: usize) -> bool {
     let level = Level::new(k_hat, 1.0);
     let (k, a, s, beta) = (
         level.k(),
@@ -327,25 +453,27 @@ pub fn m2l_in_range_for(width: Width, k_hat: Complex<f64>, degree: usize) -> boo
         level.scale(),
         level.damping(),
     );
+    if !coaxial::m2l_in_range(k, t, a, s, degree, degree) {
+        return false;
+    }
+    let largest = Width::F32.largest();
     let yukawa = k.re == 0.0;
     let q = degree;
-    distances().into_iter().all(|t| {
-        let table = CoaxialTable::m2l(k, t, a, s, q, q);
-        let damping = (beta + beta - k.im * t).exp();
-        let factor = four_pi_ik(k) * damping;
-        let kappa_factor = 4.0 * core::f64::consts::PI * k.im * damping;
-        (0..=q).all(|m| {
-            (m..=q).all(|n_out| {
-                (m..=q).all(|n_in| {
-                    let e = table.get(m, n_out, n_in);
-                    let value = if yukawa {
-                        e.re.abs().max(e.im.abs()) * kappa_factor.abs()
-                    } else {
-                        let c = e * factor;
-                        c.re.abs().max(c.im.abs())
-                    };
-                    !value.is_nan() && value <= largest
-                })
+    let table = CoaxialTable::m2l(k, t, a, s, q, q);
+    let damping = (beta + beta - k.im * t).exp();
+    let factor = four_pi_ik(k) * damping;
+    let kappa_factor = 4.0 * core::f64::consts::PI * k.im * damping;
+    (0..=q).all(|m| {
+        (m..=q).all(|n_out| {
+            (m..=q).all(|n_in| {
+                let e = table.get(m, n_out, n_in);
+                let value = if yukawa {
+                    e.re.abs().max(e.im.abs()) * kappa_factor.abs()
+                } else {
+                    let c = e * factor;
+                    c.re.abs().max(c.im.abs())
+                };
+                !value.is_nan() && value <= largest
             })
         })
     })
