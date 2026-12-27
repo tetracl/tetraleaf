@@ -62,7 +62,7 @@ caller passes; CubeCL's own autotune is not used.
 | 7. CPU runtime and `threads(n)` | no rayon pool with the CPU backend; `threads(n)` caps the units per cube of the CPU layouts | 11 |
 | 8. Autotune | strategy-level tuner in `tetraleaf-exec`, cache only in a caller-supplied directory | 10 |
 | 9. C4.2 target | ≥ 25% of the P2P peak model on W2 (N = 10⁵), ≥ 10% on W1 at n_t = 64 with ≥ 4,096 target leaves per launch | 13.4 |
-| 10. Metal compiler (new) | keep wgpu-msl; switch to `metal-native` only if T3 finds wgpu-msl's math mode breaks §3.13 | 5.3 |
+| 10. Metal compiler (new) | keep wgpu-msl; switch to `metal-native` only if T3 finds wgpu-msl's math mode breaks §3.13. **Superseded by [ADR-0003](../adr/0003-native-metal.md): `metal` is the native runtime, wgpu is dropped** | 5.3 |
 
 ## 1. Starting point
 
@@ -148,12 +148,16 @@ The device path plugs into the following, unchanged.
 | F22 | Matmul shapes are `[batch…, m, k]` with numpy-style batch broadcasting; row or column major from the last two strides | `cubek-matmul-0.3.0-pre.4/src/definition/base.rs`; `cubek-std-0.3.0-pre.4/src/matrix_layout.rs` |
 | F23 | No persistent kernel cache for wgpu-msl or the CPU runtime (in-memory per process only); `[compilation] cache` is off by default | `cubecl-wgpu-0.11.0-pre.4/src/compute/server.rs`; `cubecl-cpu-0.11.0-pre.4/src/runtime.rs`; `cubecl-runtime-0.11.0-pre.4/src/config/compilation.rs` |
 | F24 | CubeCL reads `cubecl.toml` (searched upward from the working directory) and several `CUBECL_*` variables itself | `cubecl-environment-0.11.0-pre.4/src/config/mod.rs`; `cubecl-runtime-0.11.0-pre.4/src/config/base.rs` |
+| F37 | The native Metal runtime (`metal-native`, `cubecl-metal`; ADR-0003): MSL 3.2, so macOS 15 or newer, compiled with `MTLMathMode::Safe` and precise math functions; `client.name()` is `metal`. `Device::metal(DefaultDevice)` succeeds without a GPU and creating the client then panics; `IntegratedGpu(0)` is looked up and gives `NoSuchDevice`. `profile_start` and `profile_end` both wait for the stream, the window reports `TimingMethod::Device`, and an inner window replaces the outer one's collector. A host write submits the stream's work and waits for it | `cubecl-metal-0.11.4/src/runtime.rs`, `src/compute/context.rs`, `src/compute/server.rs` |
 
 Facts F1, F7, F9, F10, F16 and F18 shape the design most. F1 makes the run-time backend
 natural (Section 3.2). F7 means device memory must be checked before allocating
 (Section 4.6). F9 means device errors surface at the one download (Section 12). F10
 means every launch must come from one thread (Section 11). F16 is why T3 must measure
 Metal's arithmetic before any kernel is written (Section 9.3).
+
+**Metal since ADR-0003.** What F4, F6, F10, F12–F14, F16 and F23 say about wgpu describes a
+runtime tetraleaf no longer uses. F37 is the fact for Metal.
 
 ## 2. Requirements
 
@@ -248,10 +252,10 @@ pub enum Precision { F32, F64 }
 pub struct Device { /* cubecl::Device, cubecl Client, DeviceInfo, Counters */ }
 
 impl Device {
-    /// Opens the default device of `kind`: `cubecl::Device::{cpu, metal_msl, cuda(0)}`.
-    /// Metal must come up with the MSL compiler, recognised by the features only that
-    /// path registers (`Plane::Sync` and the CMMA combinations, F4; `client.name()`
-    /// says "wgpu<msl>" either way). A WGSL fallback is refused as `NoDevice`.
+    /// Opens the default device of `kind`: `cubecl::Device::{cpu, metal, cuda(0)}`.
+    /// Metal is CubeCL's native runtime (ADR-0003). It lists a default device even
+    /// without a GPU and panics when the client is created (F37), so a GPU is looked
+    /// up first, and `NoDevice` is returned if there is none.
     ///
     /// # Errors
     /// `NotCompiled`, `NoDevice`. A panic inside CubeCL's client creation (F3) is not
@@ -276,7 +280,7 @@ impl Device {
 /// For reports: backend, device name, CubeCL version, compiler (`client.name()`),
 /// precisions, plane size, shared memory, units per cube, memory limit.
 pub struct DeviceInfo { /* public fields */ }
-impl fmt::Display for DeviceInfo { /* "metal (wgpu<msl>), Apple M3 Max, CubeCL 0.11.0-pre.4, f32" */ }
+impl fmt::Display for DeviceInfo { /* "metal (metal), Apple M3 Max, CubeCL 0.11.4, f32" */ }
 
 /// Bytes and calls of uploads and downloads, launches and syncs, since the last reset.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -455,7 +459,7 @@ path compiles to what it is today.
 | --- | --- | --- |
 | `tetraleaf-kernels` | none | kernel definitions and host-side types; no runtime; `BackendKind::is_compiled` false everywhere |
 | | `cpu` | `cubecl/cpu` (the CubeCL CPU runtime and its `tracel-llvm` bundle) |
-| | `metal` | `cubecl/metal` (= `wgpu-msl`, F4) |
+| | `metal` | `cubecl/metal-native` (F37; ADR-0003) |
 | | `cuda` | `cubecl/cuda`; type-checked only |
 | | optional Tetrabridge adapter (ADR-0002) | `Device::from_context(&Context)` and borrowed-range movement binding, sharing 1 CubeCL runtime version; off by default and never exposed by `tetraleaf-exec` |
 | `tetraleaf-exec` | `gpu` | `dep:tetraleaf-kernels`, `Backend` support, `DeviceOperator` |
@@ -479,8 +483,9 @@ takes `cubecl-cpp` without `default-features = false`, and `cubecl-cpp`'s `defau
 enables `cubecl-runtime/default`. Opening a Metal device creates an empty store
 `target/environment/default.db` (schema only). Nothing is recorded in it as long as no
 crate calls CubeCL's autotune or throughput measurement or enables `[compilation]
-cache`, which the workspace never does. A `metal-native`
-feature (`cubecl-metal`) is not added unless the sign-off of question 10 asks for it.
+cache`, which the workspace never does. ADR-0003 moved `metal` to `metal-native`
+(`cubecl-metal`). Persistence is still on there, because `cubecl-metal-0.11.4/Cargo.toml` also
+takes `cubecl-cpp` with its defaults.
 
 ## 4. Device data and residency
 
@@ -737,7 +742,7 @@ arithmetic among its uses (F12):
 | Backend | f64 | Source |
 | --- | --- | --- |
 | CPU runtime | yes | `cubecl-cpu-0.11.0-pre.4/src/runtime.rs` registers F64 |
-| Metal (wgpu-msl) | no | `cubecl-wgpu-0.11.0-pre.4/src/backend/metal.rs` registers F16 and F32 only |
+| Metal (native runtime, ADR-0003) | no | `cubecl-metal-0.11.4/src/runtime.rs` (`register_types`) registers no F64 |
 | CUDA | yes, in principle | `cubecl-cpp-0.11.0-pre.4/src/shared/base.rs` registers F64 (0.10.0 had it commented out); never run here |
 
 ### 5.2 The refusal path (requirement 7)
@@ -772,6 +777,12 @@ CONVENTIONS §3.13's r² = 0 argument excludes. T3 measures it. If a formulation
 restore the argument, the fallback is the `metal-native` runtime (`cubecl-metal`), which
 compiles with `MTLMathMode::Safe` and precise math functions (F16). That changes the
 `metal` feature's meaning and is sign-off question 10.
+
+**Since ADR-0003 `metal` is the native runtime.** T3 found that the argument holds on wgpu, but
+fast math can drop terms without an error in other kernels. With safe math `sqrt`, division and
+`recip` are correctly rounded in f32, `inverse_sqrt` is within 1.0 u_T, and `(x + b) − x` is
+computed as written (measured, M3 Max, CubeCL 0.11.4). Subnormals are still flushed and
+cubecl-opt still fuses lone products, so the rules of CONVENTIONS §3.13 stay as they are.
 
 ## 6. Kernel mapping
 
@@ -1111,8 +1122,10 @@ evaluation's one sync.
 
 ### 8.2 The one sync
 
-The only sync is `read_output`'s download (F9: launch errors surface there too). On Metal
-and CUDA uploads (`write`) and launches do not wait. On the CPU runtime the stream drains
+The only sync is `read_output`'s download (F9: launch errors surface there too). On CUDA
+uploads (`write`) and launches do not wait. On Metal launches do not wait, but a host write
+waits for the work queued before it (F37; none at the start of an evaluation).
+`Counters::syncs` does not count that wait (ADR-0003). On the CPU runtime the stream drains
 before a host write and before every shared-memory launch (F10), so there the charge
 upload waits for any work still queued (none at the start of an evaluation) and each
 GPU-shaped P2P, P2M, P2L or rotation launch waits for the work before it: launches still
@@ -1140,6 +1153,8 @@ waiting download. The docs of `StageTimings` say so. Two ways to time stages pro
   synchronous mode. T11 adopts it only after
   checking that it adds no sync and does not change the output; otherwise the
   synchronous mode stays the only stage timing.
+  On Metal since ADR-0003 a window waits for the stream at both ends and still reports device
+  time (F37). Every window there counts two syncs in `Counters::syncs`.
 - **Per-kind timings** (added in Phase 4S T5, C4S.5): `FmmBuilder::kind_timings(KindTiming)`
   (or `Fmm::set_kind_timings` on a built `Fmm`), `Off` by default, times every level call
   with an entry in its view by operator kind and level, into `StageTimings::kinds`, on the
@@ -1159,6 +1174,10 @@ waiting download. The docs of `StageTimings` say so. Two ways to time stages pro
   H100) the call windows do not overlap: each stage's call windows add up to less than
   its window (f32 downward 1.64 ms of calls in a 1.65 ms span), so there `Device` is a
   breakdown of the device time without added syncs.
+  The Metal figures here are wgpu's. Since ADR-0003 each window on Metal waits for the
+  stream and counts two syncs, and windows cannot nest (F37). So with `KindTiming::Device` on,
+  Metal opens no stage windows and `StageTimings::device` is `None`, also with
+  `device_timestamps`. CUDA does not change.
 
 `BuildTimings` gains a `device` field: opening the device, uploads, the device's extra
 tables and tuning.
@@ -1186,9 +1205,9 @@ two such builds agree within the FMM bounds, not bit for bit; the docs say so (T
 | Source | Where | Effect |
 | --- | --- | --- |
 | summation inside a product | GEMM translations (Section 6.4): k-order, blocking, CMMA tiles; one addition into the output instead of one per product | rounding-level differences, ≤ (p + 1)² u_T relative to the terms (worst case), typically √n_c u_T |
-| fma contraction | CUDA: the default LLVM path marks fadd, fsub and fmul `contract` (F17, read), and LLVM fuses every remaining multiply–add, products with other uses included (F34, measured); Metal under fast math (*inferred*, F16); on every backend, the CPU runtime included, cubecl-opt's `InstCombinePass` fuses each product whose only use is an add or subtract (F16, read; T2 measured it) | one rounding fewer per multiply–add |
-| inverse square root and division | P2P, harmonics, rotation | per T3: correctly rounded on the CPU runtime (*inferred*), approximate under Metal's fast math (*inferred*); on CUDA correctly rounded, `inverse_sqrt` fl(1 / fl(√x)) (F33, measured in Phase 4S) |
-| reassociation, flush to zero | Metal under fast math (*inferred*) | T3 decides the formulation or the runtime (Section 5.3) |
+| fma contraction | CUDA: the default LLVM path marks fadd, fsub and fmul `contract` (F17, read), and LLVM fuses every remaining multiply–add, products with other uses included (F34, measured); Metal: no fusion beyond cubecl-opt's observed (measured, ADR-0003); on every backend, the CPU runtime included, cubecl-opt's `InstCombinePass` fuses each product whose only use is an add or subtract (F16, read; T2 measured it) | one rounding fewer per multiply–add |
+| inverse square root and division | P2P, harmonics, rotation | per T3: correctly rounded on the CPU runtime (*inferred*), on Metal since ADR-0003 `sqrt` and division correctly rounded, `inverse_sqrt` within 1.0 u_T (measured); on CUDA correctly rounded, `inverse_sqrt` fl(1 / fl(√x)) (F33, measured in Phase 4S) |
+| reassociation, flush to zero | Metal: subnormals flushed; since ADR-0003 safe math, no reassociation observed (measured) | the formulation of CONVENTIONS §3.13 (Section 5.3) |
 
 Where none applies, a device kernel that repeats the host's operations in the host's
 order can equal the host bit for bit: on the CPU runtime the charge scatter and the
@@ -1605,7 +1624,7 @@ Signed off on 2026-10-03: every recommendation below is accepted as stated.
 | 7 | The CPU runtime and `threads(n)` | No rayon pool with the CPU backend; `threads(n)` caps the units per cube of the CPU layouts. With Metal and CUDA the pool serves host-fallback kinds only, and is idle during device work by construction (Section 11) |
 | 8 | Autotune and its persistence | A strategy-level tuner in `tetraleaf-exec` at build; a cache file only in a caller-supplied directory, with the `TableCache` rules; CubeCL's autotune unused and its persistence feature off (Section 10) |
 | 9 | The C4.2 performance target | At least 25% of the P2P peak model (720 / 480 Gpairs/s) on W2 at N = 10⁵, and at least 10% on W1 at n_t = 64 with at least 4,096 target leaves per launch, Metal f32 (Section 13.4) |
-| 10 | (new) The Metal runtime | Keep `metal` = wgpu-msl (README). If T3 finds that its default math mode breaks the §3.13 argument and no formulation restores it, switch the `metal` feature to `metal-native` (`cubecl-metal`, safe math mode) by a separate sign-off (Section 5.3) |
+| 10 | (new) The Metal runtime | Keep `metal` = wgpu-msl (README). If T3 finds that its default math mode breaks the §3.13 argument and no formulation restores it, switch the `metal` feature to `metal-native` (`cubecl-metal`, safe math mode) by a separate sign-off (Section 5.3). **Superseded by ADR-0003: switched, and wgpu dropped** |
 
 ## 17. Outcome: decisions as taken and measured numbers (Phase 4, T2–T13)
 
@@ -1634,7 +1653,7 @@ the one GPU, so no device figure of Phase 5 is a timing.
 | CubeCL (1.2) | 0.11.0-pre.4 | pinned (T2), with `cubek-matmul`/`cubek-std` 0.3.0-pre.4; the spike ported and re-measured (Metal unchanged within noise; CPU runtime at O3) |
 | fma (F16, 5.3) | measure whether a formulation keeps cubecl-opt's fusion out | none found (T3): device kernels write `fma` explicitly where a result is pinned, and match the host within tolerances, not bit for bit, except copies, scatters, frames and GEMMs/rotations written as host `mul_add` replicas |
 | §3.13 addition (9.3) | drafted by T3 | signed off (decision 3): the C3S.4 P2P contract unchanged, on flushing backends for q = 0 or \|q\| ≥ 2⁻¹⁰⁰; ŷ by an explicit fma, `inverse_sqrt` without a Newton step, masking by compare and select |
-| Metal runtime (5.3) | keep wgpu-msl | kept (decision 11); no `metal-native` |
+| Metal runtime (5.3) | keep wgpu-msl | kept in Phase 4 (decision 11); the native runtime (`metal-native`) since ADR-0003, 2026-12-27 |
 | persistence (3.4) | off | off with `cpu` and `cuda`; on with `metal` through CubeCL's manifests, an empty store, unused (T4 sign-off) |
 | CI (13.2) | T4 measures the CPU-runtime job | kept as built (`run-tests-kernels`: 4 min 53 s cold, 51 s warm); `tetraleaf-kernels` a member, not a default member (decision 7). Phase 4S T10: one test run with CubeCL's profiling log, cached package installs, caches restored from `main`: 11 min 16 s cold, 5 min 14 s warm, of which about 4 min are the kernel tests of the grown suite (PR #71) |
 | CPU runtime target (decision 10) | if T3's ratio ≤ 1.5 | set (T3: 1.004); T6's CPU layout of P2P at 1.16× `tetraleaf_simd::P2pKernel` per pair at one thread (target 1.5), 2.2× on all cores (reported) |
