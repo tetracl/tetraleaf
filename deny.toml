@@ -8,7 +8,7 @@
 # unifies features over every member before the exclusion, so a feature that a non-default
 # member enables on a shared crate is checked too: the check errs on the strict side.
 #
-# The device graph (tetraleaf-kernels and the `gpu` features: CubeCL, cubek, wgpu, cudarc) is not
+# The device graph (tetraleaf-kernels and the `gpu` features: CubeCL, cubek, cudarc, objc2-metal) is not
 # checked (review 2026-12-06, U8). Measured with every feature on 2026-12-18 (Helmholtz CHA.10:
 # this file without the exclusion, `cargo deny --locked --workspace --all-features check licenses`)
 # it holds no GPL crate, and eight crates outside the list above: MPL-2.0 (buildid, option-ext), Zlib

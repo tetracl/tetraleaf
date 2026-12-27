@@ -94,7 +94,8 @@ full file before this cut (Helmholtz group I): `git show 311ebdae:tetraleaf-kern
   bit a host `mul_add` replica of every step; local items' columns distinct (checked), a frame with
   neither incoming block skipped. Do not change the step order or table layout without a sign-off.
 - Timing windows wrap `profile_start`/`profile_end`; a window without a launch gives `None` on every
-  backend; a window not timed on the device counts two syncs. Never call CubeCL's `profile` closure form,
+  backend; a window on Metal, or not timed on the device, counts two syncs, and windows cannot nest on
+  Metal (ADR-0003). Never call CubeCL's `profile` closure form,
   autotune or throughput measurement.
 - Generic over `DeviceFloat` (f32, f64) and comptime parameters; a kernel's float scalar is `F`, formed in
   f64 on the host and rounded once (`DeviceFloat::round_from`), never an `f64` argument (MSL has no double:

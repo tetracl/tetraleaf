@@ -5,7 +5,7 @@ use cubecl::prelude::*;
 /// A CubeCL backend compiled into the spike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Backend {
-    /// wgpu with the MSL compiler (the `metal` feature of `tetraleaf-kernels`).
+    /// CubeCL's native Metal runtime (the `metal` feature of `tetraleaf-kernels`).
     Metal,
     /// CUDA through CubeCL's default LLVM NVPTX path (run on locust's H100, Phase 4S T3).
     Cuda,
@@ -62,8 +62,8 @@ impl Backend {
     pub fn client(self) -> Client {
         match self {
             #[cfg(feature = "metal")]
-            Self::Metal => cubecl::Device::metal_msl(cubecl::device::WgpuDeviceKind::DefaultDevice)
-                .expect("Metal device (wgpu, MSL)")
+            Self::Metal => cubecl::Device::metal(cubecl::device::MetalDevice::DefaultDevice)
+                .expect("Metal device (native)")
                 .client(),
             #[cfg(feature = "cuda")]
             Self::Cuda => cubecl::Device::cuda(0).expect("CUDA device").client(),

@@ -7,7 +7,6 @@ use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use cubecl::client::Client;
-use cubecl::features::Plane;
 use cubecl::prelude::*;
 use cubecl::profile::{ProfileDuration, TimingMethod};
 use cubecl::server::ProfileError;
@@ -29,7 +28,7 @@ pub const MAX_ELEMENTS: usize = (1 << 31) - 1;
 /// [`KernelError::NotCompiled`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BackendKind {
-    /// wgpu with the MSL compiler, feature `metal`: f32 only.
+    /// CubeCL's native Metal runtime, feature `metal`: f32 only.
     Metal,
     /// CUDA (LLVM NVPTX), feature `cuda`: f32 and f64, run by hand (root CLAUDE.md,
     /// "Checks"); type-checked in CI.
@@ -100,7 +99,7 @@ pub struct DeviceInfo {
     pub backend: BackendKind,
     /// The device's name as the runtime reports it (the adapter name on Metal).
     pub name: String,
-    /// The runtime and compiler (`client.name()`): `wgpu<msl>` on Metal.
+    /// The runtime and compiler (`client.name()`): `metal` on Metal.
     pub compiler: String,
     /// The CubeCL version, [`CUBECL_VERSION`].
     pub cubecl_version: &'static str,
@@ -139,7 +138,7 @@ impl DeviceInfo {
 }
 
 impl fmt::Display for DeviceInfo {
-    /// One line: `metal (wgpu<msl>), Apple M3 Max, CubeCL 0.11.0, f32`.
+    /// One line: `metal (metal), Apple M3 Max, CubeCL 0.11.4, f32`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let precisions: Vec<_> = self.precisions().iter().map(|p| p.name()).collect();
         write!(
@@ -175,8 +174,9 @@ pub struct Counters {
     /// Kernel launches. A call with nothing to do launches nothing.
     pub launches: u64,
     /// Waits for the device: one per [`Device::download`], [`Device::download_view`] and
-    /// [`Device::sync`], and two per timing window not timed on the device
-    /// ([`Device::close_window`]).
+    /// [`Device::sync`], and two per timing window on Metal or not timed on the device
+    /// ([`Device::close_window`]). The wait inside a [`Device::write`] on Metal is not
+    /// counted (ADR-0003).
     pub syncs: u64,
     /// Timing windows closed ([`Device::close_window`]).
     pub windows: u64,
@@ -207,8 +207,8 @@ impl fmt::Debug for WindowTime {
 }
 
 impl WindowTime {
-    /// Whether the device timed the window without waiting for the stream
-    /// ([`Device::times_on_device`]).
+    /// Whether the device timed the window itself ([`Device::times_on_device`]); on Metal
+    /// it does, although the window waited for the stream.
     pub fn on_device(&self) -> bool {
         self.on_device
     }
@@ -260,13 +260,12 @@ impl Grid {
 
 /// Units per cube of the GPU elementwise launches.
 const GPU_UNITS: u32 = 256;
-/// The most cubes of a GPU elementwise launch (wgpu's limit per dimension).
+/// The most cubes of a GPU elementwise launch.
 const GPU_MAX_CUBES: u32 = 65_535;
 
 /// Values downloaded from a device ([`Device::download_view`]), read in place in
-/// CubeCL's host memory: pinned memory from the CUDA runtime's pool, a mapped staging
-/// buffer on wgpu. Derefs to `&[E]`, without a copy into a
-/// caller's slice.
+/// CubeCL's host memory (on CUDA, pinned memory from the runtime's pool). Derefs to
+/// `&[E]`, without a copy into a caller's slice.
 ///
 /// It owns CubeCL's host buffer, which goes back to CubeCL's pool when it is dropped.
 /// Drop it before the next download: a view held across a later download makes the pool
@@ -337,18 +336,18 @@ impl fmt::Debug for Device {
 
 impl Device {
     /// Opens the default device of `kind` through CubeCL 0.11's fallible constructors
-    /// (`cubecl::Device::metal_msl`, `cuda(0)`).
+    /// (`cubecl::Device::metal`, `cuda(0)`).
     ///
-    /// Metal must come up with the MSL compiler. wgpu-msl falls back to WGSL silently
-    /// when the GPU family check or the MSL 3.2 canary fails, and `client.name()` says
-    /// `wgpu<msl>` either way; only the MSL path registers `Plane::Sync` and the CMMA
-    /// combinations, so a device without both is refused (device-path.md §3.1, F4).
+    /// Metal is CubeCL's native runtime, which compiles with safe math and needs macOS 15
+    /// (ADR-0003). It lists a default device on any machine and panics in `client()`
+    /// without a GPU, so a GPU, integrated or discrete, is looked up before (device-path.md
+    /// F37).
     ///
     /// # Errors
     ///
     /// [`KernelError::NotCompiled`] if the backend's feature is off;
     /// [`KernelError::NoDevice`] if the runtime finds no such device (Metal inside the
-    /// macOS sandbox) or Metal came up without MSL.
+    /// macOS sandbox).
     ///
     /// A panic inside CubeCL's client creation (device-path.md F3) is not caught; the
     /// constructors enumerate the devices first, so it is not expected.
@@ -358,7 +357,10 @@ impl Device {
         }
         let device = match kind {
             BackendKind::Metal => {
-                cubecl::Device::metal_msl(cubecl::device::WgpuDeviceKind::DefaultDevice)
+                use cubecl::device::MetalDevice;
+                cubecl::Device::metal(MetalDevice::IntegratedGpu(0))
+                    .or_else(|_| cubecl::Device::metal(MetalDevice::DiscreteGpu(0)))
+                    .and_then(|_| cubecl::Device::metal(MetalDevice::DefaultDevice))
             }
             BackendKind::Cuda => cubecl::Device::cuda(0),
         }
@@ -373,15 +375,6 @@ impl Device {
         })?;
         let client = device.client();
         let props = client.properties();
-        if kind == BackendKind::Metal
-            && !(props.features.plane.contains(Plane::Sync)
-                && !props.features.matmul.cmma.is_empty())
-        {
-            return Err(KernelError::NoDevice {
-                backend: kind,
-                reason: "the device came up without the MSL compiler (WGSL fallback)".into(),
-            });
-        }
         let hw = &props.hardware;
         let info = DeviceInfo {
             backend: kind,
@@ -539,10 +532,11 @@ impl Device {
         self.upload_indices(&wide)
     }
 
-    /// Overwrites `slice` with `data`, without a sync: one upload, ordered after the
-    /// launches already queued. The data is copied first (CubeCL takes an owned buffer);
-    /// a caller that can give up its buffer uses [`write_owned`](Self::write_owned),
-    /// which does not copy.
+    /// Overwrites `slice` with `data`: one upload, ordered after the launches already
+    /// queued. On CUDA it does not wait for them. On Metal the runtime submits them and
+    /// waits, which [`Counters::syncs`] does not count (ADR-0003). The data is copied first
+    /// (CubeCL takes an owned buffer); a caller that can give up its buffer uses
+    /// [`write_owned`](Self::write_owned), which does not copy.
     ///
     /// # Errors
     ///
@@ -561,8 +555,8 @@ impl Device {
     }
 
     /// [`write`](Self::write) of a buffer the caller gives up: `data` is handed to CubeCL
-    /// as it is (`Bytes::from_elems`), without the copy `write` makes. One upload, no
-    /// sync, the same counters, checks and errors as `write` (Phase 4S T11).
+    /// as it is (`Bytes::from_elems`), without the copy `write` makes. One upload,
+    /// with the wait on Metal, the counters, checks and errors of `write` (Phase 4S T11).
     ///
     /// # Errors
     ///
@@ -617,9 +611,8 @@ impl Device {
     /// §12). Counts one download of `slice`'s bytes and one sync, as
     /// [`download`](Self::download) does.
     ///
-    /// The values stay in CubeCL's host memory (pinned memory from CUDA's pool, a mapped
-    /// staging buffer on wgpu) until the [`HostValues`] is dropped; drop it before the next
-    /// download.
+    /// The values stay in CubeCL's host memory (on CUDA, pinned memory from the
+    /// runtime's pool) until the [`HostValues`] is dropped; drop it before the next download.
     ///
     /// # Errors
     ///
@@ -659,19 +652,18 @@ impl Device {
         cubecl::future::block_on(self.client.sync()).map_err(device_error)
     }
 
-    /// Whether a [timing window](Self::open_window) is timed by the device itself,
-    /// without waiting for it (device-path.md §8.3, F14): on a GPU backend whose runtime
-    /// times on the device (wgpu with timestamp queries, which Metal has; CUDA by
-    /// events).
+    /// Whether a [timing window](Self::open_window) is timed by the device itself
+    /// (device-path.md §8.3, F14): Metal by its command buffers, CUDA by events. On Metal
+    /// the runtime waits for the stream at both ends of a window all the same (ADR-0003).
     pub fn times_on_device(&self) -> bool {
         self.client.properties().timing_method == TimingMethod::Device
     }
 
     /// Opens a timing window at the current position of the stream
-    /// (`Client::profile_start`). On a device that [times on the
-    /// device](Self::times_on_device) it submits the queued work and returns without
-    /// waiting; elsewhere it waits for the stream. Close it with
-    /// [`close_window`](Self::close_window) on the same thread.
+    /// (`Client::profile_start`). On CUDA it submits the queued work and returns without
+    /// waiting; elsewhere, Metal included, it waits for the stream. Close it with
+    /// [`close_window`](Self::close_window) on the same thread, and on Metal before another
+    /// opens: a window inside another ends the outer one's measurement there (ADR-0003).
     ///
     /// # Errors
     ///
@@ -687,11 +679,10 @@ impl Device {
     /// Closes `window` at the current position of the stream (`Client::profile_end`):
     /// the time from its opening to here, of the work queued in between, to
     /// [`resolve`](WindowTime::resolve) once that work has run. A window without device
-    /// work (no launch between its ends) measures nothing on every backend: wgpu reports
-    /// nothing for it, and the time CUDA's events give it is dropped. Counts one window,
-    /// and two syncs if the window was not timed on the device (the runtime waited for
-    /// the stream at both ends: a wgpu stream that found the device's timestamp-query
-    /// budget spent).
+    /// work (no launch between its ends) measures nothing on every backend: the time a
+    /// runtime gives it is dropped. Counts one window, and two syncs where the runtime
+    /// waited for the stream at both ends: on Metal always (ADR-0003), and for a window
+    /// that was not timed on the device.
     ///
     /// # Errors
     ///
@@ -708,7 +699,7 @@ impl Device {
             Some(duration) => duration.timing_method() == TimingMethod::Device,
             None => self.times_on_device(),
         };
-        if !on_device {
+        if !on_device || self.backend() == BackendKind::Metal {
             self.counters.syncs += 2;
         }
         Ok(WindowTime {

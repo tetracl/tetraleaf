@@ -180,7 +180,7 @@
 //! - **scheduling**: every level call queues its launches without waiting, so an
 //!   evaluation syncs once, at the download of its output; on request the stages are
 //!   also timed by the device's own timestamps where it has them
-//!   (`fmm::FmmBuilder::device_timestamps`), without a sync;
+//!   (`fmm::FmmBuilder::device_timestamps`), on CUDA without a sync;
 //! - **host fallback**: every operator kind can run on the host with explicit
 //!   transfers. With the same tree and evaluation settings, full host fallback
 //!   reproduces the host field bits.

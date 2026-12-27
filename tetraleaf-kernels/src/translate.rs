@@ -143,8 +143,8 @@
 //!   a valid source and their products are never read;
 //! - **tables**: the library reads the second copy of [`Tables`], with matrix g at g s and
 //!   s = n² rounded up to [`LIBRARY_TABLE_ALIGNMENT`] bytes ([`library_stride`]), so that
-//!   each chunk binds its first table at an aligned offset (wgpu binds storage buffers
-//!   only at aligned offsets; device-path.md F6). The hand-written kernel reads the
+//!   each chunk binds its first table at an aligned offset (the memory alignment of the
+//!   runtimes; device-path.md F6). The hand-written kernel reads the
 //!   compact copy;
 //! - **a probe launch** of every chunk shape at build must succeed (`Unavailable` and every
 //!   other setup error send the view to the hand-written kernel);
@@ -299,8 +299,7 @@ pub const SHARED_GEMM_COLUMNS_PER_UNIT: u32 = 4;
 pub const SHARED_GEMM_DEPTH: u32 = 16;
 
 /// The alignment in bytes of each matrix of the library copy of [`Tables`]: 256, the
-/// largest storage-buffer offset alignment wgpu asks of a backend
-/// (`min_storage_buffer_offset_alignment`; 32 on Metal) and its default memory alignment.
+/// memory alignment of CubeCL's native Metal runtime, and enough for CUDA.
 pub const LIBRARY_TABLE_ALIGNMENT: usize = 256;
 
 /// The values from one matrix of the library copy of [`Tables`] to the next: n² rounded

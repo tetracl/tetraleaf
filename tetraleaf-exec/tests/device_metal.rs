@@ -42,9 +42,9 @@
 //!   path's, and with the default placement the output of one thread;
 //! - per-kind timings (Phase 4S T5): in every scenario `check_backend` also builds the
 //!   default placement with `kind_timings(Synchronous)` and `kind_timings(Device)` (alone
-//!   and inside the stage windows of `device_timestamps(true)`), each bit for bit the
-//!   default with the syncs and windows its mode documents (`tests/kind_common`); and at
-//!   N = 10⁵, p = 8, the call windows against the stage windows, printed
+//!   and with `device_timestamps(true)`, which opens no stage window then), each bit for bit
+//!   the default with the syncs and windows its mode documents (`tests/kind_common`); and at
+//!   N = 10⁵, p = 8, an evaluation times its stages or its calls
 //!   (`tests/kind_common/windows.rs`);
 //! - the tuner (T12): the scenarios of `tune_common` (static rule without a directory, a
 //!   slowed candidate, the input-precision guard, the cache round trip, stale and

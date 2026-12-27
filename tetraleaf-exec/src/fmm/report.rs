@@ -98,7 +98,8 @@ impl BuildTimings {
 /// download (docs/design/device-path.md §8.3). Two ways to time the device's work:
 /// - [`device`](Self::device): with [`FmmBuilder::device_timestamps`], where the device
 ///   times on itself (Metal, CUDA), the span of each stage on the device, from one timing
-///   window per stage, without a sync;
+///   window per stage (no sync on CUDA, two per window on Metal; on Metal `None` with
+///   `KindTiming::Device`, ADR-0003);
 /// - [`FmmBuilder::synchronous_stages`] waits for the device after every stage, so that
 ///   each stage is timed whole on the host, at the cost of a sync per stage.
 ///
@@ -180,7 +181,8 @@ pub struct StageTimings {
     /// `output` less `download` is the host's part of the output pass.
     pub download: Duration,
     /// With a device backend that times on the device: the device time of each stage
-    /// with device work ([`FmmBuilder::device_timestamps`]); `None` otherwise.
+    /// with device work ([`FmmBuilder::device_timestamps`]); `None` otherwise, and on
+    /// Metal with [`KindTiming::Device`], whose windows cannot nest in the stages' (ADR-0003).
     pub device: Option<DeviceStageTimings>,
     /// The time of every level call by operator kind and level
     /// ([`FmmBuilder::kind_timings`], [`KindTiming`]); `None` with [`KindTiming::Off`],
@@ -307,11 +309,10 @@ impl DeviceStage {
 
 /// The device time of each [`DeviceStage`] of one [`Fmm::evaluate`], from the device's
 /// own timestamps, for reports only (docs/design/device-path.md §8.3): one timing window
-/// per stage, opened before its first launch and closed after its last, with no sync;
-/// the times are read after the evaluation's one download. A window spans the device
-/// work of its stage from the start of its first pass to the end of its last; the device
-/// may run passes of neighbouring stages concurrently (Metal does), so the spans can
-/// overlap and their sum can exceed the evaluation's wall time. A stage without device
+/// per stage, opened before its first launch and closed after its last, with no sync on
+/// CUDA and two per window on Metal (ADR-0003); the times are read after the evaluation's
+/// one download. A window spans the device work of its stage from the start of its first
+/// pass to the end of its last. A stage without device
 /// work times zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DeviceStageTimings {

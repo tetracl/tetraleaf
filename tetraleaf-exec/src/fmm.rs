@@ -629,8 +629,8 @@ pub enum SettingsError {
         /// The requested backend.
         backend: Backend,
     },
-    /// The backend is compiled in, but no device came up (no adapter, Metal inside the
-    /// macOS sandbox, or Metal without the MSL compiler). The reason is not carried, so
+    /// The backend is compiled in, but no device came up (no adapter, or Metal inside the
+    /// macOS sandbox). The reason is not carried, so
     /// the error stays `Copy`; `Backend::probe` (feature `gpu`) returns it.
     #[error("no {backend} device could be opened")]
     NoDevice {
@@ -1219,11 +1219,11 @@ impl<T> FmmBuilder<T> {
 
     /// With a device backend that times on the device itself (Metal, CUDA), times every stage with device work by
     /// the device's timestamps: one timing window per stage, resolved after the
-    /// evaluation's one download, with no sync of its own ([`DeviceStageTimings`],
-    /// docs/design/device-path.md §8.3). Off by default: on Metal the windows of
-    /// neighbouring stages overlap, so the stage times are spans, not a breakdown of the
-    /// evaluation, and the windows add some enqueue time (the `device` module, "Stage
-    /// timing"). The output is the same either way. Ignored by [`Backend::Host`] and with
+    /// evaluation's one download ([`DeviceStageTimings`], docs/design/device-path.md §8.3),
+    /// with no sync of its own on CUDA and two per window on Metal. Off by default: the
+    /// windows add enqueue time, and on Metal their waits (the `device` module, "Stage
+    /// timing"). On Metal an evaluation with [`KindTiming::Device`] has no stage times
+    /// (ADR-0003). The output is the same either way. Ignored by [`Backend::Host`] and with
     /// [`synchronous_stages`](Self::synchronous_stages).
     pub fn device_timestamps(mut self, on: bool) -> Self {
         self.device_timestamps = on;
@@ -2970,6 +2970,15 @@ where
 
         let sync = self.synchronous_stages;
         let evaluator = &mut self.evaluator;
+        #[cfg(feature = "gpu")]
+        if let ExecOperator {
+            inner: Engine::Device(driver),
+            kinds,
+            ..
+        } = evaluator.operator_mut()
+        {
+            driver.time_calls(kinds.timings.mode == KindTiming::Device);
+        }
         evaluator.reset();
         evaluator.operator_mut().kinds.begin();
         #[cfg(feature = "gpu")]

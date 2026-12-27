@@ -244,6 +244,30 @@ upstream-worthy; keep the source document as the place for the full numbers.
   f64 accuracy test against a reference DFT.
 - **Full numbers:** spikes/fft-device/SPIKE_REPORT.md.
 
+### 8. Native Metal: the default device panics on a machine without a GPU
+
+- **Version:** CubeCL 0.11.4, `metal-native` (`cubecl-metal`), macOS 27.3, Apple M3 Max.
+- **Observation:** `Device::metal(MetalDevice::DefaultDevice)` returns `Ok` on any machine, and
+  creating the client then panics with "No Metal device found" (`cubecl-metal`
+  `src/runtime.rs:32`). Seen in a process that macOS denies the GPU. `IntegratedGpu(0)` gives
+  the typed `NoSuchDevice` there.
+- **Workaround:** `tetraleaf_kernels::Device::open` looks up `IntegratedGpu(0)` and then
+  `DiscreteGpu(0)` before it opens the default device (ADR-0003; the test
+  `metal_without_a_gpu_is_no_device`).
+- **Possible question:** should `DefaultDevice` be checked like the numbered devices?
+
+### 9. Native Metal: timing windows wait for the stream, and an inner one replaces the outer
+
+- **Version:** as entry 8.
+- **Observation:** `profile_start` and `profile_end` both wait for the stream, while the window
+  reports `TimingMethod::Device` (`cubecl-metal` `src/compute/server.rs`), so a caller cannot
+  tell from the method that it waited. A window opened inside another replaces the outer
+  one's collector: the outer one then reads zero, without an error.
+- **Workaround:** two syncs are counted per window on Metal, and stage windows are not opened
+  while level calls open theirs (ADR-0003, device-path.md §8.3).
+- **Possible questions:** can a window end without a wait, as with CUDA's events? Can a nested
+  window be refused with a `ProfileError`?
+
 ### Earlier observations, recorded elsewhere (pointers; re-check before quoting)
 
 - `PLANE_POS` not lowered for NVPTX; the compile panic is dropped and the launch fails
@@ -286,6 +310,7 @@ upstream-worthy; keep the source document as the place for the full numbers.
   spikes/device-arith/REPORT.md. **0.11.0: still present** (source): `cubecl-wgpu`
   `src/backend/base.rs:174-186` passes the MSL through with no math options (wgpu 30
   has none); only `cubecl-metal` sets `MTLMathMode::Safe` (`src/compute/context.rs:73`).
+  tetraleaf's `metal` is `cubecl-metal` since ADR-0003.
 - `cubek-matmul`'s CMMA strategies are `Unavailable` on the CUDA LLVM path at every shape
   tried; `Strategy::Auto` panics on errors other than `Unavailable`. device-path.md F20,
   F28. **0.11.0: changed**: the CMMA strategies now launch for f32 on CUDA, at TF32

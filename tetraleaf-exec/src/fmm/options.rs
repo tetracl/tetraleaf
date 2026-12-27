@@ -27,7 +27,7 @@ pub enum Backend {
     /// The host path: [`LaplaceOperator`] on the calling thread or the `Fmm`'s pool.
     #[default]
     Host,
-    /// Metal, wgpu with the MSL compiler (feature `metal`): f32 only.
+    /// Metal, CubeCL's native runtime (feature `metal`): f32 only.
     Metal,
     /// CUDA (feature `cuda`): f32 and f64; type-checked in CI, run by hand on an H100
     /// (Phase 4S).
@@ -407,19 +407,19 @@ pub enum KindTiming {
     /// breakdown.
     Synchronous,
     /// Every call of a kind on the device timed by the device itself: one timing window
-    /// per call (`tetraleaf_kernels::Device::open_window`), with no sync, read after the
-    /// evaluation's download. Device time only: no launch, enqueue or sync time. A kind on
-    /// the host fallback is timed by the host clock, and so includes the wait of its first
-    /// download for the device work queued before it.
+    /// per call (`tetraleaf_kernels::Device::open_window`), read after the evaluation's
+    /// download, with no sync on CUDA and two per window on Metal. Device time only: no
+    /// launch, enqueue or sync time. A kind on the host fallback is timed by the host clock,
+    /// and so includes the wait of its first download for the device work queued before it.
     ///
-    /// Only where the device times on itself (Metal with timestamp queries, CUDA by
+    /// Only where the device times on itself (Metal by its command buffers, CUDA by
     /// events): [`FmmBuilder::build`] refuses it on the host with
-    /// [`SettingsError::KindTimingUnsupported`]. Each window flushes the queued work on
-    /// Metal, which adds enqueue time to the evaluation.
+    /// [`SettingsError::KindTimingUnsupported`]. Each window waits for the queued work
+    /// on Metal, which adds to the evaluation's wall time, and the evaluation has no stage
+    /// times there ([`StageTimings::device`](crate::fmm::StageTimings::device), ADR-0003).
     ///
-    /// **Not a breakdown on Metal.** There the windows of neighbouring calls overlap and
-    /// misattribute the device's time between calls: the call windows of a stage can add up
-    /// to more than the stage's own window (measured at Phase 4S T5). Use `Synchronous` there.
+    /// **On Metal** the waits keep the windows of neighbouring calls from overlapping. How the
+    /// times add up was not measured on the native runtime; `Synchronous` is the breakdown there.
     ///
     /// **A breakdown on CUDA** (one stream, events in order): the call windows of every stage
     /// add up to less than its own window, and per kind they lie at or below the

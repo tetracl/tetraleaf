@@ -9,7 +9,7 @@ repository.workspace = true
 
 [features]
 default = ["metal"]
-metal = ["cubecl/metal"]
+metal = ["cubecl/metal-native"]
 cuda = ["cubecl/cuda"]
 
 [dependencies]

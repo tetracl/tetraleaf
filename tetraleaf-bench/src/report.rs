@@ -826,7 +826,7 @@ mod tests {
             host: "bench-host".into(),
             cpu: "Test CPU".into(),
             cores: "4 physical, 8 logical".into(),
-            devices: vec!["metal (wgpu<msl>), Test GPU, CubeCL 0.11.0-pre.4, f32".into()],
+            devices: vec!["metal (metal), Test GPU, CubeCL 0.11.0-pre.4, f32".into()],
             cuda: None,
             rustc: "rustc 1.99.0".into(),
             target: "aarch64-macos, release build".into(),
@@ -913,7 +913,7 @@ mod tests {
             errors: Some((1.3e-3, None)),
             kinds: KindOutcome::Refused("kind timings refused | here".into()),
             device: Some(DeviceFacts {
-                device: "metal (wgpu<msl>), Test GPU, CubeCL 0.11.0-pre.4, f32".into(),
+                device: "metal (metal), Test GPU, CubeCL 0.11.0-pre.4, f32".into(),
                 on_device: "P2M, M2M, M2L, P2L, L2L, L2P, M2P, P2P".into(),
                 layouts: "P2P cube 64; leaf cube 64/32; GEMM cube; rotation cube 16".into(),
                 calls: vec!["M2L level 2: 1000 pairs, hand-written cube, 1 chunk".into()],
@@ -1034,7 +1034,7 @@ mod tests {
 | date | 2026-10-07 12:00:00 UTC |
 | host | bench-host |
 | CPU | Test CPU; 4 physical, 8 logical |
-| devices | metal (wgpu<msl>), Test GPU, CubeCL 0.11.0-pre.4, f32 |
+| devices | metal (metal), Test GPU, CubeCL 0.11.0-pre.4, f32 |
 | software | rustc 1.99.0; aarch64-macos, release build; CubeCL 0.11.0-pre.4 |
 | compiled backends | host, metal |
 | source revision | abc1234-dirty |
@@ -1107,7 +1107,7 @@ Refused: f64 is not supported
 - Build: 1.500 s, of it tables 0.004 s (loaded from the cache) and device 1.200 s.
 - Evaluation over 2 repeats, ms: min 0.500, median 0.500, mean 0.500, max 0.500, std 0.000; bit-identical across the repeats: **no**.
 - Accuracy at 100 sampled targets: φ 1.30e-3, ∇φ –.
-- Device: metal (wgpu<msl>), Test GPU, CubeCL 0.11.0-pre.4, f32; on the device: P2M, M2M, M2L, P2L, L2L, L2P, M2P, P2P.
+- Device: metal (metal), Test GPU, CubeCL 0.11.0-pre.4, f32; on the device: P2M, M2M, M2L, P2L, L2L, L2P, M2P, P2P.
 - Layouts: P2P cube 64; leaf cube 64/32; GEMM cube; rotation cube 16; device memory 12.3 MB.
 - One evaluation: uploads 1 (8000 B), downloads 1 (32000 B), launches 40, syncs 1.
 - Tuning: 0.25 s; strategy: Dense (tuned).

@@ -191,8 +191,8 @@ fn main() {
         match backend.as_str() {
             #[cfg(feature = "metal")]
             "metal" => {
-                use cubecl::{Device, device::WgpuDeviceKind};
-                let client = Device::metal_msl(WgpuDeviceKind::DefaultDevice)
+                use cubecl::{Device, device::MetalDevice};
+                let client = Device::metal(MetalDevice::DefaultDevice)
                     .expect("Metal device")
                     .client();
                 run_backend(client, "metal", &options, &mut failures);

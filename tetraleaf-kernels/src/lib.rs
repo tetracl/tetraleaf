@@ -21,21 +21,20 @@
 //! | Feature | [`BackendKind`] | CubeCL runtime | Precisions | Run here |
 //! | --- | --- | --- | --- | --- |
 //! | none | — | none: kernel definitions and host-side types only | — | [`Device::open`] gives [`KernelError::NotCompiled`] |
-//! | `metal` | [`BackendKind::Metal`] | wgpu with the MSL compiler (`cubecl/metal` = `wgpu-msl`) | f32 | by hand, outside the macOS sandbox |
+//! | `metal` | [`BackendKind::Metal`] | CubeCL's native Metal runtime (`cubecl/metal-native`; macOS 15 or later) | f32 | by hand, outside the macOS sandbox |
 //! | `cuda` | [`BackendKind::Cuda`] | CUDA (LLVM NVPTX) | f32, f64 | by hand on locust (an H100) and dps31 (an RTX A4000, correctness); type-checked in CI |
 //!
-//! [`Device::open`] uses CubeCL's fallible device constructors and refuses a Metal
-//! device that came up without the MSL compiler (a silent WGSL fallback), recognised by
-//! the plane-sync and CMMA features only the MSL path registers. [`DeviceInfo`] names
+//! [`Device::open`] uses CubeCL's fallible device constructors, and on Metal looks for a
+//! GPU first, because the native runtime panics without one (ADR-0003). [`DeviceInfo`] names
 //! the backend, compiler, device and CubeCL version for reports; its `Display` is one
-//! line, `metal (wgpu<msl>), Apple M3 Max, CubeCL 0.11.0, f32`.
+//! line, `metal (metal), Apple M3 Max, CubeCL 0.11.4, f32`.
 //!
 //! The crate never reads an environment variable to choose a backend or device.
 //! CubeCL reads its own (`CUBECL_DEBUG_LOG`, …) and a
 //! `cubecl.toml` found upward from the working directory (device-path.md F24); the
 //! crate sets none of them. CubeCL's `persistence` feature stays off with `cuda` (the
 //! workspace entries set `default-features = false`). With `metal` it is on
-//! regardless, through CubeCL's own manifests (`cubecl-wgpu` takes `cubecl-cpp` with
+//! regardless, through CubeCL's own manifests (`cubecl-metal` takes `cubecl-cpp` with
 //! its defaults), and opening a Metal device creates an empty store
 //! `target/environment/default.db`. The crate never autotunes or measures throughput
 //! through CubeCL, so nothing is recorded in it.
@@ -53,16 +52,16 @@
 //! are `u32` only on the device; `u16` and `u8` indices are widened at upload
 //! ([`Device::upload_indices_widened`]). Sizes 0 and 1 work. [`Device::upload`] and
 //! [`Device::alloc`] check the length and the device memory first, because CubeCL
-//! panics on a failed allocation. [`Device::write`] overwrites a range without a sync;
+//! panics on a failed allocation. [`Device::write`] overwrites a range, on Metal after a
+//! wait for the queued launches that is not counted as a sync (ADR-0003);
 //! [`Device::download`] waits for the queued launches (one sync) and reports a failed
 //! launch that wrote the buffer as [`KernelError::Device`]. [`Device::counters`] counts
 //! transfers (calls and bytes), launches, syncs and timing windows.
 //!
 //! [`Device::open_window`] and [`Device::close_window`] bracket queued work in a timing
 //! window ([`TimingWindow`], [`WindowTime`]; device-path.md §8.3), read after the work has
-//! run. On a device that [times on itself](Device::times_on_device) (Metal with timestamp
-//! queries, CUDA) a window waits for nothing; elsewhere it drains the stream at both ends,
-//! counted as two syncs.
+//! run. On CUDA a window waits for nothing; on Metal it is timed by the device and still
+//! drains the stream at both ends, counted as two syncs (ADR-0003).
 //!
 //! Transfers are copies: every bit pattern round-trips, −0, subnormals, ±∞ and NaN
 //! payloads included, on every backend run (Metal flushes subnormals in arithmetic
@@ -177,8 +176,8 @@
 //! cargo test -p tetraleaf-kernels --features cuda --release -- --ignored    # CUDA, on locust or dps31
 //! ```
 //!
-//! Metal needs a process with GPU access: it fails inside the macOS sandbox ("No
-//! possible adapter available"; tetraleaf-kernels/CLAUDE.md has the sandbox notes).
+//! Metal needs a process with GPU access: inside the macOS sandbox [`Device::open`] gives
+//! [`KernelError::NoDevice`] (tetraleaf-kernels/NOTES.md has the sandbox notes).
 //!
 //! [design]: https://github.com/tetracl/tetraleaf/blob/main/docs/design/device-path.md
 

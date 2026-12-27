@@ -57,7 +57,8 @@
 //! - the stages are timed by the host clock, with no timing window (T11, device-path.md
 //!   §8.3); a build with `device_timestamps(true)` gives the same bits and, where the
 //!   device times on itself (Metal, CUDA), opens one timing window per stage with device work
-//!   (five) with no sync of its own and returns the device times with the output;
+//!   (five), each with the syncs of [`window_syncs`], and returns the device times with the
+//!   output;
 //! - the variants of the grouped translations (Phase 6 T7, C6.1; [`check_variants`]): a
 //!   build with the hand-written GEMM everywhere, the gather separate and the reduction by
 //!   chunk, is the reference; builds with the fused gather, the reduction walking every
@@ -69,8 +70,9 @@
 //!   after the charge upload and one after every level call with a pair besides the
 //!   download's, no window, the launches of the formula, and the calls of the plan per
 //!   kind and level; where the device times on itself, so do builds with
-//!   `kind_timings(Device)`, one window per call and the one sync, alone and with
-//!   `device_timestamps(true)` (its five stage windows around the call windows).
+//!   `kind_timings(Device)`, one window per call and the one sync besides the windows'
+//!   own, alone and with `device_timestamps(true)`: its five stage windows around the call
+//!   windows on CUDA, none and no device stage times on Metal (ADR-0003).
 //!
 //! The device's `PlaneWave` (Helmholtz CH7.5b; [`check_plane_waves`], called by
 //! `tests/mpi_exec/`'s plane-wave check and the Metal, CUDA and several-rank executables):
@@ -1673,7 +1675,7 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
     );
     // A second build of the same input gives the same bits (requirement 6), and so does
     // one with device timestamps (device-path.md §8.3), which adds timing windows where
-    // the device times on itself and no sync.
+    // the device times on itself, with the syncs of `window_syncs`.
     let first_bits = first_bits.expect("the first charges ran");
     let timestamps = fmm.device_report().is_some();
     assert!(timestamps, "{backend}: a device backend");
@@ -1733,7 +1735,12 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
                 (counters.windows, counters.syncs, counters.launches),
                 (
                     if windowed { 5 } else { 0 },
-                    expected.syncs,
+                    expected.syncs
+                        + if windowed {
+                            5 * window_syncs(backend)
+                        } else {
+                            0
+                        },
                     expected.launches
                 ),
                 "{backend}, {what}: windows, syncs and launches of an evaluation"
@@ -1755,8 +1762,9 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
     );
     // Per-kind timings (Phase 4S T5): the same bits in every mode. `Synchronous` adds one
     // sync after the charge upload and one after every level call with a pair, and no
-    // window; `Device`, where the device times on itself, one window per such call and no
-    // sync, also inside the stage windows of `device_timestamps`.
+    // window; `Device`, where the device times on itself, one window per such call with
+    // the syncs of `window_syncs`, on CUDA also inside the stage windows of
+    // `device_timestamps`, which Metal does not open then (ADR-0003).
     let mut modes = vec![(KindTiming::Synchronous, false)];
     if timestamps {
         modes.extend([(KindTiming::Device, false), (KindTiming::Device, true)]);
@@ -1770,6 +1778,7 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
                 ""
             }
         );
+        let nested = stage_windows && backend != Backend::Metal;
         let mut timed = builder
             .clone()
             .threads(1)
@@ -1785,10 +1794,10 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
             let counters = timed.device_counters().unwrap().evaluation;
             let (windows, syncs) = match mode {
                 KindTiming::Synchronous => (0, expected.syncs + 1 + calls as u64),
-                _ => (
-                    calls as u64 + if stage_windows { 5 } else { 0 },
-                    expected.syncs,
-                ),
+                _ => {
+                    let windows = calls as u64 + if nested { 5 } else { 0 };
+                    (windows, expected.syncs + windows * window_syncs(backend))
+                }
             };
             assert_eq!(
                 (counters.windows, counters.syncs, counters.launches),
@@ -1797,7 +1806,7 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
             );
             assert_eq!(
                 output.timings.device.is_some(),
-                stage_windows,
+                nested,
                 "{what}: the device stage times"
             );
             crate::kind_common::record(&format!("{backend} {mode:?}"), calls);
@@ -1820,6 +1829,12 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
         root,
         variants,
     }
+}
+
+/// The syncs a timing window counts: two on Metal, whose native runtime waits for the stream
+/// at both ends (ADR-0003), none on CUDA.
+pub fn window_syncs(backend: Backend) -> u64 {
+    2 * u64::from(backend == Backend::Metal)
 }
 
 /// The host-fallback half of [`check_backend`] (module documentation): every kind on the

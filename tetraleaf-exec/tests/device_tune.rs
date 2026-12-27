@@ -44,7 +44,7 @@ fn key() -> TuningKey {
     TuningKey {
         backend: BackendKind::Metal,
         device: "Apple M3 Max".into(),
-        compiler: "wgpu<msl>".into(),
+        compiler: "metal".into(),
         precision: Precision::F32,
         p: 8,
         gradients: true,
@@ -174,7 +174,7 @@ fn stale_and_corrupt_files_are_rejected() {
             ..key()
         },
         TuningKey {
-            compiler: "wgpu<wgsl>".into(),
+            compiler: "wgpu<msl>".into(),
             ..key()
         },
         TuningKey {

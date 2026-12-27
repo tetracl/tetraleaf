@@ -547,8 +547,8 @@ fn print_report(report: &Report, cube: &Report) {
     if report.runs.iter().any(|r| r.stages.device.is_some()) {
         println!();
         println!(
-            "Device time in ms, from the device's timestamps (one timing window per stage, \
-             no sync), the mean over the charge vectors; on the host clock above, a device \
+            "Device time in ms, from the device's timestamps (one timing window per \
+             stage), the mean over the charge vectors; on the host clock above, a device \
              stage times its enqueueing and \"output\" waits for the device."
         );
         println!();

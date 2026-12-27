@@ -81,7 +81,7 @@ impl DeviceFloat for f64 {
 ///
 /// Created by [`Device::alloc`](crate::Device::alloc) and
 /// [`Device::upload`](crate::Device::upload). Kernels take a buffer whole, with the
-/// element offset of their range as a scalar argument, because wgpu binding offsets
+/// element offset of their range as a scalar argument, because binding offsets
 /// must be aligned and level offsets are not (device-path.md §4.1).
 pub struct DeviceBuffer<E: DeviceElement> {
     handle: Handle,
