@@ -12,11 +12,9 @@ repository.workspace = true
 # builds no runtime. The smoke test on the CubeCL CPU runtime (`cpu`) was removed with that
 # runtime in Helmholtz CHA.19.
 default = []
-metal = ["cubecl/metal", "tetraleaf-kernels/metal"]
-# No `metal-native` (`cubecl-metal`, MTLMathMode::Safe): cubecl-metal 0.11.0-pre.4 does not
-# compile (`DebugInformation` is not imported in src/compute/context.rs:139; REPORT.md).
-# Fixed in 0.11.0 (Phase 5S T1s: imported at src/compute/context.rs:6; `cargo check` of
-# cubecl 0.11.0 with `metal-native` passes on the M3 Max); the spike is unchanged.
+metal = ["cubecl/metal-native", "tetraleaf-kernels/metal"]
+# CubeCL's native Metal runtime (`cubecl-metal`, MTLMathMode::Safe) since ADR-0003; the Phase 4
+# tables of REPORT.md are wgpu-msl's.
 # CubeCL's default LLVM NVPTX path; run on locust's H100 (Phase 4S T3, REPORT.md).
 cuda = ["cubecl/cuda", "tetraleaf-kernels/cuda"]
 # CUDA through NVRTC instead (CubeCL's `cuda-cpp`), for the Phase 4S T3 comparison only.

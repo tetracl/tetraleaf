@@ -20,7 +20,7 @@
 //!   dropping CubeCL's `Bytes`; and `read_one` plus the serial copy without the sync
 //!   first, which is what `tetraleaf_kernels::Device::download` does;
 //! - `pool`: `read_one` per download over a sequence of downloads, to see whether the
-//!   host pool (CUDA's pinned pool, wgpu's staging pool) allocates in every download or
+//!   host pool (CUDA's pinned pool) allocates in every download or
 //!   only on growth. Run it in a process of its own (`--sections pool`) so that the other
 //!   sections have not grown the pools; under `nsys` on CUDA, `cuMemAllocHost` counts;
 //! - `upload`: `Device::write`'s path split into the `to_vec` copy, `Bytes::from_elems`,
@@ -109,8 +109,8 @@ impl Backend {
     fn client(self) -> Client {
         match self {
             #[cfg(feature = "metal")]
-            Self::Metal => cubecl::Device::metal_msl(cubecl::device::WgpuDeviceKind::DefaultDevice)
-                .expect("Metal device (wgpu, MSL)")
+            Self::Metal => cubecl::Device::metal(cubecl::device::MetalDevice::DefaultDevice)
+                .expect("Metal device (native)")
                 .client(),
             #[cfg(feature = "cuda")]
             Self::Cuda => cubecl::Device::cuda(0).expect("CUDA device 0").client(),

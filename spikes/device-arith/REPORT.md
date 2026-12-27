@@ -808,6 +808,25 @@ upstream request yet, and no request for a `contract` switch).
    as a request for an approximate-rsqrt lowering on NVPTX? A CubeCL switch for LLVM's
    `contract` flag would be a second request. Nothing here needs one.
 
+## Metal on the native runtime (ADR-0003)
+
+The Phase 4 tables above are Metal through wgpu-msl. ADR-0003 moved the `metal` feature to
+CubeCL's native runtime (`cubecl-metal`, `MTLMathMode::Safe`). The spike ran on both on
+2026-12-27 (M3 Max, macOS 27.3, CubeCL 0.11.4, f32), and every check passed on both.
+
+| f32 | native | wgpu-msl |
+| --- | --- | --- |
+| `sqrt`, division, `recip`, largest error | correctly rounded (0 of 16,777,216 values differ) | 1.783, 2.257, 1.285 u_T |
+| `inverse_sqrt` | 1.000 u_T | 1.500 u_T |
+| 1 / √x as written | 1.500 u_T | compiled as `inverse_sqrt` |
+| (x + b) − x, one value x | as written | simplified to b |
+| lone products | fused by cubecl-opt | fused by cubecl-opt |
+| subnormals | flushed | flushed |
+| coincident-pair rule, 209,303 adversarial and 216,000 random pairs | holds | holds |
+| dipole P2P, largest error of φ̂ and ĝ on these pairs | 7.581 and 26.232 u_T | 8.089 and 26.232 u_T |
+
+The raw output was not kept in the repository.
+
 ## Reproducing
 
 ```sh

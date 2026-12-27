@@ -11,7 +11,7 @@ repository.workspace = true
 # No backend by default: `cargo build -p tetraleaf-spike-download-path` without features
 # builds no runtime.
 default = []
-metal = ["cubecl/metal", "tetraleaf-kernels/metal"]
+metal = ["cubecl/metal-native", "tetraleaf-kernels/metal"]
 cuda = ["cubecl/cuda", "tetraleaf-kernels/cuda"]
 
 [dependencies]

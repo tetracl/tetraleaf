@@ -98,8 +98,8 @@ fn time_batch(
 ///
 /// The warm-up launch includes the kernel's compilation; its time is printed to stderr.
 ///
-/// A sync costs about 1.5 ms on wgpu/Metal regardless of the kernel, so launches are
-/// queued in batches (doubled until a batch takes `settings.batch`) with one sync per
+/// A sync cost about 1.5 ms on Metal through wgpu, regardless of the kernel, so launches
+/// are queued in batches (doubled until a batch takes `settings.batch`) with one sync per
 /// batch. This matches an FMM pass, which queues many kernels between syncs.
 fn time(
     client: &Client,

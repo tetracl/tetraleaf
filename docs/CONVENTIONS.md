@@ -1148,9 +1148,10 @@ changes no fixture and no table, and does not bump `CONVENTION_VERSION` (§3.10)
 
 The device kernels of `tetraleaf-kernels` (CubeCL) take the inputs of "Fast kernels" and
 exclude a pair by r² = 0 too. Their compilers need not keep IEEE semantics. Phase 4 T3
-measured the backends on the Apple M3 Max with CubeCL 0.11.0-pre.4: the CubeCL CPU
-runtime (LLVM; f32 and f64) and Metal through wgpu-msl (f32). Phase 4S T3 measured CUDA
-on the H100 of an NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
+measured the CubeCL CPU runtime (LLVM; f32 and f64) on the Apple M3 Max with CubeCL
+0.11.0-pre.4. Metal through CubeCL's native runtime (f32) was measured on the M3 Max with
+CubeCL 0.11.4 on 2026-12-27 (ADR-0003). Phase 4S T3 measured CUDA on the H100 of an
+NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
 (spikes/device-arith/REPORT.md).
 
 **Arithmetic a device kernel may assume.** The minimum over the backends measured:
@@ -1171,18 +1172,19 @@ on the H100 of an NVIDIA GH200 (LLVM NVPTX, CubeCL's default; f32 and f64)
 - Subnormal inputs, results and compared values may be flushed to zero.
 - An expression that uses one value twice may be simplified algebraically:
   x − x → 0 and x + 0.0 → x (the latter turns −0 + 0 into −0) on every backend, and
-  (x + b) − x → b on Metal. So no compensated summation, no x − x as a test for NaN or
-  ∞, and no result that depends on the sign of a zero.
+  (x + b) − x → b on Metal through wgpu, which tetraleaf used until ADR-0003. So no
+  compensated summation, no x − x as a test for NaN or ∞, and no result that depends on
+  the sign of a zero.
 - No reassociation of an expression in distinct values was observed. None is relied
   on either way: the rule below holds whether or not the compiler reassociates.
 
-| | Metal, wgpu-msl (f32) | CUDA, LLVM NVPTX (f32, f64) |
+| | Metal, native runtime (f32) | CUDA, LLVM NVPTX (f32, f64) |
 | --- | --- | --- |
-| `sqrt`, division, `recip` | ≤ 1.8, 2.3, 1.3 u_T (measured) | correctly rounded (`sqrt.rn`, `div.rn`, `rcp.rn`) |
-| `inverse_sqrt` | ≤ 1.5 u_T; also what 1 / √x compiles to | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) |
+| `sqrt`, division, `recip` | correctly rounded (measured) | correctly rounded (`sqrt.rn`, `div.rn`, `rcp.rn`) |
+| `inverse_sqrt` | ≤ 1.0 u_T; 1 / √x as written, ≤ 1.5 u_T | fl(1 / fl(√x)), ≤ 1.5 u_T (a polyfill) |
 | contraction | `InstCombinePass`; no further fusion observed | `InstCombinePass`, and LLVM fuses every remaining multiply–add, products with other uses included |
 | subnormals | flushed in f32 | kept |
-| simplification | cubecl-opt's folds and Metal's fast math | cubecl-opt's folds |
+| simplification | cubecl-opt's folds | cubecl-opt's folds |
 
 **The coincident-pair rule on the device.** r² = 0 exactly when u_t == ŷ, and every
 other r² ≥ 2⁻¹⁰⁶, as in "Fast kernels", if the kernel:
@@ -1250,7 +1252,7 @@ adds its charges first and then its moments, as the host does.
 - *Verification.* `tetraleaf-kernels`' `tests/kernels/p2p/dipoles.rs` (pair terms over the
   domain with moments from 2⁻⁴⁰ to 1 in magnitude and the flushing threshold, sums,
   coincident pairs, domain ends; measured at most 9.4 u_T and 29.0 u_T on the CPU runtime
-  and 9.4 u_T and 21.7 u_T on Metal), and `spikes/device-arith`, section `dipoles`: the
+  and 9.4 u_T and 20.8 u_T on Metal, ADR-0003), and `spikes/device-arith`, section `dipoles`: the
   production kernel on its 209,303 (f32) and 439,192 (f64) adversarial and 216,000 random
   pairs with moments, every coincident pair adding exactly zero and every other within
   the contract.
