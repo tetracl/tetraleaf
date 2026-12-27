@@ -1,6 +1,6 @@
 # ADR-0003: Run the Metal backend on CubeCL's native runtime
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-27
 Decision issue: #486
 Raised by: tetraloma ADR-0105 (tetracl/tetraloma#432), and the trial in #485
@@ -149,4 +149,6 @@ the Metal output bits move. CUDA was not run in the trial.
 
 ## Decision
 
-Pending.
+> "I accept ADR-0003 as written, please apply it"
+>
+> — Maintainer, 2026-12-27 (said to the agent in a session). Option 3 applied as written.
