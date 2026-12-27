@@ -16,7 +16,8 @@
 //!   `upward_global`), `downward` (L2L, M2L, P2L) and `evaluate_leaves` (L2P, M2P, P2P).
 //!   The calls of a stage run one after another on the one stream, so call windows that
 //!   do not overlap add up to at most their stage's span; a larger sum shows overlap (or
-//!   windows the device misattributes).
+//!   windows the device misattributes). Not on Metal, where windows cannot nest (ADR-0003):
+//!   there [`stages_or_calls`] checks that an evaluation times its stages or its calls.
 //!
 //! Timings are reported, never asserted.
 
@@ -27,7 +28,7 @@ use tetraleaf_exec::fmm::{
     Backend, DeviceStage, FmmBuilder, KindTiming, KindTimings, OperatorKind, Output,
 };
 
-use crate::device_common::output_bits;
+use crate::device_common::{output_bits, window_syncs};
 use crate::kind_common::{check_kinds, expected_calls};
 use crate::tune_common::Real;
 
@@ -104,7 +105,9 @@ pub fn call_windows<T: Real>(
             assert_eq!(
                 (counters.windows, counters.syncs),
                 match mode {
-                    KindTiming::Device => (calls as u64, 1),
+                    KindTiming::Device => {
+                        (calls as u64, 1 + window_syncs(backend) * calls as u64)
+                    }
                     _ => (0, 2 + calls as u64),
                 },
                 "{backend} {precision} {mode:?}: windows and syncs of an evaluation"
@@ -147,6 +150,9 @@ pub fn call_windows<T: Real>(
         kinds.join(", ")
     );
 
+    if backend == Backend::Metal {
+        return stages_or_calls(builder, (points, charges), &first, calls as u64, comm);
+    }
     // The call windows inside the stage windows.
     let mut fmm = builder
         .kind_timings(KindTiming::Device)
@@ -230,4 +236,49 @@ pub fn call_windows<T: Real>(
         "rank 0: {backend} {precision} by kind, the last evaluation, ms: {}",
         kinds.join(", ")
     );
+}
+
+/// On a backend whose windows cannot nest (Metal, ADR-0003): one build with
+/// `device_timestamps(true)` times its stages with the kind timings off, its calls and no
+/// stage under [`KindTiming::Device`], and its stages again after that. The output is
+/// `first` bit for bit each time.
+fn stages_or_calls<T: Real>(
+    builder: FmmBuilder<T>,
+    (points, charges): (&[[f64; 3]], &[T]),
+    first: &Output<T>,
+    calls: u64,
+    comm: &SimpleCommunicator,
+) {
+    let mut fmm = builder
+        .device_timestamps(true)
+        .build(points, points, comm)
+        .unwrap();
+    let stages = DeviceStage::ALL.len() as u64;
+    for mode in [KindTiming::Off, KindTiming::Device, KindTiming::Off] {
+        fmm.set_kind_timings(mode).unwrap();
+        let output = fmm.evaluate(charges).unwrap();
+        assert_eq!(output_bits(&output), output_bits(first), "{mode:?}");
+        let windows = if mode == KindTiming::Off {
+            stages
+        } else {
+            calls
+        };
+        let counters = fmm.device_counters().unwrap().evaluation;
+        assert_eq!(
+            (counters.windows, counters.syncs),
+            (windows, 1 + 2 * windows),
+            "{mode:?}: windows and syncs of an evaluation"
+        );
+        let device = output.timings.device;
+        if mode == KindTiming::Off {
+            let device = device.expect("device stage times");
+            for stage in [DeviceStage::Downward, DeviceStage::EvaluateLeaves] {
+                assert!(device.get(stage) > Duration::ZERO, "{stage:?} has work");
+            }
+        } else {
+            assert_eq!(device, None, "no stage times beside the call windows");
+            let kinds = output.timings.kinds.expect("kind times");
+            assert!(kinds.total() > Duration::ZERO, "the calls have work");
+        }
+    }
 }

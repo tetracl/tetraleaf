@@ -287,19 +287,27 @@ impl<T: DeviceScalar> DeviceOperator<T> {
     pub fn inject_error(&mut self) {
         self.exchanges.inject = true;
     }
-    /// Opens the timing window of a stage, with [`StageTiming::DeviceTimestamps`]: no
-    /// sync on a device that times on itself (device-path.md §8.3). `Fmm` calls it before
-    /// each stage with device work.
+    /// Says whether the level calls of the next evaluation open timing windows of their own
+    /// (`KindTiming::Device`). `Fmm` calls it before the evaluator's `reset`.
+    pub fn time_calls(&mut self, on: bool) {
+        self.call_windows = on;
+    }
+
+    /// Opens the timing window of a stage, with [`StageTiming::DeviceTimestamps`]
+    /// (device-path.md §8.3): no sync on CUDA, two per window on Metal. `Fmm` calls it
+    /// before each stage with device work. On Metal a window inside another ends the outer
+    /// one's measurement, so no stage opens one while the calls do
+    /// ([`time_calls`](Self::time_calls)), and the evaluation has no stage times (ADR-0003).
     pub fn open_stage(&mut self) {
-        if self.stage_windows {
+        let nested = self.call_windows && self.link.device.backend() == BackendKind::Metal;
+        if self.stage_windows && !nested {
             self.window = self.link.run(DataKind::Output, Device::open_window);
         }
     }
 
     /// Closes the timing window of `stage`, opened by [`open_stage`](Self::open_stage);
     /// its time is read by [`read_output`](Self::read_output). A window the device did not
-    /// time itself (it waited for the stream: a wgpu stream that found the device's
-    /// timestamp queries spent) turns the windows off for every later evaluation.
+    /// time itself turns the windows off for every later evaluation.
     pub fn close_stage(&mut self, stage: DeviceStage) {
         let Some(window) = self.window.take() else {
             return;

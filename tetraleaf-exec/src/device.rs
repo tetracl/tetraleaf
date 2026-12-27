@@ -12,7 +12,7 @@
 //!
 //! | Backend | Feature | Precisions | Runs here |
 //! | --- | --- | --- | --- |
-//! | [`Metal`](Backend::Metal) | `metal` | f32 | wgpu with the MSL compiler, outside the macOS sandbox |
+//! | [`Metal`](Backend::Metal) | `metal` | f32 | CubeCL's native Metal runtime (macOS 15 or later), outside the macOS sandbox |
 //! | [`Cuda`](Backend::Cuda) | `cuda` | f32, f64 | LLVM to NVPTX; type-checked in CI, run by hand on an H100 (Phase 4S) |
 //!
 //! Each feature enables `gpu`. Run the device tests on CUDA and Metal. A backend
@@ -334,20 +334,20 @@
 //! default, [`StageTiming::Enqueue`]); [`synchronous_stages`](crate::fmm::FmmBuilder::synchronous_stages)
 //! times them whole on every backend, at a sync per stage. With
 //! [`device_timestamps`](crate::fmm::FmmBuilder::device_timestamps), where the device
-//! times on itself (Metal with timestamp queries, CUDA by events;
+//! times on itself (Metal by its command buffers, CUDA by events;
 //! `tetraleaf_kernels::Device::times_on_device`), each stage with device work also runs in a
 //! timing window ([`open_stage`](DeviceOperator::open_stage),
 //! [`close_stage`](DeviceOperator::close_stage); five per evaluation, one per
-//! [`DeviceStage`]), which submits the queued work without waiting for it; the windows
+//! [`DeviceStage`]), which on CUDA submits the queued work without waiting for it and on
+//! Metal waits for the stream at both ends (two syncs per window, ADR-0003); the windows
 //! are read after the download, and `Fmm` returns their times in
-//! [`StageTimings::device`](crate::fmm::StageTimings::device). They add no sync, launch
-//! nothing and change no bit (tested on Metal), but they are opt-in: on Metal the device
-//! runs independent passes of neighbouring stages concurrently, so the windows overlap
-//! and their sum can exceed wall time. Adjacent windows can report the same span, and
-//! flushing adds enqueue overhead. A stage's time is its span on the
-//! device, not its share of the evaluation. A window the device did not time itself (it
-//! waited: a wgpu stream that found the device's timestamp queries spent) turns the
-//! windows off for the later evaluations of the operator.
+//! [`StageTimings::device`](crate::fmm::StageTimings::device). They launch
+//! nothing and change no bit (tested on Metal), but they are opt-in: flushing adds
+//! enqueue overhead, and on Metal the waits also stop stages from overlapping. A stage's
+//! time is its span on the device. A window the device did not time itself turns the
+//! windows off for the later evaluations of the operator. Windows cannot nest on Metal,
+//! so with [`KindTiming::Device`](crate::fmm::KindTiming::Device) the stages open none
+//! there and [`StageTimings::device`](crate::fmm::StageTimings::device) is `None`.
 //!
 //! **Kind timing** (Phase 4S T5, [`KindTiming`](crate::fmm::KindTiming)): `Fmm` times
 //! every level call with an entry in its view around the operator's method, which does not
@@ -356,11 +356,11 @@
 //! [`begin_evaluation`](DeviceOperator::begin_evaluation); with `Device`, where the device
 //! times on itself, it brackets each call of a device kind with
 //! [`open_call_window`](DeviceOperator::open_call_window) and
-//! [`close_call_window`](DeviceOperator::close_call_window), one window per call and no
-//! sync, and resolves the windows after [`read_output`](DeviceOperator::read_output). Both
-//! are counted in [`DeviceCounters::evaluation`] (syncs, windows). On Metal the call
-//! windows overlap and misattribute time between calls, so they are not a breakdown
-//! there; on CUDA they do not overlap (`KindTiming::Device`).
+//! [`close_call_window`](DeviceOperator::close_call_window), one window per call (no
+//! sync on CUDA, two per window on Metal), and resolves the windows after
+//! [`read_output`](DeviceOperator::read_output). Both are counted in
+//! [`DeviceCounters::evaluation`] (syncs, windows). On neither backend do the call windows
+//! overlap (`KindTiming::Device`).
 //!
 //! # Autotune (T12, C4.7; [`crate::tune`])
 //!
@@ -984,6 +984,9 @@ pub struct DeviceOperator<T: DeviceScalar> {
     /// Whether stages are timed by timing windows ([`StageTiming::DeviceTimestamps`]);
     /// turned off for good if a window was not timed on the device.
     stage_windows: bool,
+    /// Whether the evaluation times its level calls by windows of their own
+    /// ([`time_calls`](Self::time_calls)).
+    call_windows: bool,
     /// The open timing window of the current stage.
     window: Option<TimingWindow>,
     /// The closed windows of this evaluation, resolved by `read_output`.
@@ -1103,6 +1106,7 @@ pub(crate) trait DeviceDriver<T: SimdScalar>: FmmOperator<Value = T> + Send {
         target_input: &LeafStore<T>,
     ) -> Result<(), FmmError>;
     fn begin_evaluation(&mut self, charges: Vec<T>);
+    fn time_calls(&mut self, on: bool);
     fn open_stage(&mut self);
     fn close_stage(&mut self, stage: DeviceStage);
     fn stage_timings(&self) -> Option<DeviceStageTimings>;
@@ -1134,6 +1138,9 @@ impl<T: DeviceScalar> DeviceDriver<T> for DeviceOperator<T> {
     }
     fn begin_evaluation(&mut self, charges: Vec<T>) {
         DeviceOperator::begin_evaluation(self, charges);
+    }
+    fn time_calls(&mut self, on: bool) {
+        DeviceOperator::time_calls(self, on);
     }
     fn open_stage(&mut self) {
         DeviceOperator::open_stage(self);

@@ -106,7 +106,8 @@ CHA.9a1, `git show 31163a28:tetraleaf-exec/CLAUDE.md`; Helmholtz group I, `git s
   in `Engine`'s `TimedCalls`). Never time a level call inside an operator, `tetraleaf-plan` or
   `tetraleaf-kernels` (the overlapped stages' `OverlapTimes` are the one exception; a pass inside
   one call, as the Helmholtz `plane_wave_times` and `diagonal_times`, is the operator's). On
-  Metal `KindTiming::Device`'s windows overlap and are not a breakdown; use `Synchronous` there.
+  Metal a window counts two syncs and cannot nest: with `KindTiming::Device` no
+  stage window opens and `StageTimings::device` is `None` (ADR-0003).
 - `examples/basic_evaluation.rs` is the user-facing example: it runs on any number of ranks, each
   passing its own points, and keeps to `fmm`'s public API (registered with `templated-examples`).
 

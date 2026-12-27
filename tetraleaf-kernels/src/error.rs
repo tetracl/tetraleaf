@@ -17,7 +17,7 @@ pub enum KernelError {
         backend: BackendKind,
     },
     /// The backend is compiled in, but no usable device came up: no adapter, or (for
-    /// Metal) a device without the MSL compiler.
+    /// Metal) no GPU, as inside the macOS sandbox.
     #[error("no {backend} device: {reason}")]
     NoDevice {
         /// The backend asked for.

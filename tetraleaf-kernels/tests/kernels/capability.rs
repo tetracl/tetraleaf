@@ -75,10 +75,10 @@ fn reports_f64(device: &mut Device) {
     assert_eq!(out, [1.5, -2.0]);
 }
 
-/// Metal came up with the MSL compiler, reports f32 only, and refuses f64 with the
+/// Metal runs on CubeCL's native runtime, reports f32 only, and refuses f64 with the
 /// typed error wherever it is asked for, never by a panic.
 fn refuses_f64(device: &mut Device) {
-    assert_eq!(device.info().compiler, "wgpu<msl>");
+    assert_eq!(device.info().compiler, "metal");
     assert!(!device.supports(Precision::F64));
     assert_eq!(device.info().precisions(), [Precision::F32]);
     let refused = KernelError::UnsupportedPrecision {
@@ -162,6 +162,9 @@ fn counts_transfers_launches_and_syncs(device: &mut Device) {
 /// every backend (CUDA's events would time the empty gap).
 fn times_windows(device: &mut Device) {
     let on_device = device.times_on_device();
+    // The native Metal runtime times on the device and still waits for the stream at both
+    // ends of a window (ADR-0003).
+    let waits = !on_device || device.backend() == BackendKind::Metal;
     let mut buffer = device.upload(&vec![1.0f32; 1 << 16]).unwrap();
     device.reset_counters();
     let window = device.open_window().unwrap();
@@ -170,21 +173,20 @@ fn times_windows(device: &mut Device) {
     assert_eq!(time.on_device(), on_device);
     let c = device.counters();
     assert_eq!((c.windows, c.launches), (1, 1));
-    assert_eq!(c.syncs, if on_device { 0 } else { 2 }, "{c:?}");
+    assert_eq!(c.syncs, if waits { 2 } else { 0 }, "{c:?}");
     let mut out = vec![0.0f32; 1 << 16];
     device.download(buffer.as_slice(), &mut out).unwrap();
     assert_eq!(out[0], 1.0);
     assert!(out[1..].iter().all(|&v| v.to_bits() == 0));
     let elapsed = time.resolve().expect("the window measured its work");
-    // A window without device work measures nothing, and still waits for nothing where
-    // the device times on itself.
+    // A window without device work measures nothing, and counts the same syncs.
     device.reset_counters();
     let window = device.open_window().unwrap();
     let empty = device.close_window(window).unwrap();
     assert_eq!(empty.on_device(), on_device);
     let c = device.counters();
     assert_eq!((c.windows, c.launches), (1, 0));
-    assert_eq!(c.syncs, if on_device { 0 } else { 2 }, "{c:?}");
+    assert_eq!(c.syncs, if waits { 2 } else { 0 }, "{c:?}");
     assert_eq!(empty.resolve(), None, "an empty window measures nothing");
     println!(
         "  timing window: {} the device, {elapsed:?} for one zero launch of 65,535 values",
@@ -193,6 +195,45 @@ fn times_windows(device: &mut Device) {
         } else {
             "not timed on"
         }
+    );
+}
+
+/// Without a GPU, opening Metal is the typed error, never a panic (ADR-0003): CubeCL's native
+/// runtime lists a default device on any machine. The test runs itself again in a process
+/// that macOS denies the GPU, marked by an environment variable.
+#[cfg(all(feature = "metal", target_os = "macos"))]
+#[test]
+#[ignore = "Metal: run by hand, outside the sandbox"]
+fn metal_without_a_gpu_is_no_device() {
+    const DENIED: &str = "TETRALEAF_TEST_GPU_DENIED";
+    if std::env::var_os(DENIED).is_some() {
+        let error = Device::open(BackendKind::Metal).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                KernelError::NoDevice {
+                    backend: BackendKind::Metal,
+                    ..
+                }
+            ),
+            "{error}"
+        );
+        println!("  refused: {error}");
+        return;
+    }
+    let output = std::process::Command::new("/usr/bin/sandbox-exec")
+        .args(["-p", "(version 1)(allow default)(deny iokit-open)"])
+        .arg(std::env::current_exe().unwrap())
+        .args(["--exact", "capability::metal_without_a_gpu_is_no_device"])
+        .args(["--ignored", "--nocapture"])
+        .env(DENIED, "1")
+        .output()
+        .expect("run sandbox-exec");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("refused: "),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
     );
 }
 

@@ -104,6 +104,7 @@ impl<T: DeviceScalar> DeviceOperator<T> {
             build_traffic: TrafficByData::default(),
             evaluation_counters: Counters::default(),
             stage_windows: stage_timing == StageTiming::DeviceTimestamps,
+            call_windows: false,
             window: None,
             pending: Vec::with_capacity(DeviceStage::ALL.len()),
             stage_timings: None,

@@ -1789,7 +1789,7 @@ mod tests {
         DeviceInfo {
             backend,
             name: "Test Device (v2)".into(),
-            compiler: "test<msl>".into(),
+            compiler: "metal".into(),
             cubecl_version: tetraleaf_kernels::CUBECL_VERSION,
             f32: true,
             f64: backend == BackendKind::Cuda,
