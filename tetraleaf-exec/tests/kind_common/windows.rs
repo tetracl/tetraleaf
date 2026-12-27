@@ -19,7 +19,8 @@
 //!   windows the device misattributes). Not on Metal, where windows cannot nest (ADR-0003):
 //!   there [`stages_or_calls`] checks that an evaluation times its stages or its calls.
 //!
-//! Timings are reported, never asserted.
+//! Timings are reported, never asserted, except that [`stages_or_calls`] checks that work
+//! which ran measures above zero.
 
 use std::time::{Duration, Instant};
 

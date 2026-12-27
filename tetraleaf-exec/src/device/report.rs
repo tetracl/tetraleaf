@@ -134,7 +134,8 @@ pub enum StageTiming {
     /// One timing window per stage with device work, timed by the device itself and read
     /// after the evaluation's one download, with no sync of its own on CUDA and two per
     /// window on Metal; opt-in
-    /// ([`FmmBuilder::device_timestamps`](crate::fmm::FmmBuilder::device_timestamps)).
+    /// ([`FmmBuilder::device_timestamps`](crate::fmm::FmmBuilder::device_timestamps)). Metal
+    /// opens none while the level calls open theirs (`KindTiming::Device`, ADR-0003).
     DeviceTimestamps,
     /// A sync after the charge upload and after every stage
     /// ([`FmmBuilder::synchronous_stages`](crate::fmm::FmmBuilder::synchronous_stages)):

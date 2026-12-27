@@ -98,7 +98,8 @@ impl BuildTimings {
 /// download (docs/design/device-path.md §8.3). Two ways to time the device's work:
 /// - [`device`](Self::device): with [`FmmBuilder::device_timestamps`], where the device
 ///   times on itself (Metal, CUDA), the span of each stage on the device, from one timing
-///   window per stage (no sync on CUDA, two per window on Metal);
+///   window per stage (no sync on CUDA, two per window on Metal; on Metal `None` with
+///   `KindTiming::Device`, ADR-0003);
 /// - [`FmmBuilder::synchronous_stages`] waits for the device after every stage, so that
 ///   each stage is timed whole on the host, at the cost of a sync per stage.
 ///

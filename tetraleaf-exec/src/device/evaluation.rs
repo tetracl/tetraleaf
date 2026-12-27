@@ -334,7 +334,9 @@ impl<T: DeviceScalar> DeviceOperator<T> {
 
     /// Opens a timing window of one level call, for `FmmBuilder::kind_timings` with
     /// `KindTiming::Device` (Phase 4S T5): `Device::open_window` at the current position
-    /// of the stream, with no sync on CUDA and two per window on Metal. `None` after a failure,
+    /// of the stream, with no sync on CUDA and two per window on Metal. On Metal it must not
+    /// be opened inside a stage's window, whose measurement it would end (ADR-0003); `Fmm`
+    /// opens no stage windows there while the calls open theirs. `None` after a failure,
     /// which is kept for [`read_output`](Self::read_output).
     pub fn open_call_window(&mut self) -> Option<TimingWindow> {
         self.link.run(DataKind::Output, Device::open_window)

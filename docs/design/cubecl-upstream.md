@@ -251,8 +251,9 @@ upstream-worthy; keep the source document as the place for the full numbers.
   creating the client then panics with "No Metal device found" (`cubecl-metal`
   `src/runtime.rs:32`). Seen in a process that macOS denies the GPU. `IntegratedGpu(0)` gives
   the typed `NoSuchDevice` there.
-- **Workaround:** `tetraleaf_kernels::Device::open` looks up `IntegratedGpu(0)` first
-  (ADR-0003; the test `metal_without_a_gpu_is_no_device`).
+- **Workaround:** `tetraleaf_kernels::Device::open` looks up `IntegratedGpu(0)` and then
+  `DiscreteGpu(0)` before it opens the default device (ADR-0003; the test
+  `metal_without_a_gpu_is_no_device`).
 - **Possible question:** should `DefaultDevice` be checked like the numbered devices?
 
 ### 9. Native Metal: timing windows wait for the stream, and an inner one replaces the outer
