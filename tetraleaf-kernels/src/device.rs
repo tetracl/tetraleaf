@@ -174,8 +174,9 @@ pub struct Counters {
     /// Kernel launches. A call with nothing to do launches nothing.
     pub launches: u64,
     /// Waits for the device: one per [`Device::download`], [`Device::download_view`] and
-    /// [`Device::sync`], and two per timing window not timed on the device
-    /// ([`Device::close_window`]).
+    /// [`Device::sync`], and two per timing window on Metal or not timed on the device
+    /// ([`Device::close_window`]). The wait inside a [`Device::write`] on Metal is not
+    /// counted (ADR-0003).
     pub syncs: u64,
     /// Timing windows closed ([`Device::close_window`]).
     pub windows: u64,
@@ -206,8 +207,8 @@ impl fmt::Debug for WindowTime {
 }
 
 impl WindowTime {
-    /// Whether the device timed the window without waiting for the stream
-    /// ([`Device::times_on_device`]).
+    /// Whether the device timed the window itself ([`Device::times_on_device`]); on Metal
+    /// it does, although the window waited for the stream.
     pub fn on_device(&self) -> bool {
         self.on_device
     }
@@ -339,7 +340,8 @@ impl Device {
     ///
     /// Metal is CubeCL's native runtime, which compiles with safe math and needs macOS 15
     /// (ADR-0003). It lists a default device on any machine and panics in `client()`
-    /// without a GPU, so the first integrated GPU is looked up before (device-path.md F37).
+    /// without a GPU, so a GPU, integrated or discrete, is looked up before (device-path.md
+    /// F37).
     ///
     /// # Errors
     ///
@@ -357,6 +359,7 @@ impl Device {
             BackendKind::Metal => {
                 use cubecl::device::MetalDevice;
                 cubecl::Device::metal(MetalDevice::IntegratedGpu(0))
+                    .or_else(|_| cubecl::Device::metal(MetalDevice::DiscreteGpu(0)))
                     .and_then(|_| cubecl::Device::metal(MetalDevice::DefaultDevice))
             }
             BackendKind::Cuda => cubecl::Device::cuda(0),
@@ -529,10 +532,11 @@ impl Device {
         self.upload_indices(&wide)
     }
 
-    /// Overwrites `slice` with `data`, without a sync: one upload, ordered after the
-    /// launches already queued. The data is copied first (CubeCL takes an owned buffer);
-    /// a caller that can give up its buffer uses [`write_owned`](Self::write_owned),
-    /// which does not copy.
+    /// Overwrites `slice` with `data`: one upload, ordered after the launches already
+    /// queued. On CUDA it does not wait for them. On Metal the runtime submits them and
+    /// waits, which [`Counters::syncs`] does not count (ADR-0003). The data is copied first
+    /// (CubeCL takes an owned buffer); a caller that can give up its buffer uses
+    /// [`write_owned`](Self::write_owned), which does not copy.
     ///
     /// # Errors
     ///
@@ -551,8 +555,8 @@ impl Device {
     }
 
     /// [`write`](Self::write) of a buffer the caller gives up: `data` is handed to CubeCL
-    /// as it is (`Bytes::from_elems`), without the copy `write` makes. One upload, no
-    /// sync, the same counters, checks and errors as `write` (Phase 4S T11).
+    /// as it is (`Bytes::from_elems`), without the copy `write` makes. One upload,
+    /// with the wait on Metal, the counters, checks and errors of `write` (Phase 4S T11).
     ///
     /// # Errors
     ///
@@ -648,20 +652,18 @@ impl Device {
         cubecl::future::block_on(self.client.sync()).map_err(device_error)
     }
 
-    /// Whether a [timing window](Self::open_window) is timed by the device itself,
-    /// without waiting for it (device-path.md §8.3, F14): on a GPU backend whose runtime
-    /// times on the device (Metal by its command buffers, CUDA by events). On Metal the
-    /// runtime still waits for the stream at both ends of a window (ADR-0003).
+    /// Whether a [timing window](Self::open_window) is timed by the device itself
+    /// (device-path.md §8.3, F14): Metal by its command buffers, CUDA by events. On Metal
+    /// the runtime waits for the stream at both ends of a window all the same (ADR-0003).
     pub fn times_on_device(&self) -> bool {
         self.client.properties().timing_method == TimingMethod::Device
     }
 
     /// Opens a timing window at the current position of the stream
-    /// (`Client::profile_start`). On CUDA it
-    /// submits the queued work and returns without waiting; elsewhere, Metal included, it
-    /// waits for the stream. Close it with [`close_window`](Self::close_window) on the
-    /// same thread, and on Metal before another opens: a window inside another ends the
-    /// outer one's measurement there (ADR-0003).
+    /// (`Client::profile_start`). On CUDA it submits the queued work and returns without
+    /// waiting; elsewhere, Metal included, it waits for the stream. Close it with
+    /// [`close_window`](Self::close_window) on the same thread, and on Metal before another
+    /// opens: a window inside another ends the outer one's measurement there (ADR-0003).
     ///
     /// # Errors
     ///

@@ -35,7 +35,8 @@ impl<T: DeviceScalar> DeviceOperator<T> {
     /// leaf order: the k-th source of the local leaves in leaf order has the k-th w
     /// values; w = m charges, or with dipoles its moment d̂ in units of its leaf, after its
     /// charge if it has one, Phase 6 T8d) and scatters them into their slots of the source
-    /// store. One launch and one upload, no sync; the upload takes `charges` without a copy
+    /// store. One launch and one upload, which on Metal waits for the zero launches
+    /// uncounted (ADR-0003); the upload takes `charges` without a copy
     /// (`Device::write_owned`, Phase 4S T11). With [`StageTiming::DeviceTimestamps`] it
     /// closes the timing window of [`DeviceStage::Load`], which the reset opened.
     ///
@@ -289,15 +290,15 @@ impl<T: DeviceScalar> DeviceOperator<T> {
     }
     /// Says whether the level calls of the next evaluation open timing windows of their own
     /// (`KindTiming::Device`). `Fmm` calls it before the evaluator's `reset`.
-    pub fn time_calls(&mut self, on: bool) {
+    pub(crate) fn time_calls(&mut self, on: bool) {
         self.call_windows = on;
     }
 
     /// Opens the timing window of a stage, with [`StageTiming::DeviceTimestamps`]
     /// (device-path.md §8.3): no sync on CUDA, two per window on Metal. `Fmm` calls it
     /// before each stage with device work. On Metal a window inside another ends the outer
-    /// one's measurement, so no stage opens one while the calls do
-    /// ([`time_calls`](Self::time_calls)), and the evaluation has no stage times (ADR-0003).
+    /// one's measurement, so no stage opens one while the calls do,
+    /// and the evaluation has no stage times (ADR-0003).
     pub fn open_stage(&mut self) {
         let nested = self.call_windows && self.link.device.backend() == BackendKind::Metal;
         if self.stage_windows && !nested {
@@ -333,7 +334,7 @@ impl<T: DeviceScalar> DeviceOperator<T> {
 
     /// Opens a timing window of one level call, for `FmmBuilder::kind_timings` with
     /// `KindTiming::Device` (Phase 4S T5): `Device::open_window` at the current position
-    /// of the stream, no sync on a device that times on itself. `None` after a failure,
+    /// of the stream, with no sync on CUDA and two per window on Metal. `None` after a failure,
     /// which is kept for [`read_output`](Self::read_output).
     pub fn open_call_window(&mut self) -> Option<TimingWindow> {
         self.link.run(DataKind::Output, Device::open_window)

@@ -155,9 +155,9 @@ fn counts_transfers_launches_and_syncs(device: &mut Device) {
     assert_eq!(device.counters(), Default::default());
 }
 
-/// A timing window around a launch (device-path.md §8.3): on a device that times on the
-/// device (Metal, CUDA) it adds no sync, and its time resolves after the download that
-/// ends the work; a device that does not waits at both ends, counted as two syncs. Either
+/// A timing window around a launch (device-path.md §8.3): on CUDA it adds no sync, and its
+/// time resolves after the download that ends the work; on Metal, and on a device that does
+/// not time on itself, it waits at both ends, counted as two syncs (ADR-0003). Either
 /// way the window changes no value, and a window without a launch measures nothing on
 /// every backend (CUDA's events would time the empty gap).
 fn times_windows(device: &mut Device) {

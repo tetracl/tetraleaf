@@ -52,7 +52,8 @@
 //! are `u32` only on the device; `u16` and `u8` indices are widened at upload
 //! ([`Device::upload_indices_widened`]). Sizes 0 and 1 work. [`Device::upload`] and
 //! [`Device::alloc`] check the length and the device memory first, because CubeCL
-//! panics on a failed allocation. [`Device::write`] overwrites a range without a sync;
+//! panics on a failed allocation. [`Device::write`] overwrites a range, on Metal after a
+//! wait for the queued launches that is not counted as a sync (ADR-0003);
 //! [`Device::download`] waits for the queued launches (one sync) and reports a failed
 //! launch that wrote the buffer as [`KernelError::Device`]. [`Device::counters`] counts
 //! transfers (calls and bytes), launches, syncs and timing windows.
@@ -175,8 +176,8 @@
 //! cargo test -p tetraleaf-kernels --features cuda --release -- --ignored    # CUDA, on locust or dps31
 //! ```
 //!
-//! Metal needs a process with GPU access: it fails inside the macOS sandbox ("No
-//! possible adapter available"; tetraleaf-kernels/CLAUDE.md has the sandbox notes).
+//! Metal needs a process with GPU access: inside the macOS sandbox [`Device::open`] gives
+//! [`KernelError::NoDevice`] (tetraleaf-kernels/NOTES.md has the sandbox notes).
 //!
 //! [design]: https://github.com/tetracl/tetraleaf/blob/main/docs/design/device-path.md
 

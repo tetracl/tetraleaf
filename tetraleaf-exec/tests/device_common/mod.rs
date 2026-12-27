@@ -1675,7 +1675,7 @@ fn check_default<'o, T: Stored + SimdScalar + Equivalence + Default>(
     );
     // A second build of the same input gives the same bits (requirement 6), and so does
     // one with device timestamps (device-path.md §8.3), which adds timing windows where
-    // the device times on itself and no sync.
+    // the device times on itself, with the syncs of `window_syncs`.
     let first_bits = first_bits.expect("the first charges ran");
     let timestamps = fmm.device_report().is_some();
     assert!(timestamps, "{backend}: a device backend");

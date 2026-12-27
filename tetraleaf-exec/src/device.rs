@@ -327,7 +327,8 @@
 //! A level call whose view has no entry launches nothing. The level calls of dense M2L
 //! are not merged into one GEMM over every level (§6.7 allows it): it would save at most
 //! two launches per level with a V list, which T11 measured as a negligible share of an
-//! evaluation. On Metal and CUDA neither uploads nor launches wait.
+//! evaluation. On CUDA neither uploads nor launches wait; on Metal an upload waits for the
+//! work queued before it (ADR-0003).
 //!
 //! **Stage timing** ([`StageTiming`], [`DeviceReport::stage_timing`]): `Fmm` times every
 //! stage on the host, which on a device measures the enqueueing of its launches (the

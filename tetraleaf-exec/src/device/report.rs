@@ -132,9 +132,9 @@ pub struct PlaneWaveReport {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum StageTiming {
     /// One timing window per stage with device work, timed by the device itself and read
-    /// after the evaluation's one download: no sync of its own
-    /// ([`FmmBuilder::device_timestamps`](crate::fmm::FmmBuilder::device_timestamps), on
-    /// Metal and CUDA; opt-in).
+    /// after the evaluation's one download, with no sync of its own on CUDA and two per
+    /// window on Metal; opt-in
+    /// ([`FmmBuilder::device_timestamps`](crate::fmm::FmmBuilder::device_timestamps)).
     DeviceTimestamps,
     /// A sync after the charge upload and after every stage
     /// ([`FmmBuilder::synchronous_stages`](crate::fmm::FmmBuilder::synchronous_stages)):
@@ -148,7 +148,7 @@ pub enum StageTiming {
 impl fmt::Display for StageTiming {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::DeviceTimestamps => "device timestamps, one window per stage, no sync",
+            Self::DeviceTimestamps => "device timestamps, one window per stage",
             Self::Synchronous => "synchronous stages, a sync after each",
             Self::Enqueue => "host clock, enqueue time only",
         })
