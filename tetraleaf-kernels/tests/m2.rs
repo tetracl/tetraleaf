@@ -1,11 +1,12 @@
 //! Acceptance tests A1 to A8 of M2, Tetrabridge contexts and borrowed GPU buffers
 //! (docs/plans/M2.md, docs/design.md §10).
 //!
-//! A test marked `pending M2.T<k>` waits for that task, which removes the marker. A1 runs on
-//! the host. The others run on every backend compiled in and fail without one, so a missing
-//! GPU never passes. They stay ignored when they are no longer pending, as the other device
-//! tests of this crate. Run them by hand, outside the macOS sandbox, with
-//! `--features tetrabridge,metal` or `tetrabridge,cuda` and `-- --include-ignored`.
+//! A1 runs on the host, in CI too. The others run on every backend compiled in and fail without
+//! one, so a missing GPU never passes. They are ignored, as the other device tests of this
+//! crate. Run them by hand, outside the macOS sandbox, with `--features tetrabridge,metal` or
+//! `tetrabridge,cuda` and `-- --include-ignored`.
+
+mod producer;
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
@@ -599,30 +600,10 @@ fn columns_keep_their_order<T: Element>(kind: BackendKind) {
     assert_bits("columns", &y.read(), &want);
 }
 
-/// The standalone producer of the Tetrabridge M2 fixture. M2.T5 replaces these stubs by a copy
-/// of it and names its revision (ADR-0004).
-mod producer {
-    use super::{BufferViewMut, Context, Element};
-
-    /// Sets every element to `value`.
-    pub fn fill<T: Element>(_ctx: &Context, _range: BufferViewMut<'_, T>, _value: T) {
-        unimplemented!("M2.T5: the producer of the Tetrabridge M2 fixture")
-    }
-
-    /// Writes i + 1 into element i.
-    pub fn produce<T: Element>(_ctx: &Context, _range: BufferViewMut<'_, T>) {
-        unimplemented!("M2.T5: the producer of the Tetrabridge M2 fixture")
-    }
-
-    /// Doubles every element in place.
-    pub fn double<T: Element>(_ctx: &Context, _range: BufferViewMut<'_, T>) {
-        unimplemented!("M2.T5: the producer of the Tetrabridge M2 fixture")
-    }
-}
-
 /// A8: produce, gather in reverse and double on the device, without a transfer by tetraleaf.
+/// The producer of Tetrabridge owns both allocations, lends them and waits for the gather.
 #[test]
-#[ignore = "pending M2.T5"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_fixture_zero_transfers() {
     on_every_backend!(fixture_zero_transfers);
 }
@@ -632,29 +613,37 @@ fn fixture_zero_transfers<T: Element>(kind: BackendKind) {
     let mut device = Device::from_context(&ctx).unwrap();
     let without_offset = [0, 1, 15, 16, 17, 101].map(|n| (0, n));
     for (offset, n) in without_offset.into_iter().chain([(OFFSET, LEN)]) {
-        // At least one element, and a guard behind the range.
-        let (end, len) = (offset + n, offset + n + OFFSET);
-        let mut x = Allocation::new(&ctx, &vec![T::from_int(0); len]);
-        let mut y = Allocation::new(&ctx, &vec![T::from_int(0); len]);
-        producer::fill(&ctx, y.view_mut(), T::from_int(SENTINEL));
+        let what = format!("n = {n}, offset {offset}");
+        // Guards before the range, if it has an offset, and behind it.
+        let (range, len) = (offset..offset + n, offset + n + OFFSET);
+        let mut x = producer::Buffer::<T>::guarded(&ctx, len, len).unwrap();
+        let mut y = producer::Buffer::<T>::guarded(&ctx, len, len).unwrap();
         let indices = reverse(&mut device, n);
         device.reset_counters();
 
-        producer::produce(&ctx, x.view_mut().slice_mut(offset..end).unwrap());
-        let (input, output) = ((&x, offset..end), (&mut y, offset..end));
-        gather(&mut device, &indices, input, output).unwrap();
-        producer::double(&ctx, y.view_mut().slice_mut(offset..end).unwrap());
-        ctx.sync().unwrap();
+        x.write_sequence(range.clone()).unwrap();
+        producer::lend(&x, &mut y, |x, mut y| {
+            let (x, y) = (x.slice(range.clone())?, y.slice_mut(range.clone())?);
+            let gathered = gather_columns_borrowed(&mut device, 1, x, indices.as_slice(), y);
+            gathered.map_err(|error| Error::RuntimeFailure(error.to_string()))
+        })
+        .unwrap();
+        y.double(range.clone()).unwrap();
 
+        let counters = device.counters();
+        assert_eq!((counters.uploads, counters.downloads), (0, 0), "{what}");
         let want = Counters {
             launches: u64::from(n > 0),
             ..Counters::default()
         };
-        assert_eq!(device.counters(), want, "n = {n}, offset {offset}");
-        let mut want = sentinels::<T>(len);
+        assert_eq!(counters, want, "{what}");
+
+        let (mut produced, mut doubled) = (sentinels::<T>(len), sentinels::<T>(len));
         for i in 0..n {
-            want[offset + i] = T::from_int(2 * (n - i) as i64);
+            produced[offset + i] = T::from_int((i + 1) as i64);
+            doubled[offset + i] = T::from_int(2 * (n - i) as i64);
         }
-        assert_bits(&format!("n = {n}, offset {offset}"), &y.read(), &want);
+        assert_eq!(x.read_bits().unwrap(), T::as_bytes(&produced), "x, {what}");
+        assert_eq!(y.read_bits().unwrap(), T::as_bytes(&doubled), "y, {what}");
     }
 }

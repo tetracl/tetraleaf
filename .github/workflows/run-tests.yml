@@ -390,17 +390,24 @@ jobs:
       # CUDA is type-checked here, never run (Phase 4S decision 6). The runner has no
       # nvcc, so cudarc assumes its default CUDA version, which is enough for a check.
       # Metal (metal-native) builds on Linux too, its backend compiled out: type-checked here, run on the
-      # development Mac (Helmholtz CHA.19).
+      # development Mac (Helmholtz CHA.19). The Tetrabridge adapter (feature `tetrabridge`,
+      # docs/design.md §10) in the same three builds; no other step compiles it (M2.T5).
       - name: Clippy of tetraleaf-kernels, without a backend, with CUDA and with Metal
         run: |
           cargo clippy -p tetraleaf-kernels --all-targets -- -D warnings
           cargo clippy -p tetraleaf-kernels --all-targets --features cuda -- -D warnings
           cargo clippy -p tetraleaf-kernels --all-targets --features metal -- -D warnings
+          cargo clippy -p tetraleaf-kernels --all-targets --features tetrabridge -- -D warnings
+          cargo clippy -p tetraleaf-kernels --all-targets --features tetrabridge,cuda -- -D warnings
+          cargo clippy -p tetraleaf-kernels --all-targets --features tetrabridge,metal -- -D warnings
 
-      # The kernels' host-side unit tests (layouts, grids, plans): no device runs.
+      # The kernels' host-side unit tests (layouts, grids, plans): no device runs. With the
+      # adapter also the dependency check of tests/m2.rs; its device tests stay ignored.
       - name: Run the kernels' host-side tests
         if: needs.changes.outputs.kernels != 'false'
-        run: cargo test -p tetraleaf-kernels --release
+        run: |
+          cargo test -p tetraleaf-kernels --release
+          cargo test -p tetraleaf-kernels --release --features tetrabridge --lib --test m2
 
       # tetraleaf-exec depends on mpi (mpi-sys runs bindgen against an MPI installation).
       - name: Install MPI and libclang (for tetraleaf-exec)
