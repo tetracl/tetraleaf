@@ -216,7 +216,8 @@ fn packages(args: &[&str]) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-/// A1: the default `tetraleaf-exec` has neither dependency, and the adapter has one CubeCL.
+/// A1: the default build and the default `tetraleaf-exec` have neither dependency, and the
+/// adapter has one CubeCL.
 #[test]
 #[ignore = "pending M2.T1"]
 fn m2_dependency_isolation() {
@@ -225,10 +226,12 @@ fn m2_dependency_isolation() {
         of_prefix.map(|(_, version)| version.clone()).collect()
     };
 
-    let exec = packages(&["-p", "tetraleaf-exec"]);
-    assert!(exec.iter().any(|(name, _)| name == "tetraleaf-exec"));
-    assert_eq!(versions(&exec, "cubecl"), BTreeSet::new());
-    assert_eq!(versions(&exec, "tetrabridge"), BTreeSet::new());
+    for graph in [&[][..], &["-p", "tetraleaf-exec"]] {
+        let found = packages(graph);
+        assert!(found.iter().any(|(name, _)| name == "tetraleaf-exec"));
+        assert_eq!(versions(&found, "cubecl"), BTreeSet::new(), "{graph:?}");
+        assert_eq!(versions(&found, "tetrabridge"), BTreeSet::new());
+    }
 
     let kernels = ["-p", "tetraleaf-kernels", "--features"];
     for graph in [
@@ -385,25 +388,29 @@ fn reject_index_overflow<T: Element>(kind: BackendKind) {
     let indices = reverse(&mut device, LEN);
     let first = reverse(&mut device, 1);
     let too_many = MAX_ELEMENTS + 1;
-    let huge_x = Allocation::<T>::without_memory(&ctx, too_many + LEN);
-    let mut huge_y = Allocation::<T>::without_memory(&ctx, too_many + LEN);
+    // Becomes 0 when it is narrowed to u32 without a check.
+    let wraps = u32::MAX as usize + 1;
+    let huge_x = Allocation::<T>::without_memory(&ctx, wraps + LEN);
+    let mut huge_y = Allocation::<T>::without_memory(&ctx, wraps + LEN);
     let x = Allocation::new(&ctx, &counting::<T>(LEN));
     let mut y = Allocation::new(&ctx, &sentinels::<T>(LEN));
-    // One column of 2³¹ values, the length of the input alone, and an offset past the limit
-    // and one within it whose range ends past it.
-    let (all, beyond) = (0..LEN, too_many..too_many + LEN);
-    let across = too_many - LEN + 1..too_many + 1;
-    let long = 0..too_many;
-    let (columns, packed) = ((&huge_x, long.clone()), (&mut huge_y, long.clone()));
-    let error = refused(&mut device, |d| gather(d, &first, columns, packed));
-    assert!(matches!(error, KernelError::TooLarge { .. }), "{error}");
-    for from in [long, beyond.clone(), across.clone()] {
+    let all = 0..LEN;
+    // Offsets past the limit, and the last one within it whose range ends past it.
+    let offsets = [too_many - LEN, too_many, wraps].map(|start| start..start + LEN);
+    let lengths = [0..too_many, 0..wraps + LEN];
+    // One column of that length.
+    for range in lengths.clone() {
+        let (x, y) = ((&huge_x, range.clone()), (&mut huge_y, range));
+        let error = refused(&mut device, |d| gather(d, &first, x, y));
+        assert!(matches!(error, KernelError::TooLarge { .. }), "{error}");
+    }
+    for from in lengths.into_iter().chain(offsets.clone()) {
         let (x, y) = ((&huge_x, from.clone()), (&mut y, all.clone()));
         let error = refused(&mut device, |d| gather(d, &indices, x, y));
         let too_large = matches!(error, KernelError::TooLarge { .. });
         assert!(too_large, "input {from:?}: {error}");
     }
-    for to in [beyond, across] {
+    for to in offsets {
         let (x, y) = ((&x, all.clone()), (&mut huge_y, to.clone()));
         let error = refused(&mut device, |d| gather(d, &indices, x, y));
         let too_large = matches!(error, KernelError::TooLarge { .. });
