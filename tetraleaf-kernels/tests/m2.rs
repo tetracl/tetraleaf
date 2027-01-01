@@ -611,24 +611,34 @@ fn m2_fixture_zero_transfers() {
 fn fixture_zero_transfers<T: Element>(kind: BackendKind) {
     let ctx = Context::from_cubecl(client(kind));
     let mut device = Device::from_context(&ctx).unwrap();
-    let without_offset = [0, 1, 15, 16, 17, 101].map(|n| (0, n));
-    for (offset, n) in without_offset.into_iter().chain([(OFFSET, LEN)]) {
-        let what = format!("n = {n}, offset {offset}");
-        // Guards before the range, if it has an offset, and behind it.
-        let (range, len) = (offset..offset + n, offset + n + OFFSET);
-        let mut x = producer::Buffer::<T>::guarded(&ctx, len, len).unwrap();
-        let mut y = producer::Buffer::<T>::guarded(&ctx, len, len).unwrap();
+    let without_offset = [0, 1, 15, 16, 17, 101].map(|n| (0, 0, n));
+    for (from, to, n) in without_offset
+        .into_iter()
+        .chain([(OFFSET + 2, OFFSET, LEN)])
+    {
+        let what = format!("n = {n}, offsets {from} and {to}");
+        let (input, output) = (from..from + n, to..to + n);
+        // Guards before the output, if it has an offset, and behind it. Around the input are
+        // other values, so that a gather that reads or copies them is found.
+        let (x_len, y_len) = (input.end + OFFSET, output.end + OFFSET);
+        let mut x = producer::Buffer::<T>::guarded(&ctx, x_len, x_len).unwrap();
+        let mut y = producer::Buffer::<T>::guarded(&ctx, y_len, y_len).unwrap();
+        x.write_sequence(0..x_len).unwrap();
         let indices = reverse(&mut device, n);
         device.reset_counters();
 
-        x.write_sequence(range.clone()).unwrap();
-        producer::lend(&x, &mut y, |x, mut y| {
-            let (x, y) = (x.slice(range.clone())?, y.slice_mut(range.clone())?);
+        x.write_sequence(input.clone()).unwrap();
+        let gather = |x: BufferView<'_, T>, mut y: BufferViewMut<'_, T>| {
+            let (x, y) = (x.slice(input.clone())?, y.slice_mut(output.clone())?);
             let gathered = gather_columns_borrowed(&mut device, 1, x, indices.as_slice(), y);
             gathered.map_err(|error| Error::RuntimeFailure(error.to_string()))
-        })
-        .unwrap();
-        y.double(range.clone()).unwrap();
+        };
+        // SAFETY: the gather is the only access. It launches before it returns, or refuses or
+        // panics before it launches, on this thread and through a clone of the client of `ctx`,
+        // the context of both views. It reads `x` and writes `y` within the two ranges, and the
+        // launch consumes the handles it takes from the bindings.
+        unsafe { producer::lend(&x, &mut y, gather) }.unwrap();
+        y.double(output).unwrap();
 
         let counters = device.counters();
         assert_eq!((counters.uploads, counters.downloads), (0, 0), "{what}");
@@ -638,10 +648,10 @@ fn fixture_zero_transfers<T: Element>(kind: BackendKind) {
         };
         assert_eq!(counters, want, "{what}");
 
-        let (mut produced, mut doubled) = (sentinels::<T>(len), sentinels::<T>(len));
+        let (mut produced, mut doubled) = (counting::<T>(x_len), sentinels::<T>(y_len));
         for i in 0..n {
-            produced[offset + i] = T::from_int((i + 1) as i64);
-            doubled[offset + i] = T::from_int(2 * (n - i) as i64);
+            produced[from + i] = T::from_int((i + 1) as i64);
+            doubled[to + i] = T::from_int(2 * (n - i) as i64);
         }
         assert_eq!(x.read_bits().unwrap(), T::as_bytes(&produced), "x, {what}");
         assert_eq!(y.read_bits().unwrap(), T::as_bytes(&doubled), "y, {what}");

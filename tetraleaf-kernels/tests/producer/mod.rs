@@ -1,12 +1,13 @@
 // The standalone producer of the Tetrabridge M2 fixture: below this header an unchanged copy of
 // `integration/src/producer.rs` of github.com/tetracl/tetrabridge at revision
-// 8a895782357224c7d3bdc570e4f1d3f2a4879660 (ADR-0004). Change it there first, then copy it again.
+// 946e5e7ea9282f8468e295f26ad9718ad6f73420 (ADR-0004). Change it there first, then copy it again.
 
 //! A producer without a library behind it: it owns allocations, lends views of them, and computes
 //! on them with kernels of its own. Tetraleaf's M2.T5 copies this file.
 
 use core::marker::PhantomData;
 use core::ops::Range;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 use cubecl::future::reader::read_sync;
 use cubecl::prelude::*;
@@ -66,7 +67,7 @@ impl<T: Element> Buffer<T> {
         Ok(buffer)
     }
 
-    /// Set element `range.start + i` to `i + 1`.
+    /// Set element `range.start + i` to `i + 1`. As `f32` that is exact for up to 2^24 elements.
     ///
     /// # Errors
     /// Those of the view of `range` and of the launch.
@@ -106,8 +107,8 @@ impl<T: Element> Buffer<T> {
     fn view_mut(&mut self) -> Result<BufferViewMut<'_, T>, Error> {
         let (len, capacity) = (self.len, self.capacity);
         // SAFETY: as in `view`. `&mut self` excludes every other access through this type, and no
-        // work is pending. No alias of the handle exists outside it, because a consumer keeps to the
-        // rules that `lend` states.
+        // work is pending. No alias of the handle exists outside it: a caller of `lend` ensures that
+        // for its consumer.
         unsafe { BufferViewMut::from_handle(&self.ctx, &mut self.handle, self.id, len, capacity) }
     }
 
@@ -137,25 +138,34 @@ impl<T: Element> Buffer<T> {
 
 /// Lend all of `src` for reading and all of `dst` for writing to `consumer`, and wait for its work.
 ///
-/// The consumer need not wait itself. The wait also happens if it returns an error, because it may
-/// have launched something before. It does not happen if the consumer panics.
+/// The consumer need not wait itself. The wait also happens if it returns an error or panics,
+/// because it may have launched something before.
 ///
-/// The consumer must keep to the rules of `tetrabridge::BufferBinding`: it launches on this thread
-/// and does not store a handle it takes from a binding. `lend` cannot check that, and the accesses
-/// of a handle that is kept are not waited for.
+/// # Safety
+/// For each view it gets, and everything it derives from one, `consumer` must
+/// - submit every access before it returns or panics, through the context of the view, on this
+///   thread and on its current CubeCL stream (see [`Context`]);
+/// - not write `src`, and access no element outside the views;
+/// - keep no handle that it takes from a binding, and no clone of one.
+///
+/// # Panics
+/// If the consumer panics, after the wait. A failure of its work is not reported then.
 ///
 /// # Errors
 /// The error of the consumer, else [`Error::RuntimeFailure`] if its work failed, or a kernel that
 /// writes one of the buffers could not be launched.
-pub fn lend<T: Element>(
+pub unsafe fn lend<T: Element>(
     src: &Buffer<T>,
     dst: &mut Buffer<T>,
     consumer: impl FnOnce(BufferView<'_, T>, BufferViewMut<'_, T>) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let outcome = consumer(src.view()?, dst.view_mut()?);
+    let (from, to) = (src.view()?, dst.view_mut()?);
+    let outcome = catch_unwind(AssertUnwindSafe(|| consumer(from, to)));
     // Each on its own context. They differ if the consumer is expected to refuse the pair.
     let finished = finish(&src.ctx, &[&src.handle]).and(finish(&dst.ctx, &[&dst.handle]));
-    outcome.and(finished)
+    outcome
+        .unwrap_or_else(|panic| resume_unwind(panic))
+        .and(finished)
 }
 
 /// Wait for the work on `ctx`, then ask for the kernels that should have written `handles`.
