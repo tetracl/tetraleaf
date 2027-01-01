@@ -27,7 +27,8 @@
 //! The feature `tetrabridge` adds no backend. With it, `Device::from_context` attaches to the
 //! Metal or CUDA context of another library, whose runtime that library links, and
 //! `movement::gather_columns_borrowed` works on that library's buffers (docs/design.md §10).
-//! `KernelError::Borrowed` carries Tetrabridge's refusals.
+//! A foreign context is refused with [`KernelError::WrongDevice`], and
+//! `KernelError::Borrowed` carries the other refusals of Tetrabridge.
 //!
 //! [`Device::open`] uses CubeCL's fallible device constructors, and on Metal looks for a
 //! GPU first, because the native runtime panics without one (ADR-0003). [`DeviceInfo`] names
