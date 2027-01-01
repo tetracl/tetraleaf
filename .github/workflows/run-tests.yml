@@ -401,13 +401,16 @@ jobs:
           cargo clippy -p tetraleaf-kernels --all-targets --features tetrabridge,cuda -- -D warnings
           cargo clippy -p tetraleaf-kernels --all-targets --features tetrabridge,metal -- -D warnings
 
-      # The kernels' host-side unit tests (layouts, grids, plans): no device runs. With the
-      # adapter also the dependency check of tests/m2.rs; its device tests stay ignored.
+      # The kernels' host-side unit tests (layouts, grids, plans): no device runs.
       - name: Run the kernels' host-side tests
         if: needs.changes.outputs.kernels != 'false'
-        run: |
-          cargo test -p tetraleaf-kernels --release
-          cargo test -p tetraleaf-kernels --release --features tetrabridge --lib --test m2
+        run: cargo test -p tetraleaf-kernels --release
+
+      # With the Tetrabridge adapter, and A1 of tests/m2.rs, whose device tests stay ignored
+      # (M2.T5). Not limited to changes of the kernels: A1 checks the dependencies of the whole
+      # workspace, which the manifest of any crate can change.
+      - name: Run the Tetrabridge adapter's host-side tests
+        run: cargo test -p tetraleaf-kernels --release --features tetrabridge --lib --test m2
 
       # tetraleaf-exec depends on mpi (mpi-sys runs bindgen against an MPI installation).
       - name: Install MPI and libclang (for tetraleaf-exec)
