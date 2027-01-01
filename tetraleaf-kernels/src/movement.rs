@@ -4,7 +4,8 @@
 //! the leaf-ordered target output into the caller's order and scales it, in f64 on a
 //! device with f64 arithmetic, and (Phase 5 T8) [`scatter_columns`], which writes packed
 //! columns received by an exchange into their slots (docs/design/distributed-fmm.md
-//! §7.3).
+//! §7.3). With the feature `tetrabridge`, `gather_columns_borrowed` gathers between buffers
+//! of another library and checks the borrowed ranges first (docs/design.md §10).
 //!
 //! Each function is a safe launch wrapper over one `#[cube]` kernel, generic over the
 //! element type. It checks its arguments on the host (lengths, the owning device, the
