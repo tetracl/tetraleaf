@@ -225,7 +225,7 @@ fn packages(args: &[&str]) -> Vec<Package> {
             Some(Package {
                 name: name.to_string(),
                 id: id.trim_end_matches(" (proc-macro)").to_string(),
-                features: features.split(',').map(str::to_string).collect(),
+                features: features.split_terminator(',').map(String::from).collect(),
             })
         })
         .collect()
@@ -241,10 +241,9 @@ fn m2_dependency_isolation() {
         found.map(|p| p.id.clone()).collect()
     };
     let runtime_features = |graph: &[Package]| -> BTreeSet<String> {
-        let runtime = graph.iter().filter(|p| p.name == "cubecl-runtime");
-        let features: BTreeSet<_> = runtime.flat_map(|p| p.features.clone()).collect();
-        assert!(!features.is_empty(), "no cubecl-runtime");
-        features
+        let mut runtime = graph.iter().filter(|p| p.name == "cubecl-runtime");
+        let first = runtime.next().expect("no cubecl-runtime").features.clone();
+        runtime.fold(first, |all, p| &all | &p.features)
     };
 
     for graph in [&[][..], &["-p", "tetraleaf-exec"]] {
@@ -270,13 +269,15 @@ fn m2_dependency_isolation() {
         assert_eq!(adapter.len(), 1, "{with}: {adapter:?}");
         let (_, rev) = adapter[0].split_once("?rev=").expect("no revision");
         let rev = rev.split('#').next().unwrap();
-        assert_eq!(rev.len(), 40, "not a full revision: {rev}");
+        let full = rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit());
+        assert!(full, "not a full revision: {rev}");
 
         // CubeCL's `persistence` is on with Metal only, through CubeCL's own manifests
         // (device-path.md §3.4).
         let features = runtime_features(&found);
-        let before = runtime_features(&packages(&[packages_of, &[without]].concat()));
-        assert_eq!(features, before, "{with}");
+        let baseline = packages(&[packages_of, &[without]].concat());
+        assert_eq!(ids(&baseline, "tetrabridge"), BTreeSet::new(), "{without}");
+        assert_eq!(features, runtime_features(&baseline), "{with}");
         assert_eq!(
             features.contains("persistence"),
             without == "metal",
@@ -286,12 +287,13 @@ fn m2_dependency_isolation() {
 
     // llvm-sys 231.0.6 does not compile with the CUDA backend of CubeCL 0.11.4.
     let lock = include_str!("../../Cargo.lock");
-    let (_, entry) = lock
-        .split_once("name = \"llvm-sys\"\nversion = \"")
-        .unwrap();
-    let version = entry.split('"').next().unwrap();
-    let parts: Vec<u32> = version.split('.').map(|n| n.parse().unwrap()).collect();
-    assert!(parts < vec![231, 0, 6], "llvm-sys {version}");
+    let entries: Vec<_> = lock.split("name = \"llvm-sys\"\nversion = \"").collect();
+    assert!(entries.len() > 1, "no llvm-sys");
+    for entry in &entries[1..] {
+        let version = entry.split('"').next().unwrap();
+        let parts: Vec<u32> = version.split('.').map(|n| n.parse().unwrap()).collect();
+        assert!(parts < vec![231, 0, 6], "llvm-sys {version}");
+    }
 }
 
 /// A2: a device on an existing context reports, computes, counts and refuses as one from
