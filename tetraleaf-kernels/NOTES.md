@@ -167,6 +167,14 @@ cubecl, cubek-matmul, cubek-std (the pinned workspace entries), tetraleaf-math, 
 dev-dependencies: tetraleaf-ref, tetraleaf-tables, proptest. No MPI, no tetraleaf-plan, no
 rayon. Anything else needs asking first.
 
+Optional, behind the feature `tetrabridge` (off by default, ADR-0002): tetrabridge, pinned by its
+full git revision. Its rule for a new revision is ADR-0004: a pull request of its own, and CubeCL
+moves in Tetrabridge first. It shares the one CubeCL of the workspace and takes it with
+`default-features = false`, so it does not turn on CubeCL's `persistence`. `tests/m2.rs`
+(`m2_dependency_isolation`, on the host) checks this, and that `llvm-sys` stays below 231.0.6, which
+does not compile with the CUDA backend of CubeCL 0.11.4:
+`cargo test -p tetraleaf-kernels --features tetrabridge --test m2`.
+
 ## Test oracle
 Plain host loops (buffers, zeroing, gather, scatter), bit for bit; `tetraleaf-ref`
 (`direct`, `leaf`, `p2p`), `tetraleaf-math` and `tetraleaf-tables` (`MatrixSet::apply`,

@@ -195,58 +195,103 @@ fn refused(
     error
 }
 
-/// The packages in the graph of `cargo tree` with `args`, as (name, version).
-fn packages(args: &[&str]) -> BTreeSet<(String, String)> {
+/// A package of a dependency graph.
+#[derive(Debug)]
+struct Package {
+    name: String,
+    /// `v<version>`, and the source if it is not crates.io.
+    id: String,
+    features: BTreeSet<String>,
+}
+
+/// The packages that `cargo tree` with `args` shows for the host.
+fn packages(args: &[&str]) -> Vec<Package> {
     let out = Command::new(env!("CARGO"))
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
         .args(["tree", "--locked", "--edges", "normal,build"])
-        .args(["--prefix", "none", "--format", "{p}"])
+        .args(["--prefix", "none", "--format", "{p}|{f}"])
         .args(args)
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "cargo tree {args:?}: {stderr}");
-    String::from_utf8(out.stdout)
-        .unwrap()
-        .lines()
+    let lines: BTreeSet<&str> = std::str::from_utf8(&out.stdout).unwrap().lines().collect();
+    lines
+        .into_iter()
         .filter_map(|line| {
-            let mut words = line.split_whitespace();
-            Some((words.next()?.to_string(), words.next()?.to_string()))
+            // Cargo marks a repeated package with (*).
+            let (package, features) = line.trim_end_matches(" (*)").split_once('|')?;
+            let (name, id) = package.split_once(' ')?;
+            Some(Package {
+                name: name.to_string(),
+                id: id.trim_end_matches(" (proc-macro)").to_string(),
+                features: features.split(',').map(str::to_string).collect(),
+            })
         })
         .collect()
 }
 
-/// A1: the default build and the default `tetraleaf-exec` have neither dependency, and the
-/// adapter has one CubeCL.
+/// A1: the default build and the default `tetraleaf-exec` have neither dependency. The
+/// adapter has one CubeCL, leaves the features of its runtime as they are, and is pinned by
+/// a full revision (ADR-0004).
 #[test]
-#[ignore = "pending M2.T1"]
 fn m2_dependency_isolation() {
-    let versions = |graph: &BTreeSet<(String, String)>, prefix: &str| -> BTreeSet<String> {
-        let of_prefix = graph.iter().filter(|(name, _)| name.starts_with(prefix));
-        of_prefix.map(|(_, version)| version.clone()).collect()
+    let ids = |graph: &[Package], prefix: &str| -> BTreeSet<String> {
+        let found = graph.iter().filter(|p| p.name.starts_with(prefix));
+        found.map(|p| p.id.clone()).collect()
+    };
+    let runtime_features = |graph: &[Package]| -> BTreeSet<String> {
+        let runtime = graph.iter().filter(|p| p.name == "cubecl-runtime");
+        let features: BTreeSet<_> = runtime.flat_map(|p| p.features.clone()).collect();
+        assert!(!features.is_empty(), "no cubecl-runtime");
+        features
     };
 
     for graph in [&[][..], &["-p", "tetraleaf-exec"]] {
         let found = packages(graph);
-        assert!(found.iter().any(|(name, _)| name == "tetraleaf-exec"));
-        assert_eq!(versions(&found, "cubecl"), BTreeSet::new(), "{graph:?}");
-        assert_eq!(versions(&found, "tetrabridge"), BTreeSet::new());
+        assert!(found.iter().any(|p| p.name == "tetraleaf-exec"));
+        assert_eq!(ids(&found, "cubecl"), BTreeSet::new(), "{graph:?}");
+        assert_eq!(ids(&found, "tetrabridge"), BTreeSet::new(), "{graph:?}");
     }
 
+    let pin = BTreeSet::from([format!("v{}", tetraleaf_kernels::CUBECL_VERSION)]);
     let kernels = ["-p", "tetraleaf-kernels", "--features"];
-    for graph in [
-        [&kernels[..], &["tetrabridge"]].concat(),
-        [&kernels[..], &["tetrabridge,metal"]].concat(),
-        [&kernels[..], &["tetrabridge,cuda"]].concat(),
-        vec!["--workspace", "--features", "tetraleaf-kernels/tetrabridge"],
+    let workspace = ["--workspace", "--features"];
+    for (packages_of, with, without) in [
+        (&kernels[..], "tetrabridge", ""),
+        (&kernels, "tetrabridge,metal", "metal"),
+        (&kernels, "tetrabridge,cuda", "cuda"),
+        (&workspace, "tetraleaf-kernels/tetrabridge", ""),
     ] {
-        let found = packages(&graph);
+        let found = packages(&[packages_of, &[with]].concat());
         // Every crate of CubeCL, its runtime included, has the version of the pin.
-        let pin = BTreeSet::from([format!("v{}", tetraleaf_kernels::CUBECL_VERSION)]);
-        assert!(found.iter().any(|(name, _)| name == "cubecl-runtime"));
-        assert_eq!(versions(&found, "cubecl"), pin, "{graph:?}");
-        assert_eq!(versions(&found, "tetrabridge").len(), 1, "{graph:?}");
+        assert_eq!(ids(&found, "cubecl"), pin, "{with}");
+        let adapter = Vec::from_iter(ids(&found, "tetrabridge"));
+        assert_eq!(adapter.len(), 1, "{with}: {adapter:?}");
+        let (_, rev) = adapter[0].split_once("?rev=").expect("no revision");
+        let rev = rev.split('#').next().unwrap();
+        assert_eq!(rev.len(), 40, "not a full revision: {rev}");
+
+        // CubeCL's `persistence` is on with Metal only, through CubeCL's own manifests
+        // (device-path.md §3.4).
+        let features = runtime_features(&found);
+        let before = runtime_features(&packages(&[packages_of, &[without]].concat()));
+        assert_eq!(features, before, "{with}");
+        assert_eq!(
+            features.contains("persistence"),
+            without == "metal",
+            "{with}"
+        );
     }
+
+    // llvm-sys 231.0.6 does not compile with the CUDA backend of CubeCL 0.11.4.
+    let lock = include_str!("../../Cargo.lock");
+    let (_, entry) = lock
+        .split_once("name = \"llvm-sys\"\nversion = \"")
+        .unwrap();
+    let version = entry.split('"').next().unwrap();
+    let parts: Vec<u32> = version.split('.').map(|n| n.parse().unwrap()).collect();
+    assert!(parts < vec![231, 0, 6], "llvm-sys {version}");
 }
 
 /// A2: a device on an existing context reports, computes, counts and refuses as one from
