@@ -73,10 +73,11 @@ pub enum KernelError {
     #[cfg(feature = "tetrabridge")]
     #[error("borrowed range: {0}")]
     Borrowed(tetrabridge::Error),
-    /// A launch or transfer failed on the device, with CubeCL's message.
+    /// A launch or transfer failed on the device, with CubeCL's message, or a context to
+    /// attach to is on a CubeCL runtime this crate does not use.
     #[error("device error: {reason}")]
     Device {
-        /// CubeCL's message.
+        /// CubeCL's message, or the runtime and the supported ones.
         reason: String,
     },
 }

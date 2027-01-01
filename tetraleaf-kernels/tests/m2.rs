@@ -4,7 +4,7 @@
 //! A test marked `pending M2.T<k>` waits for that task, which removes the marker. A1 runs on
 //! the host. The others run on every backend compiled in and fail without one, so a missing
 //! GPU never passes. They stay ignored when they are no longer pending, as the other device
-//! tests of this crate: run them by hand, outside the macOS sandbox, with
+//! tests of this crate. Run them by hand, outside the macOS sandbox, with
 //! `--features tetrabridge,metal` or `tetrabridge,cuda` and `-- --include-ignored`.
 
 use std::collections::BTreeSet;
@@ -299,7 +299,7 @@ fn m2_dependency_isolation() {
 /// A2: a device on an existing context reports, computes, counts and refuses as one from
 /// `Device::open`, and neither takes the other's buffers.
 #[test]
-#[ignore = "pending M2.T2"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_context_attachment() {
     let _gpu = exclusive_gpu();
     for kind in backends() {
@@ -360,7 +360,7 @@ fn round_trip<T: Element>(device: &mut Device) {
 
 /// A3: a range of another context, a device without a context, and another thread.
 #[test]
-#[ignore = "pending M2.T3"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_reject_foreign_context() {
     on_every_backend!(reject_foreign_context);
 }
@@ -373,6 +373,8 @@ fn reject_foreign_context<T: Element>(kind: BackendKind) {
     let mut opened = Device::open(kind).unwrap();
     let indices = reverse(&mut device, LEN);
     let opened_indices = reverse(&mut opened, LEN);
+    let mut twin = Device::from_context(&ctx).unwrap();
+    let twin_indices = reverse(&mut twin, LEN);
 
     let x = Allocation::new(&ctx, &counting::<T>(LEN));
     let mut y = Allocation::new(&ctx, &sentinels::<T>(LEN));
@@ -388,6 +390,7 @@ fn reject_foreign_context<T: Element>(kind: BackendKind) {
     wrong_device("foreign input", &mut device, &indices, &foreign_x, &mut y);
     wrong_device("foreign output", &mut device, &indices, &x, &mut foreign_y);
     wrong_device("foreign indices", &mut device, &opened_indices, &x, &mut y);
+    wrong_device("same context", &mut device, &twin_indices, &x, &mut y);
     wrong_device("no context", &mut opened, &opened_indices, &x, &mut y);
     let error = refused(&mut device, |d| {
         let elsewhere = || gather(d, &indices, (&x, all.clone()), (&mut y, all));
@@ -399,9 +402,31 @@ fn reject_foreign_context<T: Element>(kind: BackendKind) {
     assert_bits("foreign output", &foreign_y.read(), &sentinels::<T>(LEN));
 }
 
+/// A borrowed f64 range on Metal is refused, as a buffer of f64 is.
+#[cfg(feature = "metal")]
+#[test]
+#[ignore = "Metal: run by hand, outside the sandbox"]
+fn borrowed_f64_is_refused_on_metal() {
+    let _gpu = exclusive_gpu();
+    let backend = BackendKind::Metal;
+    let ctx = Context::from_cubecl(client(backend));
+    let mut device = Device::from_context(&ctx).unwrap();
+    let indices = reverse(&mut device, LEN);
+    let x = Allocation::new(&ctx, &counting::<f64>(LEN));
+    let mut y = Allocation::new(&ctx, &sentinels::<f64>(LEN));
+    let (from, to) = ((&x, 0..LEN), (&mut y, 0..LEN));
+    let error = refused(&mut device, |d| gather(d, &indices, from, to));
+    let precision = Precision::F64;
+    assert_eq!(
+        error,
+        KernelError::UnsupportedPrecision { backend, precision }
+    );
+    assert_bits("output", &y.read(), &sentinels::<f64>(LEN));
+}
+
 /// A4: input and output that share an element of one allocation.
 #[test]
-#[ignore = "pending M2.T3"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_reject_overlapping_writes() {
     on_every_backend!(reject_overlapping_writes);
 }
@@ -424,7 +449,7 @@ fn reject_overlapping_writes<T: Element>(kind: BackendKind) {
 
 /// A5: lengths, offsets and ends past `MAX_ELEMENTS`, on handles without memory.
 #[test]
-#[ignore = "pending M2.T3"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_reject_index_overflow() {
     on_every_backend!(reject_index_overflow);
 }
@@ -468,7 +493,7 @@ fn reject_index_overflow<T: Element>(kind: BackendKind) {
 
 /// A6: empty ranges at the start, inside and at the end of an output.
 #[test]
-#[ignore = "pending M2.T3"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_empty_ranges() {
     on_every_backend!(empty_ranges);
 }
@@ -490,9 +515,9 @@ fn empty_ranges<T: Element>(kind: BackendKind) {
 }
 
 /// A7: an exact reverse permutation at offset 3 and length 17, between two allocations with
-/// and without padding, and between adjacent ranges of one.
+/// and without padding, and between adjacent ranges of one allocation.
 #[test]
-#[ignore = "pending M2.T4"]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
 fn m2_offset_reverse_gather() {
     on_every_backend!(offset_reverse_gather);
 }
@@ -525,17 +550,53 @@ fn offset_reverse_gather<T: Element>(kind: BackendKind) {
         assert_bits("input", &x.read(), &counting::<T>(capacity));
     }
 
-    let mut want = counting::<T>(end);
-    want.extend(sentinels::<T>(LEN + OFFSET));
-    let x = Allocation::new(&ctx, &want);
-    let mut y = x.alias();
-    device.reset_counters();
-    let (input, output) = ((&x, OFFSET..end), (&mut y, end..end + LEN));
-    gather(&mut device, &indices, input, output).unwrap();
-    assert_eq!(device.counters(), one_launch);
+    // Adjacent ranges of one allocation, in both orders.
+    let (low, high) = (OFFSET..end, end..end + LEN);
+    for (from, to) in [(low.clone(), high.clone()), (high, low)] {
+        let mut want = sentinels::<T>(end + LEN + OFFSET);
+        want[from.clone()].copy_from_slice(&counting::<T>(LEN));
+        let x = Allocation::new(&ctx, &want);
+        let mut y = x.alias();
+        device.reset_counters();
+        let (input, output) = ((&x, from), (&mut y, to.clone()));
+        gather(&mut device, &indices, input, output).unwrap();
+        assert_eq!(device.counters(), one_launch);
+        ctx.sync().unwrap();
+        let reversed = counting::<T>(LEN).into_iter().rev();
+        want.splice(to.clone(), reversed);
+        assert_bits(&format!("adjacent, to {to:?}"), &x.read(), &want);
+    }
+}
+
+/// Columns of several values, one of them repeated and one left out, over several cubes.
+#[test]
+#[ignore = "Metal or CUDA: run by hand, outside the sandbox"]
+fn borrowed_columns_keep_their_order() {
+    on_every_backend!(columns_keep_their_order);
+}
+
+fn columns_keep_their_order<T: Element>(kind: BackendKind) {
+    let ctx = Context::from_cubecl(client(kind));
+    let mut device = Device::from_context(&ctx).unwrap();
+    let (n, columns) = (441, [2, 0, 4, 2, 1]);
+    // The first index is not part of the launch.
+    let indices = device.upload_indices(&[&[3], &columns[..]].concat());
+    let indices = indices.unwrap();
+    let x = Allocation::new(&ctx, &counting::<T>(OFFSET + 5 * n));
+    let mut want = sentinels::<T>(2 * OFFSET + columns.len() * n);
+    let mut y = Allocation::new(&ctx, &want);
+    let to = OFFSET..OFFSET + columns.len() * n;
+    let input = x.view().slice(OFFSET..OFFSET + 5 * n).unwrap();
+    let mut output = y.view_mut();
+    let output = output.slice_mut(to.clone()).unwrap();
+    gather_columns_borrowed(&mut device, n, input, indices.slice(1..), output).unwrap();
     ctx.sync().unwrap();
-    want[end..end + LEN].copy_from_slice(&reversed);
-    assert_bits("adjacent ranges", &x.read(), &want);
+    let value = |c: u32, r: usize| T::from_int((OFFSET + c as usize * n + r + 1) as i64);
+    let gathered = columns
+        .iter()
+        .flat_map(|&c| (0..n).map(move |r| value(c, r)));
+    want.splice(to, gathered);
+    assert_bits("columns", &y.read(), &want);
 }
 
 /// The standalone producer of the Tetrabridge M2 fixture. M2.T5 replaces these stubs by a copy
