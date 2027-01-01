@@ -313,7 +313,9 @@ static NEXT_DEVICE_ID: AtomicU64 = AtomicU64::new(0);
 ///
 /// Every operation is issued from the thread that holds the `Device`, so all of them
 /// land on one CubeCL stream and run in order (device-path.md F10, §6.1). The type is
-/// `Send`; move it between threads, never share it.
+/// `Send`; move it between threads, never share it. A `Device` attached to the context of
+/// another library (feature `tetrabridge`) is the exception: it stays on the thread of that
+/// context (ADR-0004).
 pub struct Device {
     client: Client,
     info: DeviceInfo,
@@ -322,15 +324,21 @@ pub struct Device {
     /// Every launch since the device was opened, never reset: a timing window with none
     /// in it measures nothing.
     launched: u64,
+    /// The context of [`from_context`](Self::from_context); `None` after
+    /// [`open`](Self::open).
+    #[cfg(feature = "tetrabridge")]
+    context: Option<tetrabridge::Context>,
 }
 
 impl fmt::Debug for Device {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Device")
-            .field("info", &self.info)
+        let mut out = f.debug_struct("Device");
+        out.field("info", &self.info)
             .field("id", &self.id)
-            .field("counters", &self.counters)
-            .finish_non_exhaustive()
+            .field("counters", &self.counters);
+        #[cfg(feature = "tetrabridge")]
+        out.field("context", &self.context);
+        out.finish_non_exhaustive()
     }
 }
 
@@ -395,26 +403,57 @@ impl Device {
             id: NEXT_DEVICE_ID.fetch_add(1, Ordering::Relaxed),
             counters: Counters::default(),
             launched: 0,
+            #[cfg(feature = "tetrabridge")]
+            context: None,
         })
     }
 
     /// Attaches to the GPU context of another library, to run kernels on its buffers
     /// without a copy (docs/design.md §10).
     ///
-    /// Use the `Device` on the thread of `context` only. Neither this call nor the other
-    /// operations of the `Device` check the thread;
-    /// [`movement::gather_columns_borrowed`] does (ADR-0004).
+    /// The `Device` submits through the client of `context` and keeps a clone of it. It has
+    /// an identity of its own, as after [`open`](Self::open): its buffers are refused by
+    /// every other `Device`, also by another one on the same context.
+    ///
+    /// Use it on the thread that made `context`, and do not move it to another one. That
+    /// thread submits all work of the context, and `tetrabridge::Context::sync` covers the
+    /// work of that thread only. Neither this call nor the other operations of the `Device`
+    /// check the thread; [`movement::gather_columns_borrowed`] does (ADR-0004).
     ///
     /// # Errors
     ///
-    /// None yet: M2.T2 implements the attachment and its refusals.
-    ///
-    /// # Panics
-    ///
-    /// Always, until M2.T2 implements it.
+    /// [`KernelError::Device`] if the context is on a runtime this crate does not use, such
+    /// as Metal through wgpu (ADR-0003); [`KernelError::NotCompiled`] if the backend's
+    /// feature is off in this crate, although another one linked its runtime.
     #[cfg(feature = "tetrabridge")]
-    pub fn from_context(_context: &tetrabridge::Context) -> Result<Self, KernelError> {
-        unimplemented!("M2.T2: Device::from_context")
+    pub fn from_context(context: &tetrabridge::Context) -> Result<Self, KernelError> {
+        let client = context.client().clone();
+        let backend = backend_of_runtime(client.name())?;
+        // The queries of `open`, which is left as it is so that a build without the feature
+        // does not change. `tests/m2.rs` compares what the two report (A2).
+        let props = client.properties();
+        let hw = &props.hardware;
+        let info = DeviceInfo {
+            backend,
+            name: props.identity.name.clone(),
+            compiler: client.name().to_string(),
+            cubecl_version: CUBECL_VERSION,
+            f32: does_arithmetic::<f32>(&client),
+            f64: does_arithmetic::<f64>(&client),
+            plane_size: (hw.plane_size_min, hw.plane_size_max),
+            max_shared_memory: hw.max_shared_memory_size,
+            max_units_per_cube: hw.max_units_per_cube,
+            max_cube_count: hw.max_cube_count,
+            max_memory: props.memory.max_memory(),
+        };
+        Ok(Self {
+            client,
+            info,
+            id: NEXT_DEVICE_ID.fetch_add(1, Ordering::Relaxed),
+            counters: Counters::default(),
+            launched: 0,
+            context: Some(context.clone()),
+        })
     }
 
     /// What the device reports.
@@ -743,6 +782,13 @@ impl Device {
         self.launched += 1;
     }
 
+    /// The context of [`from_context`](Self::from_context), `None` after
+    /// [`open`](Self::open).
+    #[cfg(feature = "tetrabridge")]
+    pub(crate) fn context(&self) -> Option<&tetrabridge::Context> {
+        self.context.as_ref()
+    }
+
     /// Fails with [`KernelError::WrongDevice`] unless `device` is this device's id.
     pub(crate) fn check_owner(&self, device: u64) -> Result<(), KernelError> {
         if device == self.id {
@@ -787,6 +833,28 @@ fn storage_bytes<E: DeviceElement>(len: usize) -> usize {
     len.max(1) * size_of::<E>()
 }
 
+/// The backend of the CubeCL runtime called `name` ([`Client::name`]), if this crate uses
+/// that runtime and has the backend's feature.
+#[cfg(feature = "tetrabridge")]
+fn backend_of_runtime(name: &str) -> Result<BackendKind, KernelError> {
+    let backend = match name {
+        "metal" => BackendKind::Metal,
+        "cuda" => BackendKind::Cuda,
+        _ => {
+            let reason = format!(
+                "the context is on CubeCL's runtime {name}, and only the native Metal and the \
+                 CUDA runtime are supported"
+            );
+            return Err(KernelError::Device { reason });
+        }
+    };
+    if backend.is_compiled() {
+        Ok(backend)
+    } else {
+        Err(KernelError::NotCompiled { backend })
+    }
+}
+
 /// Whether `client`'s device does arithmetic in `T`.
 fn does_arithmetic<T: CubeElement>(client: &Client) -> bool {
     client
@@ -813,6 +881,28 @@ mod tests {
         send::<Device>();
         send::<DeviceBuffer<f64>>();
         send::<IndexBuffer>();
+    }
+
+    /// A context on Metal through wgpu is refused (ADR-0003), as on any other runtime than
+    /// the two of this crate, and so is a backend whose feature is off.
+    #[cfg(feature = "tetrabridge")]
+    #[test]
+    fn only_our_runtimes_have_a_backend() {
+        for backend in BackendKind::ALL {
+            let want = if backend.is_compiled() {
+                Ok(backend)
+            } else {
+                Err(KernelError::NotCompiled { backend })
+            };
+            assert_eq!(backend_of_runtime(backend.name()), want);
+        }
+        for other in ["wgpu<msl>", "wgpu<wgsl>", "wgpu<spirv>", "hip", "cpu", ""] {
+            let error = backend_of_runtime(other).unwrap_err();
+            let KernelError::Device { reason } = error else {
+                panic!("{other}: {error}");
+            };
+            assert!(reason.contains(other), "{reason}");
+        }
     }
 
     fn info(backend: BackendKind) -> DeviceInfo {

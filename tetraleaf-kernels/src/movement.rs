@@ -799,31 +799,104 @@ fn check_owners(device: &Device, owners: &[u64]) -> Result<(), KernelError> {
 /// [`gather_columns`] on ranges borrowed from another library: column c of `y` becomes
 /// column `indices[c]` of `x`, with columns of `n` values (docs/design.md §10).
 ///
-/// `device` comes from [`Device::from_context`] with the context of both ranges. The call
-/// allocates no buffer and does not wait: the caller calls `tetrabridge::Context::sync`
-/// before it reuses a range. A refused call launches nothing and leaves `y` as it was.
+/// `device` comes from [`Device::from_context`] with the context of both ranges, and
+/// `indices` from that `device`. The call allocates no buffer and does not wait: the caller
+/// calls `tetrabridge::Context::sync` before it reuses a range, and finds a launch that
+/// failed with CubeCL's `sync_buffers` on its own handle of `y`. A refused call launches
+/// nothing and leaves `y` as it was, and so does one without indices.
 ///
 /// # Errors
 ///
-/// [`KernelError::WrongDevice`] for a range of another context, for indices of another
-/// device, and for a `device` from [`Device::open`];
-/// [`KernelError::UnsupportedPrecision`] for f64 on Metal; [`KernelError::TooLarge`] for a
-/// range beyond [`MAX_ELEMENTS`](crate::MAX_ELEMENTS); [`KernelError::Borrowed`] for every
-/// other refusal of Tetrabridge, such as overlapping ranges or the wrong thread.
+/// In this order: [`KernelError::WrongDevice`] for a `device` from [`Device::open`], a range
+/// of another context and indices of another device; [`KernelError::Borrowed`] for the
+/// refusals of Tetrabridge, that is the wrong thread, a context whose completion failed and
+/// ranges that overlap; [`KernelError::UnsupportedPrecision`] for f64 on Metal;
+/// [`KernelError::TooLarge`] for a range that ends beyond
+/// [`MAX_ELEMENTS`](crate::MAX_ELEMENTS) elements of its allocation.
 ///
 /// # Panics
 ///
-/// If the shapes do not match, as [`gather_columns`]. Always, until M2.T3 and M2.T4
-/// implement it.
+/// If the shapes do not match, as [`gather_columns`].
 #[cfg(feature = "tetrabridge")]
 pub fn gather_columns_borrowed<T: DeviceElement + tetrabridge::Scalar>(
-    _device: &mut Device,
-    _n: usize,
-    _x: tetrabridge::BufferView<'_, T>,
-    _indices: IndexSlice<'_>,
-    _y: tetrabridge::BufferViewMut<'_, T>,
+    device: &mut Device,
+    n: usize,
+    x: tetrabridge::BufferView<'_, T>,
+    indices: IndexSlice<'_>,
+    mut y: tetrabridge::BufferViewMut<'_, T>,
 ) -> Result<(), KernelError> {
-    unimplemented!("M2.T3, M2.T4: movement::gather_columns_borrowed")
+    let context = device.context().ok_or(KernelError::WrongDevice)?;
+    tetrabridge::validate_pair(context, &x, &y).map_err(borrowed_error)?;
+    device.check_owner(indices.device())?;
+    if let Some(precision) = T::PRECISION {
+        device.require(precision)?;
+    }
+    check_end("a borrowed input range", x.offset(), x.len())?;
+    check_end("a borrowed output range", y.offset(), y.len())?;
+    check_columns("gather_columns_borrowed", n, x.len(), indices, y.len());
+    if y.is_empty() {
+        return Ok(());
+    }
+    let grid = device.elementwise_grid(y.len());
+    let (xb, yb) = (
+        x.binding().map_err(borrowed_error)?,
+        y.binding_mut().map_err(borrowed_error)?,
+    );
+    let (ih, il) = indices.binding();
+    // SAFETY: `ih` is a whole buffer with its element count. `kernel_handle` is the root
+    // handle of a borrowed allocation, which starts at its element 0 and ends after
+    // `binding_len` elements, where the view ends: every binding starts where its allocation
+    // does, which the runtimes align (on native Metal too, ADR-0003), and the offset of the
+    // range is a scalar. Both offsets and `y.len()` are at most `MAX_ELEMENTS`
+    // (`check_end`), so they fit in u32. The kernel reads indices[offset + e / n] for
+    // e < y.len() = n · indices.len() (within the index slice), reads x at
+    // x.offset() + c n + r with c < indices.bound() ≤ x.len() / n and r < n (within x), and
+    // writes y[y.offset() + e] (within y); `check_columns` asserted these bounds.
+    // `validate_pair` refused ranges that overlap, a foreign context and another thread. The
+    // owner of the views keeps the allocations alive and everyone else off `y` until the
+    // launch has completed, as `BufferView::from_handle` and `BufferViewMut::from_handle`
+    // demand of it.
+    unsafe {
+        gather_kernel::launch_unchecked::<T>(
+            device.client(),
+            CubeCount::Static(grid.cubes, 1, 1),
+            CubeDim::new_1d(grid.units),
+            BufferArg::from_raw_parts(xb.kernel_handle(), xb.binding_len()),
+            xb.offset() as u32,
+            BufferArg::from_raw_parts(ih, il),
+            indices.offset() as u32,
+            BufferArg::from_raw_parts(yb.kernel_handle(), yb.binding_len()),
+            yb.offset() as u32,
+            yb.len() as u32,
+            grid.chunk,
+            grid.threads(),
+            n,
+        );
+    }
+    device.count_launch();
+    Ok(())
+}
+
+/// Tetrabridge's refusal as ours (ADR-0004).
+#[cfg(feature = "tetrabridge")]
+fn borrowed_error(error: tetrabridge::Error) -> KernelError {
+    match error {
+        tetrabridge::Error::WrongContext => KernelError::WrongDevice,
+        other => KernelError::Borrowed(other),
+    }
+}
+
+/// Refuses a range that ends beyond [`MAX_ELEMENTS`](crate::MAX_ELEMENTS) elements of its
+/// allocation, before an index is narrowed to u32.
+#[cfg(feature = "tetrabridge")]
+fn check_end(what: &'static str, offset: usize, len: usize) -> Result<(), KernelError> {
+    match offset.checked_add(len) {
+        Some(end) if end <= crate::MAX_ELEMENTS => Ok(()),
+        end => Err(KernelError::TooLarge {
+            what,
+            len: end.unwrap_or(usize::MAX),
+        }),
+    }
 }
 
 /// The shape checks of a column gather or scatter between a matrix of `matrix_len`
