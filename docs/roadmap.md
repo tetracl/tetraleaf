@@ -35,7 +35,8 @@ the [verification set](plans/M1.md#verification-set).
 
 ## M2: Accept Tetrabridge contexts and borrowed GPU buffers (ADR-0002)
 
-Depends on: none
+Depends on: none here. Tetrabridge M1, and for the last criterion the
+producer of Tetrabridge M2 (ADR-0004).
 
 Design: 3, 7, 10
 
@@ -48,7 +49,7 @@ Acceptance:
 - Passing borrowed range offsets or lengths exceeding `MAX_ELEMENTS` (`2³¹ − 1`) is rejected before `u32` conversion with `Counters::launches` increased by 0 on Metal and CUDA.
 - Calling the checked borrowed gather entry point with empty ranges succeeds with `Counters::launches` increased by 0 and leaves surrounding output elements unchanged on Metal and CUDA.
 - On Metal and CUDA, gathering an exact reverse permutation over a borrowed range at element offset 3 and length 17 reproduces every gathered element bit for bit while preserving every surrounding sentinel element equal to 777 unchanged.
-- Running the checked borrowed gather against the Tetrabridge M2 fixture with a standalone producer records `Counters::uploads == 0` and `Counters::downloads == 0` on the adapter device on Metal and CUDA.
+- Running the checked borrowed gather with the standalone producer of the Tetrabridge M2 fixture, copied with its revision, records `Counters::uploads == 0` and `Counters::downloads == 0` on the adapter device on Metal and CUDA.
 
 Out of scope: replacing `DeviceBuffer` or unifying allocators across crates,
 full FMM device residency on borrowed buffers (deferred to a later ADR),
@@ -56,6 +57,6 @@ Laplace output-gather or Helmholtz source-store numerical path changes,
 changes to §3 conventions, or coupling to Tetraloma M26.
 
 Runs: Mac Metal and CUDA hardware (GH200 or x86 CUDA) for correctness and
-zero-transfer counter checks against the Tetrabridge M1 interface and M2
-fixture with a standalone producer; CI type-checks host and feature-gated
-builds.
+zero-transfer counter checks against the Tetrabridge M1 interface, with the
+standalone producer of the Tetrabridge M2 fixture, copied with its revision;
+CI type-checks host and feature-gated builds.

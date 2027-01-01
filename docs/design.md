@@ -239,14 +239,17 @@ impl Device {
     pub fn from_context(context: &Context) -> Result<Self, KernelError>;
 }
 
-pub fn gather_columns_borrowed<T: DeviceElement>(
+pub fn gather_columns_borrowed<T: DeviceElement + tetrabridge::Scalar>(
     device: &mut Device,
     n: usize,
-    x: BufferView<T>,
+    x: BufferView<'_, T>,
     indices: IndexSlice<'_>,
-    y: BufferViewMut<T>,
+    y: BufferViewMut<'_, T>,
 ) -> Result<(), KernelError>;
 ```
+
+The bound `tetrabridge::Scalar` and the lifetimes are those Tetrabridge's views
+require (ADR-0004).
 
 The optional Cargo feature and checked gather entry point follow the
 Tetrabridge M1 interface contract (`&Context`, `BufferView<T>`, an internal
@@ -264,6 +267,29 @@ checks on [`DeviceBuffer`](../tetraleaf-kernels/src/buffer.rs) and
   the optional adapter feature in `tetraleaf-kernels` shares a single CubeCL
   runtime version (1 version across the workspace dependency graph) with
   Tetrabridge.
+- **Version coordination (ADR-0004):** The workspace manifest names
+  `tetrabridge` by its public git URL and a full revision, never a branch. A new
+  revision is a pull request of its own. It lists what changed in Tetrabridge's
+  design §§3 to 6, updates this section through an ADR if the contract changed,
+  and passes the tests of M2 on Metal and CUDA. Both repositories pin CubeCL
+  exactly. Tetrabridge moves first, then one pull request here moves the CubeCL
+  pins, `spikes/` included, together with the Tetrabridge revision. `llvm-sys`
+  stays below 231.0.6 while CubeCL is 0.11.4.
+- **Context and thread (ADR-0004):** A `Device` from `from_context` keeps a clone
+  of its context and is used on the thread of that context. The borrowed gather
+  returns an error elsewhere. `from_context` and the other operations do not
+  check the thread, and their documentation says so. A `Device` from
+  `Device::open` has no context and refuses borrowed ranges with `WrongDevice`.
+- **Waiting (ADR-0004):** The borrowed gather does not wait. The caller calls
+  `Context::sync` before it reuses a range. The owner of the destination finds a
+  launch that failed with CubeCL's `sync_buffers` on its own handles.
+- **Errors (ADR-0004):** Tetrabridge's `WrongContext` becomes
+  `KernelError::WrongDevice`, and a range beyond `MAX_ELEMENTS` is `TooLarge`.
+  `KernelError::Borrowed`, which exists only with the feature, carries all other
+  Tetrabridge errors unchanged. Shapes that do not match panic, as in
+  `gather_columns`.
+- **Storage (ADR-0004):** The borrowed gather allocates no buffer and copies
+  nothing but the gathered elements. Tetrabridge M2 measures this.
 - **Pre-launch validation:** Before launching a movement kernel on borrowed
   ranges, `tetraleaf-kernels` checks that each borrowed buffer belongs to a
   compatible context matching `device`, rejects foreign contexts, rejects
@@ -285,8 +311,8 @@ checks on [`DeviceBuffer`](../tetraleaf-kernels/src/buffer.rs) and
     offset `3` and length `17`, matching every gathered element bit for bit
     while preserving surrounding sentinel elements equal to `777` unchanged;
   - zero adapter host transfers (`Counters::uploads == 0` and
-    `Counters::downloads == 0` during the borrowed gather) against the
-    Tetrabridge M2 fixture with a standalone producer.
+    `Counters::downloads == 0` during the borrowed gather) with the standalone
+    producer of the Tetrabridge M2 fixture, copied with its revision (ADR-0004).
 
 ### Out of scope
 

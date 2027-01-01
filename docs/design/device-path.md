@@ -355,6 +355,9 @@ remain unchanged. Before launching a borrowed gather, the wrapper checks context
 compatibility (rejecting foreign contexts), rejects overlapping read/write ranges on the
 same underlying allocation, and rejects offset or length overflow before `u32` conversion
 (bounded by `MAX_ELEMENTS = 2³¹ − 1`); any rejected or empty call launches 0 kernels.
+A `Device` from `from_context` is used on the thread of its context, and the borrowed
+gather returns an error elsewhere. A `Device` from `Device::open` has no context and
+refuses borrowed ranges with `WrongDevice` (ADR-0004).
 
 ### 3.2 Generic over the runtime, or chosen at run time
 
@@ -549,7 +552,8 @@ the borrowed gather). Compatible underlying handles are bound with nonzero eleme
 passed as scalar kernel arguments (preserving F6 binding alignment on wgpu/Metal and checked
 against overflow before `u32` conversion), while internal `DeviceBuffer` storage, owner
 checks and memory budgets remain separate. Foreign contexts and overlapping read/write
-ranges are rejected before launch with 0 launches recorded. Full FMM residency on borrowed
+ranges are rejected before launch with 0 launches recorded. The gather does not wait: the
+caller calls `Context::sync` before it reuses a range (ADR-0004). Full FMM residency on borrowed
 buffers (including Laplace output-gather f64 scaling and Helmholtz source-store uploads)
 remains outside this path and is deferred to a later ADR.
 
