@@ -17,12 +17,16 @@ default = []
 metal = ["cubecl/metal-native"]
 # CUDA through LLVM NVPTX: f32 and f64, run by hand on locust (Phase 4S); type-checked in CI.
 cuda = ["cubecl/cuda"]
+# Contexts and borrowed buffers of Tetrabridge (ADR-0002, ADR-0004): adds no backend, so it is
+# combined with `metal` or `cuda`.
+tetrabridge = ["dep:tetrabridge"]
 
 [dependencies]
 cubecl = { workspace = true }
 cubek-matmul = { workspace = true }
 cubek-std = { workspace = true }
 tetraleaf-math = { workspace = true }
+tetrabridge = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -35,3 +39,8 @@ tetraleaf-test-support = { workspace = true }
 [[test]]
 name = "kernels"
 path = "tests/kernels/main.rs"
+
+# The acceptance tests of M2 (docs/plans/M2.md).
+[[test]]
+name = "m2"
+required-features = ["tetrabridge"]

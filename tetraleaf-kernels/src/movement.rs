@@ -796,6 +796,36 @@ fn check_owners(device: &Device, owners: &[u64]) -> Result<(), KernelError> {
     owners.iter().try_for_each(|&o| device.check_owner(o))
 }
 
+/// [`gather_columns`] on ranges borrowed from another library: column c of `y` becomes
+/// column `indices[c]` of `x`, with columns of `n` values (docs/design.md §10).
+///
+/// `device` comes from [`Device::from_context`] with the context of both ranges. The call
+/// allocates no buffer and does not wait: the caller calls `tetrabridge::Context::sync`
+/// before it reuses a range. A refused call launches nothing and leaves `y` as it was.
+///
+/// # Errors
+///
+/// [`KernelError::WrongDevice`] for a range of another context, for indices of another
+/// device, and for a `device` from [`Device::open`];
+/// [`KernelError::UnsupportedPrecision`] for f64 on Metal; [`KernelError::TooLarge`] for a
+/// range beyond [`MAX_ELEMENTS`](crate::MAX_ELEMENTS); [`KernelError::Borrowed`] for every
+/// other refusal of Tetrabridge, such as overlapping ranges or the wrong thread.
+///
+/// # Panics
+///
+/// If the shapes do not match, as [`gather_columns`]. Always, until M2.T3 and M2.T4
+/// implement it.
+#[cfg(feature = "tetrabridge")]
+pub fn gather_columns_borrowed<T: DeviceElement + tetrabridge::Scalar>(
+    _device: &mut Device,
+    _n: usize,
+    _x: tetrabridge::BufferView<'_, T>,
+    _indices: IndexSlice<'_>,
+    _y: tetrabridge::BufferViewMut<'_, T>,
+) -> Result<(), KernelError> {
+    unimplemented!("M2.T3, M2.T4: movement::gather_columns_borrowed")
+}
+
 /// The shape checks of a column gather or scatter between a matrix of `matrix_len`
 /// values and a packed matrix of `packed_len` values.
 fn check_columns(

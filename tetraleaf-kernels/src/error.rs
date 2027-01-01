@@ -64,6 +64,15 @@ pub enum KernelError {
         /// Why it does not fit.
         reason: String,
     },
+    /// A borrowed range was refused, with Tetrabridge's error unchanged (ADR-0004).
+    ///
+    /// Two refusals have errors of their own: a foreign context is
+    /// [`WrongDevice`](Self::WrongDevice), and a range beyond
+    /// [`MAX_ELEMENTS`](crate::MAX_ELEMENTS) is [`TooLarge`](Self::TooLarge). There is
+    /// therefore no `From<tetrabridge::Error>`.
+    #[cfg(feature = "tetrabridge")]
+    #[error("borrowed range: {0}")]
+    Borrowed(tetrabridge::Error),
     /// A launch or transfer failed on the device, with CubeCL's message.
     #[error("device error: {reason}")]
     Device {
