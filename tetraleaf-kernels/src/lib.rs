@@ -24,6 +24,11 @@
 //! | `metal` | [`BackendKind::Metal`] | CubeCL's native Metal runtime (`cubecl/metal-native`; macOS 15 or later) | f32 | by hand, outside the macOS sandbox |
 //! | `cuda` | [`BackendKind::Cuda`] | CUDA (LLVM NVPTX) | f32, f64 | by hand on locust (an H100) and dps31 (an RTX A4000, correctness); type-checked in CI |
 //!
+//! The feature `tetrabridge` adds no backend. With it, `Device::from_context` attaches to the
+//! Metal or CUDA context of another library, whose runtime that library links, and
+//! `movement::gather_columns_borrowed` works on that library's buffers (docs/design.md §10).
+//! `KernelError::Borrowed` carries Tetrabridge's refusals.
+//!
 //! [`Device::open`] uses CubeCL's fallible device constructors, and on Metal looks for a
 //! GPU first, because the native runtime panics without one (ADR-0003). [`DeviceInfo`] names
 //! the backend, compiler, device and CubeCL version for reports; its `Display` is one
@@ -85,7 +90,9 @@
 //! - [`movement::gather_output`] (Phase 4S T9): `out[i] = T(f64(store[pos(i)]) /
 //!   scale(leaf(i)))`, φ and ∇φ in the caller's order from the leaf-ordered target
 //!   output, through a [`movement::OutputOrder`] validated at upload; needs f64
-//!   arithmetic (refused with [`KernelError::UnsupportedPrecision`] on Metal).
+//!   arithmetic (refused with [`KernelError::UnsupportedPrecision`] on Metal);
+//! - `movement::gather_columns_borrowed` (feature `tetrabridge`): [`movement::gather_columns`]
+//!   from one borrowed range of another library into another.
 //!
 //! Index arrays are uploaded as an [`IndexBuffer`], which records on the host the bound
 //! the wrappers check, so the kernels launch without bounds checks. Kernels take whole
@@ -174,6 +181,8 @@
 //! cargo test -p tetraleaf-kernels --features metal --release -- --ignored   # Metal, by hand
 //! cargo check -p tetraleaf-kernels --features cuda                  # CUDA: the CI type-check
 //! cargo test -p tetraleaf-kernels --features cuda --release -- --ignored    # CUDA, on locust or dps31
+//! # Tetrabridge contexts and borrowed buffers, by hand; with `cuda` instead of `metal` on CUDA
+//! cargo test -p tetraleaf-kernels --features tetrabridge,metal --release --test m2 -- --include-ignored
 //! ```
 //!
 //! Metal needs a process with GPU access: inside the macOS sandbox [`Device::open`] gives

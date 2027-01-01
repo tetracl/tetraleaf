@@ -17,8 +17,8 @@ default = []
 metal = ["cubecl/metal-native"]
 # CUDA through LLVM NVPTX: f32 and f64, run by hand on locust (Phase 4S); type-checked in CI.
 cuda = ["cubecl/cuda"]
-# Contexts and borrowed buffers of Tetrabridge (ADR-0002, ADR-0004): adds no backend, so it is
-# combined with `metal` or `cuda`.
+# Contexts and borrowed buffers of Tetrabridge (ADR-0002, ADR-0004). Adds no backend: whoever
+# makes the context links its runtime. Only `Device::open` and tests/m2.rs need `metal` or `cuda`.
 tetrabridge = ["dep:tetrabridge"]
 
 [dependencies]
