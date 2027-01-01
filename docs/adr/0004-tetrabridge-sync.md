@@ -1,6 +1,6 @@
 # ADR-0004: Keep the Tetrabridge adapter in step with Tetrabridge
 
-Status: Proposed
+Status: Accepted
 Date: 2027-01-01
 Decision issue: #490
 Raised by: the planning of Tetrabridge M2
@@ -88,8 +88,8 @@ Option 2, with these rules.
 11. **Names.** The feature is `tetrabridge` and the entry point
     `movement::gather_columns_borrowed`, as planned.
 
-**Not settled:** Tetrabridge's plan for M2 is a draft. The task numbers in rule 4
-come from it. Check them against the merged plan before accepting this ADR.
+**Not settled when this was proposed:** Tetrabridge's plan for M2 was a draft. The
+task numbers in rule 4 come from it.
 
 ## Changes if accepted
 
@@ -127,4 +127,8 @@ come from it. Check them against the merged plan before accepting this ADR.
 
 ## Decision
 
-Pending.
+> "yes to both"
+>
+> — Maintainer, 2027-01-01 (said to the agent in a session). The question was
+> "Do you accept ADR-0004 with option 2, and should I start on the Tetrabridge M2
+> plan as drafted?" Option 2 applied as written.
