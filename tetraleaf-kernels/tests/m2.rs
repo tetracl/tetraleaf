@@ -618,12 +618,14 @@ fn fixture_zero_transfers<T: Element>(kind: BackendKind) {
     {
         let what = format!("n = {n}, offsets {from} and {to}");
         let (input, output) = (from..from + n, to..to + n);
-        // Guards before the output, if it has an offset, and behind it. Around the input are
-        // other values, so that a gather that reads or copies them is found.
+        // Guards before the output, if it has an offset, and behind it. Element i of the input
+        // holds 2 (i + 1) before the exchange: neither a guard, so that a gather that reads or
+        // copies the surroundings is found, nor what the producer writes.
         let (x_len, y_len) = (input.end + OFFSET, output.end + OFFSET);
         let mut x = producer::Buffer::<T>::guarded(&ctx, x_len, x_len).unwrap();
         let mut y = producer::Buffer::<T>::guarded(&ctx, y_len, y_len).unwrap();
         x.write_sequence(0..x_len).unwrap();
+        x.double(0..x_len).unwrap();
         let indices = reverse(&mut device, n);
         device.reset_counters();
 
@@ -648,7 +650,8 @@ fn fixture_zero_transfers<T: Element>(kind: BackendKind) {
         };
         assert_eq!(counters, want, "{what}");
 
-        let (mut produced, mut doubled) = (counting::<T>(x_len), sentinels::<T>(y_len));
+        let before = (1..=x_len as i64).map(|i| T::from_int(2 * i));
+        let (mut produced, mut doubled) = (before.collect::<Vec<T>>(), sentinels::<T>(y_len));
         for i in 0..n {
             produced[from + i] = T::from_int((i + 1) as i64);
             doubled[to + i] = T::from_int(2 * (n - i) as i64);
