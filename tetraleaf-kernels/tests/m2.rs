@@ -373,6 +373,8 @@ fn reject_foreign_context<T: Element>(kind: BackendKind) {
     let mut opened = Device::open(kind).unwrap();
     let indices = reverse(&mut device, LEN);
     let opened_indices = reverse(&mut opened, LEN);
+    let mut twin = Device::from_context(&ctx).unwrap();
+    let twin_indices = reverse(&mut twin, LEN);
 
     let x = Allocation::new(&ctx, &counting::<T>(LEN));
     let mut y = Allocation::new(&ctx, &sentinels::<T>(LEN));
@@ -388,6 +390,7 @@ fn reject_foreign_context<T: Element>(kind: BackendKind) {
     wrong_device("foreign input", &mut device, &indices, &foreign_x, &mut y);
     wrong_device("foreign output", &mut device, &indices, &x, &mut foreign_y);
     wrong_device("foreign indices", &mut device, &opened_indices, &x, &mut y);
+    wrong_device("same context", &mut device, &twin_indices, &x, &mut y);
     wrong_device("no context", &mut opened, &opened_indices, &x, &mut y);
     let error = refused(&mut device, |d| {
         let elsewhere = || gather(d, &indices, (&x, all.clone()), (&mut y, all));
@@ -576,13 +579,17 @@ fn columns_keep_their_order<T: Element>(kind: BackendKind) {
     let ctx = Context::from_cubecl(client(kind));
     let mut device = Device::from_context(&ctx).unwrap();
     let (n, columns) = (441, [2, 0, 4, 2, 1]);
-    let indices = device.upload_indices(&columns).unwrap();
+    // The first index is not part of the launch.
+    let indices = device.upload_indices(&[&[3], &columns[..]].concat());
+    let indices = indices.unwrap();
     let x = Allocation::new(&ctx, &counting::<T>(OFFSET + 5 * n));
     let mut want = sentinels::<T>(2 * OFFSET + columns.len() * n);
     let mut y = Allocation::new(&ctx, &want);
     let to = OFFSET..OFFSET + columns.len() * n;
-    let (input, output) = ((&x, OFFSET..OFFSET + 5 * n), (&mut y, to.clone()));
-    gather(&mut device, &indices, input, output).unwrap();
+    let input = x.view().slice(OFFSET..OFFSET + 5 * n).unwrap();
+    let mut output = y.view_mut();
+    let output = output.slice_mut(to.clone()).unwrap();
+    gather_columns_borrowed(&mut device, n, input, indices.slice(1..), output).unwrap();
     ctx.sync().unwrap();
     let value = |c: u32, r: usize| T::from_int((OFFSET + c as usize * n + r + 1) as i64);
     let gathered = columns

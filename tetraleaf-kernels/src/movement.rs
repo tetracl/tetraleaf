@@ -807,7 +807,7 @@ fn check_owners(device: &Device, owners: &[u64]) -> Result<(), KernelError> {
 ///
 /// # Errors
 ///
-/// In this order: [`KernelError::WrongDevice`] for a `device` from [`Device::open`], a range
+/// [`KernelError::WrongDevice`] for a `device` from [`Device::open`], a range
 /// of another context and indices of another device; [`KernelError::Borrowed`] for the
 /// refusals of Tetrabridge, that is the wrong thread, a context whose completion failed and
 /// ranges that overlap; [`KernelError::UnsupportedPrecision`] for f64 on Metal;
@@ -826,8 +826,8 @@ pub fn gather_columns_borrowed<T: DeviceElement + tetrabridge::Scalar>(
     mut y: tetrabridge::BufferViewMut<'_, T>,
 ) -> Result<(), KernelError> {
     let context = device.context().ok_or(KernelError::WrongDevice)?;
-    tetrabridge::validate_pair(context, &x, &y).map_err(borrowed_error)?;
     device.check_owner(indices.device())?;
+    tetrabridge::validate_pair(context, &x, &y).map_err(borrowed_error)?;
     if let Some(precision) = T::PRECISION {
         device.require(precision)?;
     }

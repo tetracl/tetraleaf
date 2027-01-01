@@ -423,8 +423,8 @@ impl Device {
     /// # Errors
     ///
     /// [`KernelError::Device`] if the context is on a runtime this crate does not use, such
-    /// as Metal through wgpu (ADR-0003); [`KernelError::NotCompiled`] if the backend's
-    /// feature is off in this crate, although another one linked its runtime.
+    /// as Metal through wgpu (ADR-0003). The features `metal` and `cuda` of this crate are
+    /// not needed: whoever made the context has linked its runtime.
     #[cfg(feature = "tetrabridge")]
     pub fn from_context(context: &tetrabridge::Context) -> Result<Self, KernelError> {
         let client = context.client().clone();
@@ -834,24 +834,18 @@ fn storage_bytes<E: DeviceElement>(len: usize) -> usize {
 }
 
 /// The backend of the CubeCL runtime called `name` ([`Client::name`]), if this crate uses
-/// that runtime and has the backend's feature.
+/// that runtime.
 #[cfg(feature = "tetrabridge")]
 fn backend_of_runtime(name: &str) -> Result<BackendKind, KernelError> {
-    let backend = match name {
-        "metal" => BackendKind::Metal,
-        "cuda" => BackendKind::Cuda,
-        _ => {
-            let reason = format!(
+    match name {
+        "metal" => Ok(BackendKind::Metal),
+        "cuda" => Ok(BackendKind::Cuda),
+        _ => Err(KernelError::Device {
+            reason: format!(
                 "the context is on CubeCL's runtime {name}, and only the native Metal and the \
                  CUDA runtime are supported"
-            );
-            return Err(KernelError::Device { reason });
-        }
-    };
-    if backend.is_compiled() {
-        Ok(backend)
-    } else {
-        Err(KernelError::NotCompiled { backend })
+            ),
+        }),
     }
 }
 
@@ -884,17 +878,12 @@ mod tests {
     }
 
     /// A context on Metal through wgpu is refused (ADR-0003), as on any other runtime than
-    /// the two of this crate, and so is a backend whose feature is off.
+    /// the two of this crate, whose features do not matter.
     #[cfg(feature = "tetrabridge")]
     #[test]
     fn only_our_runtimes_have_a_backend() {
         for backend in BackendKind::ALL {
-            let want = if backend.is_compiled() {
-                Ok(backend)
-            } else {
-                Err(KernelError::NotCompiled { backend })
-            };
-            assert_eq!(backend_of_runtime(backend.name()), want);
+            assert_eq!(backend_of_runtime(backend.name()), Ok(backend));
         }
         for other in ["wgpu<msl>", "wgpu<wgsl>", "wgpu<spirv>", "hip", "cpu", ""] {
             let error = backend_of_runtime(other).unwrap_err();
