@@ -4301,6 +4301,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tetrabridge"
+version = "0.1.0"
+source = "git+https://github.com/tetracl/tetrabridge?rev=1c7e77545d1b2feb38e45ac0bbaea69e49df9bf2#1c7e77545d1b2feb38e45ac0bbaea69e49df9bf2"
+dependencies = [
+ "cubecl",
+]
+
+[[package]]
 name = "tetraleaf-bench"
 version = "0.1.0-dev"
 dependencies = [
@@ -4339,6 +4347,7 @@ dependencies = [
  "cubek-matmul",
  "cubek-std",
  "proptest",
+ "tetrabridge",
  "tetraleaf-math",
  "tetraleaf-ref",
  "tetraleaf-tables",

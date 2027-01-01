@@ -398,6 +398,25 @@ impl Device {
         })
     }
 
+    /// Attaches to the GPU context of another library, to run kernels on its buffers
+    /// without a copy (docs/design.md §10).
+    ///
+    /// Use the `Device` on the thread of `context` only. Neither this call nor the other
+    /// operations of the `Device` check the thread;
+    /// [`movement::gather_columns_borrowed`] does (ADR-0004).
+    ///
+    /// # Errors
+    ///
+    /// None yet: M2.T2 implements the attachment and its refusals.
+    ///
+    /// # Panics
+    ///
+    /// Always, until M2.T2 implements it.
+    #[cfg(feature = "tetrabridge")]
+    pub fn from_context(_context: &tetrabridge::Context) -> Result<Self, KernelError> {
+        unimplemented!("M2.T2: Device::from_context")
+    }
+
     /// What the device reports.
     pub fn info(&self) -> &DeviceInfo {
         &self.info
